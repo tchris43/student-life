@@ -212,8 +212,32 @@ test('a TOOL-ONLY turn never persists an empty assistant message', async () => {
   });
   deps.db.recordChatExchange = async (a) => { recorded = a; return true; };
   await chat.handleProbeDesignChat(REQ({ messages: [{ role: 'user', content: '15 minutes' }] }), fakeRes(), deps);
-  assert.ok(recorded.assistantMessage.trim().length > 0);
+  assert.ok(recorded.assistantContent.trim().length > 0);
   assert.equal(recorded.agent, 'probe_intake');
+});
+
+test('the persist uses the field names db._writeExchange actually reads', async () => {
+  // THIS TEST EXISTS BECAUSE THE ONE ABOVE PASSED WHILE PRODUCTION WAS BROKEN.
+  // It asserted `assistantMessage`, which is what the handler was WRONGLY sending —
+  // so a test and a bug agreed with each other. The real contract is
+  // userContent/assistantContent, and sending the wrong names wrote NULL into a NOT
+  // NULL column. recordChatExchange is fire-and-forget, so the only trace was one
+  // [PERSIST-FAILURE] line: the whole design session would have run with no
+  // transcript and nothing on screen saying so.
+  //
+  // Pinned against db's own signature rather than a remembered string.
+  let recorded = null;
+  const deps = baseDeps();
+  deps.db.recordChatExchange = async (a) => { recorded = a; return true; };
+  await chat.handleProbeDesignChat(REQ({ messages: [{ role: 'user', content: 'hi' }] }), fakeRes(), deps);
+
+  const dbSource = require('fs').readFileSync(require('path').join(__dirname, '..', '..', 'db.js'), 'utf8');
+  const sig = dbSource.slice(dbSource.indexOf('async function _writeExchange({'));
+  const fields = sig.slice(0, sig.indexOf('}'));
+  for (const key of Object.keys(recorded)) {
+    assert.ok(fields.includes(key), `db._writeExchange does not read "${key}" — it would be dropped silently`);
+  }
+  assert.ok(fields.includes('userContent') && fields.includes('assistantContent'));
 });
 
 test('a truncated tool call surfaces as truncation, not as more conversation', async () => {
@@ -371,4 +395,50 @@ test('the full round trip: display, stash, confirm, publish', async () => {
   assert.equal(stored.gapfinder_target_areas, 3);
   assert.equal('pending_scan_plan' in stored, false, 'a confirmed plan is not still pending');
   assert.deepEqual(stored.scan_plan.scan.map((e) => e.unit_id), ['u1', 'u2', 'u3']);
+});
+
+// ── the dispatch bug (2026-09-01) ────────────────────────────────────
+// The route guard required an EXISTING session, and its own comment said "the
+// session is minted by this handler's own first turn" — which the guard made
+// impossible. A first turn fell past it into the project block, which has no
+// projectId on a probe, and reached Anthropic with an empty message array:
+// 400 "messages: at least one message is required".
+//
+// Every unit test passed. They all called the handler DIRECTLY, so none of them ever
+// went through the dispatch that was broken. These pin the handler's half of the
+// contract — that a first turn is a thing it can serve — and the counter-example is
+// stated for the routing half, which only a live request exercises.
+
+test('the handler serves a FIRST turn — there is no session to route on yet', async () => {
+  // The dispatch cannot wait for a session that only this call creates.
+  let minted = null;
+  const deps = baseDeps();
+  deps.db.getSessionMeta = async () => null;      // no session: this IS the first turn
+  deps.db.insertSessionStub = async (a) => { minted = a; return true; };
+  const res = fakeRes();
+  await chat.handleProbeDesignChat(REQ(), res, deps);
+  assert.ok(minted, 'a first turn must mint its own session');
+  assert.equal(minted.phase, PHASES.INTAKE);
+  assert.ok(res.events.some((e) => e.type === 'delta'), 'and produce a turn, not an error');
+});
+
+test('a first turn always sends the model at least one message', async () => {
+  // The exact 400 the dispatch bug produced. Asserted at the handler so a future
+  // refactor that empties the context is caught here rather than by a professor.
+  let sent = null;
+  const deps = baseDeps({ callModel: async (_sys, msgs) => { sent = msgs; return streamOf([textDelta('hi')]); } });
+  await chat.handleProbeDesignChat(REQ(), fakeRes(), deps);
+  assert.ok(Array.isArray(sent) && sent.length >= 1, 'messages: at least one message is required');
+  assert.equal(sent[0].role, 'user');
+  assert.ok(sent[0].content.length > 0);
+});
+
+test('a first turn with NO client messages still carries the carve context', async () => {
+  // The professor has not typed anything yet — the opening context is the whole
+  // message list, and it is what makes the turn legal.
+  let sent = null;
+  const deps = baseDeps({ callModel: async (_sys, msgs) => { sent = msgs; return streamOf([textDelta('hi')]); } });
+  await chat.handleProbeDesignChat({ user_id: 'p', body: { sessionId: 's1', materialId: 'm1' } }, fakeRes(), deps);
+  assert.equal(sent.length, 1);
+  assert.ok(/Principles:/.test(sent[0].content));
 });

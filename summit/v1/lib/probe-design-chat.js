@@ -266,11 +266,16 @@ async function persist(deps, { sessionId, phase, messages, reply, turn, logger }
     await deps.db.recordChatExchange({
       sessionId,
       agent: AGENT_BY_PHASE[phase],
-      userMessage: typeof last === 'string' ? last : '',
+      // userContent / assistantContent — NOT userMessage/assistantMessage. Getting
+      // the names wrong wrote NULL into a NOT NULL column, and because
+      // recordChatExchange is fire-and-forget the only trace was one
+      // [PERSIST-FAILURE] line in a log nobody was reading. The whole design session
+      // would have run with no transcript at all.
+      userContent: typeof last === 'string' ? last : '',
       // A turn whose whole output was a tool call has no prose. Storing '' would
       // re-send an empty assistant message on the next turn, which Anthropic rejects
       // and which bricked probe-v2-aff5e753 permanently.
-      assistantMessage: turn.prose && turn.prose.trim()
+      assistantContent: turn.prose && turn.prose.trim()
         ? turn.prose
         : `(${turn.toolName || 'no'} tool call — no prose this turn)`,
     });

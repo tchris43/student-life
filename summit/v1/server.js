@@ -2674,7 +2674,18 @@ app.post('/api/chat', async (req, res) => {
       + `roles=${messages.slice(0, 4).map((m) => (m && m.role) || '?').join(',')}`);
     return res.status(400).json({ error: code, message });
   };
-  if (messages.length > 0 && messages[0].role !== 'user') {
+  // #344: THE PROBE DESIGN SESSION IS MODEL-FIRST, and that is not a bug to fix on
+  // the client. The Intake OPENS the conversation — it is handed the carve's counts
+  // and asks the professor what kind of check he wants — so his transcript legitimately
+  // begins with an assistant turn. Every other flow on this endpoint is learner-first,
+  // which is what this rule protects.
+  //
+  // Discriminated the same way the dispatch below is: a material and no project. That
+  // keeps ONE definition of "this is a probe design request" rather than two that can
+  // drift. The rest of the sequence rules (no two same-role turns in a row) still
+  // apply — only the FIRST-ROLE rule is lifted.
+  const isProbeDesignRequest = !!(req.body && req.body.materialId && !req.body.projectId);
+  if (!isProbeDesignRequest && messages.length > 0 && messages[0].role !== 'user') {
     return rejectSequence('first_message_not_user', 'First message must be from user');
   }
   for (let i = 1; i < messages.length; i++) {
@@ -2773,7 +2784,26 @@ app.post('/api/chat', async (req, res) => {
       // disjoint and the probe one is cheaper to test; order is not load-bearing.
       // The session is minted by this handler's own first turn, so there is no
       // separate entry gate to keep in step.
+      // A RESUMED probe design session routes on phase, like every branch above it.
       if (existingSessionMeta && probeDesignSession.DESIGN_PHASES.has(existingSessionMeta.phase)) {
+        return probeDesignChat.handleProbeDesignChat(req, res, buildProbeDesignDeps(req));
+      }
+      // ...and its FIRST turn routes on the body, because there is no session yet to
+      // route on. The handler mints it.
+      //
+      // THIS LINE IS THE BUG THIS BLOCK EXISTS TO FIX (2026-09-01). The phase guard
+      // above was the whole dispatch, and its own comment claimed "the session is
+      // minted by this handler's own first turn" — which the guard made impossible.
+      // A first turn fell straight past it into the project first-turn block below,
+      // which has no projectId to work with on a probe, and reached Anthropic with an
+      // empty message array: 400 "messages: at least one message is required". The
+      // comment and the code contradicted each other and both read fine.
+      //
+      // Discriminated on materialId WITHOUT projectId: a probe design session is the
+      // only first turn on this endpoint that carries a material and no project. The
+      // learner probe mints its session at /api/probe/v2/start, so it is never a
+      // first turn here.
+      if (isFirstTurn && req.body && req.body.materialId && !req.body.projectId) {
         return probeDesignChat.handleProbeDesignChat(req, res, buildProbeDesignDeps(req));
       }
       // Curriculum Designer (Master Builder Phase 1): a resumed design session
