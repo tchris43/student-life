@@ -52,7 +52,7 @@ const LANDING_PATHS = {
   instructor: '/professor.html',
 };
 
-function decideLanding({ consentSeenAt, onboardingCompleted, creditBalance, isBypass, hasAnyCourse, isInstructor, needsLegalReacceptance }) {
+function decideLanding({ consentSeenAt, onboardingCompleted, creditBalance, isBypass, hasAnyCourse, isInstructor, needsLegalReacceptance, hasActiveSubscription }) {
   if (!consentSeenAt) return LANDING_PATHS.consent;
   // BELOW the never-consented gate on purpose. A brand-new user has no consent
   // AND no acceptance row, and must go to /intro.html — not to a screen that
@@ -64,7 +64,19 @@ function decideLanding({ consentSeenAt, onboardingCompleted, creditBalance, isBy
   // Absent/null (every pre-migration-061 profile) must read as false, so the
   // existing user base routes exactly as before.
   if (isInstructor === true) return LANDING_PATHS.instructor;
-  if (creditBalance === 0 && !isBypass && !hasAnyCourse) return LANDING_PATHS.chat;
+  // A SUBSCRIBER IS NOT A FREE EXPLORER (migration 099).
+  // This branch reads "0 credits" as "free tier", which was true while credits
+  // were the only paid path. A $7.99/mo subscriber holds ZERO credits by design,
+  // so without this they land in the free Probe funnel on EVERY sign-in — and
+  // because ?probe=1 sets explicitProbe, /api/chat routes them to the probe
+  // before the subscription check, so the paid product stays unreachable by the
+  // normal route. Silent, because the probe works fine.
+  //
+  // Absent/undefined reads as false, so every caller written before this
+  // parameter existed routes exactly as it did before.
+  if (creditBalance === 0 && !isBypass && !hasAnyCourse && hasActiveSubscription !== true) {
+    return LANDING_PATHS.chat;
+  }
   return LANDING_PATHS.dashboard;
 }
 

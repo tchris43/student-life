@@ -7349,6 +7349,10 @@ app.get('/api/me/landing', async (req, res) => {
   // Separate read on purpose — see the AUDIT note on db.getInstructorRole.
   const isInstructor = await db.getInstructorRole(req.user_id);
   const needsLegalReacceptance = await userNeedsLegalReacceptance(req.user_id);
+  // Migration 099: without this a subscriber (0 credits by design) is routed to
+  // the free Probe funnel on every sign-in. Best-effort — getSubscription is
+  // no-throw and a failure degrades to the pre-subscription routing.
+  const landingSub = await db.getSubscription(req.user_id);
   const landing = decideLanding({
     consentSeenAt: state ? state.consentSeenAt : null,
     onboardingCompleted: profile.onboardingCompleted,
@@ -7357,6 +7361,7 @@ app.get('/api/me/landing', async (req, res) => {
     hasAnyCourse,
     isInstructor,
     needsLegalReacceptance,
+    hasActiveSubscription: !!(landingSub && landingSub.isActive),
   });
   return res.json({ landing });
 });

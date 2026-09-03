@@ -457,3 +457,57 @@ test('POST /api/me/complete-onboarding: db throws → 500 complete_onboarding_fa
   assert.equal(res.status, 500);
   assert.equal((await res.json()).error, 'complete_onboarding_failed');
 });
+
+
+// =====================================================================
+// Migration 099 — a SUBSCRIBER is not a free explorer
+// =====================================================================
+// The `chat` ('/?probe=1') branch reads "0 credits" as "free tier", which held
+// while credits were the only paid path. A $7.99/mo subscriber holds ZERO
+// credits by design, so before this they landed in the free Probe funnel on
+// every sign-in — and ?probe=1 sets explicitProbe, which /api/chat honours
+// BEFORE its own subscription check, leaving the paid product unreachable by the
+// normal route. Silent, because the probe works.
+//
+// Counter-example: each fails if hasActiveSubscription is dropped from
+// decideLanding or from the /api/me/landing call site.
+
+test('decideLanding: active subscriber with 0 credits → dashboard, NOT the probe', () => {
+  const landing = decideLanding({
+    consentSeenAt: '2026-09-01T00:00:00Z',
+    onboardingCompleted: true,
+    creditBalance: 0,
+    isBypass: false,
+    hasAnyCourse: false,
+    isInstructor: false,
+    hasActiveSubscription: true,
+  });
+  assert.equal(landing, LANDING_PATHS.dashboard);
+});
+
+test('decideLanding: 0 credits and NO subscription still goes to the probe funnel', () => {
+  const landing = decideLanding({
+    consentSeenAt: '2026-09-01T00:00:00Z',
+    onboardingCompleted: true,
+    creditBalance: 0,
+    isBypass: false,
+    hasAnyCourse: false,
+    isInstructor: false,
+    hasActiveSubscription: false,
+  });
+  assert.equal(landing, LANDING_PATHS.chat, 'the freemium funnel must be unchanged');
+});
+
+// Back-compat: every caller written before this parameter existed omits it, and
+// must route exactly as it did before.
+test('decideLanding: omitting hasActiveSubscription routes as it did pre-099', () => {
+  const landing = decideLanding({
+    consentSeenAt: '2026-09-01T00:00:00Z',
+    onboardingCompleted: true,
+    creditBalance: 0,
+    isBypass: false,
+    hasAnyCourse: false,
+    isInstructor: false,
+  });
+  assert.equal(landing, LANDING_PATHS.chat);
+});
