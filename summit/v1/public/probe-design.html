@@ -227,12 +227,21 @@
       ['dress rehearsal', 'A dress rehearsal', 'Runs as close to your real assessment as the material allows.'],
       ['deep read', 'A deep read on one thing', 'Sits on one principle and climbs it until the ceiling shows.'],
     ];
-    function offerChoices(text) {
-      const low = (text || '').toLowerCase();
-      const found = DOORS.filter((d) => low.includes(d[0]));
-      // Fewer than two and this is not the door question — it is prose that happened
-      // to mention one. Showing a single button would misread the turn.
-      if (found.length < 2) return;
+    // DETERMINISTIC, not sniffed. The first version read Scott's prose looking for the
+    // three option names and showed buttons when it found at least two — which made a
+    // professor's ability to click depend on wording that is Scott's to change. One
+    // rephrasing in his prompt and the buttons silently stop appearing, with nothing
+    // anywhere reporting it.
+    //
+    // The door is ALWAYS the first decision — his Intake opens on it — so the buttons
+    // belong to the first turn by construction. Follow-ups (which assessment, which
+    // principle) stay in conversation, because those are open questions, not a choice
+    // among three.
+    let doorsShown = false;
+    function offerChoices() {
+      if (doorsShown) return;
+      doorsShown = true;
+      const found = DOORS;
       const wrap = document.createElement('div');
       wrap.className = 'dz-choices';
       found.forEach(function (d) {
@@ -341,7 +350,7 @@
           // Render the FINISHED turn as markdown. Painting per-delta would flash a
           // half-arrived '**' as literal asterisks; probe.html made the same call.
           renderMarkdown(bubble, painted);
-          offerChoices(painted);
+          offerChoices();
         }
         if (painted) messages.push({ role: 'assistant', content: painted });
         else if (bubble.parentNode) bubble.remove();
