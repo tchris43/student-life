@@ -24,9 +24,9 @@
 'use strict';
 require('dotenv').config();
 
-const chat = require('./lib/probe-design-chat.js');
-const db = require('./db.js');
-const server = require('./server.js');
+const chat = require('../lib/probe-design-chat.js');
+const db = require('../db.js');
+const server = require('../server.js');
 
 const MATERIAL = process.argv[2];
 const USER = process.argv[3];
@@ -53,7 +53,7 @@ const deps = {
   isValidSessionId: () => true,
   callModel: server.callModel,
   loadPrompt: (agent) => {
-    try { return require('fs').readFileSync(require('path').join(__dirname, 'prompts', agent + '.md'), 'utf8'); }
+    try { return require('fs').readFileSync(require('path').join(__dirname, '..', 'prompts', agent + '.md'), 'utf8'); }
     catch (_) { return null; }
   },
 };

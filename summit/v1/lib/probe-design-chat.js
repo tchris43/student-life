@@ -190,11 +190,24 @@ async function handleProbeDesignChat(req, res, deps) {
       });
     }
     for (const m of Array.isArray(messages) ? messages : []) {
-      if (m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string') {
+      if (m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim()) {
         modelMessages.push({ role: m.role, content: m.content });
       }
     }
     if (reply) modelMessages.push({ role: 'user', content: String(reply) });
+    // NEVER END ON AN ASSISTANT TURN. Sonnet rejects it outright -- "This model does
+    // not support assistant message prefill. The conversation must end with a user
+    // message" -- and the RETRY path walks straight into it: a turn comes back
+    // unusable, the client re-sends the same array, and its last entry is the
+    // assistant turn that just failed. So the retry that exists to recover from one
+    // bad turn produced a hard 400 instead, every time.
+    //
+    // Trimming rather than erroring: the trailing assistant text is a turn the model
+    // just produced and can produce again, so dropping it costs nothing and keeps the
+    // retry doing what it was built for.
+    while (modelMessages.length > 1 && modelMessages[modelMessages.length - 1].role === 'assistant') {
+      modelMessages.pop();
+    }
 
     const stream = await deps.callModel(systemPrompt, modelMessages, {
       tools: [TOOL_BY_PHASE[phase]],
@@ -375,7 +388,9 @@ async function runArchitectPass(res, deps, { sessionId, mid, userId, carve, mate
     return { plan: d.plan };
   }
   if (d.action === 'retry') {
-    logger.warn(`[probe-design] architect ${d.reason} session=${sessionId}`);
+    // The REASONS, not just the fact. "did not validate" sends whoever reads this
+    // back to re-run the whole session to find out what was wrong with it.
+    logger.warn(`[probe-design] architect ${d.reason} session=${sessionId}: ${(d.errors || []).join(' | ')}`);
     return { retry: true, reason: d.reason, errors: d.errors || null };
   }
   // 'ask' — the Architect had something to say and no plan yet. Its prose already

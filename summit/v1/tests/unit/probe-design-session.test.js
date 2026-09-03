@@ -4,9 +4,11 @@
 // count, and it's honest by construction." A budget menu built on invented numbers
 // lies, and it lies in one direction: promising a professor coverage his time does
 // not buy. So every number comes from THIS carve, and the per-unit minutes are
-// MEASURED — 3.5 for a Gap-Finder touch, 5.6 per Prober seed, from 51 recorded scans
-// (shared-todo #347). Scott's own ledger assumed ~3 and ~10-15; the Prober figure was
-// off by half.
+// MEASURED, and at the 75th PERCENTILE rather than the median (Taylor ruled
+// 2026-09-01) — 4.7 for a Gap-Finder touch, 7.5 per Prober seed (shared-todo #347).
+// The median is the wrong statistic for the decision being made: a professor sizing a
+// class period needs "most of the class finishes by here", and quoting the middle
+// means half his students run over in a room with a bell.
 //
 // AND THE DISPLAY NEVER SHOWS JSON. propose_scan is machinery. Showing it would turn
 // the confirm step into a review of a data structure instead of a decision about a
@@ -62,15 +64,34 @@ test('the design phases do not collide with the old probe flow', () => {
 test('the menu is built from THIS carve, at measured minutes', () => {
   const menu = budgetMenu(12, 'gapfinder');
   assert.deepEqual(menu.map((t) => t.principles_in_scan), [3, 6, 12]);
-  // 3.5 min per Gap-Finder touch, measured over 27 scans.
-  assert.deepEqual(menu.map((t) => t.minutes_estimate), [11, 21, 42]);
+  // 4.7 min per Gap-Finder touch — the 75th PERCENTILE, not the median (Taylor ruled
+  // 2026-09-01). A professor sizing a class period needs "most of the class finishes
+  // by here", not "half of it does"; the median would have understated a typical
+  // session by ~60% in a room with a bell.
+  assert.deepEqual(menu.map((t) => t.minutes_estimate), [14, 28, 56]);
+});
+
+test('the minutes are the p75, not the p50 — the ruling, pinned', () => {
+  // The number most likely to be "corrected" back to a median by someone reading the
+  // percentile table and reaching for the middle column.
+  const { MINUTES_PER_UNIT } = require('../../lib/probe-design-session.js');
+  assert.equal(MINUTES_PER_UNIT.gapfinder, 4.7, 'p75, measured; the median was 2.9');
+  assert.equal(MINUTES_PER_UNIT.prober, 7.5, 'p75, measured; the median was 5.6');
+});
+
+test('the menu is worded as MOST STUDENTS, not as a precise estimate', () => {
+  // The wording carries as much as the number. "About 15 minutes" gets a 15-minute
+  // block planned around it; "most students finish within 15" gets planned right.
+  const ctx = buildIntakeContext(CARVE(12));
+  assert.ok(/most students finish/i.test(ctx));
+  assert.ok(/do not present them as precise/i.test(ctx));
 });
 
 test('the Prober menu is slower per unit than the Gap-Finder menu', () => {
   const g = budgetMenu(12, 'gapfinder');
   const p = budgetMenu(12, 'prober');
   assert.ok(p[2].minutes_estimate > g[2].minutes_estimate);
-  assert.equal(MINUTES_PER_UNIT.prober, 5.6);
+  assert.equal(MINUTES_PER_UNIT.prober, 7.5);
 });
 
 test('duplicate tiers are collapsed — one choice must not wear three names', () => {
@@ -112,7 +133,7 @@ test('the Intake gets the menu PRE-COMPUTED, not the arithmetic', () => {
   // A model doing arithmetic on a professor's time budget mid-conversation produces
   // a number nobody can audit afterwards.
   const ctx = buildIntakeContext(CARVE(12));
-  assert.ok(/11 minutes reaches 3 of 12/.test(ctx));
+  assert.ok(/most students finish 3 of 12 within 14 minutes/.test(ctx));
   assert.ok(/do not invent others/i.test(ctx));
 });
 

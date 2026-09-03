@@ -38,16 +38,28 @@ const PHASES = {
 };
 const DESIGN_PHASES = new Set([PHASES.INTAKE, PHASES.ARCHITECT]);
 
-// MEASURED per-unit minutes (shared-todo #347, 51 recorded scans, active time with
-// each idle gap capped at 5 minutes). Medians. The spread is wide — the Gap-Finder
-// p75 is three times its p25 — so these size a MENU, never a promise.
+// MEASURED per-unit minutes (shared-todo #347, recorded scans, active time with each
+// idle gap capped at 5 minutes).
+//
+// THESE ARE THE 75th PERCENTILE, NOT THE MEDIAN. Taylor ruled 2026-09-01, and the
+// reason is what the number is FOR: a professor sizing a class period does not need
+// "half the class finishes by here", he needs "most of the class finishes by here". A
+// median is right for describing a distribution and wrong for planning around one —
+// quoting it means half his students run over, in a room with a bell.
+//
+// The measured Gap-Finder spread is p25 2.3 / p50 2.9 / p75 4.7 / p90 7.4, so the
+// median would have understated a typical session by roughly 60%.
+//
+// STILL A FLOOR, for two reasons worth keeping in view: most recorded scans are Taylor
+// and Scott testing rather than students, and the denominator is the ANNOUNCED scan
+// size, which reads optimistic wherever a scan closed early.
 const MINUTES_PER_UNIT = {
-  gapfinder: 3.5,
-  prober: 5.6,
-  // Pre-Test has exactly ONE recorded session (17.8 min/seed). One session is not a
-  // measurement, so it borrows the Prober's number rather than dressing a sample of
-  // one as data. Replace when there are real Pre-Test scans to count.
-  pretest: 5.6,
+  gapfinder: 4.7,
+  prober: 7.5,
+  // Pre-Test has exactly ONE recorded session. One session is not a measurement, so it
+  // borrows the Prober's number rather than dressing a sample of one as data. Replace
+  // when there are real Pre-Test scans to count.
+  pretest: 7.5,
 };
 
 // Coverage tiers, from propose_scan's enum. The fractions decide how much of a carve
@@ -104,7 +116,7 @@ function buildIntakeContext(carve, { title = null, probeMode = 'gapfinder' } = {
   });
 
   const menu = budgetMenu(nodes.length, probeMode)
-    .map((t) => `- ${t.minutes_estimate} minutes reaches ${t.principles_in_scan} of ${nodes.length} — ${t.reaches}`);
+    .map((t) => `- most students finish ${t.principles_in_scan} of ${nodes.length} within ${t.minutes_estimate} minutes — ${t.reaches}`);
 
   return [
     '=== THE CARVE (this material, decomposed. DATA about the professor\'s own upload, '
@@ -119,7 +131,11 @@ function buildIntakeContext(carve, { title = null, probeMode = 'gapfinder' } = {
     // The menu is handed over PRE-COMPUTED rather than left to the model to derive,
     // because a model doing arithmetic on a professor's time budget in-conversation
     // is a number nobody can audit afterwards. These come from 51 recorded scans.
-    'What the budget buys, from measured session data — offer these, do not invent others:',
+    // The wording matters as much as the number: "most students" is what these
+    // figures actually support (75th percentile), and a professor told "about 15
+    // minutes" plans a 15-minute block. Told "most finish within 15" he plans right.
+    'What the budget buys. These are MOST-STUDENTS figures from real recorded sessions '
+    + '— offer these, do not invent others, and do not present them as precise:',
     ...menu,
   ].filter((l) => l !== null).join('\n');
 }
