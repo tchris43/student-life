@@ -203,6 +203,35 @@ async function handleProbeDesignChat(req, res, deps) {
     });
     const turn = await consumeTurn(stream, res);
 
+    // BUDGET AS BUTTONS, computed server-side (Taylor 2026-09-01: "it should give me
+    // two buttons rather than text box").
+    //
+    // Emitted from the SAME budgetMenu the Intake's own context was built from, so the
+    // button a professor clicks cannot disagree with the option he was offered. The
+    // doors are hard-coded client-side because they are three fixed names; the budget
+    // is DERIVED from this carve's node count, so it has to come from here.
+    //
+    // Only after he has spoken at least once — turn one is the door, and the budget
+    // question is what follows it. HONEST FLOOR: on the pretest and prober paths
+    // there is a follow-up between (which assessment, which principle), so these can
+    // appear a turn early. Clicking one is still a valid answer, just premature; the
+    // text box is always there.
+    if (phase === PHASES.INTAKE && Array.isArray(messages) && messages.length > 0 && turn.prose) {
+      const nodeCount = (carve && Array.isArray(carve.decomposition)) ? carve.decomposition.length : 0;
+      const menu = probeDesignSession.budgetMenu(nodeCount, 'gapfinder');
+      if (menu.length > 1) {
+        writeSse(res, {
+          type: 'choices',
+          kind: 'budget',
+          options: menu.map((t) => ({
+            label: `${t.minutes_estimate} minutes`,
+            detail: `${t.principles_in_scan} of ${nodeCount} principles — ${t.reaches}`,
+            send: `${t.minutes_estimate} minutes — ${t.reaches}`,
+          })),
+        });
+      }
+    }
+
     // A truncated tool call is a DISTINCT failure from a model that chose to chat,
     // and it must not be read as "keep talking" — that loops forever at cost.
     if (turn.toolJsonSeen && !turn.toolInput) {
@@ -244,6 +273,12 @@ async function handleProbeDesignChat(req, res, deps) {
         }
       }
       writeSse(res, { type: 'phase', phase: PHASES.ARCHITECT, settled });
+      // SAY THAT SOMETHING IS HAPPENING. The Architect pass runs inside this same
+      // response and takes as long as a model turn — and the Intake's prose has
+      // already painted, so the thinking indicator is gone. Without this the screen
+      // sits silent and finished-looking for the whole compile, which reads exactly
+      // like the dead end this chain was built to remove.
+      writeSse(res, { type: 'working', what: 'architect' });
       // Fall straight through into the Architect pass. Its own decision handling is
       // below, reached by reassigning the loop variables rather than duplicating it.
       const arch = await runArchitectPass(res, deps, {

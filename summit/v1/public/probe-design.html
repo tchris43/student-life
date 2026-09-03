@@ -237,30 +237,40 @@
     // belong to the first turn by construction. Follow-ups (which assessment, which
     // principle) stay in conversation, because those are open questions, not a choice
     // among three.
-    let doorsShown = false;
-    function offerChoices() {
-      if (doorsShown) return;
-      doorsShown = true;
-      const found = DOORS;
+    // renderChoiceButtons — one renderer for every "pick one of these" moment. The
+    // doors are three fixed names and live in the client; the budget is DERIVED from
+    // the carve and arrives from the server, so the two cannot share a source — but
+    // they share this, so they cannot drift in LOOK or in behaviour.
+    function renderChoiceButtons(options) {
       const wrap = document.createElement('div');
       wrap.className = 'dz-choices';
-      found.forEach(function (d) {
+      options.forEach(function (o) {
         const b = document.createElement('button');
         b.type = 'button'; b.className = 'dz-choice';
-        const t = document.createElement('span'); t.className = 't'; t.textContent = d[1];
-        const sub = document.createElement('span'); sub.className = 'd'; sub.textContent = d[2];
-        b.appendChild(t); b.appendChild(sub);
+        const t = document.createElement('span'); t.className = 't'; t.textContent = o.label;
+        const d = document.createElement('span'); d.className = 'd'; d.textContent = o.detail;
+        b.appendChild(t); b.appendChild(d);
         b.addEventListener('click', function () {
-          // Send it as the professor's own words, then retire the buttons — leaving
-          // them live would let a second click arrive mid-turn and answer twice.
+          // Retire the whole group before sending. Leaving them live lets a second
+          // click land mid-turn and answer the same question twice.
           wrap.remove();
-          $('input').value = d[1];
+          $('input').value = o.send;
           $('send').click();
         });
         wrap.appendChild(b);
       });
       $('thread').appendChild(wrap);
       wrap.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    }
+
+    let doorsShown = false;
+    let pendingChoices = null;
+    function offerChoices() {
+      if (doorsShown) return;
+      doorsShown = true;
+      renderChoiceButtons(DOORS.map(function (d) {
+        return { label: d[1], detail: d[2], send: d[1] };
+      }));
     }
 
     function setBusy(v) {
@@ -274,7 +284,7 @@
       if (busy) return;
       setBusy(true);
       showConfirm(false);
-      const bubble = thinking();
+      let bubble = thinking();
       let painted = '';
       try {
         const res = await window.authedFetch('/api/chat', {
@@ -308,6 +318,25 @@
               if (!painted) bubble.textContent = '';
               painted += evt.text;
               bubble.textContent = painted;
+            } else if (evt.type === 'working') {
+              // The Intake is done and the Architect is compiling INSIDE this same
+              // response. Close off what has been painted so far and put a fresh
+              // indicator up — otherwise the screen sits silent and finished-looking
+              // for the length of a model turn.
+              if (painted) {
+                renderMarkdown(bubble, painted);
+                messages.push({ role: 'assistant', content: painted });
+                painted = '';
+              } else if (bubble.parentNode) {
+                bubble.remove();
+              }
+              add('sys', 'Putting the scan together — this takes a moment.');
+              bubble = thinking();
+            } else if (evt.type === 'choices') {
+              // Buffered, not rendered here: the event arrives before the turn's
+              // prose is painted, and drawing the buttons now would put them above
+              // the question they answer.
+              pendingChoices = evt.options || null;
             } else if (evt.type === 'phase') {
               // Intake settled. Nothing to say — the Architect speaks next, and
               // announcing a phase change would be narrating our own machinery.
@@ -346,14 +375,18 @@
             }
           }
         }
-        if (painted) {
+        if (painted && pendingChoices) {
+          renderMarkdown(bubble, painted);
+          renderChoiceButtons(pendingChoices);
+          pendingChoices = null;
+          messages.push({ role: 'assistant', content: painted });
+        } else if (painted) {
           // Render the FINISHED turn as markdown. Painting per-delta would flash a
           // half-arrived '**' as literal asterisks; probe.html made the same call.
           renderMarkdown(bubble, painted);
           offerChoices();
-        }
-        if (painted) messages.push({ role: 'assistant', content: painted });
-        else if (bubble.parentNode) bubble.remove();
+          messages.push({ role: 'assistant', content: painted });
+        } else if (bubble.parentNode) { bubble.remove(); }
       } catch (e) {
         if (bubble.parentNode) bubble.remove();
         add('err', 'Lost the connection. Your place is saved — reload to pick it up.');
