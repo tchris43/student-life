@@ -201,16 +201,23 @@ required.
 
 **Post-incident.** Root-cause review, with a tracked remediation item filed and closed.
 
+
+
 ---
 
-## 7. Known limitations
+## 7. Changes to what is described here
 
-Stated deliberately rather than left for the assessment to surface:
+This document describes Summit as of **2026-09-04**. Two kinds of change would make it
+inaccurate, and we will tell the CES Security Operations Center before either takes effect in
+a BYU course:
 
-1. **No SOC 2.** Christensen Harker LLC is a two-person company and does not hold a SOC 2
-   report. Our subprocessors do.
-2. **No institutional SSO.** Authentication is vendor-managed email and password.
-3. **No automated PII detection or redaction** in conversation or uploaded content. See §1.
-4. **Zero Data Retention is not enabled** with Anthropic. See §5.
-5. **Account deletion is operator-run**, on request to support@summitproficiency.com, not a
-   self-service control in the interface. Per-session deletion is self-service.
+- **A new subprocessor**, or an existing one receiving a category of data it does not receive
+  today. The table in §2 is exhaustive as written — including the statement that Summit uses
+  no analytics vendor.
+- **A new category of data collected from students**, or a new path by which a person can read
+  student conversations.
+
+Ordinary product work — new question types, scoring changes, interface changes, or additional
+quality metrics computed from data already described in §1 — does not change this document,
+and we would not expect it to require re-review. If that expectation is wrong, we would rather
+hear it now than assume it.
