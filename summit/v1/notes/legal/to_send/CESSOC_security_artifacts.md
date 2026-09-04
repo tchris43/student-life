@@ -141,17 +141,34 @@ Summit uses the Anthropic Claude API under Anthropic's Commercial Terms of Servi
   Anthropic's models without express permission.
 - **Data Processing Addendum.** Anthropic's DPA, incorporating Standard Contractual Clauses,
   is part of the Commercial Terms.
-- **Retention.** Summit does **not** currently have Zero Data Retention enabled. ZDR is
-  available to commercial customers on request and Summit qualifies for it; whether to
-  enable it is an open decision. We would rather state the current position than the
-  intended one. Under standard retention, content flagged by trust-and-safety systems or
-  subject to legal hold may be retained for up to two years.
-- **Anthropic's own compliance posture,** including its SOC 2 report and subprocessor list,
-  is published on the Anthropic Trust Center.
+- **Retention — conversation content is not retained by default.** Anthropic's published
+  API data-retention policy states that prompts and model outputs are not retained at rest
+  by default on the Claude API, and that only what is technically necessary for a feature
+  to function is stored. The exception is a designated set of "Covered Models" requiring
+  30-day retention; **Summit does not use any of them.**
+- **Zero Data Retention is a separate, formal arrangement, and Summit does not have it.**
+  ZDR is requested through Anthropic sales and enabled per organization. It is available to
+  commercial customers and Summit would qualify; whether to pursue it is an open decision.
+  We state the current position rather than the intended one. Note that ZDR is a
+  contractual guarantee on top of the default behavior described above — its absence does
+  not mean conversation content is being stored.
+- **Retention regardless of arrangement.** Content flagged by Anthropic's automated
+  trust-and-safety systems, or subject to a legal hold, may be retained for up to **two
+  years**. This applies even to organizations that hold ZDR.
+- **Anthropic's own compliance posture,** including its SOC 2 report, is published on the
+  Anthropic Trust Center. Anthropic's subprocessor list is published separately.
 
-*[BEFORE SENDING: attach or link Anthropic's Commercial Terms, the DPA, the Trust Center,
-and the API data-retention documentation. Verify each URL resolves — do not paste an
-unchecked link into a security assessment.]*
+### Reference links — all verified to resolve on 2026-09-04
+
+| Document | URL | Verified |
+|---|---|---|
+| Commercial Terms of Service | https://www.anthropic.com/legal/commercial-terms | ✅ Effective 2025-06-17; states Anthropic may not train models on Customer Content |
+| Data Processing Addendum | https://www.anthropic.com/legal/data-processing-addendum | ✅ Effective 2025-02-24; incorporates SCC Modules Two and Three |
+| Subprocessor list | https://www.anthropic.com/subprocessors | Cited by Schedule 4 of the DPA |
+| API and data retention | https://platform.claude.com/docs/en/manage-claude/api-and-data-retention | ✅ Source for the retention statements above |
+| Trust Center | https://trust.anthropic.com | ✅ Resolves; SOC 2 and compliance reports are requested there |
+
+*The `/legal/commercial-dpa` path returns 404 — use `/legal/data-processing-addendum`.*
 
 ---
 

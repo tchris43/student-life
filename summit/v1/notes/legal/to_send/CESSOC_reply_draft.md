@@ -42,10 +42,14 @@ uploaded material for the life of the account, individually deletable by the stu
 time; logs and telemetry 30 days; backups on a 30-day rolling window; payment references
 7 years for statutory reasons.
 
-On the Anthropic side, conversation content is subject to Anthropic's standard commercial
-retention. We do not currently have Zero Data Retention enabled. It is available to
-commercial customers on request and we qualify for it; whether we enable it is an open
-decision on our side, and I would rather tell you the current state than the intended one.
+On the Anthropic side: their published API retention policy states that prompts and model
+outputs are **not retained at rest by default**, and that only what a feature technically
+requires is stored. A designated set of models does require 30-day retention — Summit uses
+none of them. We do not hold a formal Zero Data Retention arrangement; it is available on
+request and we would qualify, and whether to pursue it is an open decision on our side. I
+would rather give you the current position than the intended one. Independently of any
+arrangement, content flagged by Anthropic's trust-and-safety systems or under legal hold may
+be retained up to two years. Links are in the attached artifacts document.
 
 **4. Where is the application and data hosted?**
 
