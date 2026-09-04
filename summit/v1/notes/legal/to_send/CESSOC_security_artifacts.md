@@ -17,7 +17,7 @@ no grade. Students create accounts directly with Summit and participate voluntar
 
 ### What Summit stores
 
-Held in Supabase (database, authentication, file storage):
+Held in Supabase (Postgres database and authentication). Summit uses no object-storage bucket — uploaded material is stored as text in database rows:
 
 - Account record and email address, and the sign-in identity
 - Conversation transcripts from diagnostic sessions
@@ -67,7 +67,7 @@ sees raw conversation transcripts, and never sees another instructor's material 
 ### Hosting
 
 - **Application and compute:** Render — Oregon, United States
-- **Database, authentication, file storage:** Supabase on AWS **us-west-2**, United States
+- **Database and authentication:** Supabase on AWS **us-west-2**, United States
 - **Payments:** Stripe
 
 ### Internal access
@@ -95,7 +95,7 @@ as a disclosed condition of the beta rather than as opt-in consent, because that
 | Subprocessor | Role | Data it receives |
 |---|---|---|
 | **Anthropic** | LLM generating tutoring output | Conversation and session study material. **No direct identifiers** — no name, email, or account ID |
-| **Supabase** | Database, authentication, file storage, transactional email | All stored account and session data |
+| **Supabase** | Postgres database, authentication, transactional email | All stored account and session data |
 | **Render** | Application hosting and compute | Data in transit during request handling |
 | **Stripe** | Payment processing | Payment method and transaction data |
 | **Resend** | Signup-alert email to the founders | The email address and free-text note from the interest-signup form only. No session content, transcript, or score |
@@ -117,7 +117,7 @@ authentication uses Supabase session storage.
 | Payment references | **7 years** | Statutory period |
 | Consent and terms-acceptance records | As long as needed to evidence consent | — |
 | Application logs | **30 days** | Rolling expiry at the hosting provider |
-| Usage telemetry (per-call token counts and model, keyed to a session, carrying no name, email, or content) | **Retained** — no expiry job today | Removed with the session on account deletion |
+| Usage telemetry (per-call token counts, latency, and model name, tagged with a session id and carrying no name, email, account identifier, or content) | **Retained** — no expiry job today | **Not removed by account deletion.** The rows survive carrying a session id that no longer resolves to anything, which leaves them de-identified rather than deleted |
 | Backups | **30-day** rolling window | Overwritten on cycle |
 | Content held by Anthropic | Anthropic's standard commercial retention | See §5 |
 
@@ -138,9 +138,12 @@ cascades from those rows. The authentication record is de-identified rather than
 that the seven-year Stripe payment trail required for statutory purposes survives; the account
 is left scrubbed and unable to authenticate.
 
-Two things are deliberately kept and are worth stating. Redeemed access codes are retained as
-financial artifacts with the redeemer unlinked. Per-call usage telemetry rows lose their parent
-session and carry no name, email, or conversation content.
+Two things are kept, and both are worth stating plainly. Redeemed access codes are retained as
+financial artifacts with the redeemer unlinked. Per-call usage telemetry rows are **not** part
+of the deletion routine: they survive holding a session id that no longer resolves, along with
+token counts, latency, and a model name. They contain no name, email, account identifier, or
+conversation content, so what remains is de-identified rather than personal — but it is not
+deleted, and we would rather say so than let "we delete everything" stand unqualified.
 
 Deletion takes effect immediately. Backup copies age out on the existing 30-day cycle.
 

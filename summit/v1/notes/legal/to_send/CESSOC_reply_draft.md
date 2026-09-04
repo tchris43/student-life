@@ -41,8 +41,10 @@ uploaded material for the life of the account, individually deletable by the stu
 time; application logs 30 days; backups on a 30-day rolling window; payment references
 7 years for statutory reasons. One correction to make in advance rather than have you find
 it: per-call usage telemetry — token counts and which model ran, tied to a session and
-carrying no name, email, or conversation content — has no expiry job today and goes back to
-May. It is removed with the session when an account is deleted.
+carrying no name, email, account identifier, or conversation content — has no expiry job today
+and goes back to May, and it is **not** removed by account deletion. Those rows survive holding
+a session id that no longer resolves to anything, which leaves them de-identified rather than
+deleted. I would rather tell you that than let "we delete everything" stand unqualified.
 
 On the Anthropic side: their published API retention policy states that prompts and model
 outputs are **not retained at rest by default**, and that only what a feature technically

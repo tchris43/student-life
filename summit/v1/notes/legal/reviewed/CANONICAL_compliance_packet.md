@@ -134,7 +134,7 @@ in the table above.*
 | Payment references | 7 years | Statutory period |
 | Consent and terms-acceptance records | As long as needed to evidence consent | — |
 | Application logs | **30 days** | Rolling expiry at the provider |
-| Usage telemetry (`token_usage`) | **No expiry job exists.** CORRECTED 2026-09-04: 18,721 rows going back to 2026-05-06. Rows carry `session_id`, token counts and a model name — no name, email, or conversation content — and are removed with the session on account deletion. | Account deletion |
+| Usage telemetry (`token_usage`) | **No expiry job exists, and account deletion does not touch it.** CORRECTED 2026-09-04: 18,721 rows back to 2026-05-06. The table has **no foreign key at all** and appears in none of `deleteAccount`'s lists, so rows survive holding a `session_id` that no longer resolves. They carry token counts, latency, `cost_usd` and a model name — no name, email, account id, or content — so the residue is de-identified, not personal. ⚠️ **Adding a `user_id` here (the full-attribution idea) would make an indefinitely-retained table directly user-linked AND would outlive account deletion; wire it into `deleteAccount` in the same change.** | Nothing today |
 | Backups | **30-day** rolling window | Overwritten on cycle |
 | On Anthropic's side | Per Anthropic's standard retention — **we do not have ZDR**; flagged or held content up to 2 years | — |
 
