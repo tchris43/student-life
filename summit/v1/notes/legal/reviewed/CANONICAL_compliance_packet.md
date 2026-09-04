@@ -130,10 +130,11 @@ in the table above.*
 | Account and profile | Life of account + **30 days** after closure | Account deletion request |
 | Session transcripts | Life of account; individually removable | Learner deletes the scan, or account closure |
 | Uploaded study material | Until the project or account is deleted | Project or account deletion |
-| Scores, gap reports, learner memory | Life of account; memory gated on `consent_memory` | Consent withdrawal or closure |
+| Scores, gap reports, learner memory | Life of account; memory gated on `consent_memory` | **Account closure only.** CORRECTED 2026-09-04: withdrawing research consent flips `profiles.consent_research` and deletes nothing — `db.setConsent` updates the flag and no row is removed. The effect is real (the consent-filtered research views stop returning the rows immediately) but it is NOT deletion, and this table claimed it was. |
 | Payment references | 7 years | Statutory period |
 | Consent and terms-acceptance records | As long as needed to evidence consent | — |
-| Logs and telemetry | **30 days** | Rolling expiry |
+| Application logs | **30 days** | Rolling expiry at the provider |
+| Usage telemetry (`token_usage`) | **No expiry job exists.** CORRECTED 2026-09-04: 18,721 rows going back to 2026-05-06. Rows carry `session_id`, token counts and a model name — no name, email, or conversation content — and are removed with the session on account deletion. | Account deletion |
 | Backups | **30-day** rolling window | Overwritten on cycle |
 | On Anthropic's side | Per Anthropic's standard retention — **we do not have ZDR**; flagged or held content up to 2 years | — |
 
@@ -152,8 +153,16 @@ in the table above.*
     Stripe `payment_intent_id` trail this table retains for 7 years. §8's "delete or
     de-identify" wording covers this; the row survives scrubbed, banned, and
     unable to authenticate. Consequence worth knowing: **no auth.users cascade ever
-    fires**, so all 26 content tables are deleted explicitly and the list is keyed
+    fires**, so content tables are deleted EXPLICITLY, keyed
     by name.
+  - ⚠ **The "26 tables" figure was never reproducible and has been removed from every
+    outbound document (2026-09-04).** The explicit delete lists — `ACCOUNT_USER_SCOPED_DELETES`,
+    `ACCOUNT_SESSION_ORPHAN_TABLES`, `ACCOUNT_USER_ORPHAN_TABLES`, `ACCOUNT_EMAIL_KEYED_TABLES`,
+    plus the `bypass_codes` unlink — name about **nineteen** tables. The remaining coverage comes
+    from database cascades: `messages` and `scores` cascade from `sessions`; `project_gap_state`,
+    `project_source_files` and `canonical_nodes` from `projects`. Total coverage is plausibly near
+    26, but nobody could reproduce the number from the code, so describe the mechanism instead of
+    quoting a count.
   - **Verified** by `tests/unit/account-deletion-db.test.js` — seeds a user across
     every affected table, deletes, asserts each is empty, and asserts the retained
     set survives. Both counter-examples proven red (dropping `learner_style_nodes`,

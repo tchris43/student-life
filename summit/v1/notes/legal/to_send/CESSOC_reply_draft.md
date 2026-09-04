@@ -139,6 +139,22 @@ Summit measures is itself graded, and results carry no academic consequence.
    vendor our size — is a completed assessment plus these artifacts the substitute at this
    scale, or is there an interim attestation you would want to see?
 
+**Two things I expect to build, so you can tell me now whether either needs re-review.**
+Both are small and neither adds a vendor, but I would rather have your read than guess:
+
+1. **Additional quality metrics** — measures of how well a scan is working, computed from the
+   session data already described in the attached document. No new collection, no new
+   recipient.
+2. **An in-product way for students to send us feedback** — a text box whose contents are
+   stored in our own Supabase database and read only by the two of us. It would be a new
+   category of student-authored text, which is why I am raising it rather than assuming.
+
+My working assumption is that neither requires re-review, because neither introduces a
+subprocessor or a new recipient of student data. A third-party analytics or feedback service
+would be a different matter, and the attached document commits us to telling you before
+anything like that lands. If you would rather see either of these when they are built, say so
+and I will send them.
+
 **One forward-looking question, so I can plan rather than surprise you later.** 
 
 If a faculty member later wanted to require completion of a scan
