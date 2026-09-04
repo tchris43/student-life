@@ -572,8 +572,12 @@ async function deleteSession(sessionId) {
 // make the delete button a promise we don't keep.
 //
 // DELIBERATELY NOT PURGED, and each for a reason:
-//   token_usage           — metering only. No user_id, no content, and it is the
-//                           cost number the pilot is measured on.
+//   token_usage           — metering only. No learner content, and it is the cost
+//                           number the pilot is measured on. Its rows are NOT
+//                           removed, but they ARE de-identified: migration 100
+//                           added user_id (for the subscription spend cap), so
+//                           deleteAccount now nulls both user_id and session_id.
+//                           The measurements survive; the identifiers do not.
 //   credit_refunds_owed   — financial audit row; its FK already SET NULLs.
 //   empty_turn_diagnostics, experiment_events — FK'd, already SET NULL. The first
 //                           holds no learner text; the second keeps its own user_id
@@ -688,7 +692,10 @@ const ACCOUNT_RETAINED_TABLES = {
   code_redemptions:        'credit grant audit trail — financial record',
   credit_refunds_owed:     'financial audit; its session_id SET NULLs when the session goes',
   processed_stripe_events: 'webhook idempotency ledger; holds no user column at all',
-  token_usage:             'cost metering — no learner content, no user_id, and it is the pilot cost number',
+  // Retained as ROWS, but de-identified on delete — see the block in deleteAccount.
+  // The 'no user_id' claim this entry used to make stopped being true at migration
+  // 100, which added the column for the subscription spend cap.
+  token_usage:             'cost metering — no learner content; rows are RETAINED but user_id and session_id are nulled on account deletion, so they survive de-identified. The pilot cost number.',
   terms_acceptances:       'evidence of consent — packet §4 keeps these "as long as needed to evidence consent"',
   prompt_drafts:           'Taylor/Scott authored prompts, not learner data',
   // These two survive structurally rather than by choice, and were missing from
@@ -771,6 +778,21 @@ async function deleteAccount({ userId, dryRun = false }) {
       if (error) failures.push('bypass_codes: ' + error.message);
       else counts.bypass_codes_to_unlink = count || 0;
     }
+    // token_usage is DE-IDENTIFIED rather than deleted, so it is previewed under
+    // its own key — reporting it beside the deletes would tell the operator rows
+    // are about to be destroyed when they are being unlinked.
+    {
+      let n = 0;
+      const { count: byUser, error: e1 } = await client
+        .from('token_usage').select('*', { count: 'exact', head: true }).eq('user_id', userId);
+      if (e1) failures.push('token_usage(user): ' + e1.message); else n += byUser || 0;
+      if (sessionIds.length) {
+        const { count: bySession, error: e2 } = await client
+          .from('token_usage').select('*', { count: 'exact', head: true }).in('session_id', sessionIds);
+        if (e2) failures.push('token_usage(session): ' + e2.message); else n += bySession || 0;
+      }
+      counts.token_usage_to_deidentify = n;
+    }
     // STOP-AND-THINK signal, not just a number: deleting an instructor's course
     // cascades OTHER students' enrollments. The operator gets an explicit flag.
     const instructorWarning = (counts.courses || 0) > 0
@@ -786,6 +808,41 @@ async function deleteAccount({ userId, dryRun = false }) {
       const { error } = await client.from(table).delete().in('session_id', sessionIds);
       if (error) { failures.push(table + '(session): ' + error.message); }
     }
+  }
+
+  // TOKEN_USAGE IS DE-IDENTIFIED, NOT DELETED (Taylor ruled 2026-09-04).
+  //
+  // Until migration 100 this table held no account identifier at all, which is
+  // why it sits in ACCOUNT_RETAINED_TABLES and why Summit was able to tell BYU
+  // CES SOC that the telemetry carries none. Migration 100 added user_id so
+  // session-less carve spend could count against the subscription cap — and that
+  // turned a de-identified table into an identified one.
+  //
+  // Deleting the rows would satisfy privacy but destroy the pilot's cost history:
+  // this table IS the cost number ($1.04/session, $0.445/carve came from it), and
+  // a departing user's spend still belongs in the aggregate. So the IDENTIFIERS
+  // go and the measurements stay — the same trade migration 096 makes at the auth
+  // row, applied here.
+  //
+  // BOTH ATTRIBUTION PATHS MUST BE COVERED or the purge is partial:
+  //   - user_id     — set directly on session-less calls (the headless carve)
+  //   - session_id  — how every conversational call is attributed
+  // There is NO foreign key on either column (see the schema note above), so
+  // nothing does this automatically, and the session_id sweep MUST run here,
+  // before the sessions delete removes the ids it needs.
+  //
+  // AUDIT: failures are recorded, not thrown. A failure here leaves an identifier
+  // behind, so it must make `complete` false — which it does, since any entry in
+  // `failures` does. Never let this report a finished purge.
+  if (sessionIds.length) {
+    const { error } = await client
+      .from('token_usage').update({ session_id: null }).in('session_id', sessionIds);
+    if (error) failures.push('token_usage(session): ' + error.message);
+  }
+  {
+    const { error } = await client
+      .from('token_usage').update({ user_id: null }).eq('user_id', userId);
+    if (error) failures.push('token_usage(user): ' + error.message);
   }
   for (const table of ACCOUNT_USER_ORPHAN_TABLES) {
     const { error } = await client.from(table).delete().eq('user_id', userId);
