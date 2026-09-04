@@ -1709,6 +1709,10 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
     tokenUsage.recordFromResponse(response, {
       endpoint: options.endpoint,
       sessionId: isValidSessionId(options.sessionId) ? options.sessionId : null,
+      // Migration 100: forwarded for EVERY caller, so a session-less call site
+      // (the headless carve) counts against its owner's spend cap. Callers with
+      // a session leave it undefined and are attributed through the join.
+      userId: options.userId || null,
       latencyMs: Date.now() - startedAt,
       fallbackModel: model,
     });

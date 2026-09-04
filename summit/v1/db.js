@@ -940,6 +940,9 @@ async function _writeTokenUsage(row) {
   const client = getClient();
   const { error } = await client.from('token_usage').insert({
     session_id: row.sessionId,
+    // Migration 100: direct attribution for session-less calls. NULL means
+    // "attribute via session_id", NOT "ownerless".
+    user_id: row.userId == null ? null : row.userId,
     endpoint: row.endpoint,
     model: row.model,
     input_tokens: row.inputTokens,
