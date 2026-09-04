@@ -67,10 +67,6 @@ sees raw conversation transcripts, and never sees another instructor's material 
 
 ### Internal access
 
-*[PENDING — see the note in the accompanying draft reply. Final wording depends on
-confirming whether Scott Harker retains a privileged project credential alongside the
-restricted research connection. Do not send this document until this paragraph is settled.]*
-
 Administrative access is limited to the two founders of Christensen Harker LLC. There are no
 employees and no contractors. Routine research access to learner data runs through
 **consent-filtered database views**: a restricted Postgres role can read only sessions,

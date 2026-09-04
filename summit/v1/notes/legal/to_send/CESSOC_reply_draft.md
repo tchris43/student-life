@@ -59,10 +59,8 @@ United States.
 
 **5. Who can access student submissions and conversations?**
 
-*[SEE FLAG 1 — one dashboard check outstanding before this is final.]*
-
-Access is limited to the two founders of Christensen Harker LLC. There are no employees and
-no contractors.
+Administrative access is limited to the two founders of Christensen Harker LLC. There are no
+employees and no contractors.
 
 Routine research access to learner data runs through consent-filtered database views. A
 restricted Postgres role can read only the sessions, scores, and learner notes belonging to
@@ -138,7 +136,21 @@ Christensen Harker LLC · support@summitproficiency.com
 
 ## FLAGS — resolve before sending
 
-**FLAG 1 — UPDATED 2026-09-04. Scott was already on the restricted connection.** He
+**FLAG 1 — CLOSED 2026-09-04. Taylor ruled: Scott stays an admin.** Q5 above is final and
+accurate as written — both founders retain administrative access, and routine research
+access runs through the consent-filtered views. No dashboard change to make.
+
+**FLAG 3 — BLOCKING. The published privacy policy still describes the deleted sharing
+ladder.** `public/legal/privacy.html` was generated 2026-08-31 12:55 and the canonical
+markdown was rewritten at 18:11 the same day; the regeneration never ran. The live page at
+summitproficiency.com/legal/privacy.html still tells students they choose their disclosure
+level before beginning and may stay anonymous. Auto-report removed both on 2026-09-01. A
+security reviewer will read that page against this reply and find them contradicting each
+other — and it is wrong for live students regardless of BYU. Regenerate with
+`node scripts/legal-md-to-html.js` before sending, and note that a legal-doc edit bumps the
+terms re-acceptance CURRENT.
+
+**Historical — FLAG 1 detail. Scott was already on the restricted connection.** He
 answered shared-todo #355 the same day: `summit-research` is live in his Claude Desktop,
 `consenting_sessions` returns 225 rows, and `sessions` comes back "permission denied for
 table sessions." No switch was needed — the handoff had in fact completed. Q5 above is
