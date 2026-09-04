@@ -673,6 +673,33 @@ const ACCOUNT_USER_SCOPED_DELETES = [
   ['experiment_events', 'user_id'],
   ['free_full_session_claims', 'user_id'],
   ['interest_signups', 'user_id'],      // carries their email
+  // DELETED, NOT RETAINED — and deliberately not in ACCOUNT_RETAINED_TABLES.
+  //
+  // Holds user_id + stripe_customer_id + stripe_subscription_id (migration 099).
+  // Until 2026-09-04 it was in NO list at all: neither purged nor deliberately
+  // kept, which is the same unclassified shape token_usage had. It leaked past
+  // the usual protection because the table DOES carry
+  // `REFERENCES auth.users(id) ON DELETE CASCADE` — but deleteAccount
+  // de-identifies the auth row rather than deleting it, so that cascade never
+  // fires and reads as protection while doing nothing.
+  //
+  // WHY DELETE RATHER THAN DE-IDENTIFY, which is what credit_grants and the auth
+  // row get. Two reasons, and the second is the real one:
+  //   1. user_id is the PRIMARY KEY (migration 099), so it cannot be nulled in
+  //      place. De-identifying would take a schema change on a live billing table.
+  //   2. This table is a CACHE, NOT A LEDGER. Migration 099 says so in its own
+  //      header: Stripe is the source of truth and this mirror exists only so the
+  //      paywall gate never makes a network call on a gated turn. Deleting it
+  //      loses nothing Stripe does not hold, and Stripe retains the payment record
+  //      for the statutory period on its own.
+  //
+  // KNOWN CONSEQUENCE, accepted (Taylor 2026-09-04): after a deletion Summit has
+  // no LOCAL record that this person ever subscribed. A subscription payment
+  // writes no credit_grants row, so unlike a credit purchase there is no local
+  // financial artifact left behind. A billing dispute is answered from Stripe.
+  // If local revenue reporting is ever wanted, the fix is to write a grant-style
+  // row at subscription time — not to retain this one.
+  ['subscriptions', 'user_id'],
   ['profiles', 'user_id'],              // consent flags, cohort, balance — last
 ];
 

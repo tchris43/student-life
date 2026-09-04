@@ -205,6 +205,12 @@ function seedRows() {
     credit_grants: [{ id: 'cg1', user_id: USER, payment_intent_id: 'pi_123' }],
     code_redemptions: [{ code: 'CODE1', user_id: USER }],
     credit_refunds_owed: [{ id: 'cr1', user_id: USER, session_id: 's1' }],
+    // migration 099. Holds user_id + two Stripe identifiers; unclassified until
+    // 2026-09-04, when it was ruled a DELETE (it is a cache of Stripe, not a ledger).
+    subscriptions: [
+      { user_id: USER,  stripe_customer_id: 'cus_me',    stripe_subscription_id: 'sub_me',    status: 'active' },
+      { user_id: OTHER, stripe_customer_id: 'cus_other', stripe_subscription_id: 'sub_other', status: 'active' },
+    ],
     token_usage: [
       // Both attribution paths, because covering only one leaves the purge partial:
       { id: 'tu1', session_id: 's1', user_id: null, input_tokens: 100 },      // conversational — via session
@@ -239,6 +245,7 @@ const MUST_BE_EMPTY = [
   ['experiment_events', 'user_id', USER],
   ['free_full_session_claims', 'user_id', USER],
   ['interest_signups', 'email', 'deleted-me@example.edu'],
+  ['subscriptions', 'user_id', USER],
   ['profiles', 'user_id', USER],
   ['generation_failures', 'user_id', USER],
   ['principle_generation', 'user_id', USER],
@@ -493,4 +500,43 @@ test('a token_usage de-identification failure makes the purge INCOMPLETE', async
     res.failures.some((f) => f.startsWith('token_usage')),
     'the failure must name the table so an operator can act on it',
   );
+});
+
+
+// =====================================================================
+// subscriptions — DELETED, and someone else's is not collateral damage
+// =====================================================================
+// Migration 099 created this table holding user_id + stripe_customer_id +
+// stripe_subscription_id, and put it in NO deletion list — neither purged nor
+// deliberately retained. Same unclassified shape token_usage had, and it hid
+// behind a REFERENCES auth.users ON DELETE CASCADE that never fires, because
+// deleteAccount de-identifies the auth row instead of deleting it.
+//
+// Ruled a DELETE rather than a de-identification (Taylor 2026-09-04): user_id is
+// the PRIMARY KEY so it cannot be nulled in place, and more importantly this table
+// is a CACHE of Stripe, not a financial ledger — migration 099 says exactly that.
+// Stripe keeps the payment record regardless.
+//
+// ADB1 already asserts the row is gone via MUST_BE_EMPTY. This adds the half a
+// sweep cannot see: that the purge is scoped, and did not take another
+// subscriber's billing row with it.
+//
+// COUNTER-EXAMPLE: remove ['subscriptions', 'user_id'] from
+// ACCOUNT_USER_SCOPED_DELETES and ADB1 goes red on a leaked user_id; widen the
+// filter to hit every row and this test goes red on the survivor.
+test('a deleted account loses its subscription, and no one else loses theirs', async () => {
+  const fake = makeFakeDb(seedRows());
+  db.__setMockClient(fake.client);
+
+  const res = await db.deleteAccount({ userId: USER });
+  assert.equal(res.complete, true, 'the purge must report complete');
+
+  const rows = fake.tables.subscriptions || [];
+  assert.equal(
+    rows.filter((r) => r.user_id === USER).length, 0,
+    'the deleted account must not keep a row holding its Stripe identifiers',
+  );
+  const survivor = rows.find((r) => r.user_id === OTHER);
+  assert.ok(survivor, "another subscriber's billing row must survive");
+  assert.equal(survivor.stripe_subscription_id, 'sub_other', 'and must be untouched');
 });
