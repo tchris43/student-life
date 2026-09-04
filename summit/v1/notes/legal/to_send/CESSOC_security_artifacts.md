@@ -43,9 +43,14 @@ user identifier is used for authentication, cost accounting, and consent lookup 
 of a prompt.
 
 **One limitation, stated plainly.** Uploaded file contents and filenames are passed into the
-prompt as-is, with no automated scrubbing or PII redaction. In this pilot **students do not
-upload files** — the instructor uploads his own lecture material, so the exposure is not open
-today. Enabling student upload would mean addressing that first.
+prompt as-is, with no automated scrubbing or PII redaction.
+
+In the diagnostic scan — the activity this pilot is about — **students upload nothing.** The
+instructor uploads his own lecture material and students only converse with the tutor. Summit
+does have one separate paid feature, outside the scan flow, that accepts a text file from the
+person using it to build a personal study deck; it has been used once, by us, in testing.
+Broadening student upload is a change we would not make without adding content filtering
+first.
 
 A student can still type identifying information into the conversation itself, and nothing
 detects it. The mitigation is disclosure, not a control: the privacy policy asks users not to

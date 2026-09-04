@@ -46,14 +46,13 @@ uploaded material for the life of the account, individually deletable by the stu
 time; application logs 30 days; backups on a 30-day rolling window; payment references
 7 years for statutory reasons.
 
-One category I want to flag rather than leave you to find in the attachment: per-call usage
+We do have per-call usage
 telemetry — one row per model call, recording token counts, latency, what
 the call cost, which model ran, and the session or account it belongs to — has **no expiry
 job**. Those rows are the cost record for the pilot and go back to May. They hold no
 conversation content. On account deletion they are **de-identified rather than deleted**: the
 account identifier and the session link are both cleared in the same routine, so what survives
-is token counts, a cost, and a model name attached to nobody. I would rather tell you that than
-let "we delete everything" stand unqualified.
+is token counts, a cost, and a model name attached to nobody.
 
 **4. Where is the application and data hosted?**
 
@@ -78,8 +77,7 @@ here: Summit is in private beta, and account creation states that sessions may b
 improve the Service. Accepting that, along with our Terms and Privacy Policy, is a condition
 of creating an account rather than a separate opt-in toggle, and the flag is set for every
 account on that basis. A student who does not want their sessions reviewed can ask us to turn
-it off, and the filtered views honor that immediately. We would rather describe it that way
-than call it opt-in consent.
+it off, and the filtered views honor that immediately.
 
 Professors see only what the attached data-flow summary describes — their own students'
 completion and gap results, never raw transcripts and never another professor's material.
@@ -100,14 +98,16 @@ affected table and asserts each is emptied.
 
 **7. What happens if students enter sensitive or personally identifiable information?**
 
-Honest answer: there is no automated detection or redaction today, and I would rather flag
-that than imply a control we do not have.
+Today we mitigate this rather than detect or redact.
 
-Two mitigations are structural rather than technical. First, **in this pilot students do not
-upload files at all** — the instructor uploads his own lecture material. File contents and
-filenames are passed into the model prompt as-is, so enabling student upload without first
-adding filtering is a change we would not make lightly; today the exposure simply is not
-open. Second, what we send to Anthropic per turn is the conversation and that session's study
+Two mitigations are structural rather than technical. First, **in the diagnostic scan — the
+activity this pilot is about — students do not upload anything.** The instructor uploads his
+own lecture material and students only converse. Summit does have one separate paid feature
+that accepts a text file from the person using it, for building their own study deck; it is
+not part of the scan flow and has been used once, by us, in testing. In both paths file
+contents and filenames are passed into the model prompt as-is, which is why broadening
+student upload is a change we would not make without adding filtering first. Second, what we
+send to Anthropic per turn is the conversation and that session's study
 material and **nothing else** — no name, no email, no account identifier. We verified this in
 code: every model call funnels through a single wrapper, the display name is persistence-only,
 and the user ID is used for authentication and never enters a prompt.
