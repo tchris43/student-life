@@ -38,8 +38,11 @@ it is disclosed on the start screen before the first question.
 Yes, and the schedule is in the attached retention policy. In summary: account and profile
 data for the life of the account plus 30 days after closure; conversation transcripts and
 uploaded material for the life of the account, individually deletable by the student at any
-time; logs and telemetry 30 days; backups on a 30-day rolling window; payment references
-7 years for statutory reasons.
+time; application logs 30 days; backups on a 30-day rolling window; payment references
+7 years for statutory reasons. One correction to make in advance rather than have you find
+it: per-call usage telemetry — token counts and which model ran, tied to a session and
+carrying no name, email, or conversation content — has no expiry job today and goes back to
+May. It is removed with the session when an account is deleted.
 
 On the Anthropic side: their published API retention policy states that prompts and model
 outputs are **not retained at rest by default**, and that only what a feature technically
@@ -84,9 +87,11 @@ completion and gap results, never raw transcripts and never another professor's 
 Yes, at two levels. A student deletes an individual scan themselves from their own report
 page; the operation is owner-scoped, so it affects only their own rows. Full account
 deletion is run by us on request to support@summitproficiency.com, which is what our
-privacy policy promises. It hard-deletes every table carrying that user's content across
-26 tables; the authentication row is de-identified rather than dropped, deliberately, so
-that the 7-year Stripe payment trail survives. The account is left scrubbed and unable to
+privacy policy promises. It deletes the user's content from every table that holds it —
+sessions with their transcripts and scores, projects and uploaded material, learner notes,
+enrollments, and the profile — by a combination of explicit per-table deletes and database
+cascades. The authentication row is de-identified rather than dropped, deliberately, so that
+the 7-year Stripe payment trail survives. The account is left scrubbed and unable to
 authenticate. Deletion is immediate and backups age out on the existing 30-day cycle. The
 procedure is documented and covered by an automated test that seeds a user across every
 affected table and asserts each is emptied.

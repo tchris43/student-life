@@ -113,10 +113,11 @@ authentication uses Supabase session storage.
 | Account and profile | Life of account, plus **30 days** after closure | Account deletion request |
 | Session transcripts | Life of account; individually deletable by the student at any time | Student deletes the scan, or account closure |
 | Uploaded study material | Until the project or account is deleted | Project or account deletion |
-| Scores, gap reports, learner notes | Life of account | Consent withdrawal or account closure |
+| Scores, gap reports, learner notes | Life of account | Account closure. *Withdrawing research consent removes this data from the research views immediately; it does not delete it.* |
 | Payment references | **7 years** | Statutory period |
 | Consent and terms-acceptance records | As long as needed to evidence consent | — |
-| Logs and telemetry | **30 days** | Rolling expiry |
+| Application logs | **30 days** | Rolling expiry at the hosting provider |
+| Usage telemetry (per-call token counts and model, keyed to a session, carrying no name, email, or content) | **Retained** — no expiry job today | Removed with the session on account deletion |
 | Backups | **30-day** rolling window | Overwritten on cycle |
 | Content held by Anthropic | Anthropic's standard commercial retention | See §5 |
 
@@ -130,10 +131,16 @@ affects zero rows.
 
 **Full account deletion.** Run by Christensen Harker LLC on request to
 support@summitproficiency.com, which is the mechanism the published privacy policy commits
-to. It hard-deletes every table carrying that user's content — 26 tables — and de-identifies
-the authentication record rather than dropping it, so that the seven-year Stripe payment
-trail required for statutory purposes survives. The account is left scrubbed and unable to
-authenticate.
+to. It deletes the user's content from every table that holds it — sessions and their
+transcripts and scores, projects and uploaded material, learner notes, enrollments, and the
+profile itself — partly by explicit per-table deletes keyed by user id and partly by database
+cascades from those rows. The authentication record is de-identified rather than dropped, so
+that the seven-year Stripe payment trail required for statutory purposes survives; the account
+is left scrubbed and unable to authenticate.
+
+Two things are deliberately kept and are worth stating. Redeemed access codes are retained as
+financial artifacts with the redeemer unlinked. Per-call usage telemetry rows lose their parent
+session and carry no name, email, or conversation content.
 
 Deletion takes effect immediately. Backup copies age out on the existing 30-day cycle.
 
