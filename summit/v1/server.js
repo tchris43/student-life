@@ -1692,10 +1692,67 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
   // special case is needed. Note Ollama has no tool_choice equivalent: a FORCED
   // tool call is a request, not a guarantee. Callers that require the tool must
   // tolerate its absence — A2's Ajv-validate-and-retry path already does.
+  // AUDIT: per-call idle timeout, OPT-IN (2026-09-04). Omitted unless the caller passes
+  // options.idleTimeoutMs, so every existing call site is byte-identical and untouched.
+  //
+  // WHY AN IDLE TIMEOUT AND NOT THE SDK's `timeout` OPTION — this distinction is the
+  // whole point, and getting it wrong looks like a fix while changing nothing:
+  //   * The SDK's request timeout defaults to 600000ms already
+  //     (BaseAnthropic.DEFAULT_TIMEOUT, client.js), so passing 10 minutes passes the
+  //     default and does nothing.
+  //   * Worse, that timer covers the FETCH ONLY. client.js's fetchWithTimeout arms
+  //     setTimeout(abort, ms) and clears it in a `finally` around `await fetch(...)` —
+  //     which resolves as soon as RESPONSE HEADERS arrive, before a single byte of the
+  //     SSE body. A stream that opens and then stalls mid-body — the 2026-09-04 shape on
+  //     project 650df0e5 — is therefore unbounded no matter what `timeout` is set to.
+  // So the watchdog has to live on the EVENTS, not on the request: every stream event
+  // resets it, and silence for idleTimeoutMs aborts the stream. That converts an
+  // indefinite hang into a named, retryable failure.
+  //
+  // AUDIT: abort() ends the underlying request, so unlike a Promise.race this does not
+  // leave a paid Opus call generating in the background while the caller retries on top
+  // of it. The rejection surfaces as APIUserAbortError.
+  const idleMs = Number.isFinite(options.idleTimeoutMs) && options.idleTimeoutMs > 0
+    ? options.idleTimeoutMs
+    : null;
   let response;
   if (options.stream === true) {
     const stream = anthropicClient.messages.stream(params);
-    response = await stream.finalMessage();
+    if (idleMs) {
+      let watchdog = null;
+      const disarm = () => { if (watchdog) clearTimeout(watchdog); watchdog = null; };
+      const arm = () => {
+        disarm();
+        watchdog = setTimeout(() => {
+          console.error(
+            `[callModelWithTool] stream idle >${idleMs}ms endpoint=${options.endpoint || tool.name}`
+            + ' — aborting',
+          );
+          try { stream.abort(); } catch (_) { /* already settled */ }
+        }, idleMs);
+        // Never hold the process open on a watchdog. Same posture as every other timer
+        // in this codebase.
+        if (typeof watchdog.unref === 'function') watchdog.unref();
+      };
+      // `streamEvent` fires for every SSE frame, including the periodic pings, so a
+      // healthy-but-slow generation keeps re-arming and is never cut short.
+      // AUDIT: if the SDK ever stops emitting this event the watchdog fires on every
+      // call — which is why it is opt-in and why its failure is retryable rather than
+      // fatal. The Ollama shim's stream() has no emitter at all, so it is skipped.
+      if (typeof stream.on === 'function') {
+        arm();
+        stream.on('streamEvent', arm);
+        try {
+          response = await stream.finalMessage();
+        } finally {
+          disarm();
+        }
+      } else {
+        response = await stream.finalMessage();
+      }
+    } else {
+      response = await stream.finalMessage();
+    }
   } else {
     response = await anthropicClient.messages.create(params);
   }
@@ -2937,6 +2994,7 @@ app.post('/api/chat', async (req, res) => {
                 reason: startProj.decomposeReason,
                 attempts: startProj.decomposeAttempts,
                 updatedAt: startProj.decomposeUpdatedAt,
+                diag: startProj.decomposeDiag,
               };
               const dstate = decomposeRunner.deriveDecomposeState(
                 startRow,
@@ -7861,6 +7919,7 @@ app.get('/api/projects/:id', requireProjectOwnership, async (req, res) => {
       reason: project.decomposeReason,
       attempts: project.decomposeAttempts,
       updatedAt: project.decomposeUpdatedAt,
+      diag: project.decomposeDiag,
     };
     project.decompose = decomposeRunner.deriveDecomposeState(
       drow,
@@ -7910,6 +7969,7 @@ app.post('/api/projects/:id/decompose/retry', requireProjectOwnership, async (re
       reason: project.decomposeReason,
       attempts: project.decomposeAttempts,
       updatedAt: project.decomposeUpdatedAt,
+      diag: project.decomposeDiag,
     },
     {
       hasSource: Array.isArray(project.sourceFiles) && project.sourceFiles.length > 0,

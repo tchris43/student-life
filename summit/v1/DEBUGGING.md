@@ -885,6 +885,25 @@ The Master-Decomposer now owns the whole structure and its payload is a HARD con
 - **Chunks are SEQUENTIAL on purpose.** Each is handed the skeleton of what earlier chunks produced, which is what lets it write `depends_on` against a chapter it never read. Do not parallelize this loop — the fix for that is a global index pass first (shared-todo #262).
 - **`validator_unwired`** means `deps.validateDecomposePayload` was missing. It fails CLOSED by design; an unvalidated carve that stores is the silent-store → approve-409 dead-end.
 
+### Reading a failed or hung carve off the row (migration 101 — 2026-09-04)
+
+`projects.decompose_diag` is the run's own account of itself. Start every carve post-mortem here, because `decompose_reason` alone is often not an observation:
+
+```sql
+select decompose_status, decompose_reason, decompose_attempts, decompose_updated_at,
+       jsonb_pretty(decompose_diag)
+from projects where id = '<project-id>';
+```
+
+- **`decompose_reason = 'process_lost'` does NOT mean the process died.** It is what the stale reaper SYNTHESIZES when a row stops moving. Read `decompose_diag.phase` for what the run was actually doing when it went quiet, and `decompose_diag.last_attempt_reason` for why the previous attempt failed.
+- **If `last_attempt_reason` is set but the status still reads `running`**: that is correct, not a bug. An attempt failed and the server is auto-retrying; AC3 says the learner must not see a retry button mid-retry, so the reason is recorded on the diagnostics only. `phase: 'backoff'` confirms it is sleeping between attempts rather than hung.
+- **If `phase` is `model` and the row has stopped updating**: the model call is where it died. `decompose_diag.hb` tells you how many 30-second heartbeats it managed first, so `hb * 30s` is roughly how far into the call it got.
+- **"Where did the five minutes go?"** — `decompose_diag.timings_ms`, per phase, cumulative across chunks, with a `total`. Measured 2026-09-04: a successful carve was 296s of which essentially all was one `model` phase (14,267 output tokens on Opus 5 ≈ 48 tok/s). If `model` dominates, the latency is generation and no amount of plumbing will move it.
+- **If a carve fails with `model_timeout`**: the model stream went silent for longer than `MODEL_STREAM_IDLE_TIMEOUT_MS` (90s) and the watchdog in `callModelWithTool` aborted it. **A missing `token_usage` row proves the call never COMPLETED, not that it was never made** — the row is written after `finalMessage()` resolves, so before the watchdog existed those two were the same picture.
+- **Do NOT "fix" a stalled stream by passing the SDK a `timeout`.** It is a no-op twice over: `BaseAnthropic.DEFAULT_TIMEOUT` is already 600000ms, and that timer is armed around the `fetch` and cleared in its `finally` (`node_modules/@anthropic-ai/sdk/client.js`, `fetchWithTimeout`) — which runs when response HEADERS arrive, before the SSE body streams. A stream that opens and then stalls is unbounded under it at any value. The only thing that reaches that shape is an idle timer on the stream's own events, which is what `options.idleTimeoutMs` installs. Pinned by `tests/unit/call-model-with-tool-streaming.test.js`.
+- **If a healthy carve gets reaped after ~2 minutes**: the short window (`STALE_RUNNING_HEARTBEAT_MS`) is firing on a row whose heartbeat stopped. Either the heartbeat timer is being cleared early, or status writes are failing — check the log for `setProjectDecomposeStatus failed`.
+- **If `decompose_diag` is always NULL and the log says `decompose_diag column absent (migration 101 not applied?)`**: that database has not run migration 101. Three call sites detect the `42703` and retry without the column — `setProjectDecomposeStatus`, `getProject`, and `getProjectDecomposeStatus` — so the symptom is "no diagnostics", never an outage. **All three guards are load-bearing and for different reasons:** the write one keeps every status write from failing silently (that function swallows its errors, so a carve would read `running` forever); `getProject` returns `null` on any error, so an unguarded read there would 404 EVERY PROJECT for every learner; and `getProjectDecomposeStatus` throws by contract, so an unguarded read there turns every gate check into a thrown error. If any of the three is removed, a pre-migration instance fails in that specific shape.
+
 ## Intake opens with the decomposition (#257 — 2026-08-10)
 
 `decomposition_summary` in the Intake's design context: `conceptual_nodes`, `leaves`, `fluency_deck` (conceptual/recall split), `arcs` (node labels in dependency order), and `links` (a COUNT, only when structured links exist). Scott's Intake prompt already declares this as YOUR INPUT and computes plan options from it at ~1 node / 12 min (`agent_master_intake.md:31`, `:59-66`).

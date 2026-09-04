@@ -79,6 +79,11 @@ const _inFlight = new Set();
 //                difference between a learner clicking retry twice and thirty times.
 const TRANSIENT_REASONS = new Set([
   'model_failed',          // Anthropic 429 / overloaded / network
+  // A carve whose model stream went silent past MODEL_STREAM_IDLE_TIMEOUT_MS and was
+  // aborted. Transient for the same reason 'model_failed' is: a stalled stream is a
+  // network event, not a statement about the learner's material, and the next draw
+  // usually completes.
+  'model_timeout',
   'process_lost',          // a deploy took the process mid-carve (synthesized, not returned)
   'precheck_read_error',
   'source_read_error',
@@ -148,6 +153,64 @@ function bucketForReason(reason) {
 // one on top of it.
 const STALE_RUNNING_MS = 15 * 60 * 1000;
 
+// How often a live run rewrites its own row (migration 101). Every write refreshes
+// decompose_updated_at, which is the clock the staleness check above reads — so this
+// is not a second liveness signal, it is the FIRST one. Before it, the only writes a
+// run made were at its start and its end, and a 296-second Opus call in between looked
+// exactly like a dead process.
+//
+// 30s is chosen against the model call, not the DB: it is the longest gap that still
+// gives four beats inside a two-minute verdict. Ten heartbeats per typical carve is
+// ten single-row UPDATEs, which is nothing next to a $0.45 model call.
+const HEARTBEAT_MS = 30 * 1000;
+
+// How long the carve's model stream may go COMPLETELY SILENT before it is abandoned
+// (2026-09-04). An idle timeout, not a call ceiling — the distinction is load-bearing:
+//
+//   * The Anthropic SDK already applies a 600000ms REQUEST timeout by default
+//     (BaseAnthropic.DEFAULT_TIMEOUT), so a 10-minute call ceiling here would have been
+//     a no-op dressed as a fix.
+//   * That request timer is cleared the moment RESPONSE HEADERS arrive, before the SSE
+//     body streams (client.js fetchWithTimeout clears it in a finally around the fetch).
+//     A stream that opens and then stalls is unbounded under it — and that is the shape
+//     of the 2026-09-04 hang on project 650df0e5: attempt 2 wrote 'running', spent an
+//     attempt, produced no token_usage row, and was never heard from again. A missing
+//     usage row proves the call never COMPLETED (the row is written after finalMessage
+//     resolves); it does NOT prove the call was never made, and those two need opposite
+//     fixes.
+//
+// So this measures SILENCE BETWEEN STREAM EVENTS, which Anthropic keeps non-silent with
+// periodic pings even during long thinking. 90 seconds is generous by a wide margin
+// against a healthy call — the successful carve measured on 2026-09-04 ran 296 seconds
+// end to end and was never quiet for anything close to this — while cutting a genuinely
+// dead stream in a minute and a half instead of never.
+//
+// AUDIT — WORST-CASE WAIT IS NOT SETTLED HERE. 'model_timeout' is transient, so a
+// persistently stalling endpoint costs MAX_AUTO_ATTEMPTS x this plus the backoffs before
+// the learner is told anything: ~6 minutes. Far better than the unbounded hang it
+// replaces, but "how long may a learner wait before the carve gives up" is a product
+// decision with a cost side (every attempt is a fresh ~$0.45 Opus call) and it has not
+// been made. Surfaced for Taylor rather than pre-empted here.
+const MODEL_STREAM_IDLE_TIMEOUT_MS = 90 * 1000;
+
+// The SHORT window, used only for a row that has proven it comes from a heartbeating
+// process (migration 101: decompose_diag.hb >= 1). The 15 minutes above is generous
+// because a healthy carve used to be SILENT for minutes at a time — there was no write
+// between chunks, so "quiet" and "dead" looked identical and the window had to be sized
+// for the longest legitimate silence. A heartbeat removes that ambiguity: a live run
+// now rewrites its row every HEARTBEAT_MS, so quiet for two minutes means dead.
+//
+// Sized at four missed beats, not one: a single failed status write is swallowed by
+// design (db.js never throws from setProjectDecomposeStatus), and one Supabase blip
+// must not be enough to declare a running $0.45 carve dead and let the learner start a
+// second one on top of it.
+//
+// AUDIT: this is opt-in BY EVIDENCE, never by a version flag. A row with no `hb` keeps
+// STALE_RUNNING_MS — which covers every row written before migration 101 deployed, and
+// every row written by an older instance during a rolling deploy. A mixed fleet
+// therefore cannot false-reap: the worst case is the old 15-minute wait.
+const STALE_RUNNING_HEARTBEAT_MS = 4 * HEARTBEAT_MS;
+
 // Total attempts the SERVER will make on its own: the initial run plus two retries.
 const MAX_AUTO_ATTEMPTS = 3;
 
@@ -177,6 +240,145 @@ const MAX_AUTO_ATTEMPTS = 3;
 // (token_usage WHERE endpoint='decompose-runner') and pick the number from data, rather
 // than lowering 9 on a guess and making it too tight for the common small-source case.
 const MAX_TOTAL_ATTEMPTS = 9;
+
+// -----------------------------------------------------------------------------
+// createRunDiag — the run's own account of itself (migration 101).
+// -----------------------------------------------------------------------------
+// WHY THIS EXISTS. On 2026-09-04 a learner's carve failed, retried, and hung, and
+// afterwards the row could say only `failed / process_lost` — which is not an
+// observation but the verdict the stale reaper synthesizes when a row stops moving.
+// Two things were unknowable and both mattered more than the verdict:
+//
+//   1. WHY THE FIRST ATTEMPT FAILED. It completed a 296-second, $0.445 Opus call and
+//      was rejected. The reason existed in memory and was discarded: the retry wrapper
+//      passes suppressFailedStatus while attempts remain — correctly, because AC3 says
+//      the learner must not see a retry button mid-retry — and that suppression drops
+//      the REASON along with the status. `last_attempt_reason` keeps it. It is written
+//      on a row whose status stays 'running', so nothing the learner sees changes.
+//
+//   2. WHERE THE SECOND ATTEMPT STOPPED. `phase` answers it. Before this the run wrote
+//      exactly twice, at start and at end, so every one of the dozen steps between them
+//      was the same blank.
+//
+// EVERY WRITE IS FIRE-AND-FORGET AND GUARDED. Diagnostics may never fail a carve, so
+// nothing here is awaited by the run and nothing here throws. After the run start they
+// carry onlyIfStatus:'running', so a diagnostic write can never resurrect a row the
+// reaper already flipped to 'failed' or stamp over a completed 'ready'.
+//
+// AUDIT: this object is a mutable in-memory mirror of a JSONB column and the two can
+// drift — a swallowed write leaves the DB a beat behind. That is intended: the column
+// is for a human reading the row after a failure, and being one phase stale is worth
+// vastly more than being absent. Nothing routes on it except `hb`.
+// `heartbeatMs` is injectable for one reason: without it, nothing can prove the
+// heartbeat FIRES. `hb` is the only diagnostic field anything routes on — it is what
+// shortens process-loss detection from 15 minutes to 2 — so a heartbeat that silently
+// never ticked would leave every row on the long window and the change would be inert
+// in exactly the way that looks like it works.
+function createRunDiag({
+  deps, projectId, logger = console, now = () => Date.now(), heartbeatMs = HEARTBEAT_MS,
+}) {
+  const startedMs = now();
+  const state = {
+    run_started_at: new Date(startedMs).toISOString(),
+    attempt: 0,
+    phase: 'precheck',
+    phase_started_at: new Date(startedMs).toISOString(),
+    chunk: null,
+    last_attempt_reason: null,
+    timings_ms: {},
+    hb: 0,
+  };
+  let phaseStartedMs = startedMs;
+  let hbTimer = null;
+  // Set once the run has written its 'running' row. Before that there is no row to
+  // guard against and no attempt committed, so the early phases (precheck, source,
+  // context-prep) are tracked in memory only and cost the database nothing.
+  let live = false;
+
+  function snapshot() {
+    return { ...state, chunk: state.chunk ? { ...state.chunk } : null, timings_ms: { ...state.timings_ms } };
+  }
+
+  // The only writer. `extra` carries whatever status transition this write rides on;
+  // a bare call is a heartbeat-shaped refresh of the running row.
+  function flush(extra = {}) {
+    if (!live && !extra.status) return;
+    const payload = live && !extra.status
+      ? { status: 'running', reason: null, onlyIfStatus: 'running', diag: snapshot() }
+      : { ...extra, diag: snapshot() };
+    // Deliberately not awaited anywhere. writeStatus already swallows, but the
+    // detached .catch is what makes an unhandled rejection impossible if that ever
+    // changes — this module runs outside any request and an escaped rejection here
+    // can take the process down.
+    Promise.resolve()
+      .then(() => writeStatus(deps, projectId, payload, logger))
+      .catch(() => {});
+  }
+
+  return {
+    snapshot,
+    // Close out the previous phase's timing and open a new one. Timings ACCUMULATE per
+    // phase name, so a chunked run reports total time in 'model' across every chunk
+    // rather than only the last one's.
+    phase(name, chunk = null) {
+      const t = now();
+      state.timings_ms[state.phase] = (state.timings_ms[state.phase] || 0) + (t - phaseStartedMs);
+      phaseStartedMs = t;
+      state.phase = name;
+      state.phase_started_at = new Date(t).toISOString();
+      state.chunk = chunk;
+      flush();
+    },
+    // Called with the status write that commits an attempt, so the attempt number in
+    // the diagnostics and `projects.decompose_attempts` are incremented by ONE write
+    // and cannot disagree.
+    attemptStarted(n, extra) {
+      state.attempt = n;
+      live = true;
+      flush(extra);
+      return snapshot();
+    },
+    // ANSWERS QUESTION 1. Recorded whether or not the failure is about to be shown.
+    attemptFailed(reason) {
+      state.last_attempt_reason = reason || null;
+    },
+    // ANSWERS QUESTION 2. A live run rewrites its row on a timer, so silence becomes
+    // evidence instead of ambiguity.
+    startHeartbeat() {
+      if (hbTimer) return;
+      hbTimer = setInterval(() => {
+        state.hb += 1;
+        flush();
+      }, heartbeatMs);
+      // Same posture as the debounce timer and the retry backoff: a carve never holds
+      // the process open. AUDIT: this means the LAST heartbeat before a shutdown may
+      // not fire, so the row can read up to HEARTBEAT_MS staler than the run truly was.
+      // Harmless — it only makes a dead run look dead marginally sooner.
+      if (typeof hbTimer.unref === 'function') hbTimer.unref();
+    },
+    stopHeartbeat() {
+      if (hbTimer) clearInterval(hbTimer);
+      hbTimer = null;
+    },
+    // Observable ONLY so a test can assert the timer is gone. An unref'd interval does
+    // not show up in process.getActiveResourcesInfo(), so a leaked heartbeat is
+    // invisible from outside — and a leaked heartbeat keeps refreshing
+    // decompose_updated_at on a row nobody is working, which is the precise
+    // "looks alive, is dead" state this whole change exists to remove.
+    isBeating() { return hbTimer !== null; },
+    // The terminal write. Carries the final phase timings alongside the outcome, which
+    // is what makes "where did the 296 seconds go" answerable from the row alone.
+    finish(name, extra) {
+      const t = now();
+      state.timings_ms[state.phase] = (state.timings_ms[state.phase] || 0) + (t - phaseStartedMs);
+      phaseStartedMs = t;
+      state.phase = name;
+      state.phase_started_at = new Date(t).toISOString();
+      state.timings_ms.total = t - startedMs;
+      return snapshot();
+    },
+  };
+}
 
 // -----------------------------------------------------------------------------
 // deriveDecomposeState — the raw status row → the state the frontend codes against.
@@ -223,6 +425,14 @@ function deriveDecomposeState(row, { hasSource, hasMasterGameplan }, now = Date.
 
   if (status === 'running') {
     const age = row.updatedAt ? now - new Date(row.updatedAt).getTime() : 0;
+    // Migration 101. A row that has heartbeat AT LEAST ONCE came from a process that
+    // rewrites it every HEARTBEAT_MS, so its silence is evidence rather than ambiguity
+    // and it can be called dead in minutes instead of a quarter of an hour. A row with
+    // no `hb` — everything written before 101 deployed, and anything an older instance
+    // writes during a rolling deploy — keeps the long window, so a mixed fleet can only
+    // ever be SLOWER to reap, never wrong to.
+    const heartbeats = (row.diag && Number(row.diag.hb)) || 0;
+    const staleAfter = heartbeats >= 1 ? STALE_RUNNING_HEARTBEAT_MS : STALE_RUNNING_MS;
     // AC7 — process loss. A 'running' row nobody will ever finish must present as
     // retryable, not as a spinner that never resolves. This is the ONLY detector for
     // a deploy that landed mid-carve; the run left no other trace.
@@ -230,7 +440,7 @@ function deriveDecomposeState(row, { hasSource, hasMasterGameplan }, now = Date.
     // Freshness is checked BEFORE the ceiling on purpose: a HEALTHY carve that has spent
     // its attempts is still running, and reporting it as exhausted would show a retry-less
     // dead end over work that is actually in progress.
-    if (age > STALE_RUNNING_MS) {
+    if (age > staleAfter) {
       if (exhausted) return { ...base, state: 'failed_exhausted', reason: 'process_lost' };
       return { ...base, state: 'failed_retryable', reason: 'process_lost', canRetry: true };
     }
@@ -370,11 +580,21 @@ async function writeStatus(deps, projectId, payload, logger) {
 // learner got a retry button MID-AUTO-RETRY — a direct contradiction of AC3 ("the
 // learner sees only still working"), and a press stacked a second 3-attempt run on the
 // pending one, up to 6 forced 32k calls where the spec caps it at 3.
-async function runProjectDecompose({ projectId, userId, deps, logger = console, suppressFailedStatus = false }) {
-  const result = await runDecomposeCore({ projectId, userId, deps, logger });
+async function runProjectDecompose({
+  projectId, userId, deps, logger = console, suppressFailedStatus = false, diag = null,
+}) {
+  // One diag per RUN, not per attempt — the retry wrapper owns it so `attempt` and
+  // `last_attempt_reason` survive across attempts. A direct caller (the learner's retry
+  // endpoint) gets a fresh one, which is correct: that press IS a new run.
+  const runDiag = diag || createRunDiag({ deps, projectId, logger, heartbeatMs: deps && deps.heartbeatMs });
+  const result = await runDecomposeCore({ projectId, userId, deps, logger, diag: runDiag });
 
   if (result.ran) {
-    await writeStatus(deps, projectId, { status: 'ready', reason: null }, logger);
+    await writeStatus(
+      deps, projectId,
+      { status: 'ready', reason: null, diag: runDiag.finish('done') },
+      logger,
+    );
     return result;
   }
   // INTENT-CHECK FIX (2026-08-11): a project with source ROWS but no extractable TEXT
@@ -389,23 +609,43 @@ async function runProjectDecompose({ projectId, userId, deps, logger = console, 
   // That degrades to the PRE-#263 behavior — the Architect carves on demand — which is
   // the safe direction. A lockout is not.
   if (result.reason === 'no_source') {
-    await writeStatus(deps, projectId, { status: 'ready', reason: null }, logger);
+    await writeStatus(
+      deps, projectId,
+      { status: 'ready', reason: null, diag: runDiag.finish('done') },
+      logger,
+    );
     return result;
   }
   // A carve that is already stored is a SUCCESS from the gate's point of view, not a
   // no-op — this is the path a double-fire takes, and leaving it unwritten would gate
   // a project whose material is sitting right there.
   if (result.reason === 'already_decomposed') {
-    await writeStatus(deps, projectId, { status: 'ready', reason: null }, logger);
+    await writeStatus(
+      deps, projectId,
+      { status: 'ready', reason: null, diag: runDiag.finish('done') },
+      logger,
+    );
     return result;
   }
+  // THE ONE-LINE FIX FOR "the row could not say why it failed". `suppressFailedStatus`
+  // hides the failure from the LEARNER while attempts remain (AC3); it was also hiding
+  // it from us, because the reason was only ever carried on the status write it
+  // suppressed. Recording it on the diag is invisible to the learner-facing state
+  // machine — nothing reads decompose_diag except the `hb` field — so AC3 is intact and
+  // the next post-mortem has the answer the 2026-09-04 one did not.
+  runDiag.attemptFailed(result.reason);
   if (!STATUS_WRITE_SKIP.has(result.reason) && !suppressFailedStatus) {
-    await writeStatus(deps, projectId, { status: 'failed', reason: result.reason }, logger);
+    await writeStatus(
+      deps, projectId,
+      { status: 'failed', reason: result.reason, diag: runDiag.finish('failed') },
+      logger,
+    );
   }
   return result;
 }
 
-async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
+async function runDecomposeCore({ projectId, userId, deps, logger = console, diag = null }) {
+  const d = diag || createRunDiag({ deps, projectId, logger, heartbeatMs: deps && deps.heartbeatMs });
   if (!projectId || !userId || !deps || !deps.db) {
     return { ran: false, reason: 'bad_arguments' };
   }
@@ -424,6 +664,7 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
     // ERROR is treated as "don't run": the same #187 discipline the in-handler gate
     // uses — a transient blip must never trigger a forced 32k Opus call, and skipping
     // here costs nothing because the gate will carve on demand later.
+    d.phase('precheck');
     try {
       const [prose, decomp] = await Promise.all([
         deps.db.getProjectDecomposedSource(projectId),
@@ -438,6 +679,7 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
     }
 
     // ---- Source ---------------------------------------------------------------
+    d.phase('source');
     let sourceText = null;
     try {
       sourceText = await deps.db.getProjectSourceText(projectId);
@@ -466,7 +708,21 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
     // The attempt increments HERE rather than on the outcome on purpose: a run that
     // dies without ever reporting an outcome (a deploy mid-carve) must still have cost
     // itself an attempt, or process loss would hand a project infinite free retries.
-    await writeStatus(deps, projectId, { status: 'running', reason: null, incrementAttempt: true }, logger);
+    // AUDIT: `diag.attempt` counts attempts WITHIN THIS RUN (1, 2, 3), while
+    // `projects.decompose_attempts` is the project's LIFETIME counter. They ride the
+    // same UPDATE but they are deliberately different numbers, and a post-mortem that
+    // reads them as the same one will be misled: after two learner retries the diag says
+    // attempt 1 while the column says 7. `run_started_at` is what ties a diag to its run.
+    await writeStatus(deps, projectId, {
+      status: 'running',
+      reason: null,
+      incrementAttempt: true,
+      diag: d.attemptStarted(d.snapshot().attempt + 1),
+    }, logger);
+    // From here the run proves it is alive every HEARTBEAT_MS. Started AFTER the row
+    // exists in 'running', because every later diagnostic write is guarded on that
+    // status and would otherwise match nothing.
+    d.startHeartbeat();
 
     const chunkPlan = planChunks(sourceText);
     const multi = Array.isArray(chunkPlan) && chunkPlan.length > 1;
@@ -481,7 +737,8 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
         : null;
       const turn = await runOneTurn({
         deps, userId, projectId, basePrompt, chunkWindow, carryForwardUnits,
-        reconcileMode: false, logger,
+        reconcileMode: false, logger, diag: d,
+        chunkLabel: { index: i, total: multi ? chunkPlan.length : 1 },
       });
       if (!turn.ok) {
         logger.error(
@@ -511,6 +768,8 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
         carryForwardUnits: accumulated.flatMap((c) => c.units || []),
         reconcileMode: true,
         logger,
+        diag: d,
+        chunkLabel: { index: chunkPlan.length, total: chunkPlan.length },
       });
       if (!reconcile.ok) {
         logger.error(`[decompose-runner] reconcile failed project=${projectId} reason=${reconcile.reason}`);
@@ -534,6 +793,7 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
     // its own triage. Fail-open by contract — triageDecomposition returns the input
     // units unchanged on any failure, so a judge outage costs surplus leaves, never
     // the carve. Disabled (flag off) or prompt-absent are both just no-ops here.
+    d.phase('triage');
     let triagedUnits = finalUnits;
     try {
       const triage = await triageDecomposition(deps, { projectId, units: finalUnits, logger });
@@ -553,6 +813,7 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
     }
 
     // ---- Store (atomic — prose + decomposition + links in one UPDATE) --------
+    d.phase('store');
     try {
       await deps.db.setProjectDecomposeOutput(projectId, {
         prose: finalProse,
@@ -568,7 +829,9 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
       `[decompose-runner] decomposed project=${projectId} units=${finalUnits.length} `
       + `links=${Array.isArray(finalLinks) ? finalLinks.length : 0} `
       + `chunks=${multi ? chunkPlan.length : 1} prose=${finalProse.length}c `
-      + `in ${Date.now() - startedAt}ms`,
+      + `in ${Date.now() - startedAt}ms `
+      // The per-phase split, so "the carve takes five minutes" stops being one number.
+      + `phases=${JSON.stringify(d.snapshot().timings_ms)}`,
     );
     return { ran: true, units: finalUnits.length, chunks: multi ? chunkPlan.length : 1 };
   } catch (e) {
@@ -577,6 +840,10 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console }) {
     logger.error(`[decompose-runner] unexpected failure project=${projectId}:`, e && e.message);
     return { ran: false, reason: 'unexpected_error' };
   } finally {
+    // Must run on EVERY exit, including the early bail-outs above — a heartbeat left
+    // running would keep refreshing decompose_updated_at on a row nobody is working,
+    // which is precisely the "looks alive, is dead" state this whole change removes.
+    d.stopHeartbeat();
     _inFlight.delete(projectId);
   }
 }
@@ -602,12 +869,15 @@ async function runProjectDecomposeWithRetry({
   projectId, userId, deps, logger = console, maxAttempts = MAX_AUTO_ATTEMPTS, sleep = defaultSleep,
 }) {
   let last = null;
+  // ONE diag for the whole run. This is what lets attempt 2's row still name why
+  // attempt 1 died — the recorder outlives each attempt, the status write does not.
+  const diag = createRunDiag({ deps, projectId, logger, heartbeatMs: deps && deps.heartbeatMs });
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
     // While attempts remain, a failure must stay INVISIBLE to the learner (AC3) — the
     // row keeps reading 'running' through the backoff instead of flickering to a retry
     // button the server is about to make unnecessary.
     last = await runProjectDecompose({
-      projectId, userId, deps, logger, suppressFailedStatus: attempt < maxAttempts,
+      projectId, userId, deps, logger, suppressFailedStatus: attempt < maxAttempts, diag,
     });
     if (last.ran) return last;
     // Not a failure at all — nothing to retry.
@@ -622,7 +892,11 @@ async function runProjectDecomposeWithRetry({
       // attempt before the last and the project would hang at 'running' until it aged
       // into a false process-loss.
       if (!STATUS_WRITE_SKIP.has(last.reason)) {
-        await writeStatus(deps, projectId, { status: 'failed', reason: last.reason }, logger);
+        await writeStatus(
+          deps, projectId,
+          { status: 'failed', reason: last.reason, diag: diag.finish('failed') },
+          logger,
+        );
       }
       return last;
     }
@@ -632,7 +906,19 @@ async function runProjectDecomposeWithRetry({
         `[decompose-runner] transient failure project=${projectId} reason=${last.reason} — `
         + `retry ${attempt + 1}/${maxAttempts} in ${backoffMs}ms`,
       );
+      // Record the backoff explicitly. A row sitting in 'running' for 60 seconds with
+      // no model call is otherwise indistinguishable from a hang — this says which it
+      // is, and carries the reason the previous attempt died (set in
+      // runProjectDecompose) onto the row while the learner still sees only 'running'.
+      diag.phase('backoff');
+      // AND KEEP BEATING THROUGH IT. runDecomposeCore stops the heartbeat in its
+      // `finally`, so without this the row goes silent for the whole backoff — 60s out
+      // of a 120s window on the second retry, which makes a legitimate wait look like
+      // process loss the moment anyone widens the backoff. The run IS alive here; it
+      // should say so.
+      diag.startHeartbeat();
       await sleep(backoffMs);
+      diag.stopHeartbeat();
     }
   }
   logger.error(
@@ -657,7 +943,13 @@ function defaultSleep(ms) {
 // -----------------------------------------------------------------------------
 async function runOneTurn({
   deps, userId, projectId, basePrompt, chunkWindow, carryForwardUnits, reconcileMode, logger,
+  diag = null, chunkLabel = null,
 }) {
+  // Optional so the diff rig and the unit tests can call this turn on its own without
+  // standing up a diagnostics recorder. A no-op stand-in keeps the call sites free of
+  // `diag && diag.phase(...)` noise.
+  const d = diag || { phase() {} };
+  d.phase('context', chunkLabel);
   let contextBlock;
   try {
     contextBlock = await buildDesignContextBlock(deps, {
@@ -677,6 +969,7 @@ async function runOneTurn({
     return { ok: false, reason: 'context_failed' };
   }
 
+  d.phase('model', chunkLabel);
   let message;
   try {
     message = await deps.callModelWithTool(
@@ -734,6 +1027,12 @@ async function runOneTurn({
         // carve to discount the ~1-in-3 that retries is a losing trade.
         cache: false,
         endpoint: 'decompose-runner',
+        // The stream watchdog (2026-09-04). Without it a stalled stream is awaited by
+        // finalMessage() forever — the SDK's own request timeout does not reach a body
+        // that has already started arriving. See MODEL_STREAM_IDLE_TIMEOUT_MS for why
+        // this is an idle timer rather than a call ceiling, and for the wait-time
+        // question it deliberately leaves open.
+        idleTimeoutMs: MODEL_STREAM_IDLE_TIMEOUT_MS,
         // Migration 100 — THE reason that migration exists. This call runs
         // outside any session, so before this line its cost (~$0.45/attempt,
         // and it retries) was invisible to the subscriber's spend cap.
@@ -741,9 +1040,28 @@ async function runOneTurn({
       },
     );
   } catch (e) {
-    logger.error(`[decompose-runner] model call failed project=${projectId}:`, e.message);
-    return { ok: false, reason: 'model_failed' };
+    // A stall and a refusal are different failures wearing the same exception, and
+    // collapsing them is what made the 2026-09-04 hang unreadable.
+    //
+    // MATCH ON THE CONSTRUCTOR, NOT ON `.name`. Every Anthropic SDK error inherits
+    // `.name === 'Error'` — APIUserAbortError, APIConnectionTimeoutError and
+    // APIConnectionError all report exactly that — so a `.name === 'AbortError'` check
+    // is DEAD CODE against the real client and passes only against a hand-made error
+    // object. Verified against @anthropic-ai/sdk 0.80.0. The message is checked as well,
+    // because a constructor name can be minified away and neither signal is sturdy alone.
+    const kind = (e && e.constructor && e.constructor.name) || '';
+    const timedOut = !!e && (
+      kind === 'APIUserAbortError'             // our watchdog called stream.abort()
+      || kind === 'APIConnectionTimeoutError'  // the SDK's own request timeout
+      || /aborted|timed out/i.test(e.message || '')
+    );
+    logger.error(
+      `[decompose-runner] model call ${timedOut ? 'timed out' : 'failed'} `
+      + `project=${projectId}:`, e && e.message,
+    );
+    return { ok: false, reason: timedOut ? 'model_timeout' : 'model_failed' };
   }
+  d.phase('validate', chunkLabel);
 
   const input = extractToolInput(message, DECOMPOSE_SOURCE_TOOL_NAME);
   if (!input) {
@@ -1027,6 +1345,10 @@ module.exports = {
   reapStaleRunning,
   bucketForReason,
   STALE_RUNNING_MS,
+  STALE_RUNNING_HEARTBEAT_MS,
+  HEARTBEAT_MS,
+  MODEL_STREAM_IDLE_TIMEOUT_MS,
+  createRunDiag,
   MAX_AUTO_ATTEMPTS,
   MAX_TOTAL_ATTEMPTS,   // #273 residue — the lifetime learner-retry spend ceiling
   DECOMPOSE_USER_MESSAGE,
