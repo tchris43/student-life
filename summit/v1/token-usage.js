@@ -92,6 +92,10 @@ function isTestHarness() {
 // session_id may be null/undefined — non-chat endpoints don't always have one.
 function recordTokenUsage({
   sessionId,
+  // Migration 100. Defaulted because MOST call sites have a session and are
+  // attributed through it; only session-less calls (the headless decompose)
+  // need to name their owner directly.
+  userId = null,
   endpoint,
   model,
   inputTokens,
@@ -115,6 +119,7 @@ function recordTokenUsage({
 }) {
   const row = {
     sessionId: sessionId || null,
+    userId: userId || null,
     endpoint: endpoint || 'unknown',
     model: model || 'unknown',
     inputTokens: inputTokens || 0,
@@ -254,6 +259,9 @@ function buildUsageRow(response, meta = {}) {
 
   return {
     sessionId: meta.sessionId || null,
+    // Migration 100: direct owner attribution for calls with NO session (the
+    // headless carve). NULL when the call is attributable via its session.
+    userId: meta.userId || null,
     endpoint: endpoint || 'unknown',
     model: response.model || meta.fallbackModel || 'unknown',
     inputTokens: u.input_tokens || 0,

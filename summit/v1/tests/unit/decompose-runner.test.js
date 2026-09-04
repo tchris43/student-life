@@ -314,3 +314,36 @@ test('a source change on an undesigned project clears the stale carve, then re-c
   assert.equal(cleared, true);
   assert.equal(calls.length, 1);
 });
+
+
+// =====================================================================
+// Migration 100 — the carve must NAME ITS OWNER
+// =====================================================================
+// The decompose runs outside any session, so token_usage rows for it carry no
+// session_id. The subscription spend cap (migration 099) attributed spend by
+// joining token_usage to sessions, which meant the carve was INVISIBLE to it.
+//
+// Measured in production 2026-09-04: one carve attempt cost $0.445 (Opus 5,
+// 14,267 output tokens, 296s) and carves retry — so a single project setup
+// could burn 11% of a subscriber's $10 monthly cap without the cap noticing.
+// Over two hours of real use, $0.445 went unattributed against $0.150 counted.
+//
+// callModelWithTool forwards options.userId to the usage row, so passing it
+// here is the whole fix. Taylor ruled 2026-09-04 that this spend must count.
+//
+// Counter-example: fails the moment the carve stops passing userId — which is a
+// silent regression, because the carve still works perfectly and only the
+// BILLING goes quiet.
+test('the carve passes userId so its cost counts against the spend cap', async () => {
+  const calls = [];
+  const { deps } = makeDeps({ calls });
+  await runProjectDecompose({ projectId: 'p1', userId: 'u-owner', deps, logger: silent });
+
+  assert.ok(calls.length > 0, 'the model should have been called');
+  for (const c of calls) {
+    assert.equal(
+      c.options && c.options.userId, 'u-owner',
+      'every carve call must name its owner, or its spend escapes the cap',
+    );
+  }
+});
