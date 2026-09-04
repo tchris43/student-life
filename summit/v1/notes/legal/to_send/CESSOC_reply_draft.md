@@ -125,6 +125,18 @@ would rather resolve them now than mid-review:
    vendor our size — is a completed assessment plus these artifacts the substitute at this
    scale, or is there an interim attestation you would want to see?
 
+**One forward-looking question, so I can plan rather than surprise you later.** Nothing
+below changes what is described above — the fall pilot is voluntary and ungraded, as
+answered in question 8.
+
+Looking past this term: if a faculty member later wanted to require completion of a scan
+for credit — the way a required course material works, where students still create their
+own accounts and there is no roster or LMS integration on our side — what additional review
+would that trigger? I ask because that is the shape most instructional tools eventually take
+at scale, and I would rather understand the path in advance than discover it after a
+professor has built a syllabus around it. If the answer is that it needs a different
+conversation with different stakeholders, pointing me at them is a perfectly good answer.
+
 Attached: data-flow summary, subprocessor list, retention and deletion policy,
 incident-response plan, and Anthropic's API data-handling terms.
 
