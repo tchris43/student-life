@@ -1,15 +1,20 @@
-# DRAFT reply to Ben Burk, CES SOC — answers to the eight questions
+# Reply to Ben Burk, CES SOC — answers to the eight questions
 
-**Drafted 2026-09-03. NOT SENT.** Source of every answer is
-`../reviewed/CANONICAL_compliance_packet.md` unless noted. Two items need Taylor before
-this goes out — see the FLAGS block at the bottom.
+**READY TO SEND as of 2026-09-04.** Every claim below was verified against the live database
+or the code on that date, not against the compliance packet — the packet had three wrong
+claims and they are corrected at the source now.
+
+**How to send.** The email body is everything between "Hi Ben," and the signature. Do NOT
+paste anything below the horizontal rule that follows it. Attach
+`Summit_Security_Artifacts_2026-09-04.pdf` and nothing else — do not attach the compliance
+packet, which is an internal document.
 
 ---
 
 Hi Ben,
 
-Thanks for your response, this has been very helpful. Answers
-below, in your order. I have also attached the five artifacts you listed.
+Thanks for your response, this has been very helpful. Answers below, in your order. The five
+artifacts you listed are in the single attached PDF.
 
 **1. What exact information is collected during account creation?**
 
@@ -39,21 +44,16 @@ Yes, and the schedule is in the attached retention policy. In summary: account a
 data for the life of the account plus 30 days after closure; conversation transcripts and
 uploaded material for the life of the account, individually deletable by the student at any
 time; application logs 30 days; backups on a 30-day rolling window; payment references
-7 years for statutory reasons. One correction to make in advance rather than have you find
-it: per-call usage telemetry — token counts and which model ran, tied to a session and
-carrying no name, email, account identifier, or conversation content — has no expiry job today
-and goes back to May, and it is **not** removed by account deletion. Those rows survive holding
-a session id that no longer resolves to anything, which leaves them de-identified rather than
-deleted. I would rather tell you that than let "we delete everything" stand unqualified.
+7 years for statutory reasons.
 
-On the Anthropic side: their published API retention policy states that prompts and model
-outputs are **not retained at rest by default**, and that only what a feature technically
-requires is stored. A designated set of models does require 30-day retention — Summit uses
-none of them. We do not hold a formal Zero Data Retention arrangement; it is available on
-request and we would like to pursue it if possible, but have not yet. I
-would rather give you the current position than the intended one. Independently of any
-arrangement, content flagged by Anthropic's trust-and-safety systems or under legal hold may
-be retained up to two years. Links are in the attached artifacts document.
+One category I want to flag rather than leave you to find in the attachment: per-call usage
+telemetry — one row per model call, recording token counts, latency, what
+the call cost, which model ran, and the session or account it belongs to — has **no expiry
+job**. Those rows are the cost record for the pilot and go back to May. They hold no
+conversation content. On account deletion they are **de-identified rather than deleted**: the
+account identifier and the session link are both cleared in the same routine, so what survives
+is token counts, a cost, and a model name attached to nobody. I would rather tell you that than
+let "we delete everything" stand unqualified.
 
 **4. Where is the application and data hosted?**
 
@@ -167,8 +167,10 @@ at scale, and I would rather understand the path in advance than discover it aft
 professor has built a syllabus around it. If the answer is that it needs a different
 conversation with different stakeholders, pointing me at them is a perfectly good answer.
 
-Attached: data-flow summary, subprocessor list, retention and deletion policy,
-incident-response plan, and Anthropic's API data-handling terms.
+Attached — one document, *Summit — Security & Data-Handling Artifacts*, containing the
+data-flow summary, subprocessor list, retention and deletion policy, incident-response plan,
+and Anthropic's API data-handling terms. Anthropic's own terms and DPA are linked there rather
+than attached, so you get the current versions.
 
 Thanks,
 Taylor Christensen
@@ -176,77 +178,38 @@ Christensen Harker LLC · support@summitproficiency.com
 
 ---
 
-## FLAGS — resolve before sending
+## Internal notes — not part of the email
 
-**FLAG 1 — CLOSED 2026-09-04. Taylor ruled: Scott stays an admin.** Q5 above is final and
-accurate as written — both founders retain administrative access, and routine research
-access runs through the consent-filtered views. No dashboard change to make.
+**All blockers closed.** Recorded here so the reasoning survives.
 
-**FLAG 3 — BLOCKING. The published privacy policy still describes the deleted sharing
-ladder.** `public/legal/privacy.html` was generated 2026-08-31 12:55 and the canonical
-markdown was rewritten at 18:11 the same day; the regeneration never ran. The live page at
-summitproficiency.com/legal/privacy.html still tells students they choose their disclosure
-level before beginning and may stay anonymous. Auto-report removed both on 2026-09-01. A
-security reviewer will read that page against this reply and find them contradicting each
-other — and it is wrong for live students regardless of BYU. Regenerate with
-`node scripts/legal-md-to-html.js` before sending, and note that a legal-doc edit bumps the
-terms re-acceptance CURRENT.
+**Scott's access (Q5).** Taylor ruled 2026-09-04 that Scott stays an administrator. Q5 is
+accurate as written: both founders retain administrative access, and routine research access
+runs through the consent-filtered views. Scott confirmed on shared-todo #355 that he is already
+on the restricted connection — `consenting_sessions` returns rows, `sessions` returns
+"permission denied" — so the June handoff had in fact completed. Note for any future wording: a
+Supabase Personal Access Token belongs to Scott's own account, so the lever Taylor holds is
+project membership, not token revocation.
 
-**Historical — FLAG 1 detail. Scott was already on the restricted connection.** He
-answered shared-todo #355 the same day: `summit-research` is live in his Claude Desktop,
-`consenting_sessions` returns 225 rows, and `sessions` comes back "permission denied for
-table sessions." No switch was needed — the handoff had in fact completed. Q5 above is
-rewritten accordingly.
+**Published privacy policy (was blocking).** `public/legal/privacy.html` had been generated
+before the auto-report rewrite and still described the deleted sharing ladder and an anonymous
+option. Regenerated, committed, and confirmed live at summitproficiency.com — a reviewer
+reading that page against this reply now finds them consistent.
 
-**The one thing still outstanding is Taylor's, not Scott's.** Scott being *on* the
-restricted connection does not by itself mean the privileged path is *gone*. If Scott
-retains a Supabase project credential or member access alongside it, then "access is limited
-to consent-filtered views" overstates the position to a security reviewer. Check the
-Supabase dashboard for Scott's project membership and any personal access token before
-sending. Note the earlier plan was imprecise: a Personal Access Token belongs to Scott's own
-account, so the lever Taylor holds is removing project/organization member access, not
-revoking Scott's token. Settle which is true and make Q5 match it exactly.
-
-**Historical context for the above.** Migrations 023 + 025 created
-consent-filtered research views and a restricted `scott_research` Postgres role, and the
-enforcement is proven at the database. But the handoff never completed and **Scott's
-privileged Supabase PAT was never revoked**, so his actual access today is unrestricted —
-which is why the answer above is written the way it is. Finishing the handoff (send the
-config, revoke the PAT, delete `.research-pw.txt`) is a small job and would let Q5 read
-*"Scott's routine research access is limited to consent-filtered views enforced at the
-database level."* That is a materially better answer to a security reviewer, and it is the
-one question of the eight where the work changes the answer rather than the wording. See
-memory `project_scott_research_view`.
-
-**Verified 2026-09-03, database side is intact and needs nothing:** the `scott_research`
-LOGIN role and the `research_readonly` NOLOGIN role both exist, and all three views
-(`consenting_sessions`, `consenting_scores`, `consenting_memories`) are live. The three
-local artifacts are also still in place, untouched since 2026-06-04 — `scott-claude-config.json`
-and `.research-pw.txt` at the repo root, and `summit/v1/notes/scott_research_access_setup.md`.
-
-**What is left is a handoff Claude cannot perform, in this order:**
-1. **Taylor sends Scott** `scott-claude-config.json` (holds the live password — must go over
-   a secure channel, not the shared-todos board) plus the setup doc.
-2. **Scott switches** from the Supabase MCP to the Postgres MCP and confirms
-   `consenting_sessions` reads and `sessions` is denied.
-3. **Taylor revokes Scott's old Supabase PAT** in the dashboard. *Order matters — revoking
-   before step 2 cuts off Scott's access entirely.*
-4. **Delete `.research-pw.txt`.**
-
-**Therefore the send is gated on Scott's turnaround.** If that runs longer than a few days,
-send the reply with Q5 as written — it is accurate — and follow up with the improvement
-rather than leaving a security reviewer waiting on an internal handoff.
-
-**FLAG 2 — RESOLVED 2026-09-03.** Render region is **Oregon (US West)**, confirmed by
-Taylor. Supabase us-west-2 is corroborated independently
-(`aws-1-us-west-2.pooler.supabase.com`).
+**Usage telemetry (was blocking).** `token_usage` gained a `user_id` column on 2026-09-04 so
+that session-less spend counts against the subscription cap. That would have left an account
+identifier in a table the deletion routine did not touch. Commit `1f148f1` brings the table
+into `deleteAccount` as a de-identification — both the account identifier and the session link
+are cleared, the row is retained as the pilot cost record — with the clearing ordered before the
+sessions delete and a failure marking the purge incomplete. 13 of 13 tests pass, including a
+simulated-failure case. Q3 above describes that behavior.
 
 **Deliberately NOT claimed:** that account deletion has ever been exercised against a real
-production account (it has not — only the automated test), that we have ZDR (we do not),
+production account (only the automated test has), that we hold Zero Data Retention (we do not),
 and that Prof. Reynolds has agreed the §2.3 alternative assignment (still unsettled — Q8 is
 phrased as intent, which is what Ben asked, and does not depend on it).
 
-**Artifacts to attach.** All five exist inside `../reviewed/CANONICAL_compliance_packet.md`
-as §2 (data flow), §3 (subprocessors), §4 + §5 (retention and deletion), §7 (incident
-response), §6 (Anthropic terms). They have never been split into standalone sendable files;
-decide whether to send the packet whole or extract the five.
+**Worth confirming before you hit send:** production is serving commit `f3b856b` or later.
+`GET /api/admin/version` reports the deployed SHA — it exists precisely because "merged" and
+"live" were indistinguishable here for 22 hours on 2026-09-03. Q3's de-identification answer
+describes code that is on `main` and pushed; if Render has not finished deploying, it will have
+long before anyone requests an account deletion, but the check is two seconds.

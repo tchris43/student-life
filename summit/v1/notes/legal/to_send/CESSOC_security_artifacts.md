@@ -39,7 +39,8 @@ No name, no email address, and no account identifier are transmitted.
 
 This is verified in code rather than by policy: every model call funnels through a single
 wrapper function, the student's display name is used for persistence only, and the internal
-user identifier is used for authentication and consent lookup and never enters a prompt.
+user identifier is used for authentication, cost accounting, and consent lookup — never as part
+of a prompt.
 
 **One limitation, stated plainly.** Uploaded file contents and filenames are passed into the
 prompt as-is, with no automated scrubbing or PII redaction. In this pilot **students do not
@@ -117,7 +118,7 @@ authentication uses Supabase session storage.
 | Payment references | **7 years** | Statutory period |
 | Consent and terms-acceptance records | As long as needed to evidence consent | — |
 | Application logs | **30 days** | Rolling expiry at the hosting provider |
-| Usage telemetry (per-call token counts, latency, and model name, tagged with a session id and carrying no name, email, account identifier, or content) | **Retained** — no expiry job today | **Not removed by account deletion.** The rows survive carrying a session id that no longer resolves to anything, which leaves them de-identified rather than deleted |
+| Usage telemetry — one row per model call: token counts, latency, cost, model name, and the session or account it is attributed to. No conversation content. | **Retained.** These rows are the cost record for the pilot and have no expiry job | **De-identified on account deletion**, not deleted: both the account identifier and the session link are cleared, and the row survives carrying only counts, cost, and a model name |
 | Backups | **30-day** rolling window | Overwritten on cycle |
 | Content held by Anthropic | Anthropic's standard commercial retention | See §5 |
 
@@ -138,12 +139,19 @@ cascades from those rows. The authentication record is de-identified rather than
 that the seven-year Stripe payment trail required for statutory purposes survives; the account
 is left scrubbed and unable to authenticate.
 
-Two things are kept, and both are worth stating plainly. Redeemed access codes are retained as
-financial artifacts with the redeemer unlinked. Per-call usage telemetry rows are **not** part
-of the deletion routine: they survive holding a session id that no longer resolves, along with
-token counts, latency, and a model name. They contain no name, email, account identifier, or
-conversation content, so what remains is de-identified rather than personal — but it is not
-deleted, and we would rather say so than let "we delete everything" stand unqualified.
+Two categories are retained in de-identified form rather than deleted, and both are worth
+stating plainly.
+
+**Redeemed access codes** are kept as financial artifacts, with the redeemer unlinked.
+
+**Per-call usage telemetry** is kept as the cost record for the pilot. Each row carries token
+counts, latency, cost, and a model name, and is attributed either to a session or — for calls
+that belong to no session, such as generating a course's concept map — directly to the account.
+On account deletion both of those links are cleared in the same routine, so the row survives
+carrying no identifier of any kind. Two things are worth noting about how that is enforced,
+because "we clear it" is easy to claim: the clearing runs **before** the session rows it depends
+on are deleted, and a failure to clear marks the whole purge incomplete rather than reporting it
+as finished. Both are covered by automated tests, including one that simulates the failure.
 
 Deletion takes effect immediately. Backup copies age out on the existing 30-day cycle.
 
