@@ -170,16 +170,18 @@ const PLAN = () => ({
 
 test('the professor sees sentences, never JSON', () => {
   const out = renderScanPlan(PLAN(), { u1: 'Hashing', u3: 'Constant time', u4: 'Resizing', u5: 'Immutable keys' });
+  // Still the real guard: markdown adds ** and -, never braces, brackets or quotes.
+  // A raw propose_scan reaching the screen would trip this on its first character.
   assert.equal(/[{}[\]"]/.test(out), false, 'no JSON punctuation may reach the screen');
-  assert.ok(out.includes('Your probe touches 2 principles, about 15 minutes:'));
-  assert.ok(out.includes('1. Constant time — everything sits on it'));
+  assert.ok(out.includes('Your probe touches 2 principles, about 15 minutes'));
+  assert.ok(out.includes('1. **Constant time** — everything sits on it'));
 });
 
 test('the three groups are named as three different things', () => {
   const out = renderScanPlan(PLAN(), { u4: 'Resizing', u5: 'Immutable keys' });
   assert.ok(out.includes('Out of budget'), 'real, just past the time chosen');
   assert.ok(/Skipped — your call/.test(out), 'dropped on the professor’s say-so');
-  assert.ok(out.includes('Immutable keys — not yet taught'));
+  assert.ok(out.includes('**Immutable keys** — not yet taught'));
 });
 
 test('"your call" is present on the skipped group', () => {
@@ -201,7 +203,7 @@ test('the scan is rendered in the confirmed order, not as written', () => {
   const p = PLAN();
   p.scan = [p.scan[1], p.scan[0]];
   const out = renderScanPlan(p, { u3: 'Constant time', u1: 'Hashing' });
-  assert.ok(out.indexOf('1. Constant time') < out.indexOf('2. Hashing'));
+  assert.ok(out.indexOf('1. **Constant time**') < out.indexOf('2. **Hashing**'));
 });
 
 test('a pretest names the assessment it mirrors; a gapfinder does not', () => {
@@ -232,4 +234,16 @@ test('a malformed plan renders nothing rather than a broken screen', () => {
 test('labelMapOf reads the carve', () => {
   assert.equal(labelMapOf(CARVE(2)).u2, 'Principle 2');
   assert.deepEqual(labelMapOf(null), {});
+});
+
+// ── the plan is MARKDOWN, and that is what the client renders ────────────────
+// Counter-example: drop the ** around the principle name and this fails. It matters
+// because the client stopped using `white-space: pre-wrap` -- an unmarked plan now
+// renders as one undifferentiated paragraph, which is the wall this replaced.
+test('the plan carries markdown structure, not indentation', () => {
+  const out = renderScanPlan(PLAN(), { u1: 'Hashing', u3: 'Constant time', u5: 'Immutable keys' });
+  assert.ok(/^\*\*Your probe touches/m.test(out), 'the lead is a bold line');
+  assert.ok(/^1\. \*\*/m.test(out), 'the scan is a real ordered list with bold names');
+  assert.ok(/^- \*\*Immutable keys\*\*/m.test(out), 'the skipped group is a real bullet list');
+  assert.equal(/^ {2}[0-9·]/m.test(out), false, 'no two-space indentation survives');
 });

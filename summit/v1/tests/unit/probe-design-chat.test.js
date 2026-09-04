@@ -606,3 +606,52 @@ test('the mocked db in these tests covers every function the handler calls', () 
   const uncovered = called.filter((n) => !mocked.includes(n));
   assert.deepEqual(uncovered, [], `these tests never exercise: ${uncovered.join(', ')}`);
 });
+
+// ── the budget buttons are offered ONCE ──────────────────────────────
+// THE BUG: they were emitted on every intake turn after the first, so a professor who
+// picked "14 minutes" and was then asked a follow-up saw the same two minute-buttons
+// sitting under a question they do not answer. Clicking one re-sends a budget he had
+// already settled, and the model has to reconcile two answers to one question.
+//
+// Counter-example: delete the `!messages.some(...)` guard and the second test fails.
+
+// baseDeps carves NOTHING, and an empty carve honestly offers an empty menu -- so
+// these two need a carve with enough nodes for the tiers to differ.
+const CARVED = (over = {}) => {
+  const d = baseDeps(over);
+  d.db.getProbeMaterialConfig = async () => ({
+    payload: {
+      decomposition: Array.from({ length: 8 }, (_, i) => ({ unit_id: `u${i + 1}`, label: `P${i + 1}`, leaves: [] })),
+      depth_target: 'd',
+    },
+    status: 'ready', probeConfig: {}, title: 'M',
+  });
+  return d;
+};
+
+test('the budget menu is offered on a turn where nothing has answered it', async () => {
+  const res = fakeRes();
+  const deps = CARVED();
+  await chat.handleProbeDesignChat(REQ({ messages: [{ role: 'user', content: 'a map of the class' }] }), res, deps);
+  const c = res.events.find((e) => e.type === 'choices');
+  assert.ok(c, 'the budget has to be offered at least once');
+  assert.equal(c.kind, 'budget');
+  assert.ok(c.options.length > 1, 'one option is not a choice');
+  // The send string IS the contract the "already answered" test reads back.
+  assert.match(c.options[0].send, /^\d+ minutes — /);
+});
+
+test('the budget menu is NOT offered again once he has answered it', async () => {
+  const res = fakeRes();
+  const deps = CARVED();
+  await chat.handleProbeDesignChat(REQ({
+    messages: [
+      { role: 'user', content: 'a map of the class' },
+      { role: 'assistant', content: 'How long do you have?' },
+      { role: 'user', content: '14 minutes — the principles the rest of the material sits on' },
+      { role: 'assistant', content: 'Which of these have you taught?' },
+    ],
+  }), res, deps);
+  assert.equal(res.events.some((e) => e.type === 'choices'), false,
+    'a settled budget must not be re-offered under a different question');
+});

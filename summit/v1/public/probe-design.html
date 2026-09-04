@@ -49,7 +49,19 @@
     /* pre-wrap so the plan's indented list keeps its shape — the rendered plan is
        plain text with real line breaks, and collapsing them is the same defect
        the seed problems had. */
-    .msg.plan { white-space: pre-wrap; background: #fbfbf8; border: 1px solid #e8e8e2; border-left: 3px solid #1a1a3e; border-radius: 8px; padding: 15px 17px; font-size: 14px; }
+    /* THE PLAN CARD. Was `white-space: pre-wrap` over an indented text blob, which
+       read as a wall in the one place a professor is being asked to decide something
+       (Taylor 2026-09-04: "a cleaner format like when they review decomposition").
+       The server now sends markdown; this gives it the review page's register. */
+    .msg.plan { background: #fbfbf8; border: 1px solid #e8e8e2; border-left: 3px solid #1a1a3e; border-radius: 10px; padding: 16px 19px; font-size: 14px; }
+    .msg.plan p { margin: 0 0 10px; }
+    .msg.plan p:first-child { margin-top: 0; }
+    .msg.plan p:last-child { margin-bottom: 0; }
+    .msg.plan strong { font-weight: 660; color: #1a1a3e; }
+    .msg.plan ol, .msg.plan ul { margin: 0 0 12px; padding-left: 20px; }
+    .msg.plan ol:last-child, .msg.plan ul:last-child { margin-bottom: 0; }
+    .msg.plan li { margin-bottom: 7px; line-height: 1.55; }
+    .msg.plan li:last-child { margin-bottom: 0; }
     .msg.sys { font-size: 13px; color: #8a8a82; font-style: italic; }
 
     /* MARKDOWN INSIDE A TURN. The Intake writes lists and bold; the Architect's
@@ -146,9 +158,15 @@
       <button type="button" class="btn btn-primary" id="send">Send</button>
     </div>
 
+    <!-- TWO BUTTONS, NOT ONE BUTTON AND A HINT (Taylor 2026-09-04: "it is unclear if
+         that is the one I am supposed to click since the textbox is still there").
+         A lone publish button beside a live text box reads as two ways to do the same
+         thing. Naming BOTH branches makes it a choice: publish it, or change it — and
+         "Change something" simply hands the text box back with focus, so the typed
+         correction path is unchanged, just no longer the unlabelled default. -->
     <div class="dz-confirm" id="confirmBar">
-      <button type="button" class="btn btn-publish" id="confirmBtn">Confirm and publish</button>
-      <span class="note">Or tell me what to change — type it above.</span>
+      <button type="button" class="btn btn-publish" id="confirmBtn">Publish this probe</button>
+      <button type="button" class="btn" id="reviseBtn">Change something</button>
     </div>
 
     <div class="dz-done" id="doneBox">
@@ -345,7 +363,8 @@
               shownPlan = evt.plan || null;
               // evt.display is SENTENCES, built server-side. evt.plan is machinery
               // and is never rendered.
-              add('plan', evt.display || '(the plan could not be rendered)');
+              const card = add('plan', '');
+              renderMarkdown(card, evt.display || '_The plan could not be rendered._');
               showConfirm(true);
             } else if (evt.type === 'published') {
               if (!painted) bubble.remove();
@@ -367,6 +386,8 @@
               if (!painted) bubble.remove();
               add('err', evt.error === 'prompt_not_published'
                 ? 'This probe design session is not switched on yet — its prompts have not been published. Publish from the materials page instead.'
+                : evt.error === 'no_plan_to_publish'
+                ? 'I lost track of the plan you were looking at — ask me for it again and it will publish from there.'
                 : evt.error === 'plan_no_longer_valid'
                   ? 'The material changed since that plan was made, so it is no longer safe to publish. Ask me for a fresh plan.'
                   : evt.error === 'turn_truncated'
@@ -413,8 +434,21 @@
     });
     $('confirmBtn').addEventListener('click', () => {
       if (busy) return;
-      add('me', 'Confirmed.');
+      // Push it into `messages` the way send() does. The publish branch returns before
+      // the transcript is used, but a publish that FAILS falls through into a fresh
+      // Architect pass -- and that pass was being handed a conversation in which the
+      // professor never said yes.
+      add('me', 'Publish it.');
+      messages.push({ role: 'user', content: 'Publish it.' });
       turn({ reply: 'yes' });
+    });
+    // "Change something" is not a second send path -- it just hands the text box back.
+    // The correction still travels as a typed reply against the displayed plan.
+    $('reviseBtn').addEventListener('click', () => {
+      if (busy) return;
+      showConfirm(false);
+      $('input').focus();
+      $('input').scrollIntoView({ block: 'end', behavior: 'smooth' });
     });
 
     (async function boot() {

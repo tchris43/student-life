@@ -312,6 +312,45 @@ test('payload review: owner → 200 + payload/status/reportMode', async (t) => {
   assert.equal(j.reportMode, 'completion');
 });
 
+// THE BUG THIS PINS (Taylor 2026-09-04, live): decomposition-view.html reads
+// `principle_hierarchy` and `seeds`. A #344-shape carve has neither -- it has
+// `decomposition` -- so "Review decomposition" rendered a page carrying ONLY the
+// depth target. Nothing errored; the professor's whole carve was simply absent from
+// the one screen built to show it to him.
+//
+// COUNTER-EXAMPLE: drop the isNewCarveShape translation in server.js and this goes
+// red, because `principle_hierarchy` comes back undefined.
+test('payload review: a NEW-SHAPE carve is translated into what the review page reads', async (t) => {
+  t.after(restoreDb);
+  db.getProbeMaterialConfig = async () => ({
+    payload: {
+      depth_target: 'trace it',
+      decomposition: [{
+        unit_id: 'u1', label: 'Hashing', depends_on: [], leaves: [],
+        seed: { prompt: 'what does h(k) return?', answer: 'the slot' },
+      }],
+    },
+    status: 'ready', reportMode: 'completion',
+  });
+  const res = await get('/api/probe/v2/material/m1/payload', { headers: AUTH });
+  assert.equal(res.status, 200);
+  const j = await res.json();
+  assert.ok(Array.isArray(j.payload.principle_hierarchy), 'the review page reads principle_hierarchy');
+  assert.equal(j.payload.principle_hierarchy[0].label, 'Hashing');
+  assert.ok(Array.isArray(j.payload.seeds) && j.payload.seeds.length, 'and it reads seeds');
+  assert.equal(j.payload.depth_target, 'trace it');
+});
+
+test('payload review: a LEGACY carve is passed through untouched', async (t) => {
+  // Both shapes live on the same column indefinitely. Translating a legacy payload
+  // would be a rewrite of every material carved before the cutover.
+  t.after(restoreDb);
+  db.getProbeMaterialConfig = async () => ({ payload: { seeds: [1], principle_hierarchy: [{ id: 'p1' }] }, status: 'ready', reportMode: 'completion' });
+  const res = await get('/api/probe/v2/material/m1/payload', { headers: AUTH });
+  const j = await res.json();
+  assert.deepEqual(j.payload, { seeds: [1], principle_hierarchy: [{ id: 'p1' }] });
+});
+
 test('payload review: non-owner → 404 (answer key not leaked)', async (t) => {
   t.after(restoreDb);
   db.getProbeMaterialConfig = async () => null;

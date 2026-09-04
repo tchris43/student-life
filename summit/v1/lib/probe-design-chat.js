@@ -26,6 +26,12 @@
 // now" are different claims once a re-carve can have landed in between.
 'use strict';
 
+// The exact shape renderChoiceButtons sends back for a budget click. Kept as one
+// constant because it is a CONTRACT between the button's `send` string (built below)
+// and the "already answered" test above — if the two drift, the buttons come back
+// forever and nothing errors.
+const BUDGET_ANSWER = /^\s*\d+\s+minutes\s+—/;
+
 const { PHASES } = require('./probe-design-session.js');
 const probeDesignSession = require('./probe-design-session.js');
 const { decideDesignTurn } = require('./probe-design-turn.js');
@@ -229,7 +235,19 @@ async function handleProbeDesignChat(req, res, deps) {
     // there is a follow-up between (which assessment, which principle), so these can
     // appear a turn early. Clicking one is still a valid answer, just premature; the
     // text box is always there.
-    if (phase === PHASES.INTAKE && Array.isArray(messages) && messages.length > 0 && turn.prose) {
+    //
+    // ONCE, THEN NEVER AGAIN. The first version emitted these on EVERY intake turn
+    // after the first, so a professor who answered the budget question and was then
+    // asked a follow-up got the same two minute-buttons under it — buttons that
+    // answer a question he already answered, sitting under a different question.
+    // Clicking one re-sends a budget he had settled.
+    //
+    // The test is the transcript, not a server-side flag: the buttons send a fixed
+    // shape (`<n> minutes — <phrase>`), so a prior user message in that shape IS the
+    // record that the budget was offered and taken. Stateless, and it survives a
+    // reload the way a flag on the session would not.
+    if (phase === PHASES.INTAKE && Array.isArray(messages) && messages.length > 0 && turn.prose
+        && !messages.some((m) => m && m.role === 'user' && BUDGET_ANSWER.test(String(m.content || '')))) {
       const nodeCount = (carve && Array.isArray(carve.decomposition)) ? carve.decomposition.length : 0;
       const menu = probeDesignSession.budgetMenu(nodeCount, 'gapfinder');
       if (menu.length > 1) {

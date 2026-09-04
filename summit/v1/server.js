@@ -10862,8 +10862,24 @@ app.get('/api/probe/v2/material/:materialId/payload', async (req, res) => {
       hasSource: !!cfg.hasSourceText,
       carveIsNew: probeLegacyView.isNewCarveShape(cfg.payload),
     });
+    // A NEW-SHAPE CARVE IS TRANSLATED FOR THE VIEWERS, not shipped raw.
+    //
+    // THE BUG THIS FIXES (Taylor 2026-09-04, live): decomposition-view.html reads
+    // `principle_hierarchy` and `seeds`, which is every payload written before the
+    // #344 cutover. A new-shape carve has neither — it has `decomposition` — so
+    // "Review decomposition" rendered a page containing ONLY the depth target. Not an
+    // error, not an empty state: a professor's whole carve silently absent from the
+    // one screen built to show it to him.
+    //
+    // Translating here rather than teaching the client both shapes: every other reader
+    // of this endpoint would need the same fork, and deriveLegacyProbeView already
+    // exists and is separately tested. forProber stays FALSE — this is the owner's own
+    // material and the answers are his; the firewall is the PROBER's payload, not this.
+    const view = probeLegacyView.isNewCarveShape(cfg.payload)
+      ? probeLegacyView.deriveLegacyProbeView(cfg.payload, { forProber: false })
+      : cfg.payload;
     // title so the design screen can name the material without a second fetch.
-    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode, designable, title: cfg.title });
+    return res.status(200).json({ payload: view, status: cfg.status, reportMode: cfg.reportMode, designable, title: cfg.title });
   } catch (err) {
     console.error('[probe-v2/material-payload] failed:', err.message);
     return res.status(500).json({ error: 'internal' });

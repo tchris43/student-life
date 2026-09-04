@@ -153,24 +153,33 @@ function renderScanPlan(plan, labelByUnitId = {}) {
   const scan = Array.isArray(plan.scan) ? plan.scan.slice().sort((a, b) => (a.order || 0) - (b.order || 0)) : [];
   const out = [];
 
+  // MARKDOWN, not an indented text blob (Taylor 2026-09-04: "it should be a cleaner
+  // format like when they review decomposition"). The plan is the artifact a professor
+  // reads before committing his class to it, and two-space indentation rendered inside
+  // a chat bubble read as a wall. Headings + real lists + a bold principle name give it
+  // the same scannable shape the decomposition review has.
+  //
+  // Still ONE renderer, server-side. The client renders markdown but does not build
+  // this — a second formatter would drift from what the confirm actually publishes.
   const mins = plan.budget && plan.budget.minutes_estimate;
   out.push(scan.length
-    ? `Your probe touches ${scan.length} ${scan.length === 1 ? 'principle' : 'principles'}${mins ? `, about ${mins} minutes` : ''}:`
-    : 'Your probe touches nothing yet:');
-  scan.forEach((e, i) => out.push(`  ${i + 1}. ${name(e.unit_id)}${e.rationale ? ` — ${e.rationale}` : ''}`));
+    ? `**Your probe touches ${scan.length} ${scan.length === 1 ? 'principle' : 'principles'}${mins ? `, about ${mins} minutes` : ''}**`
+    : '**Your probe touches nothing yet**');
+  out.push('');
+  scan.forEach((e, i) => out.push(`${i + 1}. **${name(e.unit_id)}**${e.rationale ? ` — ${e.rationale}` : ''}`));
 
   const oob = Array.isArray(plan.out_of_budget_units) ? plan.out_of_budget_units : [];
   if (oob.length) {
-    out.push('', 'Out of budget — real, just past the time you chose:');
-    oob.forEach((e) => out.push(`  · ${name(e.unit_id)}${e.reason ? ` — ${e.reason}` : ''}`));
+    out.push('', '**Out of budget** — real, just past the time you chose', '');
+    oob.forEach((e) => out.push(`- **${name(e.unit_id)}**${e.reason ? ` — ${e.reason}` : ''}`));
   }
 
   const dropped = Array.isArray(plan.dropped_units) ? plan.dropped_units : [];
   if (dropped.length) {
     // "your call" is load-bearing copy, not politeness: these were dropped because
     // the professor said something, and he should be able to take it back.
-    out.push('', 'Skipped — your call:');
-    dropped.forEach((e) => out.push(`  · ${name(e.unit_id)}${e.reason ? ` — ${e.reason}` : ''}`));
+    out.push('', '**Skipped — your call**', '');
+    dropped.forEach((e) => out.push(`- **${name(e.unit_id)}**${e.reason ? ` — ${e.reason}` : ''}`));
   }
 
   if (plan.probe_mode === 'pretest' && plan.assessment_mirror) {
