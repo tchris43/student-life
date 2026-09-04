@@ -255,7 +255,22 @@
         pc.appendChild(row);
       });
       if ((payload.principle_hierarchy || []).length) {
-        $('principlesLabel').textContent = (payload.principle_hierarchy.length) + ' concepts Summit will test';
+        // COUNT THE TWO KINDS SEPARATELY (Taylor 2026-09-04). The list is two
+        // different things wearing one schema: `conceptual` rows are the principles
+        // the probe reasons about, `recall` rows are the facts hanging off them. A
+        // new-shape carve puts every leaf in here too, so one total read "19 concepts
+        // Summit will test" for a carve with five — overstating the thing a professor
+        // is being asked to certify by nearly 4x.
+        //
+        // Missing `kind` counts as conceptual, matching the row renderer's own
+        // default just below: a legacy carve that never set it keeps its old total.
+        const rows = payload.principle_hierarchy;
+        const recall = rows.filter((p) => p.kind === 'recall').length;
+        const concepts = rows.length - recall;
+        const noun = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+        $('principlesLabel').textContent = recall
+          ? noun(concepts, 'concept', 'concepts') + ' and ' + noun(recall, 'recall item', 'recall items') + ' Summit will test'
+          : noun(concepts, 'concept', 'concepts') + ' Summit will test';
         $('principlesCard').style.display = '';
         // The toggle only appears if there is something to reveal — a flat concept
         // list with no dependencies would otherwise show a button that does nothing.

@@ -105,6 +105,43 @@ test('decomposition view LIVE (ready) shows a Publish button + hides the class-m
   await expect(page.locator('#backlink')).toBeHidden();           // review-before-publish: no class-map link
 });
 
+// A new-shape carve puts every RECALL LEAF into principle_hierarchy alongside the
+// principles, so one total read "19 concepts Summit will test" for a carve with five
+// — overstating what the professor is being asked to certify by nearly 4x.
+// COUNTER-EXAMPLE: restore `principle_hierarchy.length + ' concepts Summit will test'`
+// and this goes red with "3 concepts".
+test('decomposition view counts concepts and recall items separately', async ({ page }) => {
+  await page.route('**/api/probe/v2/material/*/payload', (r) => r.fulfill({ json: {
+    status: 'ready', reportMode: 'named_gaps',
+    payload: {
+      principle_hierarchy: [
+        { id: 'u1', label: 'Computed address', kind: 'conceptual', depends_on: [] },
+        { id: 'lf_ord', label: 'ord()', kind: 'recall', depends_on: ['u1'] },
+        { id: 'lf_mod', label: 'modulo', kind: 'recall', depends_on: ['u1'] },
+      ],
+      seeds: [{ problem: 'Q', answer: 'A', rubric: 'R', extensions: [] }],
+      depth_target: 'apply it',
+    },
+  } }));
+  await page.goto('/decomposition-view.html?materialId=m1');
+  await expect(page.locator('#principlesLabel')).toHaveText('1 concept and 2 recall items Summit will test');
+});
+
+test('decomposition view says only "concepts" when a carve has no recall items', async ({ page }) => {
+  // The legacy shape never set kind:'recall'. Its label must not grow an "and 0
+  // recall items" tail on every material carved before the cutover.
+  await page.route('**/api/probe/v2/material/*/payload', (r) => r.fulfill({ json: {
+    status: 'ready', reportMode: 'named_gaps',
+    payload: {
+      principle_hierarchy: [{ id: 'p1', label: 'Externalities', depends_on: [] }, { id: 'p2', label: 'Deadweight loss', depends_on: ['p1'] }],
+      seeds: [{ problem: 'Q', answer: 'A', rubric: 'R', extensions: [] }],
+      depth_target: 'apply it',
+    },
+  } }));
+  await page.goto('/decomposition-view.html?materialId=m1');
+  await expect(page.locator('#principlesLabel')).toHaveText('2 concepts Summit will test');
+});
+
 // ── learner probe: start → stream (no disclosure banner) ──────────────
 test('probe page: begin → streamed Prober message, no disclosure banner', async ({ page }) => {
   await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1', disclosure: { mode: 'named_gaps', notice: 'Your instructor will see which ideas you found hardest.' } } }));
