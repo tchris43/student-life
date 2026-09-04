@@ -1,0 +1,194 @@
+# DRAFT reply to Ben Burk, CES SOC — answers to the eight questions
+
+**Drafted 2026-09-03. NOT SENT.** Source of every answer is
+`../reviewed/CANONICAL_compliance_packet.md` unless noted. Two items need Taylor before
+this goes out — see the FLAGS block at the bottom.
+
+---
+
+Hi Ben,
+
+Thanks — that is exactly the clarity I was hoping for, and the answer that it does go
+through the assessment is the one I wanted from you rather than decide myself. Answers
+below, in your order. I have also attached the five artifacts you listed.
+
+**1. What exact information is collected during account creation?**
+
+Email address and a password. Nothing else. There is an optional access code field used to
+redeem prepaid or grant-funded credit; it carries no personal data. We do not collect a
+name, an institution, a student ID, or a course at signup, and there is no name field on
+the account record at all.
+
+Separately, a student who starts a diagnostic scan types a display name on the start
+screen. It is free text, typed by the student, and it is the only name Summit ever holds.
+
+**2. Can students use aliases, or are real names and BYU email addresses required?**
+
+Aliases are fully supported and nothing is required. Any email address works — we do not
+require a byu.edu address, do not verify institutional affiliation, and have no domain
+restriction. The display name described above is whatever the student types.
+
+The practical trade-off, stated plainly: on finishing a scan, a student's results are
+shown to their professor under that self-typed name. A student who uses an alias is not
+identifiable to the professor — and correspondingly cannot be given completion credit for
+it, because there is no way to tell whose it is. The student makes that choice knowingly;
+it is disclosed on the start screen before the first question.
+
+**3. Is student work or conversation content retained, and for how long?**
+
+Yes, and the schedule is in the attached retention policy. In summary: account and profile
+data for the life of the account plus 30 days after closure; conversation transcripts and
+uploaded material for the life of the account, individually deletable by the student at any
+time; logs and telemetry 30 days; backups on a 30-day rolling window; payment references
+7 years for statutory reasons.
+
+On the Anthropic side, conversation content is subject to Anthropic's standard commercial
+retention. We do not currently have Zero Data Retention enabled. It is available to
+commercial customers on request and we qualify for it; whether we enable it is an open
+decision on our side, and I would rather tell you the current state than the intended one.
+
+**4. Where is the application and data hosted?**
+
+Application and compute: Render, **Oregon (US West)**. Database, authentication, and file
+storage: Supabase, running on AWS **us-west-2**. Payments are processed by Stripe. All
+United States.
+
+**5. Who can access student submissions and conversations?**
+
+*[SEE FLAG 1 — one dashboard check outstanding before this is final.]*
+
+Access is limited to the two founders of Christensen Harker LLC. There are no employees and
+no contractors.
+
+Routine research access to learner data runs through consent-filtered database views. A
+restricted Postgres role can read only the sessions, scores, and learner notes belonging to
+students who granted research consent, and is denied at the database level on the underlying
+tables — enforced by database permissions rather than by query discipline. We re-verified
+this on 2026-09-04: the restricted connection returns consented sessions and is refused with
+"permission denied" on the raw session table.
+
+Professors see only what the attached data-flow summary describes — their own students'
+completion and gap results, never raw transcripts and never another professor's material.
+
+**6. Is there a deletion process for student accounts and submitted content?**
+
+Yes, at two levels. A student deletes an individual scan themselves from their own report
+page; the operation is owner-scoped, so it affects only their own rows. Full account
+deletion is run by us on request to support@summitproficiency.com, which is what our
+privacy policy promises. It hard-deletes every table carrying that user's content across
+26 tables; the authentication row is de-identified rather than dropped, deliberately, so
+that the 7-year Stripe payment trail survives. The account is left scrubbed and unable to
+authenticate. Deletion is immediate and backups age out on the existing 30-day cycle. The
+procedure is documented and covered by an automated test that seeds a user across every
+affected table and asserts each is emptied.
+
+**7. What happens if students enter sensitive or personally identifiable information?**
+
+Honest answer: there is no automated detection or redaction today, and I would rather flag
+that than imply a control we do not have.
+
+Two mitigations are structural. First, in this pilot students do not upload files at all —
+the professor uploads his own lecture material, and a scrubbing step is a prerequisite we
+have committed to before any student-upload flow ships. Second, what we send to Anthropic
+per turn is the conversation and that session's study material and **nothing else** — no
+name, no email, no account identifier. We verified this in code: every model call funnels
+through a single wrapper, the display name is persistence-only, and the user ID is used for
+authentication and never enters a prompt.
+
+A student can still type identifying information into the conversation itself. That
+possibility is disclosed to them, and the resulting content is subject to the retention and
+deletion terms above.
+
+**8. Is the tool intended only for voluntary practice, with no grading or official
+academic-record function?**
+
+Yes. Summit produces no grade, is not connected to Learning Suite or Canvas, receives no
+roster or student record from BYU, and writes nothing to any official record. A professor
+may choose to offer credit for *completing* a scan, on the understanding that an equivalent
+alternative assignment is available to any student who prefers not to use it — but nothing
+Summit measures is itself graded, and results carry no academic consequence.
+
+**On SSO** — understood, and thank you for saying it is not disqualifying. It is on our
+roadmap as an improvement rather than a blocker, and I will flag it if that changes.
+
+**Two of my original questions are still open**, and both would change what we build, so I
+would rather resolve them now than mid-review:
+
+1. **Anthropic and the conditionally-approved GenAI list.** My reading is that the list
+   governs direct use by BYU faculty and students, and that in a vendor assessment
+   Anthropic is evaluated as our disclosed subprocessor — the same as our database or
+   hosting providers — rather than needing separate approval. Is that right? Switching
+   model providers would be a substantial rebuild.
+2. **SOC 2.** We are a two-person company without it. What does the path look like for a
+   vendor our size — is a completed assessment plus these artifacts the substitute at this
+   scale, or is there an interim attestation you would want to see?
+
+Attached: data-flow summary, subprocessor list, retention and deletion policy,
+incident-response plan, and Anthropic's API data-handling terms.
+
+Thanks,
+Taylor Christensen
+Christensen Harker LLC · support@summitproficiency.com
+
+---
+
+## FLAGS — resolve before sending
+
+**FLAG 1 — UPDATED 2026-09-04. Scott was already on the restricted connection.** He
+answered shared-todo #355 the same day: `summit-research` is live in his Claude Desktop,
+`consenting_sessions` returns 225 rows, and `sessions` comes back "permission denied for
+table sessions." No switch was needed — the handoff had in fact completed. Q5 above is
+rewritten accordingly.
+
+**The one thing still outstanding is Taylor's, not Scott's.** Scott being *on* the
+restricted connection does not by itself mean the privileged path is *gone*. If Scott
+retains a Supabase project credential or member access alongside it, then "access is limited
+to consent-filtered views" overstates the position to a security reviewer. Check the
+Supabase dashboard for Scott's project membership and any personal access token before
+sending. Note the earlier plan was imprecise: a Personal Access Token belongs to Scott's own
+account, so the lever Taylor holds is removing project/organization member access, not
+revoking Scott's token. Settle which is true and make Q5 match it exactly.
+
+**Historical context for the above.** Migrations 023 + 025 created
+consent-filtered research views and a restricted `scott_research` Postgres role, and the
+enforcement is proven at the database. But the handoff never completed and **Scott's
+privileged Supabase PAT was never revoked**, so his actual access today is unrestricted —
+which is why the answer above is written the way it is. Finishing the handoff (send the
+config, revoke the PAT, delete `.research-pw.txt`) is a small job and would let Q5 read
+*"Scott's routine research access is limited to consent-filtered views enforced at the
+database level."* That is a materially better answer to a security reviewer, and it is the
+one question of the eight where the work changes the answer rather than the wording. See
+memory `project_scott_research_view`.
+
+**Verified 2026-09-03, database side is intact and needs nothing:** the `scott_research`
+LOGIN role and the `research_readonly` NOLOGIN role both exist, and all three views
+(`consenting_sessions`, `consenting_scores`, `consenting_memories`) are live. The three
+local artifacts are also still in place, untouched since 2026-06-04 — `scott-claude-config.json`
+and `.research-pw.txt` at the repo root, and `summit/v1/notes/scott_research_access_setup.md`.
+
+**What is left is a handoff Claude cannot perform, in this order:**
+1. **Taylor sends Scott** `scott-claude-config.json` (holds the live password — must go over
+   a secure channel, not the shared-todos board) plus the setup doc.
+2. **Scott switches** from the Supabase MCP to the Postgres MCP and confirms
+   `consenting_sessions` reads and `sessions` is denied.
+3. **Taylor revokes Scott's old Supabase PAT** in the dashboard. *Order matters — revoking
+   before step 2 cuts off Scott's access entirely.*
+4. **Delete `.research-pw.txt`.**
+
+**Therefore the send is gated on Scott's turnaround.** If that runs longer than a few days,
+send the reply with Q5 as written — it is accurate — and follow up with the improvement
+rather than leaving a security reviewer waiting on an internal handoff.
+
+**FLAG 2 — RESOLVED 2026-09-03.** Render region is **Oregon (US West)**, confirmed by
+Taylor. Supabase us-west-2 is corroborated independently
+(`aws-1-us-west-2.pooler.supabase.com`).
+
+**Deliberately NOT claimed:** that account deletion has ever been exercised against a real
+production account (it has not — only the automated test), that we have ZDR (we do not),
+and that Prof. Reynolds has agreed the §2.3 alternative assignment (still unsettled — Q8 is
+phrased as intent, which is what Ben asked, and does not depend on it).
+
+**Artifacts to attach.** All five exist inside `../reviewed/CANONICAL_compliance_packet.md`
+as §2 (data flow), §3 (subprocessors), §4 + §5 (retention and deletion), §7 (incident
+response), §6 (Anthropic terms). They have never been split into standalone sendable files;
+decide whether to send the packet whole or extract the five.

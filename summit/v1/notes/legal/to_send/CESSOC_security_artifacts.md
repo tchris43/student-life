@@ -1,0 +1,187 @@
+# Summit — Security & Data-Handling Artifacts
+
+**Prepared for the BYU CES Security Operations Center Vendor Security Risk Assessment**
+**Christensen Harker LLC · 2026-09-04 · contact: support@summitproficiency.com**
+
+This document contains the five artifacts requested: a data-flow summary, the subprocessor
+list, the retention and deletion policy, the incident-response plan, and Anthropic API
+data-handling terms.
+
+Summit is a third-party web application. It has no integration with Learning Suite, Canvas,
+or any BYU system, receives no roster or student record from the university, and produces
+no grade. Students create accounts directly with Summit and participate voluntarily.
+
+---
+
+## 1. Data-flow summary
+
+### What Summit stores
+
+Held in Supabase (database, authentication, file storage):
+
+- Account record and email address, and the sign-in identity
+- Conversation transcripts from diagnostic sessions
+- Study material uploaded by the instructor
+- Understanding scores and gap reports
+- Cross-session learner notes
+- Consent flags and terms-acceptance records
+- Credit balance and payment references (never card numbers)
+- Usage telemetry
+
+The only name Summit holds is a **display name the student types themselves** on the scan
+start screen. There is no name field on the account record; account creation collects an
+email address and a password only.
+
+### What is sent to Anthropic
+
+Per learner turn: **the conversation and that session's study material, and nothing else.**
+No name, no email address, and no account identifier are transmitted.
+
+This is verified in code rather than by policy: every model call funnels through a single
+wrapper function, the student's display name is used for persistence only, and the internal
+user identifier is used for authentication and consent lookup and never enters a prompt.
+
+**One limitation, stated plainly.** Uploaded file contents and filenames are passed into the
+prompt verbatim, with no automated scrubbing or PII redaction. In this pilot **students do
+not upload files** — the instructor uploads his own lecture material. A scrubbing step is a
+committed prerequisite before any student-upload capability ships. A student can still type
+identifying information into the conversation itself; that possibility is disclosed to them,
+and any such content is subject to the retention and deletion terms below.
+
+### What is sent to Stripe
+
+Payment details, collected and processed by Stripe directly. Summit stores transaction
+references only and never handles or stores card numbers.
+
+### What an instructor sees
+
+An instructor sees, for his own course only: which students completed a scan, under the
+display name each student typed, and their concept-level gap results. An instructor never
+sees raw conversation transcripts, and never sees another instructor's material or students.
+
+### Hosting
+
+- **Application and compute:** Render — Oregon, United States
+- **Database, authentication, file storage:** Supabase on AWS **us-west-2**, United States
+- **Payments:** Stripe
+
+### Internal access
+
+*[PENDING — see the note in the accompanying draft reply. Final wording depends on
+confirming whether Scott Harker retains a privileged project credential alongside the
+restricted research connection. Do not send this document until this paragraph is settled.]*
+
+Administrative access is limited to the two founders of Christensen Harker LLC. There are no
+employees and no contractors. Routine research access to learner data runs through
+**consent-filtered database views**: a restricted Postgres role can read only sessions,
+scores, and learner notes belonging to students who granted research consent, and is denied
+at the database level on the underlying tables. This is enforced by database permissions
+rather than by query discipline, and the restriction was re-verified on 2026-09-04.
+
+---
+
+## 2. Subprocessor list
+
+| Subprocessor | Role | Data it receives |
+|---|---|---|
+| **Anthropic** | LLM generating tutoring output | Conversation and session study material. **No direct identifiers** — no name, email, or account ID |
+| **Supabase** | Database, authentication, file storage, transactional email | All stored account and session data |
+| **Render** | Application hosting and compute | Data in transit during request handling |
+| **Stripe** | Payment processing | Payment method and transaction data |
+| **Resend** | Signup-alert email to the founders | The email address and free-text note from the interest-signup form only. No session content, transcript, or score |
+| Analytics | — | **None. Summit uses no analytics vendor.** |
+
+Summit sets no tracking cookies. The only cookie is an administrator-only preference flag;
+authentication uses Supabase session storage.
+
+---
+
+## 3. Retention
+
+| Category | Retention | Deletion trigger |
+|---|---|---|
+| Account and profile | Life of account, plus **30 days** after closure | Account deletion request |
+| Session transcripts | Life of account; individually deletable by the student at any time | Student deletes the scan, or account closure |
+| Uploaded study material | Until the project or account is deleted | Project or account deletion |
+| Scores, gap reports, learner notes | Life of account | Consent withdrawal or account closure |
+| Payment references | **7 years** | Statutory period |
+| Consent and terms-acceptance records | As long as needed to evidence consent | — |
+| Logs and telemetry | **30 days** | Rolling expiry |
+| Backups | **30-day** rolling window | Overwritten on cycle |
+| Content held by Anthropic | Anthropic's standard commercial retention | See §5 |
+
+---
+
+## 4. Deletion
+
+**Student-initiated, per session.** A student deletes an individual scan from their own
+report page. The operation is owner-scoped: an attempt by anyone other than the owner
+affects zero rows.
+
+**Full account deletion.** Run by Christensen Harker LLC on request to
+support@summitproficiency.com, which is the mechanism the published privacy policy commits
+to. It hard-deletes every table carrying that user's content — 26 tables — and de-identifies
+the authentication record rather than dropping it, so that the seven-year Stripe payment
+trail required for statutory purposes survives. The account is left scrubbed and unable to
+authenticate.
+
+Deletion takes effect immediately. Backup copies age out on the existing 30-day cycle.
+
+The procedure is documented internally and is covered by an automated test that seeds a user
+across every affected table, runs the deletion, and asserts each table is emptied and that
+the deliberately-retained payment references survive.
+
+---
+
+## 5. Anthropic API data-handling terms
+
+Summit uses the Anthropic Claude API under Anthropic's Commercial Terms of Service.
+
+- **No training on our data.** Content submitted through the API is not used to train
+  Anthropic's models without express permission.
+- **Data Processing Addendum.** Anthropic's DPA, incorporating Standard Contractual Clauses,
+  is part of the Commercial Terms.
+- **Retention.** Summit does **not** currently have Zero Data Retention enabled. ZDR is
+  available to commercial customers on request and Summit qualifies for it; whether to
+  enable it is an open decision. We would rather state the current position than the
+  intended one. Under standard retention, content flagged by trust-and-safety systems or
+  subject to legal hold may be retained for up to two years.
+- **Anthropic's own compliance posture,** including its SOC 2 report and subprocessor list,
+  is published on the Anthropic Trust Center.
+
+*[BEFORE SENDING: attach or link Anthropic's Commercial Terms, the DPA, the Trust Center,
+and the API data-retention documentation. Verify each URL resolves — do not paste an
+unchecked link into a security assessment.]*
+
+---
+
+## 6. Incident-response plan
+
+**Roles.** Incident lead: Taylor Christensen. Technical responder: Taylor Christensen.
+Backup: Scott Harker.
+
+**Detection.** Provider notifications from Supabase, Render, Stripe, and Anthropic;
+internal alerting; and user reports to support@summitproficiency.com.
+
+**Response.** Identify and contain; preserve logs; eradicate; recover service; document a
+timeline throughout.
+
+**Notification.** Affected users, and any affected institution under its agreement, without
+undue delay and within **72 hours** of confirming a breach. Authorities notified where
+required.
+
+**Post-incident.** Root-cause review, with a tracked remediation item filed and closed.
+
+---
+
+## 7. Known limitations
+
+Stated deliberately rather than left for the assessment to surface:
+
+1. **No SOC 2.** Christensen Harker LLC is a two-person company and does not hold a SOC 2
+   report. Our subprocessors do.
+2. **No institutional SSO.** Authentication is vendor-managed email and password.
+3. **No automated PII detection or redaction** in conversation or uploaded content. See §1.
+4. **Zero Data Retention is not enabled** with Anthropic. See §5.
+5. **Account deletion is operator-run**, on request to support@summitproficiency.com, not a
+   self-service control in the interface. Per-session deletion is self-service.
