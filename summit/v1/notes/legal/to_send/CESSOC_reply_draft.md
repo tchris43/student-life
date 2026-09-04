@@ -8,8 +8,7 @@ this goes out — see the FLAGS block at the bottom.
 
 Hi Ben,
 
-Thanks — that is exactly the clarity I was hoping for, and the answer that it does go
-through the assessment is the one I wanted from you rather than decide myself. Answers
+Thanks for your response, this has been very helpful. Answers
 below, in your order. I have also attached the five artifacts you listed.
 
 **1. What exact information is collected during account creation?**
@@ -46,7 +45,7 @@ On the Anthropic side: their published API retention policy states that prompts 
 outputs are **not retained at rest by default**, and that only what a feature technically
 requires is stored. A designated set of models does require 30-day retention — Summit uses
 none of them. We do not hold a formal Zero Data Retention arrangement; it is available on
-request and we would qualify, and whether to pursue it is an open decision on our side. I
+request and we would like to pursue it if possible, but have not yet. I
 would rather give you the current position than the intended one. Independently of any
 arrangement, content flagged by Anthropic's trust-and-safety systems or under legal hold may
 be retained up to two years. Links are in the attached artifacts document.
@@ -62,12 +61,20 @@ United States.
 Administrative access is limited to the two founders of Christensen Harker LLC. There are no
 employees and no contractors.
 
-Routine research access to learner data runs through consent-filtered database views. A
-restricted Postgres role can read only the sessions, scores, and learner notes belonging to
-students who granted research consent, and is denied at the database level on the underlying
-tables — enforced by database permissions rather than by query discipline. We re-verified
-this on 2026-09-04: the restricted connection returns consented sessions and is refused with
-"permission denied" on the raw session table.
+Routine research access to learner data runs through filtered database views. A restricted
+Postgres role can read only the sessions, scores, and learner notes belonging to accounts
+carrying the research flag, and is denied at the database level on the underlying tables —
+enforced by database permissions rather than by query discipline. We re-verified this on
+2026-09-04: the restricted connection returns those sessions and is refused with "permission
+denied" on the raw session table.
+
+To be precise about what that flag represents, since "consent" can imply more than it should
+here: Summit is in private beta, and account creation states that sessions may be reviewed to
+improve the Service. Accepting that, along with our Terms and Privacy Policy, is a condition
+of creating an account rather than a separate opt-in toggle, and the flag is set for every
+account on that basis. A student who does not want their sessions reviewed can ask us to turn
+it off, and the filtered views honor that immediately. We would rather describe it that way
+than call it opt-in consent.
 
 Professors see only what the attached data-flow summary describes — their own students'
 completion and gap results, never raw transcripts and never another professor's material.
@@ -89,17 +96,23 @@ affected table and asserts each is emptied.
 Honest answer: there is no automated detection or redaction today, and I would rather flag
 that than imply a control we do not have.
 
-Two mitigations are structural. First, in this pilot students do not upload files at all —
-the professor uploads his own lecture material, and a scrubbing step is a prerequisite we
-have committed to before any student-upload flow ships. Second, what we send to Anthropic
-per turn is the conversation and that session's study material and **nothing else** — no
-name, no email, no account identifier. We verified this in code: every model call funnels
-through a single wrapper, the display name is persistence-only, and the user ID is used for
-authentication and never enters a prompt.
+Two mitigations are structural rather than technical. First, **in this pilot students do not
+upload files at all** — the instructor uploads his own lecture material. File contents and
+filenames are passed into the model prompt as-is, so enabling student upload without first
+adding filtering is a change we would not make lightly; today the exposure simply is not
+open. Second, what we send to Anthropic per turn is the conversation and that session's study
+material and **nothing else** — no name, no email, no account identifier. We verified this in
+code: every model call funnels through a single wrapper, the display name is persistence-only,
+and the user ID is used for authentication and never enters a prompt.
 
-A student can still type identifying information into the conversation itself. That
-possibility is disclosed to them, and the resulting content is subject to the retention and
-deletion terms above.
+A student can still type identifying information into the conversation itself, and nothing
+stops them. We address that by telling them: our privacy policy asks users not to upload
+sensitive personal information they are not authorized to share, or another person's
+information without the necessary rights (§2.5), and states explicitly that the only route by
+which personal information reaches the model is content they type or upload themselves
+(§4.2). Anything they do enter is subject to the retention and deletion terms above. We are
+not claiming a control here — the mitigation is disclosure and a closed upload path, not
+detection.
 
 **8. Is the tool intended only for voluntary practice, with no grading or official
 academic-record function?**
@@ -110,11 +123,7 @@ may choose to offer credit for *completing* a scan, on the understanding that an
 alternative assignment is available to any student who prefers not to use it — but nothing
 Summit measures is itself graded, and results carry no academic consequence.
 
-**On SSO** — understood, and thank you for saying it is not disqualifying. It is on our
-roadmap as an improvement rather than a blocker, and I will flag it if that changes.
-
-**Two of my original questions are still open**, and both would change what we build, so I
-would rather resolve them now than mid-review:
+**Two quick follow-ups:**
 
 1. **Anthropic and the conditionally-approved GenAI list.** My reading is that the list
    governs direct use by BYU faculty and students, and that in a vendor assessment
@@ -125,11 +134,9 @@ would rather resolve them now than mid-review:
    vendor our size — is a completed assessment plus these artifacts the substitute at this
    scale, or is there an interim attestation you would want to see?
 
-**One forward-looking question, so I can plan rather than surprise you later.** Nothing
-below changes what is described above — the fall pilot is voluntary and ungraded, as
-answered in question 8.
+**One forward-looking question, so I can plan rather than surprise you later.** 
 
-Looking past this term: if a faculty member later wanted to require completion of a scan
+If a faculty member later wanted to require completion of a scan
 for credit — the way a required course material works, where students still create their
 own accounts and there is no roster or LMS integration on our side — what additional review
 would that trigger? I ask because that is the shape most instructional tools eventually take

@@ -42,11 +42,16 @@ wrapper function, the student's display name is used for persistence only, and t
 user identifier is used for authentication and consent lookup and never enters a prompt.
 
 **One limitation, stated plainly.** Uploaded file contents and filenames are passed into the
-prompt verbatim, with no automated scrubbing or PII redaction. In this pilot **students do
-not upload files** — the instructor uploads his own lecture material. A scrubbing step is a
-committed prerequisite before any student-upload capability ships. A student can still type
-identifying information into the conversation itself; that possibility is disclosed to them,
-and any such content is subject to the retention and deletion terms below.
+prompt as-is, with no automated scrubbing or PII redaction. In this pilot **students do not
+upload files** — the instructor uploads his own lecture material, so the exposure is not open
+today. Enabling student upload would mean addressing that first.
+
+A student can still type identifying information into the conversation itself, and nothing
+detects it. The mitigation is disclosure, not a control: the privacy policy asks users not to
+upload sensitive personal information they are not authorized to share, or another person's
+information without the necessary rights (§2.5), and states that content they type or upload
+is the only route by which personal information reaches the model (§4.2). Any such content is
+subject to the retention and deletion terms below.
 
 ### What is sent to Stripe
 
@@ -68,11 +73,20 @@ sees raw conversation transcripts, and never sees another instructor's material 
 ### Internal access
 
 Administrative access is limited to the two founders of Christensen Harker LLC. There are no
-employees and no contractors. Routine research access to learner data runs through
-**consent-filtered database views**: a restricted Postgres role can read only sessions,
-scores, and learner notes belonging to students who granted research consent, and is denied
-at the database level on the underlying tables. This is enforced by database permissions
-rather than by query discipline, and the restriction was re-verified on 2026-09-04.
+employees and no contractors.
+
+Routine research access to learner data runs through **filtered database views**: a restricted
+Postgres role can read only sessions, scores, and learner notes belonging to accounts carrying
+the research flag, and is denied at the database level on the underlying tables. This is
+enforced by database permissions rather than by query discipline, and was re-verified on
+2026-09-04.
+
+**What that flag means, stated precisely.** Summit is in private beta. Account creation states
+that sessions may be reviewed to improve the Service, and accepting that alongside the Terms
+and Privacy Policy is a condition of creating an account rather than a separate opt-in toggle.
+The flag is set for every account on that basis. A student who does not want their sessions
+reviewed can ask us to clear it, and the filtered views honor that immediately. We describe it
+as a disclosed condition of the beta rather than as opt-in consent, because that is what it is.
 
 ---
 
@@ -141,10 +155,12 @@ Summit uses the Anthropic Claude API under Anthropic's Commercial Terms of Servi
   API data-retention policy states that prompts and model outputs are not retained at rest
   by default on the Claude API, and that only what is technically necessary for a feature
   to function is stored. The exception is a designated set of "Covered Models" requiring
-  30-day retention; **Summit does not use any of them.**
+  30-day retention; **Summit does not use any of them.** Verified 2026-09-04 against our own
+  usage telemetry rather than against configuration: every model call logged in the last 120
+  days ran Claude Sonnet 4.6, Haiku 4.5, or Opus 5.
 - **Zero Data Retention is a separate, formal arrangement, and Summit does not have it.**
   ZDR is requested through Anthropic sales and enabled per organization. It is available to
-  commercial customers and Summit would qualify; whether to pursue it is an open decision.
+  commercial customers and Summit would like to pursue it, but has not yet.
   We state the current position rather than the intended one. Note that ZDR is a
   contractual guarantee on top of the default behavior described above — its absence does
   not mean conversation content is being stored.
