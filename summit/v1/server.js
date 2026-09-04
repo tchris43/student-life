@@ -5685,6 +5685,53 @@ app.get('/api/admin/sessions', async (req, res) => {
 // AUDIT: Cost is calculated at READ time from model-prices.json — historical
 // rows aren't pinned to whatever prices were in effect when the row was written.
 // Edit model-prices.json to re-cost the entire history without re-deploying.
+// ============================================================
+// GET /api/admin/version — what commit is actually running here?
+// ============================================================
+//
+// IN ONE LINE: turns "is my fix deployed?" from a question only the Render
+// dashboard can answer into one curl.
+//
+// WHY IT EXISTS. The $7.99 subscription + spend-cap work merged to main
+// 2026-09-03 23:13 UTC. Production kept serving the previous build until about
+// 2026-09-04 21:58 UTC, when an unrelated commit triggered the deploy that
+// finally shipped it. For ~22 hours every token_usage row landed with
+// cost_usd NULL and the spend cap metered nothing — and the only reason that was
+// caught at all is that someone happened to query the table. Nothing in this repo
+// could report the deployed SHA, so "merged" and "live" were indistinguishable.
+//
+// ADMIN-GATED ON PURPOSE, not public. A commit SHA tells an outsider precisely
+// which published fixes a host has not picked up. Summit is mid-security
+// assessment with BYU CES SOC; a public build fingerprint is the kind of finding
+// that costs more to explain than the endpoint saves.
+//
+// AUDIT: the payload is an ALLOWLIST and must stay one. This handler sits inside
+// arm's reach of process.env, and anyone reading this route holds the admin
+// password — spreading env into the response would hand them every secret at
+// once. tests/unit/admin-version.test.js pins the exact key set; widening it
+// requires editing that assertion deliberately.
+//
+// AUDIT: bootedAt is the PROCESS start, not the deploy time. Render restarts a
+// service for reasons other than a deploy (OOM, host migration, a manual
+// restart), so a fresh bootedAt with an unchanged commit means "restarted", not
+// "redeployed". Reading it as a deploy signal is the mistake this comment exists
+// to prevent.
+const SERVER_BOOTED_AT = new Date().toISOString();
+
+app.get('/api/admin/version', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+
+  res.json({
+    // 'unknown' rather than undefined or a guess: a missing SHA must read as
+    // "this host does not report one" (local dev, any non-Render runtime), never
+    // as a value someone could mistake for proof of what is deployed.
+    commit: process.env.RENDER_GIT_COMMIT || 'unknown',
+    branch: process.env.RENDER_GIT_BRANCH || 'unknown',
+    service: process.env.RENDER_SERVICE_NAME || 'local',
+    bootedAt: SERVER_BOOTED_AT,
+  });
+});
+
 app.get('/api/admin/token-usage', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
 

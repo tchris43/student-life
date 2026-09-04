@@ -572,8 +572,17 @@ async function deleteSession(sessionId) {
 // make the delete button a promise we don't keep.
 //
 // DELIBERATELY NOT PURGED, and each for a reason:
-//   token_usage           — metering only. No user_id, no content, and it is the
-//                           cost number the pilot is measured on.
+//   token_usage           — metering only. No content, and it is the cost number
+//                           the pilot is measured on. ⚠ CORRECTED 2026-09-04: this
+//                           entry used to read "no user_id", and that stopped being
+//                           true when migration 099 added token_usage.user_id for
+//                           the subscription spend cap. The column is currently
+//                           NULL on every row (18,733 of them), so the exclusion
+//                           still holds — the rows carry only a session_id that
+//                           stops resolving, which de-identifies them. The moment
+//                           anything WRITES user_id, that stops being true and this
+//                           table has to join the purge. See the tripwire on
+//                           _writeTokenUsage.
 //   credit_refunds_owed   — financial audit row; its FK already SET NULLs.
 //   empty_turn_diagnostics, experiment_events — FK'd, already SET NULL. The first
 //                           holds no learner text; the second keeps its own user_id
@@ -688,7 +697,12 @@ const ACCOUNT_RETAINED_TABLES = {
   code_redemptions:        'credit grant audit trail — financial record',
   credit_refunds_owed:     'financial audit; its session_id SET NULLs when the session goes',
   processed_stripe_events: 'webhook idempotency ledger; holds no user column at all',
-  token_usage:             'cost metering — no learner content, no user_id, and it is the pilot cost number',
+  // ⚠ 2026-09-04: the reason used to say "no user_id". Migration 099 added that
+  // column for the spend cap; it is NULL on every row today, so these rows are
+  // de-identified rather than identifying and the retention still stands. If it
+  // ever gets populated this entry is WRONG and the table must move out of this
+  // ledger — the tripwire lives on _writeTokenUsage.
+  token_usage:             'cost metering — no learner content; user_id column exists but is unwritten, so rows are de-identified. The pilot cost number.',
   terms_acceptances:       'evidence of consent — packet §4 keeps these "as long as needed to evidence consent"',
   prompt_drafts:           'Taylor/Scott authored prompts, not learner data',
   // These two survive structurally rather than by choice, and were missing from
@@ -935,6 +949,38 @@ async function streamAllForCsv() {
 // AUDIT: No FK on session_id — non-chat endpoints (audit/summary/continue-summary)
 // fire on demand and may not have a session row yet (or session may have consent=false
 // so no row was ever inserted). Cost reporting works regardless.
+
+// ⚠ TRIPWIRE — READ THIS BEFORE ADDING `user_id` TO THE INSERT BELOW.
+//
+// IN ONE LINE: writing user_id here converts token_usage from a de-identified
+// table into an identified one, and TWO retention decisions elsewhere in this
+// file are resting on it being de-identified.
+//
+// WHAT IS TRUE TODAY (verified against prod 2026-09-04). Migration 099 added the
+// column for subscription_period_spend(), which reads `s.user_id OR t.user_id`.
+// It is NULL on all 18,733 rows — nothing has ever written it — so the function
+// resolves spend purely through the session join, and that branch is dead code.
+//
+// WHAT BREAKS THE MOMENT IT IS POPULATED. token_usage is deliberately EXCLUDED
+// from both purge paths, and the stated reason in each is that the rows carry no
+// account identifier:
+//   - the session-delete exclusion list above, and
+//   - ACCOUNT_RETAINED_TABLES.
+// A populated user_id makes both of those reasons false. Deleted accounts would
+// keep an account identifier in a table nothing purges — a privacy defect that
+// throws no error and shows up in no test.
+//
+// SO: if you add it, do all three in the SAME change — populate it, move
+// token_usage into the account purge (or de-identify the column there the way
+// migration 096 does at the auth row), and update the two comments above. Also
+// worth knowing: Summit has told BYU CES SOC in writing that this telemetry
+// carries no account identifier. Changing that changes a statement made to an
+// institution, not just a column.
+//
+// WHY IT IS TEMPTING. Only ~22% of spend currently reaches the cap
+// ($0.15 attributed of $0.67 real, period starting 2026-09-04) because the
+// expensive carve endpoints write no session_id at all. Populating user_id is
+// the obvious fix. It is still the three-part change above, not a one-liner.
 
 async function _writeTokenUsage(row) {
   const client = getClient();

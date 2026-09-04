@@ -1,0 +1,277 @@
+# Summit risk register
+
+**What this is.** Every way Summit can fail a real user, each mapped to the test that
+covers it or marked uncovered. It exists because 196 unit test files and 24 browser specs
+currently give no way to tell a covered failure mode from an uncovered one — they look
+identical from outside.
+
+**What Taylor does with it.** Fill the `RANK` column. Everything else is already filled.
+
+**Ranking scale** — likelihood × cost, one letter:
+
+| | Meaning |
+|---|---|
+| **A** | Blocks the pilot. Must be covered or explicitly waived before a real learner touches it. |
+| **B** | Fix before the term gets busy. Would embarrass us in front of a professor. |
+| **C** | Real, not urgent. Fix when the area is open anyway. |
+| **W** | Waived, with the reason written in the notes column. |
+
+**How the coverage column is filled.** `✅` = a named test asserts this behavior. `◐` = an
+adjacent behavior is tested but this specific failure is not. `⬜` = nothing found.
+
+> **Honest floor — read this before trusting the coverage column.** Coverage was
+> established by test *filename* plus targeted greps, not by reading all 196 test files.
+> A `✅` means a test exists whose name and location match the failure mode; it does not
+> mean the assertion inside is strong. Anything ranked **A** should have its test opened
+> and read once before the row is trusted. A `⬜` is more reliable than a `✅` here.
+
+---
+
+## 1 · The learner's session
+
+| # | Failure mode | What the learner experiences | Silent? | Coverage | RANK |
+|---|---|---|---|---|---|
+| L1 | Upload succeeds but the carve fails, session blocked | Can't start; the gate holds them | Loud | ✅ `decompose-gate.test.js`, `decompose-reliability-contract.test.js` | **A** |
+| L2 | Carve fails ~1 in 3 on identical input and blames the learner | Told their material is bad when the system broke | Loud but misattributed | ◐ `decompose-runner.test.js` — flakiness itself untested | **A** |
+| L3 | Carve retries burn spend without a ceiling | Nothing; cost lands on us | Silent | ✅ `decompose-retry-ceiling.test.js` | **C** |
+| L4 | Large source silently truncated | Taught from a fraction of their material, never told | **Silent** | ◐ `source-truncate.test.js`, `decompose-split-*` — untested on a real large source | **A** |
+| L5 | Password-protected / blank / image-only PDF | Depends — may look like an empty source | Half-silent | ◐ `extract-text.test.js`, `ocr.test.js` | **B** |
+| L6 | `.exe` renamed `.pdf`, or a >10MB file | Should be rejected at `server.js:717` | Loud | ⬜ no upload-hardening test found | **A ⚠** |
+| L7 | Prompt injection via uploaded file text | Agent follows instructions inside the learner's own document | **Silent** | ⬜ nothing found | **A ⚠** |
+| L8 | Session state lost on refresh mid-close | Dropped back into the scan, closing problem gone | Loud | ✅ `session-resume.test.js`, `probe-start-resume-contract.test.js`, `close-response-persist.test.js` | **A** |
+| L9 | Context overflow auto-continue loses depth | Long sessions restart their gates | Silent | ✅ `should-auto-continue.test.js`; ruling #11 | **A** |
+| L10 | A3 returns an empty turn, conversation dead-stops | Screen just stops | Loud | ✅ `empty-a3-turn.test.js` | **A** |
+| L11 | SSE stream dies mid-answer (wifi drop) | Half a message, no recovery cue | Loud | ◐ `sse-heartbeat.test.js` | **A** |
+| L12 | Anthropic outage or sustained 429s | Session unusable | Loud | ◐ `generation-failures.test.js` covers recording, not the user path | **A** |
+| L13 | Supabase outage | Unknown — may present as a wrong answer rather than an error | Half-silent | ⬜ nothing found | **A** |
+
+---
+
+## 2 · Scoring — the expensive half
+
+| # | Failure mode | What the learner experiences | Silent? | Coverage | RANK |
+|---|---|---|---|---|---|
+| S1 | Session finishes, tab closes, never gets scored | Finished and got nothing back | **Silent** | ◐ recovery fires only on `/result` poll — a closed tab stays unscored | **A** |
+| S2 | Close detector arms too early | Session ends mid-lesson | Loud | ✅ `close-detector.test.js`, `close-net-gate.test.js`; rulings #8–11 | **A** |
+| S3 | Close detector never arms on a variant with no progress marker | Session never closes itself | Silent | ✅ `close-net-gate.test.js`; ruling #10 | **B** |
+| S4 | Failed turns inflate the exchange count, scoring a thin session | Gets a score built on two real answers | **Silent** | ✅ `probe-v2-db.test.js`, `probe-v2-failed-turn.test.js`; ruling #15 | **B** |
+| S5 | Score exceeds its cap or goes negative | An impossible number in the report | Loud-ish | ✅ `score-clamp.test.js`, `computed-score.test.js` | **A** |
+| S6 | Scorer degrades silently instead of failing | A quietly worse score, no signal | **Silent** | ◐ query `score->'_degraded'`; no assertion found | **A** |
+| S7 | Concurrent scoring stampede double-charges or double-writes | Duplicate or conflicting results | Silent | ✅ `probe-scoring-stampede.test.js` | **A** |
+| S8 | Rubric version drifts from the prompt that produced it | Scores incomparable across time | **Silent** | ✅ `rubric-version-contract.test.js` | **B** |
+| S9 | Gap-Finder burns the whole scan budget on ground the learner owns | Long session, little value | Silent | ⬜ no stopping-rule-for-success test | **A** |
+
+---
+
+## 3 · What the professor sees
+
+| # | Failure mode | What the professor experiences | Silent? | Coverage | RANK |
+|---|---|---|---|---|---|
+| P1 | Their own preview counts as a student session | "I see one started — that was me" | Loud | ✅ `probe-completion-strip.test.js`; ruling #14 | **A** |
+| P2 | One student's repeat attempts weight the class mean N× | A concept looks class-wide on one person | **Silent** | ◐ ruling #14 written; `shapeProfReport` dedupe still open | **A** |
+| P3 | A concept scored on 2 of 30 tops the gap map | Chases a problem the class doesn't have | **Silent** | ✅ `class-gap-map-ordering.spec.js`; ruling #14 | **B** |
+| P4 | Principles render as `P1..P9` with no names | Unreadable report | Loud | ✅ `probe-report-rows.test.js`, `report-outcomes.spec.js` | **A** |
+| P5 | Misconception payload widens past label-only | Privacy boundary crossed | **Silent** | ✅ `class-misconceptions.spec.js`, `misconception-cards.test.js` — gate is min-2-students | **A** |
+| P6 | Report page unscrollable on a laptop | Can't read past the fold | Loud | ✅ `scroll-reachability.spec.js`, `report-fallback-layout.spec.js` | **A** |
+| P7 | Learner not told what reaches the professor | Consent breach by omission | **Silent** | ✅ **CORRECTED — this IS built.** Auto-report shipped 2026-09-01; notice pinned character-for-character by `probe-disclosure-notice.test.js` + `probe-disclosure.spec.js` | **A** |
+
+---
+
+## 4 · Money
+
+| # | Failure mode | What happens | Silent? | Coverage | RANK |
+|---|---|---|---|---|---|
+| M1 | Unpaid user gets a full session | Revenue loss, no error anywhere | **Silent** | ✅ `paywall-gate.test.js`, `db-paywall.test.js`, `paywall.spec.js` | **A** |
+| M2 | Curriculum Designer runs before the paywall gate | ~$0.20/design spend on credit-less users | **Silent** | ✅ pinned, accepted — `design-credit-leak.test.js`; ruling #23 | **W** |
+| M3 | Stripe webhook double-credits or drops a purchase | Wrong balance | **Silent** | ✅ `stripe-webhook.test.js`, `subscription-period.test.js` | **A** |
+| M4 | Refund path contradicts the Terms | Chargeback exposure | Loud eventually | ✅ `stripe-refund-contract.test.js`; ruling #18 | **A** |
+| M5 | A subscriber's monthly spend exceeds $20 and nobody finds out | Margin inverts silently; nothing self-limits under a subscription | **Silent** | ⬜ **not measurable today** — see the M5 findings below. Threshold ruled 2026-09-04: **$20/subscriber/month**, alert not cap | **A** |
+| M6 | OCR spend unbounded on a scanned upload | Cost spike | Silent | ✅ `ocr-spend.test.js` | **A** |
+
+---
+
+## 5 · Auth, session, and access
+
+| # | Failure mode | What the user experiences | Silent? | Coverage | RANK |
+|---|---|---|---|---|---|
+| A1 | Corrupted stored session traps the user in a login loop | Cannot get in, cannot recover | Loud, unrecoverable | ✅ `auth-middleware.test.js`, `signin-landing-contract.test.js`, `account-success-auth.spec.js` | **A** |
+| A2 | One learner reads another's session or project | Privacy breach | **Silent** | ✅ `chat-ownership.test.js`, `chat-project-ownership.test.js` | **A** |
+| A3 | Admin endpoint reachable without the password check | Full data exposure | **Silent** | ◐ `prompt-draft-auth.test.js`; no sweep asserting every `/api/admin/*` is gated | **A** |
+| A4 | Terms re-acceptance gate bypassed after a legal edit | Unaccepted terms in force | Silent | ✅ `legal-reacceptance.test.js`, `terms-acceptance-write-contract.test.js` | **A** |
+
+---
+
+## 6 · Privacy and consent
+
+| # | Failure mode | What happens | Silent? | Coverage | RANK |
+|---|---|---|---|---|---|
+| C1 | Non-consenting learner's data reaches the research view | Consent boundary crossed, unrecoverable | **Silent** | ◐ `consent_research` read in `db.js`, `probe-chat.js`, `fluency-drill.js`; **only** `account-deletion-db.test.js` touches it | **A** |
+| C2 | Account deletion misses a table | Data survives a deletion request | **Silent** | ✅ `account-deletion-db.test.js`; ruling #16 — 26 tables from a name-keyed list | **A** |
+| C3 | A newly added table isn't added to the deletion list | Same as C2, arrives later | **Silent** | ⬜ no drift check on the table list | **A** |
+| C4 | Learner's verbatim quote crosses into a professor view | Consent breach | **Silent** | ✅ `class-misconceptions.spec.js`; ruling #14 | **A** |
+
+---
+
+## 7 · The pipeline behind it
+
+| # | Failure mode | What happens | Silent? | Coverage | RANK |
+|---|---|---|---|---|---|
+| X1 | Agent-check drift loses transcripts | Session history gone | **Silent** | ⬜ boot-time drift check still awaiting a ruling — has recurred 3× | **A** |
+| X2 | A prompt edit ships without replay evidence | Behavior changes, nobody knows which way | **Silent** | ◐ replay harness exists; nothing enforces its use | **A** |
+| X3 | A dark flag gets flipped before its dependencies | Breaks every carve | Loud | ✅ `feature-flags.test.js`; two Element flags deliberately off | **A** |
+| X4 | A shared surface changes and a consumer isn't grepped | Silent regression in an untested consumer | **Silent** | ⬜ structural — blast-radius pass covers known consumers only | **A** |
+| X5 | New Supabase table missing its GRANT | 42501 on first real use | Loud | ⬜ no migration lint | **A** |
+
+---
+
+## Ranked 2026-09-04 — what the A's actually cost
+
+Taylor ranked **34 of 42 rows A**. That is not over-ranking: most A rows are already `✅`,
+so ranking them A costs nothing and correctly says *"this must stay true."* **A only
+becomes work where the row is `◐` or `⬜`.** That subset is the real list:
+
+| Row | Gap | Shape of the work |
+|---|---|---|
+| L2 | Carve flakiness itself untested | Characterization — pin what it does today |
+| L4 | Split/truncation untested on a real large source | One real run (Isaiah 36–66 smoke test) |
+| L6 ⚠ | No upload-hardening test | Oversize, wrong-type, renamed-extension |
+| L7 ⚠ | No prompt-injection test | Adversarial text inside an uploaded document |
+| L11 | SSE death mid-answer | Failure-mode dry-run |
+| L12 | Anthropic outage — user path untested | Failure-mode dry-run |
+| L13 | Supabase outage — nothing found | Failure-mode dry-run |
+| S1 | Closed tab stays unscored | Design decision, then code |
+| S6 | Scorer degrades silently, no assertion | Assert on `score->'_degraded'` |
+| S9 | No stopping rule for success | Prompt work — Drive tier |
+| P2 | `shapeProfReport` dedupe still open | Apply ruling #14 |
+| M5 | Nothing joins spend to subscription price | New — see below |
+| A3 | No sweep asserting every `/api/admin/*` is gated | One contract test over the route table |
+| C1 | `consent_research` read in 3 modules, asserted in none | Contract test on the privacy boundary |
+| C3 | Deletion table list has no drift check | Schema-diff test |
+| X1 | Agent-check drift — recurred 3× | Awaiting a ruling, not code |
+| X2 | Nothing enforces replay evidence on a prompt edit | Process or a gate hook |
+| X4 | Implicit consumers never grepped | Structural — cannot be fully closed |
+| X5 | No GRANT lint on new tables | Migration lint |
+
+**Nineteen rows.** That is the pilot-readiness list, and it is a list rather than a feeling.
+
+⚠ **L6 and L7 were not in Taylor's ranking.** Both are `⬜`, both are on the upload path —
+the only place an outsider's bytes enter Summit — and everything around them was ranked A.
+Marked `A ⚠` on the assumption it was an oversight; say so if it wasn't.
+
+### Two corrections to the register as first built
+
+**P7 was wrong — the auto-report disclosure IS built.** Taylor was right to push back. It
+shipped 2026-09-01: `probe.html:1523` carries the notice before the name field,
+`probe-v2.js:2513` documents the surviving rule, `setStudentShareLevel` and the
+`share-level` endpoint are deleted, and the notice text is pinned character-for-character
+by `probe-disclosure-notice.test.js`. The row now reads `✅`. The error came from a stale
+memory note, not from the repo.
+
+**M5 changed shape under the subscription model.** The row was written about a $10 credit
+pack, which is self-limiting — a pack caps its own exposure. Migration 099 added
+`subscription | credits | bypass`, and `subscription-access.test.js`,
+`subscription-gate.test.js` and `subscription-period.test.js` cover **access**: who may
+start a session. None of them cover **spend**: what a heavy subscriber costs across a
+month. `token-usage*.test.js` records the spend but never joins it to the price.
+**Taylor's "we're fine with this" was a ruling on the pack version and does not carry
+over** — under a subscription the exposure is unbounded rather than capped.
+
+---
+
+## M5 — mostly BUILT, and carrying a live defect (corrected 2026-09-04)
+
+**The row as first written was wrong.** Commit `3f6e338` (2026-09-03) shipped
+`billing: $7.99/mo subscription with a soft spend cap, replacing credit packs`, from
+Taylor's rulings of 2026-09-01. Migration 099 added `token_usage.cost_usd` computed **at
+write time** by `token-usage.js`, a `subscriptions` mirror table, `sessions.access_mode`,
+and `subscription_period_spend()` — the exact join-and-aggregate the cap reads. Claude's
+"not measurable today" finding came from grepping `cost_usd` when the code says `costUsd`.
+
+**What is already true:** cap is **$10 of model spend per billing period** against a
+**$7.99/mo** price — a deliberate ~$2 subsidy at the ceiling, sized from measured data
+(a project session costs ~$1.04 median, p90 $2.31, max $3.85; break-even near 7 sessions).
+Soft block, not a cut-off: finish the session you are in, then wait for reset.
+
+### The live defect
+
+**218 of the 228 `token_usage` rows written since that deploy still have `cost_usd = NULL`.**
+
+| Model | Endpoint | Rows | Priced |
+|---|---|---|---|
+| claude-haiku-4-5 | decompose_source | 100 | **0** |
+| claude-sonnet-4-6 | chat | 42 | **0** |
+| claude-haiku-4-5-20251001 | close-detect | 39 | **0** |
+| claude-sonnet-4-6 | architect | 17 | 9 |
+| claude-haiku-4-5 | decompose-runner | 10 | **0** |
+| claude-haiku-4-5 | synthesis | 10 | **0** |
+| claude-opus-5 | decompose-runner | 2 | 1 |
+
+Per migration 099's own AUDIT, NULL must never be coerced to zero when summing spend — so
+the cap is reading a ledger that is empty for 96% of the calls it is meant to meter. A
+subscriber could run well past $10 and the gate would not see it.
+
+**Not a pricing-lookup failure.** `calcCost` falls back by longest prefix then
+`_fallback_model`, and both `claude-haiku-4-5` and `claude-sonnet-4-6` are in
+`model-prices.json`. The same model+endpoint pair (`sonnet` / `architect`) is priced on 9
+rows and NULL on 8, and priced rows only begin 2026-09-04 13:49 while unpriced ones
+continue past 14:57 — which reads like **two processes on different builds** (web service
+vs. background worker), not a code branch. Needs a real diagnosis, not a guess.
+
+### The threshold conflict
+
+Taylor said **$20/month** on 2026-09-04. The shipped cap is **$10**, and it is a cap
+rather than an alert. The $20 was given without the existing cap in view, so it is
+probably a fresh guess rather than a revision. Recorded as ruling #27 with the conflict
+flagged; **not acted on**.
+
+### What is genuinely still open
+
+- **Per-user attribution beyond the session join.** $53.21 of $68.66 lifetime real spend
+  carries `session_id = NULL` — the carve, OCR, tagging and synthesis endpoints. The cap
+  reads through `subscription_period_spend()`, so anything anonymous is invisible to it.
+- **All of it is dogfooding.** Taylor and Scott are the only users to date. The numbers
+  bound the plumbing; they are evidence about nothing regarding real subscribers.
+
+---
+
+## How this register was built
+
+Worth stating, because the method sets the trust level of every row.
+
+1. **Enumerated the paths, not the files.** The learner's session end to end, the
+   professor's view, money, auth, consent, and the pipeline behind them. Failure modes
+   came from asking *"what can go wrong here that a user would feel?"* per stage — not
+   from reading code and writing down what it does.
+2. **Pulled the known-broken list from the project's own records.** Several rows are not
+   speculation: they are open items already written down in memory notes, spec docs and
+   the `rulings` ledger — the decomposer flakiness, the stranded-scoring gap, agent-check
+   drift, the two dark Element flags.
+3. **Mapped coverage by filename plus targeted greps.** 196 unit test files and 24 browser
+   specs were listed, then matched by name against each failure mode, with greps used to
+   settle specific questions — is there an upload size limit, does anything assert on
+   `consent_research`, do any browser specs run a short viewport.
+4. **Marked three states rather than two.** `✅` a named test matches, `◐` something
+   adjacent is tested but not this, `⬜` nothing found. The `◐` state is where most of the
+   real risk sits and a two-state register would have hidden it.
+5. **Clustered the gaps before reporting them.** Nine uncovered rows turned out to be
+   three shapes, which is what makes them addressable rather than a backlog.
+
+**What this method cannot tell you.** It never opened a test and read its assertions — so
+a `✅` means *a test with the right name exists*, not *the assertion is strong*. It cannot
+see a failure mode nobody has thought of yet, which is the category that actually bites in
+a pilot. And it says nothing about whether a covered behavior is the RIGHT behavior — a
+test can faithfully pin a wrong decision. `⬜` is the trustworthy symbol here; `✅` is a
+lead, not a proof.
+
+---
+
+## Maintenance
+
+- A new failure mode gets a row **when it is discovered**, not at review time.
+- A row moves to `✅` only when a named test is written, and the row records that name.
+- Before any pilot session with a real learner, every **A** row is covered or waived.
+- When a row is waived, the reason goes in the row — a `W` with no reason is an unranked
+  row wearing a decision's clothes (ruling #23).
+
+*Built 2026-09-04. Ranked by Taylor the same day. Coverage established against the working
+tree at that date.*
