@@ -32,6 +32,7 @@ const path = require('path');
 
 const { PROBE_DECOMPOSE_TOOL } = require('./probe-decompose-tool.js');
 const { validateProbeCarve } = require('./probe-carve-validate.js');
+const probeRecarve = require('./probe-recarve.js');
 const { isFlagOn } = require('./feature-flags.js');
 
 const PROMPT_FILE = 'agent_probe_decomposer.md';
@@ -159,8 +160,75 @@ async function runProbeCarve(sourceMaterial, deps = {}) {
   return { ok: true, payload: block.input, warnings };
 }
 
+// runScopedRecarve — the RECALL. One targeted generation against a flag, sharing this
+// file's model settings with the full carve because the standard is the same: Scott is
+// explicit that "nothing about the standard is lowered because the piece is small."
+//
+// Returns { ok:true, addition } | { ok:false, reason:'out_of_scope', detail }
+//        | { ok:false, reason, detail } for every other failure.
+//
+// OUT OF SCOPE IS NOT AN ERROR. It is the correct answer to "add a principle the
+// source does not cover", and the caller must be able to tell it apart from a model
+// failure — one is reported to the professor as a fact about his material, the other
+// is retried. Collapsing them would either retry a refusal twice for nothing or tell
+// him his source lacks something when the call simply fell over.
+//
+// max_tokens is far below the full carve's 32000: one node with its leaves, scoring
+// path and seed is a fraction of a whole decomposition, and a cap this size makes a
+// runaway "re-carve everything" response fail loudly instead of quietly succeeding.
+async function runScopedRecarve(sourceMaterial, carve, flag, deps = {}) {
+  const logger = deps.logger || console;
+  if (!isEnabled()) return { ok: false, reason: 'disabled' };
+
+  const { prompt, reason } = deps.prompt
+    ? { prompt: deps.prompt, reason: null }
+    : loadProbeDecomposerPrompt({ draft: deps.draft, logger });
+  if (!prompt) return { ok: false, reason };
+
+  const resp = await deps.callModelWithTool(
+    prompt,
+    [{ role: 'user', content: probeRecarve.buildRecallMessage(sourceMaterial, carve, flag) }],
+    // BOTH tools. The refusal channel has to be reachable in the same turn as the
+    // generation, or "not in the source" has no way to come back except as a node.
+    [PROBE_DECOMPOSE_TOOL, probeRecarve.OUT_OF_SCOPE_TOOL],
+    {
+      model: deps.model || process.env.PROBE_DECOMPOSER_MODEL || 'claude-opus-5',
+      output_config: { effort: 'medium' },
+      cache: false,
+      // stream:true for the same load-bearing reason as the full carve above — the
+      // SDK hard-caps NON-streaming calls and throws client-side before the request.
+      stream: true,
+      max_tokens: 12000,
+      endpoint: 'probe_recarve',
+    },
+  );
+
+  if (resp && resp.stop_reason === 'max_tokens') {
+    return { ok: false, reason: 'truncated', detail: 'recall output truncated (stop_reason=max_tokens)' };
+  }
+  const block = resp && resp.content && resp.content.find((b) => b.type === 'tool_use');
+  if (!block || !block.input) return { ok: false, reason: 'no_tool_use' };
+
+  if (block.name === probeRecarve.OUT_OF_SCOPE_TOOL.name) {
+    return { ok: false, reason: 'out_of_scope', detail: block.input.reason || null };
+  }
+
+  // The addition is validated as a carve IN ITS OWN RIGHT here (it must carry a
+  // depth_target and well-formed nodes); graftRecarve then re-validates the MERGED
+  // carve, which is the only thing that can catch a collision with what is already
+  // stored. Both checks are needed and neither subsumes the other.
+  const { valid, errors, warnings } = validateProbeCarve(block.input);
+  if (!valid) {
+    logger.error(`[probe-recarve] invalid addition: ${errors.join(' | ')}`);
+    return { ok: false, reason: 'invalid', detail: errors };
+  }
+  for (const w of warnings) logger.warn(`[probe-recarve] ${w}`);
+  return { ok: true, addition: block.input, warnings };
+}
+
 module.exports = {
   runProbeCarve,
+  runScopedRecarve,
   loadProbeDecomposerPrompt,
   buildCarveMessage,
   isEnabled,

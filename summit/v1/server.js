@@ -1264,7 +1264,22 @@ function getEndLoopTool() {
 // rather than a stream. Different from callModel because (a) the response
 // shape is a tool_use block, not a text stream, (b) the consumer parses
 // `input` rather than forwarding tokens to the browser via SSE.
-async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
+async function callModelWithTool(systemPrompt, messages, toolOrTools, options = {}) {
+  // ONE TOOL OR SEVERAL (2026-09-08). Every caller before this passed a single tool
+  // object and got it FORCED via tool_choice, which is right when there is exactly one
+  // legal answer. The scoped re-carve is the first call with TWO legal answers: emit
+  // the addition, or report that the source does not contain it. Forcing
+  // decompose_source there would make refusal impossible to express — the schema
+  // requires a non-empty decomposition — so "not in your material" could only come
+  // back as an invented node, which is the precise failure the refusal exists to stop.
+  //
+  // PROVABLY INERT for the existing call sites: an object still becomes [tool] with
+  // tool_choice forced to its name, byte-identical to before. An ARRAY switches to
+  // tool_choice {type:'any'} — still obliged to call SOMETHING, just free to pick
+  // which. `tool` below stays bound to the FIRST entry so every mock branch and the
+  // usage-row endpoint fallback keep working unchanged.
+  const toolList = Array.isArray(toolOrTools) ? toolOrTools : [toolOrTools];
+  const tool = toolList[0];
   // TODO(phase2b-cleanup): DELETE these two FORCE_* env-var branches once the
   // mock-mode scenario extension lands. Temporary smoke-test helpers for
   // verifying the refund branches in /api/chat's end_intake decrement hook.
@@ -1601,8 +1616,11 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
       },
     ],
     messages,
-    tools: [tool],
-    tool_choice: { type: 'tool', name: tool.name },
+    tools: toolList,
+    // Forced to the single tool when there is one; 'any' when the caller offered a
+    // choice. Never 'auto': every caller here needs structured output, and 'auto'
+    // lets the model answer in prose that no downstream parser reads.
+    tool_choice: toolList.length === 1 ? { type: 'tool', name: tool.name } : { type: 'any' },
   };
 
   // AUDIT: thinking + output_config pass-through (2026-08-13). callModel has carried
@@ -2530,6 +2548,12 @@ function buildProbeDesignDeps(req) {
     db,
     isValidSessionId,
     callModel,
+    // The SCOPED RE-CARVE needs a forced-tool, non-streaming call to the Decomposer —
+    // a different shape from the streamed conversational turns above, and the same
+    // wrapper the at-creation carve uses. Injected rather than imported inside the
+    // handler so a test can drive the whole re-carve path without a live model.
+    callModelWithTool,
+    runScopedRecarve: probeCarve.runScopedRecarve,
     // Draft-aware, same as every other prompt loader here: Scott can dev-draft the
     // Intake and the Architect and test them before publishing, which is the whole
     // point of registering the keys in VALID_AGENTS (item 1).

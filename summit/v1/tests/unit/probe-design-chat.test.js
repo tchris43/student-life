@@ -152,6 +152,11 @@ function baseDeps(over = {}) {
       }),
       setProbeConfig: async () => true,
       publishProbeMaterial: async () => true,
+      // The scoped re-carve reads the source through its OWN narrow db call rather
+      // than off the material -- getProbeMaterialConfig returns hasSourceText, a
+      // boolean, because its result is what the /payload endpoint ships to a browser.
+      getProbeMaterialSourceText: async () => 'SOURCE TEXT',
+      replaceProbePayload: async () => true,
     },
     callModel: async () => streamOf([textDelta('How long do you have?')]),
     ...over,

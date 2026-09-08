@@ -36,6 +36,7 @@ const { PHASES } = require('./probe-design-session.js');
 const probeDesignSession = require('./probe-design-session.js');
 const { decideDesignTurn } = require('./probe-design-turn.js');
 const { validateProposeScan, PROPOSE_SCAN_TOOL } = require('./propose-scan.js');
+const probeRecarve = require('./probe-recarve.js');
 const { buildProbeConfigFromPlan } = require('./probe-design-plan.js');
 
 function writeSse(res, payload) { res.write(`data: ${JSON.stringify(payload)}\n\n`); }
@@ -216,7 +217,14 @@ async function handleProbeDesignChat(req, res, deps) {
     }
 
     const stream = await deps.callModel(systemPrompt, modelMessages, {
-      tools: [TOOL_BY_PHASE[phase]],
+      // THE ARCHITECT GETS TWO TOOLS; the Intake gets one. Before this the Architect
+      // was handed propose_scan alone, so `recarve_flag` -- which decideDesignTurn has
+      // always branched on -- could never be emitted by anything at all. The handler
+      // carried a live branch for an event with no producer, and the screen told the
+      // professor his request was being checked while nothing checked.
+      tools: phase === PHASES.ARCHITECT
+        ? [TOOL_BY_PHASE[phase], probeRecarve.RECARVE_FLAG_TOOL]
+        : [TOOL_BY_PHASE[phase]],
       max_tokens: 16000,
       endpoint: `probe_design_${phase === PHASES.INTAKE ? 'intake' : 'architect'}`,
     });
@@ -355,6 +363,9 @@ async function handleProbeDesignChat(req, res, deps) {
       // Scott's weird case. A REQUEST for material, never the material: the flag goes
       // to the Decomposer's scoped recall, and out-of-scope comes back as out-of-scope.
       writeSse(res, { type: 'recarve_requested', detail: decision.plan || null });
+      await runRecarveAndRecompile(res, deps, {
+        sessionId, mid, userId: req.user_id, carve, material, flag: decision.plan, logger,
+      });
     }
     writeSse(res, { type: 'done' });
     return res.end();
@@ -363,6 +374,114 @@ async function handleProbeDesignChat(req, res, deps) {
     try { writeSse(res, { type: 'error', error: 'handler_failed' }); } catch (_) { /* closed */ }
     return res.end();
   }
+}
+
+// runRecarveAndRecompile -- item 9, end to end. Recall the Decomposer for ONE flagged
+// gap, graft what comes back, and re-compile the plan against the widened carve.
+//
+// ==== THE ORDER IS THE SAFETY ====
+// generate -> graft (rejects on collision) -> validate the MERGED carve -> persist the
+// carve -> DROP the stored plan -> re-compile. Persisting before the merge validates
+// would put a broken carve under a publishable probe; dropping the plan before the
+// carve is safely stored would strand the professor with neither.
+//
+// ==== WHY THE STORED PLAN IS DELETED, NOT PATCHED (Taylor ruled 2026-09-08) ====
+// validateProposeScan requires every node to appear exactly once across scan,
+// out_of_budget_units and dropped_units. A grafted node appears in NONE of them, so a
+// stored plan is invalid the instant the graft lands -- publish would fail
+// `plan_no_longer_valid` on a plan the professor watched himself approve. Deleting it
+// and re-compiling is also Scott's own instruction: "you re-compile and re-display."
+//
+// ==== FAILURE SHAPES, KEPT DISTINCT ====
+// out_of_scope is NOT an error. It is the truthful answer to "add something the source
+// does not cover", it is terminal, and it leaves the existing plan untouched.
+// Everything else is a failure of ours and says so. Collapsing the two would tell a
+// professor his material lacks something when the call merely fell over.
+async function runRecarveAndRecompile(res, deps, { sessionId, mid, userId, carve, material, flag, logger }) {
+  if (!deps.runScopedRecarve || !deps.callModelWithTool) {
+    // A deployment that never wired the recall is a real state, and it must not be
+    // reported as "the source does not cover it".
+    writeSse(res, { type: 'recarve_failed', reason: 'unavailable' });
+    return null;
+  }
+  // READ THE SOURCE HERE, not from `material`. getProbeMaterialConfig deliberately
+  // returns `hasSourceText` (a boolean) rather than the text, because its result is
+  // what the /payload endpoint sends to the browser -- so the bytes get their own
+  // narrow, owner-scoped read on the one path that actually needs them.
+  let sourceText = null;
+  try {
+    sourceText = await deps.db.getProbeMaterialSourceText(mid, userId);
+  } catch (err) {
+    logger.error(`[probe-recarve] could not read the source material=${mid}: ${err && err.message}`);
+  }
+  if (!sourceText || !String(sourceText).trim()) {
+    // Every material carved before source_text started being persisted (2026-08-31)
+    // sits in this state. There is nothing to re-carve FROM, and saying so beats a
+    // recall run against an empty string.
+    writeSse(res, { type: 'recarve_failed', reason: 'no_source' });
+    return null;
+  }
+
+  let lastReason = null;
+  for (let attempt = 1; attempt <= probeRecarve.MAX_RECALL_ATTEMPTS; attempt += 1) {
+    let out;
+    try {
+      out = await deps.runScopedRecarve(sourceText, carve, flag, {
+        callModelWithTool: deps.callModelWithTool, logger,
+      });
+    } catch (err) {
+      logger.error(`[probe-recarve] attempt ${attempt} threw material=${mid}: ${err && err.message}`);
+      lastReason = 'threw';
+      continue;
+    }
+
+    if (!out.ok && out.reason === 'out_of_scope') {
+      // TERMINAL, and not a failure. Retrying a refusal spends a second Opus call to
+      // be told the same true thing.
+      logger.warn(`[probe-recarve] out of scope material=${mid}: ${out.detail || ''}`);
+      writeSse(res, { type: 'recarve_out_of_scope', detail: out.detail || null });
+      return null;
+    }
+    if (!out.ok) { lastReason = out.reason; continue; }
+
+    const graft = probeRecarve.graftRecarve(carve, out.addition);
+    if (!graft.ok) {
+      logger.warn(`[probe-recarve] graft rejected material=${mid}: ${graft.errors.join(' | ')}`);
+      lastReason = 'graft_rejected';
+      continue;
+    }
+
+    // CARVE FIRST, plan second. A crash between the two leaves a widened carve with a
+    // stale plan, which the publish validator catches loudly; the reverse order leaves
+    // the professor holding neither.
+    await deps.db.replaceProbePayload(mid, userId, graft.carve);
+    const nextConfig = { ...(material.probeConfig || {}) };
+    delete nextConfig.pending_scan_plan;
+    await deps.db.setProbeConfig(mid, userId, nextConfig);
+
+    writeSse(res, { type: 'recarve_added', added: graft.added, attempt });
+    // Re-compile against the WIDENED carve and the SAME intake settlement: the
+    // professor's door and budget survive a re-carve, only the plan is rebuilt.
+    const arch = await runArchitectPass(res, deps, {
+      sessionId, mid, userId, carve: graft.carve,
+      material: { ...material, probeConfig: nextConfig },
+      settled: (material.probeConfig && material.probeConfig.pending_intake) || null,
+      logger,
+    });
+    if (arch && arch.plan) {
+      writeSse(res, {
+        type: 'plan',
+        display: probeDesignSession.renderScanPlan(arch.plan, probeDesignSession.labelMapOf(graft.carve)),
+        plan: arch.plan,
+      });
+    }
+    return graft;
+  }
+
+  // THE CAP, reached. Scott: "the flag is returned unmet and surfaced."
+  logger.error(`[probe-recarve] unmet after ${probeRecarve.MAX_RECALL_ATTEMPTS} attempts material=${mid} reason=${lastReason}`);
+  writeSse(res, { type: 'recarve_failed', reason: lastReason || 'unmet' });
+  return null;
 }
 
 // runArchitectPass — one Architect turn, invoked either by the chain above (right
@@ -381,7 +500,7 @@ async function runArchitectPass(res, deps, { sessionId, mid, userId, carve, mate
   const stream = await deps.callModel(
     systemPrompt,
     [{ role: 'user', content: buildArchitectContext(carve, { designSettled: settled }) }],
-    { tools: [PROPOSE_SCAN_TOOL], max_tokens: 16000, endpoint: 'probe_design_architect' },
+    { tools: [PROPOSE_SCAN_TOOL, probeRecarve.RECARVE_FLAG_TOOL], max_tokens: 16000, endpoint: 'probe_design_architect' },
   );
   const turn = await consumeTurn(stream, res);
   if (turn.toolJsonSeen && !turn.toolInput) {
@@ -482,6 +601,7 @@ async function publishFromSession(res, deps, { mid, userId, sessionId, material,
 module.exports = {
   handleProbeDesignChat,
   runArchitectPass,
+  runRecarveAndRecompile,
   consumeTurn,
   buildArchitectContext,
   INTAKE_COMPLETE_TOOL,

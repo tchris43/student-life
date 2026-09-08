@@ -1390,3 +1390,9 @@ at `PHASE.STREAM`, both persist the turn with `TURN_FAILED_MARKER`, both emit
 - If **a re-carve runs and the new payload never lands**: check that `/reframe` flipped the row to `'decomposing'` first — `setProbePayload` is guarded on that status, so without the flip the carve completes, bills a full Decomposer call, and is silently dropped.
 - If **the professor's framing didn't change the questions**: confirm `probe_config.class_framing` is stored (the form saves separately from the rewrite) and that `renderClassFramingBlock` returned non-null — an all-blank form stores nothing and the carve is byte-identical to an unframed one.
 - If **a probe's answer key doesn't match its question**: he hand-edited the question. `PATCH …/seed/:index` changes `problem`/`code` only and never touches `answer`/`rubric`; the response and the UI both say so. The fix is a re-carve, which regenerates both together.
+
+## Probe scoped re-carve (lib/probe-recarve.js)
+- If the professor names a missing principle and nothing happens: check `lib/probe-design-chat.js` — the Architect must be handed `RECARVE_FLAG_TOOL` on BOTH turn paths (the chained pass after Intake, and a resumed turn). Missing it on one leaves the channel dead on that path only.
+- If a re-carve reports `no_source`: the material predates source_text persistence (2026-08-31) — `db.getProbeMaterialSourceText` returns null and there is nothing to generate from. Re-upload fixes it.
+- If a grafted principle has no links or reads thin in the probe: check `graftRecarve` merges `links` and `decomposed_source_material`, not just `decomposition`. A spread that only concatenates nodes drops both silently.
+- If publish fails `plan_no_longer_valid` right after a re-carve: the stored `pending_scan_plan` was not cleared. A grafted node appears in no partition group, so the old plan is invalid by construction.

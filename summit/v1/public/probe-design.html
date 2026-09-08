@@ -382,6 +382,35 @@
             } else if (evt.type === 'recarve_requested') {
               if (!painted) bubble.remove();
               add('sys', 'That is not in the material Summit carved. Checking whether the source covers it — if it does not, I will say so rather than invent it.');
+              // The check now actually runs, so put the indicator back up: the recall
+              // is a full Decomposer call and the screen would otherwise sit silent
+              // and finished-looking for its whole length. Until 2026-09-08 the line
+              // above was the END of this branch — it promised a check that did not
+              // exist, which is worse than saying nothing.
+              bubble = thinking();
+            } else if (evt.type === 'recarve_added') {
+              if (!painted) bubble.remove();
+              const n = (evt.added || []).length;
+              add('sys', 'Found it in your source and added ' + (n === 1 ? 'it' : n + ' principles')
+                + ' to the decomposition. Rebuilding the plan — your mode and your time budget are unchanged.');
+              bubble = thinking();
+            } else if (evt.type === 'recarve_out_of_scope') {
+              if (!painted) bubble.remove();
+              // NOT an error, and it must not read like one. This is a true fact about
+              // his material, and the honest thing to do with it is say so and stop —
+              // the alternative was a fabricated principle that looks identical to a
+              // real one and gets asked of his students.
+              add('sys', 'That is not in the source you uploaded, so I have not added it — '
+                + 'inventing a principle would mean asking your students about material they were never given. '
+                + (evt.detail ? '(' + evt.detail + ') ' : '')
+                + 'Your plan is unchanged. If it should be covered, add it to the material and re-upload.');
+            } else if (evt.type === 'recarve_failed') {
+              if (!painted) bubble.remove();
+              add('err', evt.reason === 'no_source'
+                ? 'I cannot re-carve this one — its original text was not kept, so there is nothing to generate from. Re-uploading the material fixes it.'
+                : evt.reason === 'unavailable'
+                  ? 'Re-carving is not switched on here, so I could not check. Your plan is unchanged.'
+                  : 'I could not get that added — the attempt did not produce anything usable. Your plan is unchanged, and asking again is safe.');
             } else if (evt.type === 'error') {
               if (!painted) bubble.remove();
               add('err', evt.error === 'prompt_not_published'

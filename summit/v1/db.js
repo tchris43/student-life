@@ -6725,6 +6725,28 @@ async function acceptProbeMaterialText(materialId, ownerUserId) {
   return data[0].source_text;
 }
 
+// getProbeMaterialSourceText -- owner-scoped, ONE column. For the scoped re-carve,
+// which needs the actual text to generate a flagged node from.
+//
+// SEPARATE FROM getProbeMaterialConfig ON PURPOSE. That function deliberately returns
+// `hasSourceText` (a boolean) rather than the text itself, because its result is what
+// the /payload endpoint sends to the browser -- widening it to carry source_text would
+// ship the professor's entire uploaded document to the client on every payload fetch,
+// on a page that has no use for it. The re-carve is the one caller that genuinely
+// needs the bytes, so it gets its own narrow read instead.
+async function getProbeMaterialSourceText(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeMaterialSourceText requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('source_text')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeMaterialSourceText failed: ${error.message}`);
+  return data ? (data.source_text || null) : null;
+}
+
 // Boot-time maintenance sweep: any material still 'decomposing' past the cutoff
 // is almost certainly STRANDED — its unawaited in-process decompose job died with
 // a process restart (see runDecomposeJob's AUDIT). Flip those to 'failed' so the
@@ -7312,6 +7334,7 @@ module.exports = {
   listProjectSourceFiles,
   deleteProjectSourceFile,
   getProjectSourceText,
+  getProbeMaterialSourceText,
   getProjectMasterGameplan,
   setProjectMasterGameplan,
   getProjectDecomposedSource,
