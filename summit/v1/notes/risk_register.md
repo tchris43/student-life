@@ -105,7 +105,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 
 | # | Failure mode | What happens | Silent? | Coverage | RANK |
 |---|---|---|---|---|---|
-| C1 | Non-consenting learner's data reaches the research view | Consent boundary crossed, unrecoverable | **Silent** | ◐ `consent_research` read in `db.js`, `probe-chat.js`, `fluency-drill.js`; **only** `account-deletion-db.test.js` touches it | **A** |
+| C1 | Non-consenting learner's data reaches the research view | Consent boundary crossed, unrecoverable | **Silent** | ◐→✅ **2026-09-08:** `consent-boundary-contract.test.js` now pins the JavaScript half (6 contracts, counter-example proven). The Postgres half — the `consenting_*` views filtering on the flag — is still unpinned and unreachable from a unit test | **A** |
 | C2 | Account deletion misses a table | Data survives a deletion request | **Silent** | ✅ `account-deletion-db.test.js`; ruling #16 — 26 tables from a name-keyed list | **A** |
 | C3 | A newly added table isn't added to the deletion list | Same as C2, arrives later | **Silent** | ⬜ no drift check on the table list | **A** |
 | C4 | Learner's verbatim quote crosses into a professor view | Consent breach | **Silent** | ✅ `class-misconceptions.spec.js`; ruling #14 | **A** |
