@@ -13,6 +13,13 @@
 // Run:  npm run ui:gallery
 //       npm run ui:gallery -- --short     (1280x480 — the viewport scroll bugs hide from)
 //       npm run ui:gallery -- --phone     (390x620)
+//       npm run ui:gallery -- --shot      (headless; writes PNGs, then exits)
+//
+// --shot turns the looking tool into a capture tool: same fixtures, same surfaces,
+// but headless, writing one full-page PNG per surface into qa-reports/<date>/ and
+// exiting instead of holding the window open. It is still NOT a test -- a PNG
+// proves a page painted, not that it is correct, and it cannot tell you whether
+// the page SCROLLS. Wheel assertions live in tests/browser/.
 //
 // AUDIT: the fixtures here are COPIES of the ones in tests/browser/*.spec.js, not
 // imports — the specs keep them inline. If a payload shape changes, a tab here goes
@@ -23,8 +30,15 @@
 
 const { chromium } = require('@playwright/test');
 const { spawn } = require('node:child_process');
+const path = require('node:path');
+const fs = require('node:fs');
 
 const BASE = process.env.GALLERY_BASE || 'http://localhost:3000';
+const SHOT = process.argv.includes('--shot');
+// AUDIT: dated dir, so a second run the same day OVERWRITES rather than accumulating.
+// That is deliberate -- the useful comparison is against git, not against this morning.
+const SHOT_DIR = path.join(__dirname, '..', 'qa-reports', new Date().toISOString().slice(0, 10));
+if (SHOT) fs.mkdirSync(SHOT_DIR, { recursive: true });
 
 const VIEWPORT = process.argv.includes('--phone') ? { width: 390, height: 620 }
   : process.argv.includes('--short') ? { width: 1280, height: 480 }
@@ -111,6 +125,7 @@ const NOTES = Array.from({ length: 6 }, (_, i) => ({
   belief: `The learner believes thing number ${i + 1}, at length, `.repeat(6),
   said: `And here is the sentence they actually said about ${i + 1}. `.repeat(4),
   fix: `Here is the correction for ${i + 1}, written out fully. `.repeat(10),
+  principle_id: `p${i + 1}`,   // required, or renderReport falls back to prose (probe.html:3340)
   quote_turn: i + 1,
   problem: { id: `LC${100 + i}`, title: `Problem ${i + 1}`, why: 'Because it separates the belief.' },
 }));
@@ -120,9 +135,9 @@ const RESULT = {
   studentReport: 'A prose fallback that should not be used.',
   cards: [
     ...NOTES,
-    { kind: 'held', label: 'Held idea A' },
-    { kind: 'unprobed', label: 'Never asked about B' },
-    { kind: 'gap', label: 'Nothing produced C' },
+    { kind: 'held', label: 'Held idea A', principle_id: 'p7', principle: 'Principle 7' },
+    { kind: 'unprobed', label: 'Never asked about B', principle_id: 'p8', principle: 'Principle 8' },
+    { kind: 'gap', label: 'Nothing produced C', principle_id: 'p9', principle: 'Principle 9' },
   ],
   transfer: { title: 'Overlapping subproblems and memoization' },
   principleGaps: [],
@@ -148,13 +163,25 @@ const TABS = [
   { name: 'OCR review stop (migration 090)', url: '/probe-text-review.html?material=m-1' },
   { name: 'probe — chat + map rail', url: '/probe.html?materialId=m1', begin: true },
   { name: 'probe — finished report', url: '/probe.html?sessionId=s1' },
+  { name: 'probe — start screen', url: '/probe.html?materialId=m1' },
+  { name: 'student dashboard', url: '/onboarding/dashboard.html' },
 ];
 
 // ── plumbing ──────────────────────────────────────────────────────────
 
+// AUDIT: this used to return true for ANY listener on the port, which on 2026-09-01
+// silently screenshotted an unrelated app that happened to hold :3000 -- eight
+// byte-identical PNGs of somebody else's sign-in page, reported as Summit. A port
+// being open is not evidence that SUMMIT is on it. Confirm the page is ours before
+// reusing it, and treat a stranger on the port as "no server" so we do not adopt it.
 async function serverUp() {
   try {
-    await fetch(BASE, { method: 'GET' });
+    const r = await fetch(BASE, { method: 'GET' });
+    const body = await r.text();
+    if (!/Summit/i.test(body)) {
+      console.log(`· something else is on ${BASE} -- not reusing it`);
+      return false;
+    }
     return true;
   } catch {
     return false;
@@ -223,7 +250,7 @@ async function stub(context) {
 
 (async () => {
   const child = await ensureServer();
-  const browser = await chromium.launch({ headless: false });
+  const browser = await chromium.launch({ headless: SHOT });
   const context = await browser.newContext({ viewport: VIEWPORT });
   await stub(context);
 
@@ -232,11 +259,27 @@ async function stub(context) {
     try {
       await page.goto(BASE + tab.url, { waitUntil: 'domcontentloaded' });
       if (tab.begin) {
-        // The chat screen (and its map rail) only exists after Begin.
+        // The chat screen (and its map rail) only exists after Begin. Begin is
+        // GATED behind the name choice (probe.html:3895 -- beginBtn.disabled =
+        // !nameChosen), so clicking it straight away just times out, which is
+        // how this tab silently stopped capturing. Pick "stay anonymous": it
+        // satisfies the gate without needing a name typed into #testerNameInput.
+        // AUDIT: if the radio ids change, this goes back to timing out rather
+        // than failing loudly -- the symptom is one missing PNG, not an error.
+        await page.locator('#ncAnon').check({ timeout: 5000 });
         await page.locator('#beginBtn').click({ timeout: 5000 });
-        await page.locator('#messages').waitFor({ timeout: 5000 });
+        await page.locator('#messages').waitFor({ timeout: 10000 });
+        await page.waitForTimeout(1200);   // let the first question paint
       }
-      console.log(`  ok  ${tab.name.padEnd(36)} ${tab.url}`);
+      if (SHOT) {
+        const slug = tab.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        const file = path.join(SHOT_DIR, `${slug}__${VIEWPORT.width}x${VIEWPORT.height}.png`);
+        await page.waitForTimeout(600);          // let fonts + any paint settle
+        await page.screenshot({ path: file, fullPage: true });
+        console.log(`  ok  ${tab.name.padEnd(36)} -> ${path.relative(process.cwd(), file)}`);
+      } else {
+        console.log(`  ok  ${tab.name.padEnd(36)} ${tab.url}`);
+      }
     } catch (e) {
       console.log(`  !!  ${tab.name.padEnd(36)} ${tab.url}  — ${String(e.message).split('\n')[0]}`);
     }

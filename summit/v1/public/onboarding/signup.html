@@ -6,6 +6,7 @@
   <title>Create your Summit account</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <!-- NEW page (2026-06-23). Account creation: email + password + consent +
        role. Reached from the public landing's "Sign up", and from the end of
        the public demo (?from=demo). Consent given on the landing is carried in
@@ -17,37 +18,37 @@
     body {
       margin: 0; padding: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      color: #222; line-height: 1.5; background: white;
+      color: var(--su-ink); line-height: 1.5; background: white;
     }
     .signup-container { max-width: 520px; margin: 0 auto; padding: 56px 24px; }
     .signup-hero { text-align: center; margin-bottom: 28px; }
     .signup-hero svg { width: 56px; height: 56px; margin-bottom: 16px; }
     .signup-hero h1 { font-size: 1.6em; margin: 0 0 10px 0; font-weight: 600; }
-    .signup-hero .subtitle { color: #555; margin: 0; font-size: 1em; }
+    .signup-hero .subtitle { color: var(--su-mid); margin: 0; font-size: 1em; }
     .card {
-      background: white; border: 1px solid #e5e5e5; border-radius: 10px;
+      background: white; border: 1px solid var(--su-hair); border-radius: 10px;
       padding: 28px 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
     }
-    .card label { display: block; font-size: 0.95em; font-weight: 500; margin-bottom: 6px; color: #333; }
+    .card label { display: block; font-size: 0.95em; font-weight: 500; margin-bottom: 6px; color: var(--su-ink); }
     .field { margin-bottom: 16px; }
     .card input[type="email"], .card input[type="password"], .card input[type="text"] {
-      width: 100%; padding: 12px; font-size: 16px; border: 1px solid #ccc;
+      width: 100%; padding: 12px; font-size: 16px; border: 1px solid var(--su-hair);
       border-radius: 6px; box-sizing: border-box; font-family: inherit;
     }
-    .hint { font-size: 0.82em; color: #999; margin-top: 4px; }
+    .hint { font-size: 0.82em; color: var(--su-mute); margin-top: 4px; }
 
     /* Role choice — Student/Instructor pair on top, Learner full-width below */
     .role-choice { display: flex; flex-direction: column; gap: 10px; margin-bottom: 16px; }
     .role-row { display: flex; gap: 10px; }
     .role-row .role-tile { flex: 1; }
     .role-tile {
-      border: 1.5px solid #ddd; border-radius: 8px; padding: 14px 12px;
+      border: 1.5px solid var(--su-hair); border-radius: 8px; padding: 14px 12px;
       text-align: center; cursor: pointer; transition: all 0.15s; user-select: none;
     }
     .role-tile:hover { border-color: #bcbce0; }
-    .role-tile.selected { border-color: #3d3570; background: #f3f1fa; }
-    .role-tile .role-name { font-weight: 600; font-size: 0.98em; color: #222; }
-    .role-tile .role-sub { font-size: 0.82em; color: #888; margin-top: 2px; }
+    .role-tile.selected { border-color: var(--su-accent); background: var(--su-accent-soft); }
+    .role-tile .role-name { font-weight: 600; font-size: 0.98em; color: var(--su-ink); }
+    .role-tile .role-sub { font-size: 0.82em; color: var(--su-mute); margin-top: 2px; }
 
     /* Consent */
     .consent-row {
@@ -55,22 +56,22 @@
       font-size: 0.92em; color: #444; margin-bottom: 4px;
     }
     .consent-row input[type="checkbox"] { flex-shrink: 0; width: 18px; height: 18px; margin-top: 1px; cursor: pointer; }
-    .consent-row a { color: #e85d4a; text-decoration: underline; }
-    .consent-note { font-size: 0.88em; color: #666; margin-bottom: 8px; }
+    .consent-row a { color: var(--su-accent); text-decoration: underline; }
+    .consent-note { font-size: 0.88em; color: var(--su-mid); margin-bottom: 8px; }
 
     .card button.submit {
       width: 100%; margin-top: 18px; padding: 14px; font-size: 1em;
-      background: #e85d4a; color: white; border: none; border-radius: 6px;
+      background: var(--su-accent); color: white; border: none; border-radius: 6px;
       cursor: pointer; font-weight: 600; min-height: 48px;
     }
-    .card button.submit:hover:not(:disabled) { background: #d04a37; }
-    .card button.submit:disabled { background: #ccc; cursor: not-allowed; }
-    .error { color: #b91c1c; font-size: 0.9em; margin-top: 10px; min-height: 1.2em; }
+    .card button.submit:hover:not(:disabled) { background: var(--su-accent-deep); }
+    .card button.submit:disabled { background: var(--su-accent); opacity: .45; cursor: not-allowed; }
+    .error { color: var(--su-gap); font-size: 0.9em; margin-top: 10px; min-height: 1.2em; }
     .check-email { text-align: center; padding: 16px 0; }
     .check-email .checkmark { font-size: 2.5em; margin-bottom: 8px; }
     .hidden { display: none; }
-    .alt-link { text-align: center; margin-top: 18px; font-size: 0.92em; color: #888; }
-    .alt-link a { color: #3d3570; font-weight: 600; text-decoration: none; }
+    .alt-link { text-align: center; margin-top: 18px; font-size: 0.92em; color: var(--su-mute); }
+    .alt-link a { color: var(--su-accent); font-weight: 600; text-decoration: none; }
     .alt-link a:hover { text-decoration: underline; }
     @media (max-width: 600px) {
       .signup-container { padding: 40px 18px; }
@@ -129,7 +130,7 @@
            user lands in full Summit without hitting the paywall (and without
            Taylor granting it by hand). -->
       <div class="field">
-        <label for="access-code">Access code <span style="color:#999;font-weight:400;">(optional)</span></label>
+        <label for="access-code">Access code <span style="color:var(--su-mute);font-weight:400;">(optional)</span></label>
         <input type="text" id="access-code" placeholder="" autocomplete="off" autocapitalize="characters" spellcheck="false" style="text-transform:uppercase;">
         <div class="hint">Have a beta access code? Enter it to unlock full access.</div>
       </div>
@@ -161,8 +162,8 @@
     <div class="card check-email hidden" id="step-confirm">
       <div class="checkmark">✉️</div>
       <h2 style="margin: 0 0 8px 0; font-size: 1.2em;">Confirm your email</h2>
-      <p style="margin: 0; color: #555;">We sent a confirmation link to <strong id="confirm-email"></strong>. Click it, then come back and log in.</p>
-      <p style="margin: 16px 0 0;"><a href="/onboarding/signin.html" style="color:#3d3570;font-weight:600;">Go to log in &rarr;</a></p>
+      <p style="margin: 0; color: var(--su-mid);">We sent a confirmation link to <strong id="confirm-email"></strong>. Click it, then come back and log in.</p>
+      <p style="margin: 16px 0 0;"><a href="/onboarding/signin.html" style="color:var(--su-accent);font-weight:600;">Go to log in &rarr;</a></p>
     </div>
 
     <div class="alt-link" id="alt-login">

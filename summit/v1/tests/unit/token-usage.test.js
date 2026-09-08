@@ -36,6 +36,12 @@ const PRICES = {
       cache_creation: 3.75,
       cache_read: 0.3,
     },
+    'claude-haiku-4-5': {
+      input: 1.0,
+      output: 5.0,
+      cache_creation: 1.25,
+      cache_read: 0.1,
+    },
   },
 };
 
@@ -101,6 +107,77 @@ test('calcCost: unknown model falls back to _fallback_model rates', () => {
   };
   // Falls back to opus-4-6: 1e6 input * 15 / 1e6 = $15.00
   assert.strictEqual(tokenUsage.calcCost(usage, PRICES), 15);
+});
+
+// Test 4b: a DATED model id (the shape the Anthropic SDK actually returns,
+// e.g. claude-haiku-4-5-20251001) must price at its own family's rate via a
+// longest-prefix match -- NOT at the _fallback_model rate.
+// Counter-example: this fails if calcCost resolves rates by exact key only;
+// the dated id misses 'claude-haiku-4-5' and falls through to opus-4-6,
+// returning $15.00 instead of $1.00 (15x overstatement). That was the live
+// bug: 816 real token_usage rows carry the dated Haiku id.
+test('calcCost: dated model id resolves to its family rate, not the fallback', () => {
+  const usage = {
+    model: 'claude-haiku-4-5-20251001',
+    inputTokens: 1_000_000,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  };
+  // Haiku 4.5: 1e6 input * 1.00 / 1e6 = $1.00
+  assert.strictEqual(tokenUsage.calcCost(usage, PRICES), 1);
+});
+
+// Test 4c: a bare known id is unaffected by the prefix rung.
+// Counter-example: fails if the exact-key rung is dropped AND the prefix rung
+// is written to require a non-empty suffix. (Note: exact-vs-prefix ORDER is
+// unobservable -- an exact key is its own longest prefix -- so this pins the
+// result, not the order.)
+test('calcCost: bare known model id still prices exactly', () => {
+  const usage = {
+    model: 'claude-haiku-4-5',
+    inputTokens: 1_000_000,
+    outputTokens: 0,
+    cacheCreationInputTokens: 0,
+    cacheReadInputTokens: 0,
+  };
+  assert.strictEqual(tokenUsage.calcCost(usage, PRICES), 1);
+});
+
+// Test 4d: CONTRACT TEST on calcCost's rate resolution. Consumers
+// (token-usage.js aggregate + aggregateForSession, and the admin
+// /api/admin/token-usage endpoint that renders both) all assume:
+// exact key -> longest `-`-bounded prefix -> _fallback_model.
+// Counter-example: fails if the prefix pick is not the LONGEST match, if the
+// `-` boundary is dropped (a longer digit-suffixed id would wrongly inherit),
+// if a null/undefined model throws instead of falling back, or if the
+// fallback rung is removed.
+test('calcCost: contract -- exact, then longest prefix, then _fallback_model', () => {
+  const prices = {
+    _fallback_model: 'fb',
+    models: {
+      fb: { input: 100 },
+      'a-1': { input: 2 },
+      'a-1-2': { input: 3 },
+      'a-1-2-3': { input: 4 },
+    },
+  };
+  const at = (model) =>
+    tokenUsage.calcCost({ model, inputTokens: 1_000_000 }, prices);
+
+  // rung 1 -- an exact key prices at its own rate, not a neighbour's
+  assert.strictEqual(at('a-1'), 2, 'exact key must price exactly');
+  // rung 2 -- longest prefix wins over shorter prefixes
+  assert.strictEqual(at('a-1-2-3-9'), 4, 'longest prefix must win');
+  assert.strictEqual(at('a-1-2-9'), 3, 'next-longest prefix must win');
+  // the `-` boundary -- a longer id that merely shares characters must NOT
+  // inherit the shorter key's rate
+  assert.strictEqual(at('a-12'), 100, 'prefix must end at a - boundary');
+  // rung 3 -- no prefix at all falls back
+  assert.strictEqual(at('zzz'), 100, 'unknown model must hit _fallback_model');
+  // a missing/null model must not throw; it falls back
+  assert.strictEqual(at(undefined), 100, 'missing model must fall back, not throw');
+  assert.strictEqual(at(null), 100, 'null model must fall back, not throw');
 });
 
 // Test 5: snake_case input keys (DB rows) work too.
@@ -538,5 +615,116 @@ test('integration: mock /api/chat writes a token-usage CSV row', async () => {
     assert.ok(after.includes('chat'), 'endpoint should be chat');
   } finally {
     server.close();
+  }
+});
+
+// #350. THE invariant this file did not have: mock mode is NOT the only way a
+// unit test reaches recordTokenUsage. A test that deliberately CLEARS
+// TEST_MOCK_ANTHROPIC to exercise a real branch behind a mocked Anthropic
+// client (tests/unit/call-model-with-tool-streaming.test.js does exactly this,
+// by design) still runs under a .env pointing at PRODUCTION Supabase — so
+// before this contract every gate run inserted its stub usage into the real
+// cost table as is_test=false. 7,410 such rows accumulated between 2026-08-12
+// and 2026-09-01, all carrying the stub's fixed 10-in/20-out token counts.
+//
+// The fix is two-layered on purpose. THIS test covers layer 1 (the row never
+// reaches the DB) and asserts layer 2 only through isSyntheticTraffic(), because
+// the CSV a harness run actually falls through to has no is_test column to read
+// (see CSV_HEADER in token-usage.js). Layer 2 is asserted on a real built row by
+// the third #350 test below, which is DB-bound and can inspect it.
+//
+// Counter-example: drop `isTestHarness()` from either the DB-routing guard or
+// isSyntheticTraffic() in token-usage.js → the matching assertion fails.
+test('CONTRACT #350: a usage write under the test harness never reaches the DB and is flagged is_test', () => {
+  const originalIsEnabled = db.isEnabled;
+  const originalRecord = db.recordTokenUsage;
+  const originalMock = process.env.TEST_MOCK_ANTHROPIC;
+  const rowsHandedToDb = [];
+
+  db.isEnabled = () => true;
+  db.recordTokenUsage = (row) => { rowsHandedToDb.push(row); return true; };
+
+  // Reproduce the real condition: the app's mock-response short-circuit is OFF
+  // (that is the whole reason the streaming test clears it), yet we are still
+  // inside `node --test`.
+  delete process.env.TEST_MOCK_ANTHROPIC;
+
+  const csvPath = tokenUsage._csvPath;
+  const snapshot = fs.existsSync(csvPath) ? fs.readFileSync(csvPath, 'utf-8') : null;
+
+  try {
+    assert.ok(
+      tokenUsage.isSyntheticTraffic(),
+      'a run under the test harness must count as synthetic even with mock mode off'
+    );
+    tokenUsage.recordTokenUsage({
+      sessionId: null,
+      endpoint: 'decompose-runner',
+      model: 'claude-haiku-4-5',
+      inputTokens: 10,
+      outputTokens: 20,
+    });
+    assert.strictEqual(rowsHandedToDb.length, 0, 'harness row must NOT reach the DB');
+  } finally {
+    if (originalMock === undefined) delete process.env.TEST_MOCK_ANTHROPIC;
+    else process.env.TEST_MOCK_ANTHROPIC = originalMock;
+    db.isEnabled = originalIsEnabled;
+    db.recordTokenUsage = originalRecord;
+    if (snapshot !== null) fs.writeFileSync(csvPath, snapshot, 'utf-8');
+    else if (fs.existsSync(csvPath)) fs.unlinkSync(csvPath);
+  }
+});
+
+// The counter-invariant, and the reason the routing guard checks isTestHarness()
+// rather than isSyntheticTraffic(): SUMMIT_SYNTHETIC_TRAFFIC marks an eval that
+// makes REAL, BILLED Anthropic calls. That spend MUST keep reaching the DB —
+// flagged is_test=true so it stays out of the dashboard's default, but present
+// so the true all-in bill is reachable via { includeTest: true }.
+//
+// Counter-example: widen the #350 guard to `!isSyntheticTraffic()` → dbWrites
+// becomes 0 and every eval's real spend silently stops being recorded.
+test('CONTRACT #350: a real-spend synthetic eval still writes to the DB, flagged is_test', () => {
+  const originalIsEnabled = db.isEnabled;
+  const originalRecord = db.recordTokenUsage;
+  const originalMock = process.env.TEST_MOCK_ANTHROPIC;
+  const originalHarness = process.env.SUMMIT_TEST_HARNESS;
+  const originalNodeTest = process.env.NODE_TEST_CONTEXT;
+  // Snapshotted like the rest: an eval workflow legitimately exports this in the
+  // shell, and deleting it unconditionally would strip it for every later test
+  // in this process.
+  const originalSynthetic = process.env.SUMMIT_SYNTHETIC_TRAFFIC;
+  const rowsHandedToDb = [];
+
+  db.isEnabled = () => true;
+  db.recordTokenUsage = (row) => { rowsHandedToDb.push(row); return true; };
+
+  // An eval script: real calls (mock off), not a test runner (harness signals
+  // cleared), explicitly opted into the synthetic label.
+  delete process.env.TEST_MOCK_ANTHROPIC;
+  delete process.env.SUMMIT_TEST_HARNESS;
+  delete process.env.NODE_TEST_CONTEXT;
+  process.env.SUMMIT_SYNTHETIC_TRAFFIC = '1';
+
+  try {
+    tokenUsage.recordTokenUsage({
+      sessionId: null,
+      endpoint: 'eval-fluency-card-judge',
+      model: 'claude-sonnet-4-6',
+      inputTokens: 4210,
+      outputTokens: 380,
+    });
+    assert.strictEqual(rowsHandedToDb.length, 1, 'billed eval spend must still be recorded');
+    assert.strictEqual(rowsHandedToDb[0].isTest, true, 'and must be flagged synthetic');
+  } finally {
+    if (originalSynthetic === undefined) delete process.env.SUMMIT_SYNTHETIC_TRAFFIC;
+    else process.env.SUMMIT_SYNTHETIC_TRAFFIC = originalSynthetic;
+    if (originalMock === undefined) delete process.env.TEST_MOCK_ANTHROPIC;
+    else process.env.TEST_MOCK_ANTHROPIC = originalMock;
+    if (originalHarness === undefined) delete process.env.SUMMIT_TEST_HARNESS;
+    else process.env.SUMMIT_TEST_HARNESS = originalHarness;
+    if (originalNodeTest === undefined) delete process.env.NODE_TEST_CONTEXT;
+    else process.env.NODE_TEST_CONTEXT = originalNodeTest;
+    db.isEnabled = originalIsEnabled;
+    db.recordTokenUsage = originalRecord;
   }
 });

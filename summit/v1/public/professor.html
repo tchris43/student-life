@@ -357,7 +357,7 @@
     .modal-content .file-hint { font-size: 0.8em; color: #888; font-weight: 400; margin-top: 4px; }
     /* "Upload help" deep-link — same muted weight as .file-hint. */
     .modal-content .upload-help { display: inline-block; font-size: 0.8em; color: #888; font-weight: 400; margin-top: 6px; }
-    .modal-content .upload-help:hover { color: #e85d4a; }
+    .modal-content .upload-help:hover { color: var(--su-accent); }
     .modal-content .or { font-size: 12px; color: #9a9a92; text-align: center; margin: 4px 0 12px; }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px; }
     .modal-content .upload-progress { font-size: 0.85em; color: #555; margin-top: 8px; }
@@ -543,7 +543,7 @@
           <input type="text" id="pTitle" maxlength="200" placeholder="e.g. Recursion" autocomplete="off">
         </label>
         <label>Source material
-          <input id="pFile" type="file" accept=".pdf,.docx,.pptx,.txt,.md">
+          <input id="pFile" type="file" accept=".pdf,.docx,.pptx,.txt,.md,.csv,.py,.java,.c,.h,.cpp,.cc,.hpp,.cs,.js,.jsx,.ts,.tsx,.go,.rb,.rs,.php,.swift,.kt,.scala,.r,.m,.pl,.lua,.sh,.sql,.json,.yaml,.yml,.xml,.html,.css,.ipynb">
         </label>
         <!-- PAGE SELECTION (migration 090). Shown only for a PDF, because that is
              the only format Summit reads page by page. Required there: a blank
@@ -624,9 +624,8 @@
              which is the same floor the student is told before they begin
              (lib/probe-v2.js DISCLOSURE_NOTICE). Both sentences describe one fact;
              changing one without the other is how they stop agreeing. -->
-        <p class="mode-note">You'll always see the name of every student who completed this
-          probe. Their answers and results are shared only by the students who choose to —
-          each student picks their own level, and you can't pick it for them.</p>
+        <p class="mode-note">You'll see the name and the gaps of every student who completes
+          this probe. Students are told that before they begin.</p>
         <div class="modal-actions">
           <button type="button" class="secondary" id="cancel-new-probe">Cancel</button>
           <button type="submit" class="primary" id="submit-new-probe">Create probe</button>
@@ -1541,7 +1540,12 @@
           setProbeState(j.error === 'no_readable_text'
             ? (j.detail || 'That file had no readable text.')
             : (j.error === 'could_not_read_file'
-              ? 'Could not read that file. Try a PDF, DOCX, PPTX, or paste the text.'
+              // PILOT blocker #1: an unsupported file type now carries a `detail`
+              // naming the extension and what to send instead — strictly better
+              // than this hardcoded sentence, which had gone stale (code files
+              // are accepted now). A parser failure sends no detail, so the
+              // generic fallback still covers it.
+              ? (j.detail || 'Could not read that file. Try a PDF, DOCX, PPTX, a source-code file, or paste the text.')
               : (j.error === 'sign_in_required' ? 'Please sign in.' : 'Could not create the probe.')), true);
           return;
         }

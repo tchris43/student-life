@@ -734,6 +734,10 @@ async function runOneTurn({
         // carve to discount the ~1-in-3 that retries is a losing trade.
         cache: false,
         endpoint: 'decompose-runner',
+        // Migration 100 — THE reason that migration exists. This call runs
+        // outside any session, so before this line its cost (~$0.45/attempt,
+        // and it retries) was invisible to the subscriber's spend cap.
+        userId,
       },
     );
   } catch (e) {

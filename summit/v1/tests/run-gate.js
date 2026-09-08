@@ -7,6 +7,19 @@
 // Exits non-zero if any tier fails. Per CLAUDE.md: never disable the gate.
 
 const { spawn, spawnSync } = require('child_process');
+
+/** Bind :0, read what the OS handed us, release it. See the BROWSER TIER note. */
+function askOsForAFreePort() {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once('error', reject);
+    srv.listen(0, '127.0.0.1', () => {
+      const { port } = srv.address();
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
 const http = require('http');
 const net = require('net');
 
@@ -202,12 +215,111 @@ async function main() {
   // (fails with Module._resolveFilename). The wrapper enumerates files and
   // passes them as explicit args. Adding a new *.test.js file under
   // tests/unit/ still lights it up automatically.
+  // AUDIT (#350): SUMMIT_TEST_HARNESS is threaded through so token-usage.js can
+  // tell "this process is a test" from "this process is in mock mode" — a unit
+  // test may legitimately clear TEST_MOCK_ANTHROPIC and still must never write
+  // to the production cost table.
   const unitResult = spawnSync(
     process.execPath,
     ['tests/run-unit.js'],
-    { stdio: 'inherit' }
+    { stdio: 'inherit', env: { ...process.env, SUMMIT_TEST_HARNESS: '1' } }
   );
   if (unitResult.status !== 0) failed = 1;
+
+  console.log('');
+  console.log('========================================');
+  console.log('  BROWSER TIER');
+  console.log('========================================');
+  // WHY THIS TIER EXISTS (added 2026-09-01). It did not, and that is exactly how
+  // scroll-reachability.spec.js sat fully red for twelve days while every push
+  // reported "ALL TIERS PASSED": its openReport helper asserted a screen that
+  // stopped being the landing view on 2026-08-20, so four scroll tests timed out
+  // before a single assertion ran. A suite nothing runs is the same as no suite.
+  //
+  // These are the ONLY tests that can settle a scroll/overflow/mobile-layout claim,
+  // per CLAUDE.md -- reading CSS cannot. That makes them gate material, not optional.
+  //
+  // Playwright starts and stops its own server per playwright.config.js, separate
+  // from the one the gate spawns above, so no PORT is threaded through here.
+  //
+  // AUDIT: this is the slowest tier (~10-30s). If it ever becomes the reason someone
+  // wants to bypass the gate, the answer is to speed it up or shard it -- never to
+  // drop it back out. A gate that can be waived is theater.
+  // PW_PORT IS CHOSEN AT RUNTIME, NOT HARDCODED. playwright.config.js defaults to
+  // 3088, which is also the port the gate's own server tier dodges to -- and on
+  // 2026-09-01 that port was held by another worktree's Summit, so 7 browser specs
+  // ran against a DIFFERENT checkout and failed for reasons unrelated to this code.
+  // Pinning a second fixed port (3211) just moved the collision: the very next gate
+  // run died with "3211 is already used". Taylor runs several worktrees and dev
+  // servers at once, so ANY constant is eventually somebody else's port.
+  // askOsForAFreePort binds :0, lets the OS pick, and releases it. There is a
+  // narrow race between release and Playwright binding, which is why the config
+  // still refuses to reuse a stranger's server: a lost race is a loud startup
+  // error, never a silent wrong-app run.
+  // SCOPED TO FRONTEND CHANGES (Taylor 2026-09-01). This tier is the slowest by an
+  // order of magnitude (~60s vs ~25s for everything else), and it runs on every push
+  // from every worktree. Taylor runs five or six at once, so the cost is paid many
+  // times a day for changes that cannot possibly affect a rendered page — a prompt
+  // edit, a migration, a note, a lib-only refactor.
+  //
+  // ⚠️ THIS NARROWS THE GATE, SO IT FAILS **OPEN**, ALWAYS. Every uncertain case runs
+  // the tier: no upstream, a detached HEAD, a git invocation that errors, an empty
+  // diff we cannot explain. The only path that skips is one where we positively
+  // enumerated the changed files and none of them was frontend. Per CLAUDE.md the
+  // answer to a slow gate is never to drop coverage — this drops *redundant runs* of
+  // coverage, and a wrong guess here costs a red main, which is what the tier exists
+  // to prevent.
+  //
+  // server.js IS on the list even though it is mostly backend: it serves the HTML and
+  // defines the routes the pages call, so a change there can break a spec. That keeps
+  // the tier running more often than a minimal list would, and that is the intended
+  // side of the tradeoff.
+  //
+  // Force it on with GATE_BROWSER=1 (or off, deliberately, with GATE_BROWSER=0).
+  const FRONTEND_PATTERNS = [
+    'summit/v1/public/',
+    'summit/v1/tests/browser/',
+    'summit/v1/playwright.config.js',
+    'summit/v1/server.js',
+  ];
+
+  function changedFiles() {
+    // Committed-but-unpushed + working tree. Either half failing means "unknown".
+    const range = spawnSync('git', ['rev-parse', '--abbrev-ref', '@{upstream}'], { encoding: 'utf8' });
+    if (range.status !== 0) return null;                       // no upstream → run
+    const diff = spawnSync('git', ['diff', '--name-only', `${range.stdout.trim()}...HEAD`], { encoding: 'utf8' });
+    if (diff.status !== 0) return null;                        // git said no → run
+    const dirty = spawnSync('git', ['status', '--porcelain'], { encoding: 'utf8' });
+    if (dirty.status !== 0) return null;
+    const dirtyPaths = dirty.stdout.split('\n').map((l) => l.slice(3).trim()).filter(Boolean);
+    return diff.stdout.split('\n').map((s) => s.trim()).filter(Boolean).concat(dirtyPaths);
+  }
+
+  let runBrowser = true;
+  let skipReason = '';
+  if (process.env.GATE_BROWSER === '0') {
+    runBrowser = false;
+    skipReason = 'GATE_BROWSER=0 set explicitly';
+  } else if (process.env.GATE_BROWSER !== '1') {
+    const files = changedFiles();
+    if (files && files.length && !files.some((f) => FRONTEND_PATTERNS.some((p) => f.startsWith(p)))) {
+      runBrowser = false;
+      skipReason = `${files.length} changed file(s), none under ${FRONTEND_PATTERNS.join(', ')}`;
+    }
+  }
+
+  if (!runBrowser) {
+    console.log(`SKIPPED — ${skipReason}.`);
+    console.log('  Run it anyway with GATE_BROWSER=1.');
+  } else {
+    const browserPort = process.env.PW_PORT || String(await askOsForAFreePort());
+    const browserResult = spawnSync(
+      process.execPath,
+      ['node_modules/@playwright/test/cli.js', 'test', '--reporter=line'],
+      { stdio: 'inherit', env: { ...process.env, PW_PORT: browserPort, PW_WORKERS: process.env.PW_WORKERS || '2' } }
+    );
+    if (browserResult.status !== 0) failed = 1;
+  }
 
   console.log('');
   if (failed === 0) {

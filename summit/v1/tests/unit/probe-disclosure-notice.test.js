@@ -120,7 +120,7 @@ async function result({ shareMode, phase = 'probe_v2_active' }) {
     res,
     {
       isValidSessionId: () => true,
-      getProbeResult: async () => ({ userId: 'u1', phase, studentReport: { s: 1 }, shareMode, shareLevel: null }),
+      getProbeResult: async () => ({ userId: 'u1', phase, studentReport: { s: 1 }, shareMode }),
     },
   );
   return res._json;
@@ -146,31 +146,40 @@ test('every mode above none has a notice, and none has exactly none', () => {
   }
 });
 
-// The wording is Taylor's ruling (REPLACED 2026-08-27), pinned literally because a
-// privacy sentence that drifts silently is the same class of failure as one that
-// never renders.
+// The wording is Taylor's ruling (REPLACED 2026-09-01, AUTO-REPORT), pinned
+// literally because a privacy sentence that drifts silently is the same class of
+// failure as one that never renders.
 //
-// IT IS NOW ONE SENTENCE FOR EVERY MODE. It used to be three, keyed off the level
-// the PROFESSOR had configured — and he no longer configures one, so at mint time
-// there is nothing left to vary on: the student has not chosen yet. The notice
-// states the FLOOR (name + completion, irreversible) and says the rest is theirs to
-// choose afterward. Two things the old copy got wrong and this fixes: it never said
-// the professor sees the student's NAME — he does, shapeProfReport builds the roster
-// from tester_name at every visible level — and it never stated the floor before the
-// student committed to the scan.
+// WHAT THE NEW COPY HAD TO DROP, and why each removal is correct rather than a
+// shortening: the sharing ladder, the anonymous route, and "unless you choose to
+// share them afterward" all described controls that no longer exist. Leaving any of
+// them would make this sentence the lie -- it would offer a learner a choice the
+// product will not honour. The alternate assignment came off on Taylor's ruling
+// (2026-09-01); it lives in privacy policy §7.4 and pilot understanding §2.3,
+// neither of which claims this screen names it.
 //
-// REWORDED AGAIN 2026-08-27 (DRAFT — Taylor has not ruled; do not push). The morning
-// version said "will see your name", which assumed every learner is named. The start
-// screen now offers a real anonymous route, so that promise is one the payload may
-// not keep. This version states the floor on BOTH branches.
+// WHAT IT MUST STILL SAY: the NAME and the GAPS reach the professor on completion
+// (privacy policy §7.1 promises this screen says so before the first question), and
+// that it is not a grade (BYU CES SOC question 8).
 test('the notice is the ruled wording, character for character', () => {
   assert.equal(
     DISCLOSURE_NOTICE,
-    "Before you start: your professor will see that you completed this probe, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead."
+    "Before you start: your professor will see the name you give below and the gaps this probe finds. This is not a grade."
   );
   for (const m of ['completion', 'aggregate_gaps', 'named_gaps']) {
     assert.equal(DISCLOSURE_NOTICES[m], DISCLOSURE_NOTICE,
       m + ' must not grow its own copy — one string is the contract');
+  }
+});
+
+// THE LADDER IS GONE, asserted on the copy itself. These are the words that can only
+// appear if someone reintroduces a choice the consent model no longer has, and the
+// screen is where that regression would be visible to a learner first.
+test('the notice offers no sharing choice and no anonymous route', () => {
+  const n = DISCLOSURE_NOTICE.toLowerCase();
+  for (const banned of ['anonymous', 'choose to share', 'sharing level', 'you can change']) {
+    assert.ok(!n.includes(banned),
+      `the disclosure must not contain "${banned}" — auto-report removed that choice`);
   }
 });
 

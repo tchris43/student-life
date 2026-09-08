@@ -47,7 +47,43 @@ const CSV_HEADER =
 function isSyntheticTraffic() {
   return (
     process.env.TEST_MOCK_ANTHROPIC === '1' ||
-    process.env.SUMMIT_SYNTHETIC_TRAFFIC === '1'
+    process.env.SUMMIT_SYNTHETIC_TRAFFIC === '1' ||
+    isTestHarness()
+  );
+}
+
+// True when this process IS a test run, regardless of which branches the test
+// chose to exercise. Deliberately independent of TEST_MOCK_ANTHROPIC.
+//
+// AUDIT (#350): TEST_MOCK_ANTHROPIC is the APP's canned-response short-circuit,
+// not a statement about the process. A unit test that needs a real code branch
+// legitimately CLEARS it and supplies a mock Anthropic client instead
+// (tests/unit/call-model-with-tool-streaming.test.js does exactly that, by
+// design and correctly). Such a test still loads .env, so db.isEnabled() is
+// true against PRODUCTION Supabase — and between 2026-08-12 and 2026-09-01 that
+// path inserted 7,410 stub rows into the real cost table as is_test=false,
+// reading as learner traffic on a corpus of ~5,400 genuine rows. #227 fixed the
+// mock-mode leak; this is the same leak through the door #227 did not cover.
+//
+// Two signals, because neither alone is sufficient:
+//   - NODE_TEST_CONTEXT is set by `node --test` in the child process it spawns
+//     per file, so it covers every gate test with no per-file opt-in to forget.
+//     It is NOT set when a test file is run as a plain script, or under
+//     --experimental-test-isolation=none.
+//   - SUMMIT_TEST_HARNESS is set explicitly by tests/run-gate.js and
+//     tests/run-unit.js, and is the one to set for any future runner.
+// AUDIT: this must NOT key off NODE_ENV — Render does not set it, so a
+// mis-set NODE_ENV=test in production would silently stop recording real spend.
+function isTestHarness() {
+  return (
+    process.env.SUMMIT_TEST_HARNESS === '1' ||
+    // AUDIT: non-empty, not merely `typeof === 'string'`. A declared-but-blank
+    // NODE_TEST_CONTEXT='' would otherwise read as "under test" and silently stop
+    // recording REAL learner spend — the same failure this fix exists to prevent,
+    // pointed the other way and strictly worse. Node sets 'child-v8' or
+    // 'top-level' here, never '', so nothing legitimate is excluded. Matches
+    // lib/feature-flags.js's rule that '' never reads as on.
+    !!process.env.NODE_TEST_CONTEXT
   );
 }
 
@@ -56,6 +92,10 @@ function isSyntheticTraffic() {
 // session_id may be null/undefined — non-chat endpoints don't always have one.
 function recordTokenUsage({
   sessionId,
+  // Migration 100. Defaulted because MOST call sites have a session and are
+  // attributed through it; only session-less calls (the headless decompose)
+  // need to name their owner directly.
+  userId = null,
   endpoint,
   model,
   inputTokens,
@@ -79,6 +119,7 @@ function recordTokenUsage({
 }) {
   const row = {
     sessionId: sessionId || null,
+    userId: userId || null,
     endpoint: endpoint || 'unknown',
     model: model || 'unknown',
     inputTokens: inputTokens || 0,
@@ -94,6 +135,22 @@ function recordTokenUsage({
     createdAt: new Date().toISOString(),
   };
 
+  // Migration 099: what this call COST, computed here because this is the one
+  // choke point every billable call passes through (recordFromResponse builds a
+  // row then lands here too). The subscription spend cap sums this column; before
+  // it existed, "how much has this user spent this month" was unanswerable.
+  //
+  // AUDIT: null, NOT 0, when the price table is unreadable or the model is
+  // unpriced. A 0 would read as a free call and let a subscriber run past their
+  // cap invisibly — exactly the silent-money failure this whole column exists to
+  // prevent. The spend query treats NULL as "unknown" and surfaces it rather
+  // than summing it as zero.
+  const prices = cachedPrices();
+  const rawCost = prices ? calcCost(row, prices) : null;
+  row.costUsd = (typeof rawCost === 'number' && rawCost > 0)
+    ? Number(rawCost.toFixed(6))
+    : null;
+
   // AUDIT (#227): mock-mode rows NEVER reach the DB, even when Supabase is
   // configured. The deploy-gate unit tests that spawn the app in-process
   // (returning-session.test.js, paywall-gate.test.js) inherit a .env pointing at
@@ -104,7 +161,18 @@ function recordTokenUsage({
   // to CSV, which is also what the token-usage integration test reads.
   // (run-gate.js already blanks SUPABASE_* for the server it SPAWNS — this covers
   // the in-process case it can't reach.)
-  if (db.isEnabled() && process.env.TEST_MOCK_ANTHROPIC !== '1') {
+  //
+  // AUDIT (#350): the same guard now also covers a TEST-HARNESS run whose mock
+  // mode is off. isTestHarness() is checked here rather than isSyntheticTraffic()
+  // on purpose: SUMMIT_SYNTHETIC_TRAFFIC marks an eval that makes REAL, BILLED
+  // calls, and that spend must keep landing in the DB (flagged is_test=true) or
+  // the true all-in bill becomes unreachable. Only mock mode and the test
+  // harness spend nothing, and only those two may write nowhere.
+  if (
+    db.isEnabled() &&
+    process.env.TEST_MOCK_ANTHROPIC !== '1' &&
+    !isTestHarness()
+  ) {
     db.recordTokenUsage(row);
     return;
   }
@@ -191,6 +259,9 @@ function buildUsageRow(response, meta = {}) {
 
   return {
     sessionId: meta.sessionId || null,
+    // Migration 100: direct owner attribution for calls with NO session (the
+    // headless carve). NULL when the call is attributable via its session.
+    userId: meta.userId || null,
     endpoint: endpoint || 'unknown',
     model: response.model || meta.fallbackModel || 'unknown',
     inputTokens: u.input_tokens || 0,
@@ -263,6 +334,84 @@ function loadPrices() {
   }
 }
 
+// Resolve the per-million-token rates for a model id, in three rungs:
+//   1. exact key hit in prices.models
+//   2. else the LONGEST key that `model` starts with, at a `-` boundary
+//   3. else prices._fallback_model
+//
+// Rung 1 is an optimization, not a tie-break: an exact key IS its own longest
+// prefix, so rungs 1 and 2 can never disagree. Ordering between them is
+// unobservable -- don't write a test claiming to pin it.
+//
+// Rung 2 exists because the Anthropic SDK reports DATED model ids
+// (`claude-haiku-4-5-20251001`) while model-prices.json keys the bare family
+// (`claude-haiku-4-5`). Without it every dated row fell straight through to
+// _fallback_model (opus-4-6, $15/$75 per M) and was priced ~15x too high --
+// 816 live Haiku rows between 2026-05-22 and 2026-09-01 were affected, and
+// total spend read ~31% high. Same resolution order as ratesFor() in
+// scripts/cost_per_student.js -- which lives in the load-rehearsal worktree
+// and is NOT merged to main as of 2026-09-01; keep the two in sync if it lands.
+//
+// AUDIT: prefix matching assumes model ids are family-prefixed. If Anthropic
+// ever ships an id that starts with an existing key but belongs to a DIFFERENT
+// price tier, it would silently inherit the wrong rate. Two things limit the
+// blast radius: longest-match (a more specific key always wins) and the `-`
+// boundary (so `claude-opus-4-60` does NOT inherit `claude-opus-4-6`). The real
+// guard is still adding each new id to model-prices.json explicitly.
+//
+// AUDIT: rung 3 remains silent. An id sharing NO prefix with any key -- an old
+// naming scheme, or a non-Anthropic provider id like Ollama's `qwen3:8b` --
+// still prices at the opus-4-6 fallback with no signal. That is the same class
+// of silent mispricing this fix removes for dated ids, just via a different miss.
+function ratesForModel(model, prices) {
+  if (!prices || !prices.models) return null;
+  if (typeof model === 'string' && prices.models[model]) {
+    return prices.models[model];
+  }
+  if (typeof model === 'string') {
+    let best = null;
+    for (const key of Object.keys(prices.models)) {
+      if (!model.startsWith(key)) continue;
+      // Boundary: the remainder must be empty or start a new `-` segment, so
+      // a hypothetical `claude-opus-4-60` cannot inherit `claude-opus-4-6`.
+      const rest = model.slice(key.length);
+      if (rest !== '' && rest[0] !== '-') continue;
+      if (best === null || key.length > best.length) best = key;
+    }
+    if (best !== null) return prices.models[best];
+  }
+  return (
+    (prices._fallback_model && prices.models[prices._fallback_model]) || null
+  );
+}
+
+// Cached price table for the WRITE path (migration 099).
+//
+// loadPrices() reads and parses model-prices.json from disk on every call, which
+// is fine for the admin dashboard (once per request) but not for recordTokenUsage,
+// which fires on EVERY model call. Cached with a short TTL so a price edit still
+// takes effect without a restart — matching the "prices update without code
+// changes" promise in model-prices.json's own header comment.
+//
+// AUDIT: a null cache (unreadable/!malformed prices file) makes calcCost return 0,
+// which would silently record every call as free and let a subscriber blow past
+// the spend cap unnoticed. cachedPrices() therefore returns null on failure and
+// the caller stores NULL cost rather than 0 — "unknown", not "free".
+let _pricesCache = null;
+let _pricesCacheAt = 0;
+const PRICES_CACHE_TTL_MS = 60_000;
+
+function cachedPrices() {
+  const now = Date.now();
+  if (_pricesCache && (now - _pricesCacheAt) < PRICES_CACHE_TTL_MS) return _pricesCache;
+  const p = loadPrices();
+  if (p) {
+    _pricesCache = p;
+    _pricesCacheAt = now;
+  }
+  return p;
+}
+
 // Pure function. Given a usage row + a parsed prices object, return USD cost.
 // Token counts in `usage` are absolute (not millions). Prices in `prices.models`
 // are USD per 1M tokens.
@@ -273,15 +422,16 @@ function loadPrices() {
 // + cache_creation_input_tokens * cache_creation_price / 1e6
 // + cache_read_input_tokens * cache_read_price / 1e6
 //
-// Returns 0 if model is unknown and there's no fallback. Callers that need to
-// distinguish "real zero" from "unknown model" can check prices.models[model].
+// Rates are resolved by ratesForModel() above: exact key, then longest `-`
+// bounded prefix, then _fallback_model. Returns 0 only when no rung matches
+// (no fallback configured). NOTE: `prices.models[model]` is NO LONGER a valid
+// "was this priced?" check -- a dated id is absent from the table and still
+// prices correctly. There is currently no exported way to ask; add one if a
+// caller needs it.
 function calcCost(usage, prices) {
   if (!prices || !prices.models) return 0;
   const model = usage.model;
-  const rates =
-    prices.models[model] ||
-    (prices._fallback_model && prices.models[prices._fallback_model]) ||
-    null;
+  const rates = ratesForModel(model, prices);
   if (!rates) return 0;
 
   const inputT = usage.inputTokens || usage.input_tokens || 0;
@@ -653,6 +803,7 @@ module.exports = {
   buildUsageRow,
   recordFromResponse,
   isSyntheticTraffic,
+  isTestHarness,
   calcCost,
   loadPrices,
   readAllUsage,

@@ -6,12 +6,13 @@
   <title>Summit — Account Created</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <style>
     body {
       margin: 0;
       padding: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      color: #222;
+      color: var(--su-ink);
       line-height: 1.5;
       background: white;
     }
@@ -26,7 +27,7 @@
       height: 72px;
       border-radius: 50%;
       background: #ecfdf5;
-      color: #10b981;
+      color: var(--su-held);
       display: flex;
       align-items: center;
       justify-content: center;
@@ -39,14 +40,14 @@
       font-weight: 600;
     }
     .subtitle {
-      color: #555;
+      color: var(--su-mid);
       margin: 0 0 32px 0;
       font-size: 1em;
     }
     button.cta {
       padding: 14px 32px;
       font-size: 1em;
-      background: #e85d4a;
+      background: var(--su-accent);
       color: white;
       border: none;
       border-radius: 6px;
@@ -54,11 +55,11 @@
       font-weight: 500;
       min-height: 48px;
     }
-    button.cta:hover { background: #d04a37; }
+    button.cta:hover { background: var(--su-accent-deep); }
     .status {
       margin-top: 24px;
       font-size: 0.85em;
-      color: #888;
+      color: var(--su-mute);
     }
     @media (max-width: 600px) {
       .success-container { padding: 60px 18px; }

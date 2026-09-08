@@ -73,13 +73,15 @@ These four points are the foundation of the entire pilot. Everything else depend
    > Matching the existing assignment avoids both.
    >
    > **One operational consequence, spelled out here because it lands on the professor
-   > rather than on us.** Summit asks each student, before they begin, whether to give a
-   > name or stay anonymous — and an anonymous completion **cannot be credited**, because
-   > there is no way to tell whose it is. So a professor offering completion credit should
-   > expect some completions to arrive uncreditable, and should say up front that credit
-   > requires putting a name on it. A student who wants the credit has to be identifiable;
-   > a student who would rather not be named takes the alternative assignment and loses
-   > nothing. §4 sets out the mechanism in full.
+   > rather than on us.** *(REVISED 2026-08-31 — the anonymous route is gone; this is now
+   > simpler and the burden has shifted.)* Every completion arrives creditable, because
+   > every participating student is named. There are no uncreditable rows to reconcile.
+   >
+   > **What that costs the professor instead:** the alternative assignment is no longer a
+   > courtesy for the few students who wanted anonymity — it is the **only** route for any
+   > student who does not want their results seen, and it must be offered and honored on
+   > that basis. Announcing the probe without a real alternative available from day one is
+   > the single way this agreement fails. §4 sets out the mechanism in full.
 4. **Summit's PAID features are never part of the credit.** Credit attaches only to the free
    probe. The professor does not require, assign, recommend as expected, or grade anything a
    student would have to pay for. Students may discover Summit's paid offering on their own
@@ -104,10 +106,23 @@ These four points are the foundation of the entire pilot. Everything else depend
 > is the one disclosing their own information, and no institutional record is being handed to
 > a third party.
 >
-> **Four things would end that, and each requires the institutional review process first:**
+> **Three things would end that, and each requires the institutional review process first:**
 > (a) use becomes required, with no alternative; (b) Summit's *results* are graded rather
-> than its completion; (c) the institution provides a roster; (d) the professor sets a
-> sharing level on students' behalf rather than each student setting their own.
+> than its completion; (c) the institution provides a roster.
+>
+> *(REVISED 2026-08-31. A fourth trigger previously read "the professor sets a sharing
+> level on students' behalf rather than each student setting their own." Since 2026-08-31
+> there is no sharing level at all — Summit reports automatically and identically for every
+> student, and the professor configures nothing. With nothing to set, the trigger has no
+> subject. It returns to this list the moment any per-student instructor control is built.
+> Note what did **not** change: identity still comes from the student, not a roster, and
+> that is the fact this whole reading rests on.)*
+>
+> **⚠️ With anonymity removed, (a) is now the only thing standing between this pilot and
+> the institutional process.** Students used to have two ways out — the alternative
+> assignment, or participating anonymously. One remains. §2.3 is no longer merely the
+> load-bearing term of this agreement; it is the entire voluntariness argument, and a
+> credit offer made without a real alternative puts the pilot in (a) immediately.
 
 ---
 
@@ -130,9 +145,10 @@ These four points are the foundation of the entire pilot. Everything else depend
 
 **From the professor:**
 
-- The course material he uploads. **He sets no sharing level** — each student sets their own,
-  and there is no control anywhere in Summit that lets him set one on their behalf. That is
-  deliberate: it is trigger (d) in section 2.
+- The course material he uploads. **He sets no sharing level** — there is no such control
+  anywhere in Summit, for him or for anyone. What he receives is fixed by Summit, disclosed
+  to students before they sign up, and identical for every student in every course. That is
+  deliberate, and it is why the retired trigger (d) in section 2 has no subject.
 
 **What Summit does NOT collect at all:** no student ID or net ID, no class roster, no grades, no
 single sign-on, no connection to any university system. Nothing is ever sent back to BYU.
@@ -157,24 +173,33 @@ approved university tool rests on. *(Verified against Anthropic's published poli
 
 ## 4. What the professor WILL and WILL NOT see
 
-Each student sets their own sharing level, and **can change it in either direction at any
-time.**
+*(REVISED 2026-08-31. Summit now reports automatically, the way zyBooks and comparable
+course tools do. The previous text here described a three-level choice the student made
+after their probe; it no longer exists.)*
 
-The student is asked **after their probe**, on the report screen, once they have read
-their own results and can judge what they would be sharing. Until they answer, only the
-first row applies. The wording in the right-hand column is what the student actually reads
-on the button.
+| What the professor sees | When |
+|---|---|
+| **The student's name** — the one they enter on the start screen, before the first question | On completion |
+| **That student's specific gaps** | On completion |
+| **That a student started and did not finish** — no results | On abandonment |
 
-| Level | What the student is asked | What the professor sees |
-|---|---|---|
-| **Completion** | "Just that I finished" | That the student completed a probe. No content. |
-| **Aggregate gaps** | "My gaps, but not my name" | Class-level patterns — which concepts the class is collectively weak on — with nothing attributed to an individual. |
-| **Named gaps** | "My gaps, with my name" | That student's own specific gaps, listed under the name they entered — or under "Anonymous", if that is what they chose at the start. |
+There is no sharing level, no end-of-probe question, and no anonymous option. Disclosure
+is stated at account creation, before any use, and is identical for every student.
 
-Note the last row: the two choices are **independent**. A student may share their
-individual gaps while still appearing as "Anonymous", and the product tells them so at
-the moment they choose. Sharing detail and being identified are not the same decision,
-and Summit does not bundle them.
+**Why this changed.** The per-result choice was not protecting a preference students were
+expressing. Across 577 sessions, **554 students never answered the question and not one
+ever chose a lower level** — its real effect was to default almost everyone to invisible.
+A diagnostic the professor cannot see cannot do the job he adopted it for, and a
+readiness signal drawn from a self-selected sample cannot be checked against how the
+class actually performed.
+
+**Why it does not change this document's posture.** The identity still comes from the
+**student**, not from a roster — Summit receives no class list and never has. The
+professor still configures nothing. Use is still voluntary and results are still never
+graded. This is the same footing zyBooks operates on: it reports names, emails, and
+per-activity scores with no student choice, and states that it is **not a "School
+Official"** under FERPA precisely because students supply their own identity
+(https://www.zybooks.com/statement-ferpa/).
 
 **The professor will NOT receive:** a roster-linked dashboard, session transcripts by default,
 or any individual result a student has not chosen to share.
@@ -191,37 +216,44 @@ needs to know who did it. But it must be said out loud in three places — here,
 student's disclosure screen before they begin, and in any announcement the professor makes —
 because "your professor sees that you took it" reads as anonymous, and it is not.
 
-A student who does not want their name on that list has two routes, and both are real:
+*(REVISED 2026-08-31 — there is now ONE route, not two.)*
+
+A student who does not want their name and results on that list has one route, and it
+must be real:
 
 - **Take the alternative assignment in §2.3.** They use Summit not at all, and lose nothing.
-- **Participate anonymously.** The start screen puts the question directly and will not let a
-  student past without answering it: give the name their professor knows them by, or choose to
-  stay anonymous. There is no default and nothing to drift into — a name nobody chose is never
-  sent. A student who picks anonymity appears on the completion list as
-  "Anonymous," and their gaps still feed the class-level patterns in the table above. **The cost is
-  that the professor cannot give them completion credit** - he has no way to tell who they are,
-  which is exactly what makes it anonymous. A student who wants the credit has to be identifiable;
-  a student who wants to help the class without being named can be.
 
-That both routes exist, freely and before the student starts, is what makes the named list
-legitimate.
+**The anonymous option is gone.** It previously let a student participate while appearing
+as "Anonymous," at the cost of being uncreditable. It was removed along with the sharing
+ladder on 2026-08-31.
+
+**What that costs, stated plainly rather than glossed.** The student who is helped least
+by this change is the one who wanted to contribute to the class picture without being
+named — that middle position no longer exists. They now choose between full visibility
+and not participating. We think that is the honest shape of a diagnostic a professor
+adopts for his course, and it is the shape every comparable tool already has; but it is a
+real reduction in student options and should not be described as anything else.
+
+**This is what makes §2.3 load-bearing rather than courteous.** With two routes, the
+alternative assignment was one protection among two. With one, it is the only thing that
+makes the named list legitimate — and a credit offer without a genuine alternative of
+comparable effort and equal credit does not just weaken the agreement, it moves the pilot
+into BYU's institutional review process under trigger (a) in §2.
 
 ### Two further limits stated honestly
 
-- **Sharing has a floor.** A student who has participated **cannot drop below "completion."**
-  The professor will always be able to see *that* a student took a probe, even after the
-  student lowers their sharing. It would be misleading to tell a student they can take all of
-  it back, and it would be misleading to let the professor believe otherwise.
-- **Changes take effect on next load.** If a student lowers their sharing level while the
-  professor has the class view open, the professor's screen keeps showing the previous view
-  until the page is reloaded.
-- **"Anonymous" means unnamed, not untraceable.** Each anonymous participant is still their
-  own row on the list, so the professor can see *how many* took it anonymously and can read
-  each one's shared gaps separately. In a small section — or where a student has mentioned
-  taking it — an anonymous row can be worked out by elimination. Summit does not claim
-  otherwise to students, and the professor should not assume anonymity is absolute. It is a
-  reason to keep the class large enough for the option to mean something, and a reason not
-  to go looking.
+*(REVISED 2026-08-31. The previous three limits all described the sharing ladder — a
+floor a student could not drop below, changes taking effect on next load, and what
+"Anonymous" did and did not mean. None of them has a subject any more. What survives:)*
+
+- **Participation cannot be taken back.** Once a student completes a probe, their name and
+  gaps have reached the professor and Summit cannot un-send them. Deleting a Summit account
+  stops all future sharing and removes the student's data from Summit, but it does not
+  reach what the professor has already seen. Students are told this in the privacy policy
+  rather than being offered a retraction that does not really retract.
+- **Sessions taken before 2026-08-31 keep the terms they were taken under.** The change is
+  not applied backwards. A student who kept a session private under the old model keeps it
+  private.
 
 ---
 

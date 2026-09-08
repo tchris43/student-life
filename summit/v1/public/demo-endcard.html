@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Summit — See it in your class</title>
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <!-- Local, self-contained QR generator. Vendored because the deployed pages run
        under a strict CSP that blocks external CDNs/hosts (no QR-service dependency). -->
   <script src="/lib/qr.js"></script>
@@ -36,7 +37,7 @@
     }
     .mtn { width: 56px; height: 56px; display: block; margin: 0 auto 22px; }
     .brand { font-size: 14px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: #8a8ab0; margin: 0 0 14px; }
-    h1 { font-size: 32px; font-weight: 700; line-height: 1.18; letter-spacing: 0.2px; color: #1a1a3e; margin: 0 0 10px; }
+    h1 { font-size: 32px; font-weight: 700; line-height: 1.18; letter-spacing: 0.2px; color: var(--su-accent-deep); margin: 0 0 10px; }
     .sub { font-size: 16.5px; line-height: 1.55; color: #4a4a46; margin: 0 0 30px; }
 
     /* QR frame — white plate + quiet zone keep it crisp + scannable on camera. */
@@ -55,7 +56,7 @@
     .url {
       font-size: 17px;
       font-weight: 700;
-      color: #e85d4a;
+      color: var(--su-accent);
       margin: 2px 0 0;
       word-break: break-all;
       letter-spacing: 0.2px;
@@ -106,7 +107,7 @@
     // Render the QR as inline SVG (navy modules to match the card's ink).
     try {
       document.getElementById('qr').innerHTML = QR.generateSvg(DEMO_URL, {
-        scale: 8, quiet: 4, dark: '#1a1a3e', light: '#ffffff'
+        scale: 8, quiet: 4, dark: 'var(--su-accent-deep)', light: '#ffffff'
       });
     } catch (err) {
       document.getElementById('qr').innerHTML =

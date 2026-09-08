@@ -6,6 +6,7 @@
   <title>Summit — FAQ</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <!-- Standalone FAQ page. Header + hamburger markup/CSS are copied from
        student.html deliberately (each page in this app carries its own header
        styles rather than sharing a component) so nav reads identically.
@@ -16,13 +17,13 @@
     body {
       margin: 0; padding: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      color: #222; line-height: 1.5; background: white;
+      color: var(--su-ink); line-height: 1.5; background: white;
       display: flex; flex-direction: column; min-height: 100vh;
     }
 
     /* ---- Header / nav (matches student.html) ---- */
     .dashboard-header {
-      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
+      background: var(--su-accent-deep)   /* solid, matching .su-band */;
       border-bottom: 1px solid #3a3a5e;
       padding: 16px 24px;
       display: flex; align-items: center; justify-content: space-between;
@@ -48,7 +49,7 @@
       padding: 6px 12px; border-radius: 7px;
       transition: background 0.15s, border-color 0.15s, color 0.15s;
     }
-    .hamburger:hover { background: rgba(232, 93, 74, 0.18); border-color: #e85d4a; color: #ffffff; }
+    .hamburger:hover { background: rgba(232, 93, 74, 0.18); border-color: var(--su-accent); color: #ffffff; }
     .menu-dropdown {
       position: absolute; right: 0; top: calc(100% + 8px);
       background: #22224a; border: 1px solid #3a3a5e; border-radius: 10px;
@@ -69,27 +70,27 @@
     .faq-container { padding: 40px 24px; flex: 1; }
     .faq-container > .faq-inner { max-width: 760px; margin: 0 auto; }
 
-    .faq-title { font-size: 1.9em; font-weight: 600; margin: 0 0 6px 0; color: #1a1a3e; }
-    .faq-lead { color: #666; font-size: 0.95em; margin: 0 0 34px 0; }
+    .faq-title { font-size: 1.9em; font-weight: 600; margin: 0 0 6px 0; color: var(--su-accent-deep); }
+    .faq-lead { color: var(--su-mid); font-size: 0.95em; margin: 0 0 34px 0; }
 
     /* Each FAQ topic is a <section class="faq-section" id="…"> — add more
        sections below the first one; nothing here is specific to one topic. */
     .faq-section { margin-bottom: 40px; scroll-margin-top: 24px; }
     .faq-section > h2 {
-      font-size: 1.15em; font-weight: 600; color: #1a1a3e;
+      font-size: 1.15em; font-weight: 600; color: var(--su-accent-deep);
       margin: 0 0 4px 0;
       padding-bottom: 8px;
-      border-bottom: 2px solid #e85d4a;
+      border-bottom: 2px solid var(--su-accent);
       display: inline-block;
     }
 
     .faq-item { margin-top: 22px; }
-    .faq-item .faq-q { font-size: 1em; font-weight: 600; color: #222; margin: 0 0 8px 0; }
-    .faq-item .faq-a { color: #444; font-size: 0.95em; margin: 0 0 12px 0; }
+    .faq-item .faq-q { font-size: 1em; font-weight: 600; color: var(--su-ink); margin: 0 0 8px 0; }
+    .faq-item .faq-a { color: var(--su-mid); font-size: 0.95em; margin: 0 0 12px 0; }
     .faq-item .faq-a:last-child { margin-bottom: 0; }
 
-    .faq-back { display: inline-block; margin-top: 8px; font-size: 0.9em; color: #888; text-decoration: none; }
-    .faq-back:hover { color: #e85d4a; }
+    .faq-back { display: inline-block; margin-top: 8px; font-size: 0.9em; color: var(--su-mute); text-decoration: none; }
+    .faq-back:hover { color: var(--su-accent); }
 
     @media (max-width: 600px) {
       .faq-container { padding: 28px 18px; }

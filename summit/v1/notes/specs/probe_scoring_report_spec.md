@@ -93,6 +93,101 @@ Probe Mode is Summit's **free, enrolled-students-only** diagnostic tier. It meas
 - Given transcript reasoning above the depth target (expert tier, no rubric), When the Scorer runs, Then it judges that reasoning **rubric-free**, on its merits, rather than marking a gap.
 
 ### Consent
+
+> **REVISED 2026-08-31 (Taylor) — AUTO-REPORT. This supersedes the per-result sharing ladder below.**
+> Everything in this section describing three rungs, an end-of-probe ask, an anonymous option, or
+> `student_share_level` as the visibility gate is **superseded**. It is kept below as the record of
+> what shipped before, because the reasoning still explains why several adjacent pieces exist.
+>
+> **The new contract, in one sentence:** a completed probe reports the student's gaps to the
+> professor, under the name on their account, automatically — and the student's only choice is
+> whether to use Summit at all.
+>
+> **WHY the ladder was removed.** Consent-per-result produced a **self-selected sample**. Of 577
+> sessions, 554 never answered the ask at all and 23 chose the top rung; **not one student ever
+> chose a lower level.** The ask was not protecting a preference anybody was expressing — it was
+> silently defaulting almost everyone to invisible. That breaks PILOT_SCOPE's Intro CS success
+> metric outright: correlating a readiness signal against real exam performance cannot be done on
+> a sample that opted into itself. A protection nobody used, that costs the pilot its primary
+> measurement, is not a protection worth its price.
+>
+> **WHY this posture is defensible — the zyBooks precedent.** zyBooks reports every student's
+> name, email, section, and per-activity scores to the instructor with no student-side choice, and
+> states plainly that it is **not a "School Official"** under FERPA: students supply their own
+> names and emails, so FERPA does not reach a third party receiving data *from the student* rather
+> than *from the school*. Summit's position is identical — no roster, no LMS integration, no
+> institutional record. Consent moves to the moment it actually belongs: **account creation**,
+> before any use.
+> Source: https://www.zybooks.com/statement-ferpa/
+>
+> **This does NOT trip trigger (d)** in `notes/legal/reviewed/08_Reynolds_Pilot_Understanding_draft.md` §2
+> ("the professor sets a sharing level on students' behalf"). Nobody sets a level. Visibility is a
+> fixed, disclosed property of the product, the same for every student. The professor configures
+> nothing — which was already true as of 2026-08-27 and is now true by construction.
+>
+> **⚠️ §2.3 IS NOW THE ONLY OPT-OUT, AND IT CARRIES THE WHOLE VOLUNTARINESS ARGUMENT.**
+> Students previously had two outs: the alternative assignment, or participating anonymously.
+> Removing anonymity leaves one. The pilot understanding already calls the alternative "the
+> load-bearing term of this whole agreement" — that is now literal. **This spec must not ship
+> before §2.3 is settled with Prof. Reynolds**, framed as the draft frames it: whatever he would
+> have assigned if Summit did not exist.
+>
+> **THE CONTRACT (Given / When / Then)**
+> - Given a student starts a probe, When they reach the start screen, Then they are told — plainly,
+>   before the first question — that completing it shows their name and results to the professor,
+>   and they give the name he knows them by. **The name stays where it already lives:
+>   `sessions.tester_name`, collected at probe start and written once on the first exchange.**
+>   The anonymous option is removed from that screen; the name field is not.
+>   > **VERIFIED 2026-08-31 — do NOT move this to signup.** `profiles` has **no name column**
+>   > (checked against the live schema: `user_id, credit_balance, total_paid_sessions, is_bypass,
+>   > created_at, updated_at, consent_seen_at, consent_research, consent_memory,
+>   > experiment_cohort, onboarding_completed, is_instructor`). An earlier draft of this spec said
+>   > the name was collected at account creation. **That was wrong** — it described a column that
+>   > does not exist and a signup step that was never built. Relocating it is a migration plus a
+>   > signup-flow change, buys nothing this pilot needs, and would put the legal docs ahead of the
+>   > code again. The disclosure moves to the start screen; the name does not move at all.
+> - Given a student completes a probe, When scoring finishes, Then the professor sees their name
+>   and their gaps. No rungs are offered, no ask is presented, no anonymous option exists.
+> - Given a student abandons a probe partway, When they never reach scoring, Then the professor
+>   sees **that they started and did not finish** — and no gap content. Incomplete work produces no
+>   result to report. *(Unchanged in effect from the old completion floor.)*
+> - Given a student wants their results not to reach the professor, When they decide that, Then
+>   their route is the §2.3 alternative assignment — **taken instead of using Summit**, not applied
+>   after the fact. There is no post-hoc retraction, and the product must not imply one.
+> - Given the existing 577 sessions, When this ships, Then they are **left exactly as they are**.
+>   None is real student pilot data (Taylor + Scott dev/test usage), so there is nothing to migrate
+>   and no prior choice to override. **Do not backfill.** This also closes the OPEN backfill
+>   question left by migration 064 — the answer is no, permanently.
+>
+> **SCHEMA / CODE CONSEQUENCES**
+> - `materials.report_mode` is **retired**. `setProbeReportMode` was already deleted 2026-08-28
+>   ([db.js:6614](../../db.js#L6614)) and every professor material is pinned to the top rung, so the
+>   ceiling term is already non-binding. Remove the column read from `shapeProfReport`'s `min`
+>   rather than leaving a dead input that reads as a live control.
+> - `sessions.student_share_level` **stops being the visibility gate**. Keep the column — dropping
+>   it destroys the record of what those 23 students actually chose — but it no longer participates
+>   in the effective-visibility computation.
+> - `sessions.disclosed_mode` stays as provenance, unchanged.
+> - **Effective visibility becomes a constant**, not a computation. Delete the `min`/`max`; a
+>   formula with no variables left in it is a trap for the next reader.
+>
+> **BLAST RADIUS — this is a shared surface, expect the pass.** `student_share_level` and
+> `report_mode` are read across `db.js`, `lib/probe-v2.js`, `server.js`, `public/probe.html`,
+> `public/probe-resume-messages.js`, and six test suites (`probe-disclosure.spec.js`,
+> `probe-share-rungs.spec.js`, `probe-screens.spec.js`, `probe-disclosure-notice.test.js`,
+> `probe-v2-db.test.js`, `probe-v2-prof-report.test.js`). Several of those tests assert the ladder
+> exists and **must** flip to asserting it does not — a test that still passes after this change is
+> testing nothing.
+>
+> **DOWNSTREAM DOCS that must move together** (all currently describe the ladder):
+> `notes/legal/reviewed/08_Reynolds_Pilot_Understanding_draft.md` §2 and §4 (the three-tier table
+> at ~line 168, the anonymity routes, the "sharing has a floor" limits),
+> `notes/legal/reviewed/CANONICAL_privacy_policy.md`,
+> `notes/legal/reviewed/CANONICAL_compliance_packet.md`,
+> and the reply to BYU CES SOC (Ben Burk) — whose question 8 asks whether use is voluntary and
+> ungraded. **It still is: use is voluntary via §2.3, and results are still never graded.** What
+> changed is only what a *participating* student discloses.
+
 **REVISED 2026-08-03 (Taylor).** The prior criterion here — consent asked at signup, gated on the same filter as the research views (migration 025) — described behavior that was **never built**; the shipped code gates on the disclosure ladder in `shapeProfReport` with no consent filter. This replaces it.
 
 **The contract:** completion is always visible to the professor. Everything above it requires the student's explicit, revisable choice.

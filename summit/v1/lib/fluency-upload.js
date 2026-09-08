@@ -56,10 +56,15 @@ const COMMENT_PREFIX = '#';
 // round-trips through a text extractor that does not preserve line breaks
 // reliably, so accepting them would promise a parse that silently produces one
 // giant malformed card. Refusing at the extension is the honest failure.
-// AUDIT: must stay a SUBSET of server.js TEXT_EXTENSIONS (server.js:644). Those
-// are the extensions extractText reads as raw utf-8; anything outside that list
-// falls through to a binary extractor (or throws), so adding one here without
+// AUDIT: must stay a SUBSET of server.js READABLE_TEXT_EXTENSIONS (server.js:748).
+// Those are the extensions extractText reads as raw utf-8; anything outside that
+// list falls through to a binary extractor (or throws), so adding one here without
 // adding it there turns a valid deck into "couldn't read that file".
+// (Pointer updated 2026-08-31: the superset used to be TEXT_EXTENSIONS, but
+// PILOT blocker #1 widened the raw-utf-8 set to include source-code files. This
+// list stayed at three ON PURPOSE — a deck is LINE-STRUCTURED, and a .py file is
+// not a flashcard deck. The subset invariant is pinned by
+// tests/unit/extract-text-code.test.js.)
 const ACCEPTED_EXTENSIONS = ['.txt', '.md', '.csv'];
 
 // AUDIT: mirrors server.js MAX_TEXT_LENGTH (200000). If that constant moves this

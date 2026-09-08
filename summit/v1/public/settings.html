@@ -6,19 +6,20 @@
   <title>Summit — Settings</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <style>
     body {
       margin: 0;
       padding: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      color: #222;
+      color: var(--su-ink);
       line-height: 1.5;
       background: #f5f5f7;
     }
 
     /* ---- Header (navy, matches chat page + dashboard + project) ---- */
     .page-header {
-      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
+      background: var(--su-accent-deep)   /* solid, matching .su-band */;
       border-bottom: 1px solid #3a3a5e;
       padding: 16px 24px;
       display: flex;
@@ -57,31 +58,31 @@
       font-size: 1.6em;
       font-weight: 600;
       margin: 0 0 4px 0;
-      color: #1a1a3e;
+      color: var(--su-accent-deep);
     }
     .page-sub {
-      color: #666;
+      color: var(--su-mid);
       margin: 0 0 32px 0;
       font-size: 0.95em;
     }
     .section-title {
       font-size: 1.05em;
       font-weight: 600;
-      color: #444;
+      color: var(--su-mid);
       margin: 0 0 12px 0;
     }
 
     /* ---- Consent toggles (mirror intro.html) ---- */
     .consent { margin-bottom: 40px; }
     .consent-item {
-      border: 1px solid #e5e5ea;
+      border: 1px solid var(--su-hair);
       border-radius: 10px;
       padding: 16px 18px;
       margin-bottom: 12px;
       background: white;
       transition: border-color 0.15s, background 0.15s;
     }
-    .consent-item:hover { border-color: #cfcfd8; background: #fafaff; }
+    .consent-item:hover { border-color: #cfcfd8; background: var(--su-bg-alt); }
     .consent-head {
       display: flex;
       align-items: center;
@@ -92,7 +93,7 @@
       width: 18px;
       height: 18px;
       flex-shrink: 0;
-      accent-color: #d4a745;
+      accent-color: var(--su-accent, var(--su-accent));
       cursor: pointer;
     }
     .consent-head strong { font-weight: 600; }
@@ -100,11 +101,11 @@
       margin-top: 8px;
       padding-left: 30px;
       font-size: 0.9em;
-      color: #555;
+      color: var(--su-mid);
     }
     .consent-desc p { margin: 0 0 10px 0; }
-    .consent-desc .opt { color: #999; font-style: italic; }
-    .consent-desc a { color: #2563eb; text-decoration: underline; }
+    .consent-desc .opt { color: var(--su-mute); font-style: italic; }
+    .consent-desc a { color: var(--su-accent); text-decoration: underline; }
     .name-input {
       display: block;
       width: 100%;
@@ -127,62 +128,62 @@
 
     /* ---- Account / sign out ---- */
     .account-section {
-      border-top: 1px solid #e5e5ea;
+      border-top: 1px solid var(--su-hair);
       padding-top: 24px;
     }
     .account-email {
       font-size: 0.9em;
-      color: #666;
+      color: var(--su-mid);
       margin: 0 0 14px 0;
     }
     button.signout {
       padding: 10px 18px;
       font-size: 0.95em;
       background: white;
-      color: #c0392b;
+      color: var(--su-gap);
       border: 1px solid #f0c4bf;
       border-radius: 6px;
       cursor: pointer;
       font-weight: 500;
       min-height: 40px;
     }
-    button.signout:hover { background: #fff5f5; border-color: #e0998f; }
+    button.signout:hover { background: var(--su-gap-wash); border-color: #e0998f; }
 
     /* ---- View switch + password ---- */
     .view-section, .password-section {
-      border-top: 1px solid #e5e5ea;
+      border-top: 1px solid var(--su-hair);
       padding-top: 24px;
       margin-bottom: 32px;
     }
-    .block-blurb { color: #666; font-size: 0.9em; margin: 0 0 12px 0; }
+    .block-blurb { color: var(--su-mid); font-size: 0.9em; margin: 0 0 12px 0; }
     .role-toggle { display: inline-flex; border: 1px solid #d0d0d8; border-radius: 8px; overflow: hidden; }
     .role-pill {
       padding: 9px 24px; background: white; border: none; cursor: pointer;
-      font-family: inherit; font-size: 0.95em; color: #555; transition: background 0.12s, color 0.12s;
+      font-family: inherit; font-size: 0.95em; color: var(--su-mid); transition: background 0.12s, color 0.12s;
     }
     .role-pill + .role-pill { border-left: 1px solid #d0d0d8; }
-    .role-pill.active { background: #3d3570; color: #fff; }
+    .role-pill.active { background: var(--su-accent); color: #fff; }
     .set-password-btn {
-      padding: 9px 18px; background: #e85d4a; color: #fff; border: none;
+      padding: 9px 18px; background: var(--su-accent); color: #fff; border: none;
       border-radius: 6px; cursor: pointer; font-weight: 600; font-family: inherit; min-height: 38px;
     }
-    .set-password-btn:hover:not(:disabled) { background: #d04a37; }
+    .set-password-btn:hover:not(:disabled) { background: var(--su-accent-deep); }
     .set-password-btn:disabled { background: #ccc; cursor: not-allowed; }
     .pw-msg { margin-left: 10px; font-size: 0.88em; }
     .pw-msg.ok { color: #2e7d32; }
-    .pw-msg.err { color: #b91c1c; }
+    .pw-msg.err { color: var(--su-gap); }
 
     /* ---- Modes (direct access to every Summit surface) ---- */
     .modes-section { margin-bottom: 32px; }
     .mode-links { display: grid; gap: 10px; }
     .mode-link {
       display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 14px 16px; border: 1px solid #e5e5ea; border-radius: 10px;
-      background: white; text-decoration: none; color: #1a1a3e; font-weight: 600;
+      padding: 14px 16px; border: 1px solid var(--su-hair); border-radius: 10px;
+      background: white; text-decoration: none; color: var(--su-accent-deep); font-weight: 600;
       transition: border-color 0.15s, background 0.15s;
     }
-    .mode-link:hover { border-color: #cfcfd8; background: #fafaff; }
-    .mode-link .mode-sub { display: block; font-weight: 400; font-size: 0.85em; color: #777; margin-top: 2px; }
+    .mode-link:hover { border-color: #cfcfd8; background: var(--su-bg-alt); }
+    .mode-link .mode-sub { display: block; font-weight: 400; font-size: 0.85em; color: var(--su-mute); margin-top: 2px; }
     .mode-link .arrow { color: #b0b0bc; flex-shrink: 0; }
 
     @media (max-width: 600px) {

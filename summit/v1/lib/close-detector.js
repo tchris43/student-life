@@ -1,5 +1,7 @@
 'use strict';
 
+const { parsePrincipleMarker } = require('./generated-count.js');
+
 // =====================================================================
 // close-detector.js — safety-net for unscored transfer-problem sessions
 // (todo #121 W6). NEW 2026-07-25.
@@ -50,6 +52,127 @@ const CLOSE_DETECTOR_MODEL = process.env.CLOSE_DETECTOR_MODEL || 'claude-haiku-4
 // Minimum length for an extracted problem to be treated as a real quote. Below
 // this a containment match is too easy to satisfy by accident (a bare "?").
 const MIN_PROBLEM_CHARS = 15;
+
+// Minimum A3 LOOP DEPTH before the net may arm a close (Taylor ruled 2026-09-03,
+// floor of 9). THE INCIDENT: session e2bf08a8 (Scott, Econ 380) was armed on A3's
+// SECOND loop turn — a mid-lesson "Apply" drill posing three broken consumers —
+// and the learner's next message was routed to A4 and scored. Seven minutes in.
+//
+// WHY A COUNT IS THE RIGHT SHAPE HERE: every classifier-side gate asks the SAME
+// model that mis-judged the turn to grade its own judgment, so none of them are
+// independent of the error (see the HONEST FRAMING note above). Session position
+// is the first signal that is not the classifier's opinion at all — a close is a
+// structural finish line, and a session cannot structurally be finished on turn
+// two no matter how test-like the prose reads.
+//
+// WHY LOOP DEPTH AND NOT USER MESSAGES (intent-check, 2026-09-03): the first cut
+// of this gate counted every user message in the request's `messages` array. That
+// array is ONE continuous history — the intake turns are in it too (index.html
+// seeds it at the design-form handoff) — and real sessions carry up to 7 intake
+// turns, so a turn-2 arm on a full-intake session would have landed at 9 and
+// cleared a floor of 10 by accident. Counting A3's own marker-bearing turns
+// measures the loop itself: intake has no marker, so it cannot inflate the count.
+//
+// THE NUMBER: across all 18 real closes in the DB carrying a marker, A3 loop depth
+// at the close ran 9 to 101. A floor of 9 blocks none of them; 10 blocked one.
+//
+// FAIL CLOSED WHEN ABSENT: an omitted/NaN depth does NOT arm. The asymmetry that
+// governs this whole file applies — a missed real close costs an unscored session
+// the Finished button can still recover, an arm on a live session cannot be undone.
+const MIN_LOOP_TURNS_FOR_CLOSE = 9;
+
+// The A3 prompts that actually INSTRUCT the ⟦n/N⟧ progress marker. Both gate 0a's
+// counter and gate 0b's veto read that marker, so on a variant that never emits one
+// gate 0a is pinned at 1 (the net can never arm — dead, not merely floored) and gate
+// 0b abstains. The net is therefore skipped outright for those variants rather than
+// billing a Haiku classifier call on every loop turn that could not possibly arm.
+//
+// VERIFIED 2026-09-03 by grepping all five A3 prompts for the marker instruction:
+// agent3.md and agent3_project.md have it; agent3_why_summit.md,
+// demo/agent3_demo_standalone.md and agent3_single_gap.md do not.
+//
+// AN ALLOWLIST, NOT A DENYLIST, on purpose. A new A3 variant added later defaults to
+// "no net" and has to be added here deliberately. Both directions of a mistake here
+// only ever turn the net OFF — it cannot cause a false arm — so the value of the
+// allowlist is that adding a variant forces someone to look at this list, rather
+// than a new markerless variant silently getting a net that cannot work.
+const MARKER_EMITTING_A3_PROMPTS = new Set(['agent3', 'agent3_project']);
+
+// emitsProgressMarker(turnAgent) — can the close-detector net work on this variant?
+function emitsProgressMarker(turnAgent) {
+  return MARKER_EMITTING_A3_PROMPTS.has(turnAgent);
+}
+
+// countLoopTurns(messages) — A3 loop depth from a request's conversation array.
+// Counts assistant turns carrying the ⟦n/N⟧ principle marker, which ONLY A3 emits
+// (prompts/agent3.md: "Begin every message with the hidden marker … Every message
+// carries it, including the opener and The Close"). Intake and architect turns
+// carry no marker and so are correctly invisible here.
+//
+// The caller adds 1 for the turn being classified: it is A3's current turn and is
+// not yet in `messages`. That matches how the 9-to-101 range above was measured
+// (depth counts the closing turn itself).
+//
+// AUDIT: a turn whose marker was lost — the salvage path (server.js: "the salvaged
+// text carries no ⟦n/N⟧ progress marker") or a pre-2026-07-23 transcript — is
+// undercounted, which delays the net rather than arming it early. Fail-closed
+// direction, consistent with the asymmetry.
+function countLoopTurns(messages) {
+  if (!Array.isArray(messages)) return 0;
+  let n = 0;
+  for (const m of messages) {
+    if (m && m.role === 'assistant' && typeof m.content === 'string'
+        && parsePrincipleMarker(m.content)) n += 1;
+  }
+  return n;
+}
+
+// The literal token the auto-continue seed opens with. public/auto-continue.js
+// builds the continued session's first user message as CONTINUATION_PREFIX +
+// summary, and that text reaches this server verbatim inside `messages`. Matched
+// on the bracket token alone, not the full sentence, so rewording the prose in
+// auto-continue.js cannot silently break this. If the token itself is ever
+// renamed, tests/unit/close-detector.test.js pins it.
+const CONTINUATION_TOKEN_RE = /^\s*\[CONTINUATION\b/;
+
+// isContinuationSession(messages) — is this a context-overflow continuation?
+//
+// WHY THE NET NEEDS TO KNOW: on overflow the client mints a BRAND NEW session id
+// and reseeds history with just two messages (index.html: `conversationHistory =
+// []` then the continuation seed), sending no link to the parent session. So the
+// server has nothing to count: loop depth restarts at 1 on exactly the longest
+// sessions, which is precisely where a close is most likely, and a real close in
+// the next several turns would be silently blocked by gate 0a.
+//
+// Checked at index 0 specifically, because that is where the seed puts it and a
+// tighter match is worth more here than robustness to a shape we do not emit.
+function isContinuationSession(messages) {
+  if (!Array.isArray(messages) || messages.length === 0) return false;
+  const first = messages[0];
+  return !!(first && first.role === 'user' && typeof first.content === 'string'
+    && CONTINUATION_TOKEN_RE.test(first.content));
+}
+
+// computeLoopDepth(messages) — the depth gate 0a actually reads.
+//
+// countLoopTurns + 1 for the turn being classified, which is A3's current turn and
+// is not yet in `messages`. On a continuation the count is credited up to the
+// floor, because the learner IS deep in the material even though this session id
+// is minutes old.
+//
+// WHAT THE CREDIT RESTS ON (Taylor ruled 2026-09-03, option A over carrying real
+// depth across in the schema): it hands gate 0a's job to gate 0b for that window.
+// A continuation's early turns are still mid-course, so a ⟦n/N⟧ reading n < N
+// vetoes them there. If A3 instead RESTARTS its numbering at ⟦1/N⟧ after a
+// continuation — not verified either way — the veto simply holds longer and the
+// net stays off for that stretch. Both readings fail toward not-arming, which is
+// the recoverable direction; neither can produce an early arm.
+function computeLoopDepth(messages) {
+  const counted = countLoopTurns(messages) + 1;
+  return isContinuationSession(messages)
+    ? Math.max(counted, MIN_LOOP_TURNS_FOR_CLOSE)
+    : counted;
+}
 
 const CLOSE_DETECTOR_TOOL = {
   name: 'report_close_detection',
@@ -197,8 +320,11 @@ async function detectClose({
   };
 }
 
-// shouldArmClose — the three-gate decision to actually arm the close. Pure +
+// shouldArmClose — the five-gate decision to actually arm the close. Pure +
 // deterministic so it is unit-testable without a model:
+//   gate 0a: the session is far enough in to HAVE a finish line
+//            (>= MIN_LOOP_TURNS_FOR_CLOSE A3 loop turns; missing count = no arm)
+//   gate 0b: A3's ⟦n/N⟧ marker is not mid-course (n < N vetoes; absent = no opinion)
 //   gate 1: classifier said yes
 //   gate 2: at HIGH confidence
 //   gate 3: the extracted problem is real (>= MIN_PROBLEM_CHARS) AND grounded in
@@ -210,7 +336,22 @@ async function detectClose({
 //           check was blocking ~4 real closes/32 in the backtest because the model
 //           reformatted its own quote).
 const CONTENT_OVERLAP_THRESHOLD = 0.8;
-function shouldArmClose(verdict, turnText) {
+function shouldArmClose(verdict, turnText, { loopTurns } = {}) {
+  // gate 0a (session depth): fail closed on a missing/short count. Checked FIRST
+  // because it costs nothing and is independent of the classifier's judgment.
+  if (!Number.isSafeInteger(loopTurns) || loopTurns < MIN_LOOP_TURNS_FOR_CLOSE) return false;
+  // gate 0b (final principle): A3 stamps ⟦n/N⟧ on every turn including The Close,
+  // so a turn on principle 1 of 6 cannot be the session's finish line. Across all
+  // 18 real closes in the DB carrying a marker, every one sits at n === N; the ONLY
+  // n < N case ever recorded is the e2bf08a8 false positive this gate exists for.
+  //
+  // FAILS OPEN when the marker is absent, unlike 0a — deliberately. 57 older /
+  // salvaged closing turns carry no marker at all, and refusing to arm on a
+  // missing marker would switch the net off for every one of them. An absent
+  // marker is "no information", not "not the final principle"; a PRESENT marker
+  // reading n < N is positive evidence and is the only thing that vetoes here.
+  const marker = parsePrincipleMarker(turnText);
+  if (marker && marker.index < marker.total) return false;
   if (!verdict || verdict.isClose !== true || verdict.confidence !== 'high') return false;
   const problem = verdict.applicationProblem;
   if (typeof problem !== 'string' || problem.trim().length < MIN_PROBLEM_CHARS) return false;
@@ -231,4 +372,10 @@ module.exports = {
   CLOSE_DETECTOR_SYSTEM,
   CLOSE_DETECTOR_MODEL,
   MIN_PROBLEM_CHARS,
+  MIN_LOOP_TURNS_FOR_CLOSE,
+  countLoopTurns,
+  computeLoopDepth,
+  isContinuationSession,
+  emitsProgressMarker,
+  MARKER_EMITTING_A3_PROMPTS,
 };

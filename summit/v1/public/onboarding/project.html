@@ -6,6 +6,7 @@
   <title>Summit — Project</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
   <link rel="stylesheet" href="/theme.css">
+  <link rel="stylesheet" href="/summit-ui.css">
   <script src="/lib/mountain.js"></script>
   <!-- pickResumeTarget: which session the primary button resumes. Pure + unit-tested
        (tests/unit/session-resume.test.js) — the rule used to be inline here and picked
@@ -16,15 +17,15 @@
       margin: 0;
       padding: 0;
       font-family: system-ui, -apple-system, sans-serif;
-      color: #222;
+      color: var(--su-ink);
       line-height: 1.5;
       background: white;
     }
 
     /* ---- Header (navy, matches dashboard.html + chat page theme.css) ---- */
     .page-header {
-      background: linear-gradient(135deg, #1a1a3e 0%, #2a2a52 100%);
-      border-bottom: 1px solid #3a3a5e;
+      background: var(--su-accent-deep);   /* solid, matching .su-band -- no gradient */
+      border-bottom: 1px solid var(--su-accent-on-dark);
       padding: 16px 24px;
       display: flex;
       align-items: center;
@@ -47,11 +48,11 @@
     }
     .page-header .breadcrumb {
       font-size: 0.85em;
-      color: #a0a0c0;
+      color: var(--su-accent-soft);
       margin-left: 12px;
     }
     .page-header .breadcrumb a {
-      color: #d4a745;
+      color: var(--su-on-accent, #FFFFFF);
       text-decoration: none;
     }
     .page-header .breadcrumb a:hover { color: #ffffff; text-decoration: underline; }
@@ -76,7 +77,7 @@
       font-size: 1.6em;
       font-weight: 600;
       margin: 0 0 8px 0;
-      color: #1a1a3e;
+      color: var(--su-accent-deep);
     }
     /* Edit-project gear: sits inline beside the title, muted until hover so it
        reads as a settings affordance rather than a primary action. */
@@ -93,9 +94,9 @@
       vertical-align: middle;
       border-radius: 6px;
     }
-    .project-hero .info h1 .gear:hover { color: #555; background: #f0f0f4; }
+    .project-hero .info h1 .gear:hover { color: var(--su-mid); background: #f0f0f4; }
     .project-hero .info .description {
-      color: #555;
+      color: var(--su-mid);
       margin: 0 0 12px 0;
       max-width: 560px;
     }
@@ -120,7 +121,7 @@
       border: none;
       padding: 0;
       margin: 0 0 12px 0;
-      color: #d4a745;
+      color: var(--su-accent, var(--su-accent));
       font-size: 0.85em;
       font-weight: 500;
       cursor: pointer;
@@ -129,7 +130,7 @@
     .description-toggle:hover { color: #b8902f; text-decoration: underline; }
     .project-hero .info .progress-line {
       font-size: 0.9em;
-      color: #777;
+      color: var(--su-mute);
       margin: 0;
     }
     .project-hero .actions {
@@ -148,7 +149,7 @@
     }
     .project-hero .actions .additional-session .additional-prompt {
       font-size: 0.9em;
-      color: #777;
+      color: var(--su-mute);
       margin: 0 0 6px 0;
     }
     @media (max-width: 700px) {
@@ -164,7 +165,7 @@
     button.primary, a.primary {
       padding: 10px 18px;
       font-size: 0.95em;
-      background: #e85d4a;
+      background: var(--su-accent);
       color: white;
       border: none;
       border-radius: 6px;
@@ -176,7 +177,7 @@
       align-items: center;
       justify-content: center;
     }
-    button.primary:hover, a.primary:hover { background: #d04a37; }
+    button.primary:hover, a.primary:hover { background: var(--su-accent-deep); }
     button.primary:disabled {
       background: #ccc;
       cursor: not-allowed;
@@ -185,8 +186,8 @@
       padding: 10px 18px;
       font-size: 0.95em;
       background: white;
-      color: #444;
-      border: 1px solid #cfcfd6;
+      color: var(--su-mid);
+      border: 1px solid var(--su-hair);
       border-radius: 6px;
       cursor: pointer;
       min-height: 40px;
@@ -195,17 +196,17 @@
       align-items: center;
       justify-content: center;
     }
-    button.secondary:hover, a.secondary:hover { background: #f5f5f8; }
+    button.secondary:hover, a.secondary:hover { background: var(--su-bg-alt); }
     button.danger {
       padding: 8px 14px;
       font-size: 0.85em;
       background: white;
-      color: #c0392b;
-      border: 1px solid #f5c6cb;
+      color: var(--su-gap);
+      border: 1px solid var(--su-gap-wash);
       border-radius: 6px;
       cursor: pointer;
     }
-    button.danger:hover { background: #fff5f5; }
+    button.danger:hover { background: var(--su-gap-wash); }
 
     /* ---- Section headings ---- */
     .section {
@@ -214,34 +215,34 @@
     .section h2 {
       font-size: 1.15em;
       margin: 0 0 12px 0;
-      color: #444;
+      color: var(--su-mid);
       font-weight: 600;
     }
     .section .section-sub {
       font-size: 0.85em;
-      color: #888;
+      color: var(--su-mute);
       margin: 0 0 16px 0;
     }
 
     /* ---- Master gameplan summary card ---- */
     .gameplan-card {
-      background: #fafaff;
+      background: var(--su-bg-alt);
       border: 1px solid #e8e8f0;
       border-radius: 10px;
       padding: 18px 20px;
     }
     .gameplan-card .next-up {
       font-weight: 600;
-      color: #1a1a3e;
+      color: var(--su-accent-deep);
       margin: 0 0 6px 0;
     }
     .gameplan-card .session-count {
       font-size: 0.9em;
-      color: #666;
+      color: var(--su-mid);
       margin: 0;
     }
     .gameplan-card .no-master {
-      color: #888;
+      color: var(--su-mute);
       font-style: italic;
       margin: 0;
     }
@@ -252,7 +253,7 @@
       align-items: center;
       justify-content: space-between;
       background: white;
-      border: 1px solid #e5e5e5;
+      border: 1px solid var(--su-hair);
       border-radius: 8px;
       padding: 12px 16px;
       margin-bottom: 8px;
@@ -261,24 +262,24 @@
     }
     .session-row:hover {
       border-color: #8a8ab0;
-      background: #fafaff;
+      background: var(--su-bg-alt);
     }
     .session-row .left .index {
       font-weight: 600;
-      color: #444;
+      color: var(--su-mid);
       margin: 0 0 2px 0;
       font-size: 0.95em;
     }
     .session-row .left .meta {
       font-size: 0.82em;
-      color: #888;
+      color: var(--su-mute);
       margin: 0;
     }
     .session-row .phase {
       font-size: 0.85em;
-      color: #666;
+      color: var(--su-mid);
     }
-    .session-row .phase.closed { color: #2563eb; font-weight: 600; }
+    .session-row .phase.closed { color: var(--su-accent); font-weight: 600; }
 
     /* ---- Two-column session split: gameplan vs additional ---- */
     .sessions-columns {
@@ -289,7 +290,7 @@
     .sessions-column h3 {
       font-size: 0.9em;
       font-weight: 600;
-      color: #555;
+      color: var(--su-mid);
       margin: 0 0 10px 0;
       text-transform: uppercase;
       letter-spacing: 0.03em;
@@ -308,7 +309,7 @@
       align-items: center;
       justify-content: space-between;
       padding: 8px 12px;
-      border-bottom: 1px solid #f0f0f5;
+      border-bottom: 1px solid var(--su-hair);
     }
     .source-row:last-child { border-bottom: none; }
     .source-row .file-info {
@@ -324,11 +325,11 @@
     }
     .source-row .file-meta {
       font-size: 0.8em;
-      color: #888;
+      color: var(--su-mute);
       margin: 2px 0 0 0;
     }
     .empty-list {
-      color: #888;
+      color: var(--su-mute);
       font-style: italic;
       padding: 12px 0;
     }
@@ -337,10 +338,10 @@
     .upload-help {
       display: block;
       font-size: 0.8em;
-      color: #888;
+      color: var(--su-mute);
       margin: -4px 0 12px 0;
     }
-    .upload-help:hover { color: #e85d4a; }
+    .upload-help:hover { color: var(--su-accent); }
 
     /* ---- Modal (edit project, delete confirm) ---- */
     .modal-backdrop {
@@ -367,13 +368,13 @@
     .modal-content h2 {
       font-size: 1.25em;
       margin: 0 0 16px 0;
-      color: #1a1a3e;
+      color: var(--su-accent-deep);
     }
     .modal-content label {
       display: block;
       margin-bottom: 14px;
       font-size: 0.9em;
-      color: #333;
+      color: var(--su-ink);
       font-weight: 500;
     }
     .modal-content input[type="text"],
@@ -398,19 +399,19 @@
 
     /* ---- Footer actions (destructive) ---- */
     .footer-actions {
-      border-top: 1px solid #eee;
+      border-top: 1px solid var(--su-hair);
       padding-top: 20px;
       margin-top: 32px;
     }
 
     .loading {
       text-align: center;
-      color: #888;
+      color: var(--su-mute);
       padding: 40px;
     }
     .error-banner {
-      background: #fff5f5;
-      border: 1px solid #f5c6cb;
+      background: var(--su-gap-wash);
+      border: 1px solid var(--su-gap-wash);
       color: #721c24;
       padding: 12px 16px;
       border-radius: 6px;
@@ -430,8 +431,8 @@
         <polygon points="14,1 19,2.5 14,4" fill="#e85d4a"/>
       </svg>
       <h1>SUMMIT</h1>
-      <span class="breadcrumb"><a href="/onboarding/dashboard.html">← Dashboard</a></span>
     </a>
+      <span class="breadcrumb"><a href="/onboarding/dashboard.html">← Dashboard</a></span>
   </header>
 
   <main class="container" id="container">
@@ -461,13 +462,13 @@
   <div class="modal-backdrop" id="delete-modal" hidden>
     <div class="modal-content">
       <h2>Delete this project?</h2>
-      <p style="color:#555; margin:0 0 16px 0;">
+      <p style="color:var(--su-mid); margin:0 0 16px 0;">
         Source files and project memories will be deleted. Sessions you ran in this project will remain in your history, but they'll be detached from the project.
       </p>
-      <p style="color:#888; font-size:0.9em; margin:0 0 16px 0;">This cannot be undone.</p>
+      <p style="color:var(--su-mute); font-size:0.9em; margin:0 0 16px 0;">This cannot be undone.</p>
       <div class="modal-actions">
         <button type="button" class="secondary" id="cancel-delete">Cancel</button>
-        <button type="button" class="primary" id="confirm-delete" style="background:#c0392b;">Delete</button>
+        <button type="button" class="primary" id="confirm-delete" style="background:var(--su-gap);">Delete</button>
       </div>
     </div>
   </div>
@@ -597,7 +598,7 @@
           + '⏳ Your probe is still being built. This page refreshes automatically — you can start once it’s ready.'
           + '</div>'
         : probeFailed
-        ? '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
+        ? '<div class="error-banner" style="background:var(--su-gap-wash); border-color:var(--su-gap-wash); color:var(--su-gap);">'
           + 'We couldn’t build your probe for this project. You can try again, or start without it — '
           + 'the sessions work either way, they just won’t be aimed by a probe first. '
           + '<button id="retry-probe-btn" style="margin-left:8px;">Try again</button>'
@@ -630,7 +631,7 @@
         // Transient. The SERVER already retried twice before the learner ever saw
         // this, so don't imply a quick fix — but nothing is lost and a press is cheap
         // to describe, even though it re-runs the whole carve underneath.
-        decomposeBanner = '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
+        decomposeBanner = '<div class="error-banner" style="background:var(--su-gap-wash); border-color:var(--su-gap-wash); color:var(--su-gap);">'
           + 'Something interrupted us while breaking down your material. '
           + 'Your files are safe — this just needs another run. '
           + '<button id="retry-decompose-btn" style="margin-left:8px;">Try again</button>'
@@ -639,7 +640,7 @@
         // The one bucket the learner can actually act on. Say what to change; do NOT
         // render a retry button — retrying the same material cannot succeed, and a
         // button here is how a learner ends up pressing it thirty times.
-        decomposeBanner = '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
+        decomposeBanner = '<div class="error-banner" style="background:var(--su-gap-wash); border-color:var(--su-gap-wash); color:var(--su-gap);">'
           + 'Your material was too large or too tangled to break down in one pass. '
           + 'Try splitting it into smaller files, or removing one, and upload again below.'
           + '</div>';
@@ -651,14 +652,14 @@
         // The copy points at re-uploading because that is the ONE action that actually
         // clears the ceiling — a source upload resets the counter. Saying "try again
         // later" would be a lie: waiting changes nothing here.
-        decomposeBanner = '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
+        decomposeBanner = '<div class="error-banner" style="background:var(--su-gap-wash); border-color:var(--su-gap-wash); color:var(--su-gap);">'
           + 'We’ve tried breaking this material down several times and it hasn’t come together. '
           + 'Uploading a different or smaller file below gives it a fresh start — '
           + 'trying the same one again won’t get further.'
           + '</div>';
       } else if (dec && dec.state === 'failed_internal') {
         // Our bug. No button, and don't blame their material.
-        decomposeBanner = '<div class="error-banner" style="background:#fff1f0; border-color:#ffa39e; color:#a8071a;">'
+        decomposeBanner = '<div class="error-banner" style="background:var(--su-gap-wash); border-color:var(--su-gap-wash); color:var(--su-gap);">'
           + 'Something went wrong on our end while preparing this project — it isn’t your material. '
           + 'We’ve been notified. Nothing you can do differently right now.'
           + '</div>';
@@ -686,7 +687,7 @@
         +     (project.scopeDescription
               ? '<p class="description clamped" id="project-description">' + escapeHtml(project.scopeDescription) + '</p>'
                 + '<button type="button" class="description-toggle" id="description-toggle">Show more</button>'
-              : '<p class="description" style="color:#999; font-style:italic;">No description — A2 will work from uploaded source material only.</p>')
+              : '<p class="description" style="color:var(--su-mute); font-style:italic;">No description — A2 will work from uploaded source material only.</p>')
         +     '<p class="progress-line">'
         +       (project.masterGameplan
                 ? closedSessions + ' of ' + totalSessions + ' sessions complete · ' + fillPercent + '% climbed'
@@ -720,7 +721,7 @@
         +   '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;">'
         +     '<h2 style="margin:0;">Master gameplan</h2>'
         +     (project.masterGameplan
-              ? '<a href="/course-map.html?projectId=' + encodeURIComponent(project.id) + '" style="font-size:0.85em;color:#d4a745;text-decoration:none;">View course map ▸</a>'
+              ? '<a href="/course-map.html?projectId=' + encodeURIComponent(project.id) + '" style="font-size:0.85em;color:var(--su-accent, var(--su-accent));text-decoration:none;">View course map ▸</a>'
               : '')
         +   '</div>'
         +   renderGameplanCard(project)
@@ -925,11 +926,11 @@
                     return p ? p.label : id;
                   }).join(', ')
                 : '');
-          return '<li style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #eee;">'
+          return '<li style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid var(--su-hair);">'
             + '<span style="width:22px;height:22px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-size:0.8em;'
-            + (done ? 'background:#d1fae5;color:#059669;' : 'background:#eef;color:#3552cc;') + '">'
+            + (done ? 'background:#d1fae5;color:#059669;' : 'background:var(--su-bg-alt);color:var(--su-accent);') + '">'
             + (done ? '✓' : idx) + '</span>'
-            + '<span style="font-size:0.92em;color:#333;">' + escapeHtml(focus || ('Session ' + idx)) + '</span>'
+            + '<span style="font-size:0.92em;color:var(--su-ink);">' + escapeHtml(focus || ('Session ' + idx)) + '</span>'
             + '</li>';
         }).join('');
         // "Already mastered" group (elected skip, 2026-07-24 ruling). Units the
@@ -942,9 +943,9 @@
         const decomposition = Array.isArray(master.decomposition) ? master.decomposition : [];
         const mastered = decomposition.filter(u => u && (u.status === 'verified' || u.status === 'skipped'));
         const masteredBlock = mastered.length > 0
-          ? '<div style="margin-top:14px;padding-top:10px;border-top:1px solid #eee;">'
-            + '<p style="margin:0 0 6px;font-size:0.82em;color:#666;font-weight:600;">Already mastered '
-            + '<span style="font-weight:400;color:#888;">— skipped from your probe</span></p>'
+          ? '<div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--su-hair);">'
+            + '<p style="margin:0 0 6px;font-size:0.82em;color:var(--su-mid);font-weight:600;">Already mastered '
+            + '<span style="font-weight:400;color:var(--su-mute);">— skipped from your probe</span></p>'
             + '<ul style="list-style:none;padding:0;margin:0;">'
             + mastered.map(u =>
                 '<li style="display:flex;gap:10px;align-items:center;padding:5px 0;">'
@@ -979,12 +980,12 @@
         +   '<p style="margin:0 0 6px 0; font-weight:600;">Master gameplan built'
         +     (master.topic ? ' for: ' + escapeHtml(master.topic) : '')
         +   '</p>'
-        +   '<p style="font-size:0.88em; color:#777; margin:0 0 10px 0;">'
+        +   '<p style="font-size:0.88em; color:var(--su-mute); margin:0 0 10px 0;">'
         +     principles.length + ' principle' + (principles.length === 1 ? '' : 's') + ' identified · curriculum field not populated by A2 (prompt iteration may be needed)'
         +   '</p>'
         +   (principles.length > 0
-              ? '<ul style="margin:0; padding-left:20px; font-size:0.9em; color:#444;">' + principlesPreview + '</ul>'
-                + (moreCount > 0 ? '<p style="font-size:0.82em; color:#888; margin:6px 0 0 0;">+ ' + moreCount + ' more</p>' : '')
+              ? '<ul style="margin:0; padding-left:20px; font-size:0.9em; color:var(--su-mid);">' + principlesPreview + '</ul>'
+                + (moreCount > 0 ? '<p style="font-size:0.82em; color:var(--su-mute); margin:6px 0 0 0;">+ ' + moreCount + ' more</p>' : '')
               : '')
         + '</div>';
     }
@@ -1085,14 +1086,14 @@
       function sessionCardHtml(s, i) {
         const chips = decomposition.map(u => {
           const on = s.units.indexOf(u.unit_id) !== -1;
-          return '<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:14px;font-size:0.82em;cursor:pointer;border:1px solid ' + (on ? '#3552cc' : '#cfcfd6') + ';background:' + (on ? '#eef' : '#fff') + ';color:' + (on ? '#3552cc' : '#555') + ';">'
+          return '<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:14px;font-size:0.82em;cursor:pointer;border:1px solid ' + (on ? 'var(--su-accent)' : 'var(--su-hair)') + ';background:' + (on ? 'var(--su-bg-alt)' : '#fff') + ';color:' + (on ? 'var(--su-accent)' : 'var(--su-mid)') + ';">'
             + '<input type="checkbox" class="arc-unit" data-si="' + i + '" data-uid="' + escapeHtml(u.unit_id) + '"' + (on ? ' checked' : '') + ' style="margin:0;">'
             + escapeHtml(u.label || u.unit_id) + '</label>';
         }).join('');
         return '<div style="border:1px solid #e5e5ec;border-radius:10px;padding:10px;margin:0 0 8px;">'
           + '<div style="display:flex;align-items:center;gap:6px;">'
-          +   '<span style="width:22px;height:22px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-size:0.8em;background:#eef;color:#3552cc;">' + (i + 1) + '</span>'
-          +   '<input type="text" class="arc-focus" data-si="' + i + '" placeholder="Session focus (optional)" value="' + escapeHtml(s.focus || '') + '" style="flex:1;min-width:0;padding:6px 8px;font-size:0.9em;border:1px solid #cfcfd6;border-radius:6px;">'
+          +   '<span style="width:22px;height:22px;border-radius:50%;flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;font-size:0.8em;background:var(--su-bg-alt);color:var(--su-accent);">' + (i + 1) + '</span>'
+          +   '<input type="text" class="arc-focus" data-si="' + i + '" placeholder="Session focus (optional)" value="' + escapeHtml(s.focus || '') + '" style="flex:1;min-width:0;padding:6px 8px;font-size:0.9em;border:1px solid var(--su-hair);border-radius:6px;">'
           +   '<button type="button" class="arc-up" data-si="' + i + '"' + (i === 0 ? ' disabled' : '') + ' style="padding:3px 8px;" title="Move up">↑</button>'
           +   '<button type="button" class="arc-down" data-si="' + i + '"' + (i === workingArc.length - 1 ? ' disabled' : '') + ' style="padding:3px 8px;" title="Move down">↓</button>'
           +   '<button type="button" class="arc-remove" data-si="' + i + '"' + (workingArc.length === 1 ? ' disabled' : '') + ' style="padding:3px 8px;" title="Remove session">✕</button>'
@@ -1103,15 +1104,15 @@
 
       function render() {
         card.innerHTML = ''
-          + '<p style="margin:0 0 10px;font-size:0.85em;color:#666;">Rename each session’s focus, reorder with ↑/↓, and tick the units it teaches. Changes are checked automatically before you can save.</p>'
+          + '<p style="margin:0 0 10px;font-size:0.85em;color:var(--su-mid);">Rename each session’s focus, reorder with ↑/↓, and tick the units it teaches. Changes are checked automatically before you can save.</p>'
           + '<div id="arc-sessions">' + workingArc.map(sessionCardHtml).join('') + '</div>'
           + '<button type="button" id="arc-add" class="secondary" style="padding:6px 14px;font-size:0.85em;">+ Add session</button>'
-          + '<div id="arc-warnings" style="display:none;margin:10px 0 0;padding:9px 11px;background:#fff6f4;border:1px solid #f3c6bd;border-radius:8px;color:#c0392b;font-size:0.85em;"></div>'
+          + '<div id="arc-warnings" style="display:none;margin:10px 0 0;padding:9px 11px;background:#fff6f4;border:1px solid #f3c6bd;border-radius:8px;color:var(--su-gap);font-size:0.85em;"></div>'
           + '<div style="display:flex;gap:8px;margin-top:12px;">'
           +   '<button type="button" class="primary" id="arc-save" style="padding:7px 16px;">Save curriculum</button>'
           +   '<button type="button" class="secondary" id="arc-cancel" style="padding:7px 16px;">Cancel</button>'
           + '</div>'
-          + '<p style="margin:10px 0 0;"><button type="button" id="arc-advanced" style="background:none;border:none;padding:0;color:#3552cc;font-size:0.82em;cursor:pointer;text-decoration:underline;">Advanced: edit JSON</button></p>';
+          + '<p style="margin:10px 0 0;"><button type="button" id="arc-advanced" style="background:none;border:none;padding:0;color:var(--su-accent);font-size:0.82em;cursor:pointer;text-decoration:underline;">Advanced: edit JSON</button></p>';
 
         card.querySelectorAll('.arc-focus').forEach(el => el.addEventListener('input', e => {
           workingArc[+e.target.dataset.si].focus = e.target.value;
@@ -1182,9 +1183,9 @@
     // Edits the WHOLE master gameplan (the only UI path to decomposition / source).
     function renderJsonEditor(card, project, master, intro) {
       card.innerHTML = ''
-        + '<p style="margin:0 0 8px;font-size:0.85em;color:#666;">' + escapeHtml(intro || 'Edit the full gameplan (JSON). It is validated on save — a break in dependency order or an untaught unit is rejected.') + '</p>'
-        + '<textarea id="curriculum-editor" style="width:100%;box-sizing:border-box;min-height:280px;font-family:monospace;font-size:0.82em;padding:10px;border:1px solid #cfcfd6;border-radius:8px;"></textarea>'
-        + '<p id="curriculum-edit-error" style="color:#c0392b;font-size:0.85em;margin:8px 0 0;display:none;"></p>'
+        + '<p style="margin:0 0 8px;font-size:0.85em;color:var(--su-mid);">' + escapeHtml(intro || 'Edit the full gameplan (JSON). It is validated on save — a break in dependency order or an untaught unit is rejected.') + '</p>'
+        + '<textarea id="curriculum-editor" style="width:100%;box-sizing:border-box;min-height:280px;font-family:monospace;font-size:0.82em;padding:10px;border:1px solid var(--su-hair);border-radius:8px;"></textarea>'
+        + '<p id="curriculum-edit-error" style="color:var(--su-gap);font-size:0.85em;margin:8px 0 0;display:none;"></p>'
         + '<div style="display:flex;gap:8px;margin-top:10px;">'
         +   '<button type="button" class="primary" id="curriculum-save" style="padding:7px 16px;">Save curriculum</button>'
         +   '<button type="button" class="secondary" id="curriculum-cancel" style="padding:7px 16px;">Cancel</button>'

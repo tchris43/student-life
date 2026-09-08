@@ -205,7 +205,18 @@ function seedRows() {
     credit_grants: [{ id: 'cg1', user_id: USER, payment_intent_id: 'pi_123' }],
     code_redemptions: [{ code: 'CODE1', user_id: USER }],
     credit_refunds_owed: [{ id: 'cr1', user_id: USER, session_id: 's1' }],
-    token_usage: [{ id: 'tu1', session_id: 's1', input_tokens: 100 }],
+    // migration 099. Holds user_id + two Stripe identifiers; unclassified until
+    // 2026-09-04, when it was ruled a DELETE (it is a cache of Stripe, not a ledger).
+    subscriptions: [
+      { user_id: USER,  stripe_customer_id: 'cus_me',    stripe_subscription_id: 'sub_me',    status: 'active' },
+      { user_id: OTHER, stripe_customer_id: 'cus_other', stripe_subscription_id: 'sub_other', status: 'active' },
+    ],
+    token_usage: [
+      // Both attribution paths, because covering only one leaves the purge partial:
+      { id: 'tu1', session_id: 's1', user_id: null, input_tokens: 100 },      // conversational — via session
+      { id: 'tu2', session_id: null, user_id: USER, input_tokens: 9000 },     // headless carve — direct (migration 100)
+      { id: 'tu3', session_id: null, user_id: OTHER, input_tokens: 50 },      // must be untouched
+    ],
     terms_acceptances: [{ id: 'ta1', user_id: USER }],
     processed_stripe_events: [{ event_id: 'evt_1' }],
   };
@@ -234,6 +245,7 @@ const MUST_BE_EMPTY = [
   ['experiment_events', 'user_id', USER],
   ['free_full_session_claims', 'user_id', USER],
   ['interest_signups', 'email', 'deleted-me@example.edu'],
+  ['subscriptions', 'user_id', USER],
   ['profiles', 'user_id', USER],
   ['generation_failures', 'user_id', USER],
   ['principle_generation', 'user_id', USER],
@@ -271,7 +283,8 @@ test('ADB2: deleteAccount retains payment, consent and metering records', async 
   assert.equal(fake.tables.credit_grants[0].payment_intent_id, 'pi_123');
   assert.equal(fake.tables.code_redemptions.length, 1, 'credit grant trail MUST survive');
   assert.equal(fake.tables.credit_refunds_owed.length, 1, 'financial audit row MUST survive');
-  assert.equal(fake.tables.token_usage.length, 1, 'cost metering MUST survive');
+  // Retained as ROWS, de-identified in CONTENT (Taylor ruled 2026-09-04).
+  assert.equal(fake.tables.token_usage.length, 3, 'cost metering rows MUST survive — they are the pilot cost number');
   assert.equal(fake.tables.terms_acceptances.length, 1, 'consent evidence MUST survive');
   assert.equal(fake.tables.processed_stripe_events.length, 1);
 
@@ -432,4 +445,98 @@ test('ADB11: dryRun previews the email-keyed and unlink paths too', async () => 
   assert.ok(result.instructorWarning, 'owning a course must raise the warning');
   assert.match(result.instructorWarning, /cascades other students/);
   assert.equal(fake.tables.courses.length, 2, 'and still nothing was deleted');
+});
+
+
+// =====================================================================
+// token_usage — DE-IDENTIFIED, not deleted (Taylor ruled 2026-09-04)
+// =====================================================================
+// Until migration 100 this table held no account identifier, which is why it sits
+// in ACCOUNT_RETAINED_TABLES and why Summit told BYU CES SOC the telemetry carries
+// none. Migration 100 added user_id so session-less carve spend counts against the
+// subscription cap — turning a de-identified table into an identified one.
+//
+// Deleting the rows would satisfy privacy and destroy the pilot's cost history
+// (the $1.04/session and $0.445/carve figures came from exactly these rows). So
+// the identifiers go and the measurements stay.
+//
+// COUNTER-EXAMPLE (what makes this a real test): it fails if either update in
+// deleteAccount is removed, or if the session_id sweep is moved AFTER the sessions
+// delete — at that point sessionIds no longer resolves any row and tu1 keeps its
+// identifier while the test that only checks user_id still passes.
+test('token_usage rows survive but are stripped of BOTH identifiers', async () => {
+  const fake = makeFakeDb(seedRows());
+  db.__setMockClient(fake.client);
+
+  const res = await db.deleteAccount({ userId: USER });
+  assert.equal(res.complete, true, 'the purge must report complete');
+
+  const rows = fake.tables.token_usage;
+  const tu1 = rows.find((r) => r.id === 'tu1');
+  const tu2 = rows.find((r) => r.id === 'tu2');
+  const tu3 = rows.find((r) => r.id === 'tu3');
+
+  // The measurements survive — that is the point of retaining rather than deleting.
+  assert.equal(tu1.input_tokens, 100, 'the cost measurement must survive');
+  assert.equal(tu2.input_tokens, 9000, 'the carve cost must survive');
+
+  // Neither attribution path may leave an identifier behind.
+  assert.equal(tu1.session_id, null, 'session-attributed row must lose its session_id');
+  assert.equal(tu2.user_id, null, 'directly-attributed row must lose its user_id');
+
+  // Someone else's spend is not collateral damage.
+  assert.equal(tu3.user_id, OTHER, "another user's attribution must be untouched");
+});
+
+// A failure to de-identify must NOT report a finished purge — an operator reads
+// `complete` before telling a person their data is gone.
+test('a token_usage de-identification failure makes the purge INCOMPLETE', async () => {
+  const fake = makeFakeDb(seedRows(), { failOn: 'token_usage' });
+  db.__setMockClient(fake.client);
+
+  const res = await db.deleteAccount({ userId: USER });
+  assert.equal(res.complete, false, 'a left-behind identifier must never read as complete');
+  assert.ok(
+    res.failures.some((f) => f.startsWith('token_usage')),
+    'the failure must name the table so an operator can act on it',
+  );
+});
+
+
+// =====================================================================
+// subscriptions — DELETED, and someone else's is not collateral damage
+// =====================================================================
+// Migration 099 created this table holding user_id + stripe_customer_id +
+// stripe_subscription_id, and put it in NO deletion list — neither purged nor
+// deliberately retained. Same unclassified shape token_usage had, and it hid
+// behind a REFERENCES auth.users ON DELETE CASCADE that never fires, because
+// deleteAccount de-identifies the auth row instead of deleting it.
+//
+// Ruled a DELETE rather than a de-identification (Taylor 2026-09-04): user_id is
+// the PRIMARY KEY so it cannot be nulled in place, and more importantly this table
+// is a CACHE of Stripe, not a financial ledger — migration 099 says exactly that.
+// Stripe keeps the payment record regardless.
+//
+// ADB1 already asserts the row is gone via MUST_BE_EMPTY. This adds the half a
+// sweep cannot see: that the purge is scoped, and did not take another
+// subscriber's billing row with it.
+//
+// COUNTER-EXAMPLE: remove ['subscriptions', 'user_id'] from
+// ACCOUNT_USER_SCOPED_DELETES and ADB1 goes red on a leaked user_id; widen the
+// filter to hit every row and this test goes red on the survivor.
+test('a deleted account loses its subscription, and no one else loses theirs', async () => {
+  const fake = makeFakeDb(seedRows());
+  db.__setMockClient(fake.client);
+
+  const res = await db.deleteAccount({ userId: USER });
+  assert.equal(res.complete, true, 'the purge must report complete');
+
+  const rows = fake.tables.subscriptions || [];
+  assert.equal(
+    rows.filter((r) => r.user_id === USER).length, 0,
+    'the deleted account must not keep a row holding its Stripe identifiers',
+  );
+  const survivor = rows.find((r) => r.user_id === OTHER);
+  assert.ok(survivor, "another subscriber's billing row must survive");
+  assert.equal(survivor.stripe_subscription_id, 'sub_other', 'and must be untouched');
 });

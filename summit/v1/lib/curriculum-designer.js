@@ -953,11 +953,28 @@ async function handleDesignChat(req, res, deps) {
     if (!projectId) {
       return res.status(400).json({ error: 'project_required_for_design' });
     }
+    // Migration 099: stamp how this learner is paying, even though the design
+    // step itself is free. insertSessionStub defaults accessMode to 'credits',
+    // which mislabels a $7.99/mo subscriber's session and — more importantly —
+    // 'credits' is the value every decrement site treats as chargeable. No
+    // decrement runs on a design session today, so this is a latent bug rather
+    // than a live one; it becomes live the moment any design phase gains a
+    // charge point. Best-effort: getSubscription is no-throw, and falling back
+    // to the default preserves exactly the pre-099 behaviour.
+    let designAccessMode = 'credits';
+    try {
+      const sub = await deps.db.getSubscription(req.user_id);
+      if (sub && sub.isActive) designAccessMode = 'subscription';
+    } catch (e) {
+      console.error('[curriculum-designer] subscription read failed:', e.message);
+    }
+
     try {
       await deps.db.insertSessionStub({
         sessionId,
         userId: req.user_id,
         isBypassSession: false,
+        accessMode: designAccessMode,
         projectId,
       });
       await deps.db.updateSessionPhase({ sessionId, phase: DESIGN_PHASE });

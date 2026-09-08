@@ -139,10 +139,23 @@ async function stub(page, { mats = [mat('m0', TITLE_A)], slowAfterMs = SLOW_AFTE
 /**
  * Land on the probes view. Note there is no upload here -- loadMaterials arms the
  * watch directly, which IS the page-refresh-mid-carve path.
+ *
+ * READINESS IS #decomposing, NOT A MATERIAL CARD (corrected 2026-09-01). This
+ * waited on `#probe-<id>`, which by design NEVER appears for a carving material:
+ * the 2026-08-28 first-run pass filters them out of the list
+ * (professor.html:1199, `all.filter((m) => m.status !== 'decomposing')`) on
+ * Taylor's ruling -- "I would rather there not be a placeholder probe". The watch
+ * is still armed for every decomposing material on the very next line, so the
+ * indicator box is the honest signal that the watch is up, and every test in this
+ * file was failing on the helper rather than on the behavior it pins.
  */
 async function openWatching(page, ids = ['m0']) {
   await page.goto('/professor.html#probes');
-  for (const id of ids) await expect(page.locator('#probe-' + id)).toBeVisible();
+  await expect(page.locator('#decomposing')).toBeVisible();
+  // The other half of that ruling: a carving material must NOT draw a row. If the
+  // filter is ever dropped, this catches it here rather than as a confusing
+  // downstream failure.
+  for (const id of ids) await expect(page.locator('#probe-' + id)).toHaveCount(0);
 }
 
 test.describe('past the six-minute threshold', () => {

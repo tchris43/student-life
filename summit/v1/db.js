@@ -46,6 +46,19 @@ function __setMockClient(mockClient) {
   _client = mockClient;
 }
 
+// Test-only: hand the live service-role client to a test that must assert on
+// rows the db.js wrappers do not expose (e.g. credit_grants.credits_revoked in
+// the migration-097 refund contract test). Read-mostly by intent — it exists so
+// a contract test can verify Postgres-side arithmetic instead of mirroring the
+// formula in JS and letting both drift together.
+//
+// AUDIT: returns the SERVICE-ROLE client, which bypasses RLS entirely. Only
+// live-DB-tier tests (opt-in, excluded from the deploy gate) may call it, and
+// they must run against a branch or local stack, never production.
+function __testClient() {
+  return getClient();
+}
+
 // ============================================================
 // Chat exchange write — fire-and-forget
 // ============================================================
@@ -395,6 +408,11 @@ function _sessionRowToMeta(row) {
     // end_intake decrement checks userId truthiness before attempting RPC.
     userId: row.user_id ?? null,
     isBypassSession: !!row.is_bypass_session,
+    // Migration 099. How this session was paid for: 'bypass' | 'subscription' |
+    // 'credits'. NULL on every pre-099 row, which is why it defaults to
+    // 'credits' here rather than staying null — the decrement sites branch on
+    // it, and a null would make an old resumed session stop charging.
+    accessMode: row.access_mode ?? 'credits',
     // end_loop transfer_problem state (2026-05-27, migration 011). NULL when
     // no close is in flight. When set, contains {application_problem, tier?,
     // brief_summary?} — A3's tool input persisted across the turn boundary
@@ -561,8 +579,12 @@ async function deleteSession(sessionId) {
 // make the delete button a promise we don't keep.
 //
 // DELIBERATELY NOT PURGED, and each for a reason:
-//   token_usage           — metering only. No user_id, no content, and it is the
-//                           cost number the pilot is measured on.
+//   token_usage           — metering only. No learner content, and it is the cost
+//                           number the pilot is measured on. Its rows are NOT
+//                           removed, but they ARE de-identified: migration 100
+//                           added user_id (for the subscription spend cap), so
+//                           deleteAccount now nulls both user_id and session_id.
+//                           The measurements survive; the identifiers do not.
 //   credit_refunds_owed   — financial audit row; its FK already SET NULLs.
 //   empty_turn_diagnostics, experiment_events — FK'd, already SET NULL. The first
 //                           holds no learner text; the second keeps its own user_id
@@ -658,6 +680,33 @@ const ACCOUNT_USER_SCOPED_DELETES = [
   ['experiment_events', 'user_id'],
   ['free_full_session_claims', 'user_id'],
   ['interest_signups', 'user_id'],      // carries their email
+  // DELETED, NOT RETAINED — and deliberately not in ACCOUNT_RETAINED_TABLES.
+  //
+  // Holds user_id + stripe_customer_id + stripe_subscription_id (migration 099).
+  // Until 2026-09-04 it was in NO list at all: neither purged nor deliberately
+  // kept, which is the same unclassified shape token_usage had. It leaked past
+  // the usual protection because the table DOES carry
+  // `REFERENCES auth.users(id) ON DELETE CASCADE` — but deleteAccount
+  // de-identifies the auth row rather than deleting it, so that cascade never
+  // fires and reads as protection while doing nothing.
+  //
+  // WHY DELETE RATHER THAN DE-IDENTIFY, which is what credit_grants and the auth
+  // row get. Two reasons, and the second is the real one:
+  //   1. user_id is the PRIMARY KEY (migration 099), so it cannot be nulled in
+  //      place. De-identifying would take a schema change on a live billing table.
+  //   2. This table is a CACHE, NOT A LEDGER. Migration 099 says so in its own
+  //      header: Stripe is the source of truth and this mirror exists only so the
+  //      paywall gate never makes a network call on a gated turn. Deleting it
+  //      loses nothing Stripe does not hold, and Stripe retains the payment record
+  //      for the statutory period on its own.
+  //
+  // KNOWN CONSEQUENCE, accepted (Taylor 2026-09-04): after a deletion Summit has
+  // no LOCAL record that this person ever subscribed. A subscription payment
+  // writes no credit_grants row, so unlike a credit purchase there is no local
+  // financial artifact left behind. A billing dispute is answered from Stripe.
+  // If local revenue reporting is ever wanted, the fix is to write a grant-style
+  // row at subscription time — not to retain this one.
+  ['subscriptions', 'user_id'],
   ['profiles', 'user_id'],              // consent flags, cohort, balance — last
 ];
 
@@ -677,7 +726,10 @@ const ACCOUNT_RETAINED_TABLES = {
   code_redemptions:        'credit grant audit trail — financial record',
   credit_refunds_owed:     'financial audit; its session_id SET NULLs when the session goes',
   processed_stripe_events: 'webhook idempotency ledger; holds no user column at all',
-  token_usage:             'cost metering — no learner content, no user_id, and it is the pilot cost number',
+  // Retained as ROWS, but de-identified on delete — see the block in deleteAccount.
+  // The 'no user_id' claim this entry used to make stopped being true at migration
+  // 100, which added the column for the subscription spend cap.
+  token_usage:             'cost metering — no learner content; rows are RETAINED but user_id and session_id are nulled on account deletion, so they survive de-identified. The pilot cost number.',
   terms_acceptances:       'evidence of consent — packet §4 keeps these "as long as needed to evidence consent"',
   prompt_drafts:           'Taylor/Scott authored prompts, not learner data',
   // These two survive structurally rather than by choice, and were missing from
@@ -760,6 +812,21 @@ async function deleteAccount({ userId, dryRun = false }) {
       if (error) failures.push('bypass_codes: ' + error.message);
       else counts.bypass_codes_to_unlink = count || 0;
     }
+    // token_usage is DE-IDENTIFIED rather than deleted, so it is previewed under
+    // its own key — reporting it beside the deletes would tell the operator rows
+    // are about to be destroyed when they are being unlinked.
+    {
+      let n = 0;
+      const { count: byUser, error: e1 } = await client
+        .from('token_usage').select('*', { count: 'exact', head: true }).eq('user_id', userId);
+      if (e1) failures.push('token_usage(user): ' + e1.message); else n += byUser || 0;
+      if (sessionIds.length) {
+        const { count: bySession, error: e2 } = await client
+          .from('token_usage').select('*', { count: 'exact', head: true }).in('session_id', sessionIds);
+        if (e2) failures.push('token_usage(session): ' + e2.message); else n += bySession || 0;
+      }
+      counts.token_usage_to_deidentify = n;
+    }
     // STOP-AND-THINK signal, not just a number: deleting an instructor's course
     // cascades OTHER students' enrollments. The operator gets an explicit flag.
     const instructorWarning = (counts.courses || 0) > 0
@@ -775,6 +842,41 @@ async function deleteAccount({ userId, dryRun = false }) {
       const { error } = await client.from(table).delete().in('session_id', sessionIds);
       if (error) { failures.push(table + '(session): ' + error.message); }
     }
+  }
+
+  // TOKEN_USAGE IS DE-IDENTIFIED, NOT DELETED (Taylor ruled 2026-09-04).
+  //
+  // Until migration 100 this table held no account identifier at all, which is
+  // why it sits in ACCOUNT_RETAINED_TABLES and why Summit was able to tell BYU
+  // CES SOC that the telemetry carries none. Migration 100 added user_id so
+  // session-less carve spend could count against the subscription cap — and that
+  // turned a de-identified table into an identified one.
+  //
+  // Deleting the rows would satisfy privacy but destroy the pilot's cost history:
+  // this table IS the cost number ($1.04/session, $0.445/carve came from it), and
+  // a departing user's spend still belongs in the aggregate. So the IDENTIFIERS
+  // go and the measurements stay — the same trade migration 096 makes at the auth
+  // row, applied here.
+  //
+  // BOTH ATTRIBUTION PATHS MUST BE COVERED or the purge is partial:
+  //   - user_id     — set directly on session-less calls (the headless carve)
+  //   - session_id  — how every conversational call is attributed
+  // There is NO foreign key on either column (see the schema note above), so
+  // nothing does this automatically, and the session_id sweep MUST run here,
+  // before the sessions delete removes the ids it needs.
+  //
+  // AUDIT: failures are recorded, not thrown. A failure here leaves an identifier
+  // behind, so it must make `complete` false — which it does, since any entry in
+  // `failures` does. Never let this report a finished purge.
+  if (sessionIds.length) {
+    const { error } = await client
+      .from('token_usage').update({ session_id: null }).in('session_id', sessionIds);
+    if (error) failures.push('token_usage(session): ' + error.message);
+  }
+  {
+    const { error } = await client
+      .from('token_usage').update({ user_id: null }).eq('user_id', userId);
+    if (error) failures.push('token_usage(user): ' + error.message);
   }
   for (const table of ACCOUNT_USER_ORPHAN_TABLES) {
     const { error } = await client.from(table).delete().eq('user_id', userId);
@@ -925,10 +1027,46 @@ async function streamAllForCsv() {
 // fire on demand and may not have a session row yet (or session may have consent=false
 // so no row was ever inserted). Cost reporting works regardless.
 
+// ⚠ token_usage CARRIES AN ACCOUNT IDENTIFIER. KEEP IT DE-IDENTIFIABLE.
+//
+// This was a tripwire warning against populating `user_id`. It has since been
+// populated, deliberately and with the accompanying work done — the warning is
+// kept as the standing contract, because the constraint it protects is still
+// real and the next person to touch this insert needs it.
+//
+// WHAT CHANGED. Migration 100 added token_usage.user_id so session-less calls —
+// the headless decompose, which writes no session_id — count against the
+// subscription spend cap. Before that, ~22% of real spend reached the cap ($0.15
+// attributed of $0.67 real). subscription_period_spend() reads
+// `s.user_id OR t.user_id`; both branches are now live.
+//
+// (The original note credited migration 099 with the column. It was 100 — 099
+// shipped the cap and states explicitly that attribution goes via sessions.)
+//
+// WHAT THAT COST, AND WHAT PAYS FOR IT. Populating this column turned a
+// de-identified table into an identified one, and TWO retention decisions in this
+// file rested on it being de-identified: the session-delete exclusion list above,
+// and ACCOUNT_RETAINED_TABLES. Both now say what is actually true, and
+// deleteAccount NULLs `user_id` and `session_id` on this table — retaining the
+// rows, because they are the pilot's cost number, while removing the identifiers.
+// Taylor ruled that trade on 2026-09-04: de-identify, do not delete.
+//
+// THE RULE, if you add another identifying column here: it must be covered by the
+// de-identification block in deleteAccount, by both attribution paths, in the SAME
+// change. A left-behind identifier throws no error and fails no test that does not
+// already exist — the two in account-deletion-db.test.js are what stand there now.
+//
+// Also still true: Summit has told BYU CES SOC in writing about what this
+// telemetry carries. Changing the shape of it changes a statement made to an
+// institution, not just a column.
+
 async function _writeTokenUsage(row) {
   const client = getClient();
   const { error } = await client.from('token_usage').insert({
     session_id: row.sessionId,
+    // Migration 100: direct attribution for session-less calls. NULL means
+    // "attribute via session_id", NOT "ownerless".
+    user_id: row.userId == null ? null : row.userId,
     endpoint: row.endpoint,
     model: row.model,
     input_tokens: row.inputTokens,
@@ -947,6 +1085,9 @@ async function _writeTokenUsage(row) {
     // data; only an explicitly-set level is stored.
     effort: row.effort || null,
     is_test: row.isTest === true,
+    // Migration 099. NULL = unpriced/unknown, NOT free. token-usage.js computes
+    // this; see the AUDIT there on why an unknown price must not become 0.
+    cost_usd: row.costUsd == null ? null : row.costUsd,
     created_at: row.createdAt,
   });
   if (error) throw new Error(`insert token_usage: ${error.message}`);
@@ -1386,6 +1527,132 @@ async function atomicDecrementCredit(userId) {
 }
 
 // ============================================================
+// Subscriptions — $7.99/mo full access (migration 099)
+// ============================================================
+//
+// Stripe is the source of truth. These functions read/write a local mirror so
+// the paywall gate can decide whether to serve a turn without a network call.
+//
+// ACCESS RULE, in one place so it cannot drift: a subscription grants access
+// when status is 'active' or 'trialing'. Everything else does not. cancel_at_
+// period_end is deliberately NOT part of it — a user who cancels keeps what
+// they paid for until current_period_end (Taylor ruled 2026-09-01), and gating
+// on the flag would cut them off the moment they clicked cancel.
+const SUBSCRIPTION_ACTIVE_STATUSES = new Set(['active', 'trialing']);
+
+// Read a user's subscription. Returns null when they have none.
+// Never throws — a subscription read failure must degrade to "no subscription"
+// rather than break the turn, because the credit path is still a valid way in.
+async function getSubscription(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+  const { data, error } = await client
+    .from('subscriptions')
+    .select('user_id, stripe_customer_id, stripe_subscription_id, status, current_period_start, current_period_end, cancel_at_period_end, spend_cap_usd')
+    .eq('user_id', userId)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getSubscription failed user=${userId}:`, error.message);
+    return null;
+  }
+  if (!data) return null;
+  return {
+    userId: data.user_id,
+    stripeCustomerId: data.stripe_customer_id,
+    stripeSubscriptionId: data.stripe_subscription_id,
+    status: data.status,
+    currentPeriodStart: data.current_period_start,
+    currentPeriodEnd: data.current_period_end,
+    cancelAtPeriodEnd: data.cancel_at_period_end === true,
+    spendCapUsd: data.spend_cap_usd == null ? null : Number(data.spend_cap_usd),
+    // Derived once here so no call site re-implements the status check.
+    isActive: SUBSCRIPTION_ACTIVE_STATUSES.has(data.status),
+  };
+}
+
+// Resolve the OWNER of a Stripe subscription/customer.
+//
+// WHY THIS EXISTS: only `checkout.session.completed` carries client_reference_id
+// (our user id). Every later subscription event — renewals, cancellations,
+// payment failures — identifies the customer by Stripe ids only. Without this
+// lookup those events have no user to apply to and the local mirror goes stale
+// the moment anything changes after signup.
+//
+// Prefers the subscription id (exact); falls back to customer id, which covers
+// the case where a subscription was replaced but the customer persists.
+async function getSubscriptionByStripe({ subscriptionId, customerId }) {
+  const client = getClient();
+  if (!client) return null;
+  for (const [column, value] of [
+    ['stripe_subscription_id', subscriptionId],
+    ['stripe_customer_id', customerId],
+  ]) {
+    if (!value) continue;
+    const { data, error } = await client
+      .from('subscriptions')
+      .select('user_id, stripe_customer_id, stripe_subscription_id, status')
+      .eq(column, value)
+      .maybeSingle();
+    if (error) {
+      console.error(`[db] getSubscriptionByStripe ${column} failed:`, error.message);
+      continue;
+    }
+    if (data) return { userId: data.user_id, stripeCustomerId: data.stripe_customer_id, stripeSubscriptionId: data.stripe_subscription_id, status: data.status };
+  }
+  return null;
+}
+
+// Upsert from a Stripe webhook. Keyed on user_id (one row per user), so a
+// resubscribe overwrites the old row and carries the new Stripe ids with it.
+//
+// AUDIT: THROWS on failure, unlike getSubscription. A webhook that cannot
+// persist must return 500 so Stripe retries — swallowing it would leave a
+// paying customer with no access and no trace.
+async function upsertSubscription({
+  userId, stripeCustomerId, stripeSubscriptionId, status,
+  currentPeriodStart, currentPeriodEnd, cancelAtPeriodEnd,
+}) {
+  const client = getClient();
+  if (!client) throw new Error('upsertSubscription requires Supabase to be configured');
+  if (!userId) throw new Error('upsertSubscription requires a userId');
+  const { error } = await client
+    .from('subscriptions')
+    .upsert({
+      user_id: userId,
+      stripe_customer_id: stripeCustomerId,
+      stripe_subscription_id: stripeSubscriptionId,
+      status,
+      current_period_start: currentPeriodStart,
+      current_period_end: currentPeriodEnd,
+      cancel_at_period_end: cancelAtPeriodEnd === true,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'user_id' });
+  if (error) throw new Error(`upsertSubscription: ${error.message}`);
+  return true;
+}
+
+// USD spent on this user's model calls since `since` (their period start).
+//
+// AUDIT: returns null — NOT 0 — when the read fails. 0 would read as "spent
+// nothing" and hand a subscriber unlimited access on a transient DB blip; the
+// caller decides what an unknown spend means (it fails OPEN, serving the turn,
+// because blocking a paying user on a read error is the worse failure).
+async function getPeriodSpendUsd(userId, since) {
+  const client = getClient();
+  if (!client || !userId || !since) return null;
+  const { data, error } = await client.rpc('subscription_period_spend', {
+    p_user_id: userId,
+    p_since: since,
+  });
+  if (error) {
+    console.error(`[db] getPeriodSpendUsd failed user=${userId}:`, error.message);
+    return null;
+  }
+  const n = Number(data);
+  return Number.isFinite(n) ? n : null;
+}
+
+// ============================================================
 // Why Summit — free-taste entitlement (migration 032)
 // Reuses free_full_session_claims (3-state: no row=available,
 // 'in_progress'=claimed/resumable, 'consumed'=used). See
@@ -1548,6 +1815,9 @@ async function insertSessionStub({
   projectId = null,
   bypassProjectCurriculum = false,
   tasteVariant = null,
+  // Migration 099. Defaulted to 'credits' so any caller that predates the
+  // subscription path keeps its exact previous behaviour at the decrement sites.
+  accessMode = 'credits',
 }) {
   const client = getClient();
   if (!client) throw new Error('insertSessionStub requires Supabase to be configured');
@@ -1559,6 +1829,7 @@ async function insertSessionStub({
     session_id: sessionId,
     user_id: userId,
     is_bypass_session: !!isBypassSession,
+    access_mode: accessMode,
     created_at: now,
     last_activity: now,
     message_count: 0,
@@ -1670,8 +1941,20 @@ async function atomicGrantCredits({ userId, paymentIntentId, credits, eventId })
 }
 
 // Processes a Stripe refund event atomically. Idempotency, grant lookup,
-// balance decrement, and partial-spend signal capture all happen in one txn.
-async function atomicStripeRefund({ paymentIntentId, eventId }) {
+// proportional revocation, balance decrement, and partial-spend signal capture
+// all happen in one txn.
+//
+// AUDIT (migration 097): amountTotal + amountRefunded are REQUIRED. Stripe's
+// amount_refunded is CUMULATIVE across every refund on the charge, so the
+// function derives the increment rather than trusting a per-event delta. Passing
+// them as undefined is a caller bug, not a partial refund — it is rejected here
+// rather than silently proportioning against a null divisor.
+async function atomicStripeRefund({
+  paymentIntentId,
+  eventId,
+  amountTotal,
+  amountRefunded,
+}) {
   const client = getClient();
   if (!client) {
     console.error('[db] atomicStripeRefund: Supabase not configured');
@@ -1683,10 +1966,23 @@ async function atomicStripeRefund({ paymentIntentId, eventId }) {
     );
     return { success: false, reason: 'missing_args' };
   }
+  // Number.isFinite, NOT a falsy check: amount_refunded of 0 is a real, valid
+  // value (a charge.refunded that has not yet refunded anything), and `!0` would
+  // misreport it as a missing argument — turning a legitimate no-op into a
+  // permanent failure. It also rejects the string amounts a future SDK change
+  // could introduce, which would otherwise reach Postgres and be coerced.
+  if (!Number.isFinite(amountTotal) || !Number.isFinite(amountRefunded)) {
+    console.error(
+      `[db] atomicStripeRefund: missing amounts pi=${paymentIntentId} event=${eventId} total=${amountTotal} refunded=${amountRefunded}`,
+    );
+    return { success: false, reason: 'missing_amounts' };
+  }
 
   const { data, error } = await client.rpc('atomic_stripe_refund', {
     p_payment_intent_id: paymentIntentId,
     p_event_id: eventId,
+    p_amount_total: amountTotal,
+    p_amount_refunded: amountRefunded,
   });
   if (error) {
     console.error(
@@ -4312,7 +4608,7 @@ async function getEncodingStatus(sessionId) {
 // rather than written as an orphan.
 async function appendFluencyRep({
   nodeId, drillSessionId = null, assistanceLevel = null, latencyMs = null, outcome = null,
-  turnIndex = null, level = null, scopeId = null,
+  turnIndex = null, level = null, scopeId = null, spanEnd = null,
 }) {
   const client = getClient();
   if (!client) throw new Error('appendFluencyRep requires Supabase to be configured');
@@ -4330,6 +4626,10 @@ async function appendFluencyRep({
   };
   if (level !== null && level !== undefined) row.level = level;
   if (scopeId !== null && scopeId !== undefined) row.scope_id = scopeId;
+  // #324 WHICH cumulative span this production covered (migration 098). Without
+  // it the span can only be inferred by COUNTING clean session reps, which
+  // silently advances a learner who REPEATS a span they had already cleared.
+  if (spanEnd !== null && spanEnd !== undefined) row.span_end = spanEnd;
   if (turnIndex !== null && turnIndex !== undefined) row.turn_index = turnIndex;
 
   // The keyed path UPSERTS against the partial unique index and ignores the
@@ -4518,11 +4818,50 @@ async function getFluencyRepsByNodeIds(nodeIds) {
   if (!client || !Array.isArray(nodeIds) || nodeIds.length === 0) return [];
   const { data, error } = await client
     .from('fluency_reps')
-    .select('id, node_id, assistance_level, latency_ms, outcome, created_at')
+    // `level` is selected because the escalation ladder (#324) partitions these
+    // rows by grain. Without it EVERY row reads as NULL -> legacy leaf (094's
+    // convention), a movement production never registers as having happened, and
+    // the cumulative rung silently never opens. Additive for every other reader:
+    // computeRetention folds created_at/outcome/assistance_level and ignores it.
+    .select('id, node_id, assistance_level, latency_ms, outcome, created_at, level')
     .in('node_id', nodeIds)
     .order('created_at', { ascending: true });
   if (error) {
     console.error('[db] getFluencyRepsByNodeIds failed:', error.message);
+    return [];
+  }
+  return data || [];
+}
+
+// -----------------------------------------------------------------------------
+// getFluencySessionReps - the CUMULATIVE-SESSION ledger for one scope (#324).
+//
+// WHY THIS CANNOT REUSE getFluencyRepsByNodeIds: a session-grain rep is NODE-LESS
+// by construction (migration 094 - a cumulative production spans every trunk and
+// no node represents it), and that function filters `.in('node_id', ids)`. A
+// node-less row can never match, so the span was invisible and the cumulative
+// rung could not advance. Migration 094 anticipated exactly this: "#324
+// certification will need its own reader rather than inheriting this one."
+//
+// Reads through 094's (scope_id, level, created_at) index. A handful of rows per
+// learner per scope - one per span the learner has ever produced.
+// AUDIT: span_end arrives NULL until migration 098 is applied. currentSpan
+// requires a finite span_end, so an un-migrated deployment simply re-offers span
+// 1-2 rather than advancing on a number it cannot read. Degrades, never skips.
+// -----------------------------------------------------------------------------
+async function getFluencySessionReps(scopeId) {
+  const client = getClient();
+  if (!client || !scopeId) return [];
+  const { data, error } = await client
+    .from('fluency_reps')
+    .select('id, assistance_level, outcome, created_at, level, span_end')
+    .eq('scope_id', scopeId)
+    .eq('level', 'session')
+    .order('created_at', { ascending: true });
+  if (error) {
+    // Fail-soft, matching every sibling read: a blip must not cost the learner
+    // the turn. The cost of returning [] is a re-offered span, not a wrong one.
+    console.error('[db] getFluencySessionReps failed:', error.message);
     return [];
   }
   return data || [];
@@ -6215,22 +6554,11 @@ async function getProbeResult(sessionId) {
   if (!client) throw new Error('getProbeResult requires Supabase to be configured');
   const { data, error } = await client
     .from('sessions')
-    // disclosed_mode + student_share_level added 2026-08-03 (migration 064): the
-    // client needs BOTH to render the share ask — what this probe is able to share
-    // (provenance, so a resumed session can ask too) and what the learner currently
-    // chose (so the control shows their real state after a reload). Both are the
-    // learner's OWN consent state, not prof content — the prof_report firewall is
-    // untouched and stays structurally absent from this select.
-    // probe_cards added 2026-08-17 (migration 080). FIREWALL-SAFE: a card carries
-    // the learner's OWN belief as the Scorer read it, plus a problem POINTER and
-    // one sentence about what will go wrong — no answer, no mechanism, no
-    // gap-fill. The prof_report stays structurally absent from this select.
-    // probe_scoring_started_at added 2026-08-28 — the SCORING LEASE STAMP. Read
-    // here so handleProbeV2Result can tell a score that is genuinely in flight from
-    // one whose claimant died, and re-fire only the second. Not learner content and
-    // never emitted to the client; it decides a server-side branch. See the
-    // stranded-scoring note in DEBUGGING.md.
-    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, student_share_level, tester_name, probe_scoring_started_at')
+    // disclosed_mode (migration 064) is read so a RESUMED session can render the
+    // same disclosure sentence /start showed -- it is provenance (what this learner
+    // was told), the learner's own state, not prof content. student_share_level is
+    // NO LONGER read here: auto-report removed the share ask that consumed it.
+    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, tester_name, probe_scoring_started_at')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -6266,8 +6594,7 @@ async function getProbeResult(sessionId) {
       : null,
     lectureScore: data.probe_lecture_score ?? null,     // 0-100 rollup; null until the Scorer emits it
     projectId: data.project_id ?? null,   // non-null → a project probe (offer "next session", not the free-Summit CTA)
-    shareMode: data.disclosed_mode ?? null,        // the ceiling this probe can ever share
-    shareLevel: data.student_share_level ?? null,  // the learner's own current choice; null = completion only
+    shareMode: data.disclosed_mode ?? null,        // provenance: what this learner was told at their own mint
     // The learner's OWN display name, read so handleProbeV2Result can answer "do
     // your gaps arrive with your name on them" (2026-08-27). It is reduced to a
     // BOOLEAN there and never leaves the server as a string — this is the learner's
@@ -6965,9 +7292,11 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
   if (!mat) return null; // not found OR not owner — no leak
   const { data: rows, error: e2 } = await client
     .from('sessions')
-    // student_share_level added 2026-08-03 — the student's own opt-in level, now the
-    // ceiling shapeProfReport caps against (disclosed_mode is provenance + the
-    // told-nothing suppressor only). Migration 064.
+    // student_share_level is NOT selected (auto-report, 2026-09-01). The column
+    // still holds what 23 learners chose, but nothing caps against it any more --
+    // shapeProfReport has no ceiling left. Selecting it would hand the shaper a
+    // consent input that reads as live and decides nothing.
+    // disclosed_mode stays: provenance, and still the value the learner was shown.
     // user_id added 2026-08-26 for THE OWNER'S-OWN-SESSION FILTER below. It is
     // read and dropped here -- it never reaches shapeProfReport and never leaves
     // the server.
@@ -6975,7 +7304,7 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     // column holds the learner's full cards, VERBATIM QUOTES INCLUDED -- only
     // shapeProfReport decides what crosses, and at aggregate it takes `label` and
     // nothing else. Never hand this column to a professor-facing response raw.
-    .select('session_id, user_id, created_at, tester_name, probe_completion, phase, disclosed_mode, student_share_level, probe_principle_gaps, probe_prof_report, probe_cards')
+    .select('session_id, user_id, created_at, tester_name, probe_completion, phase, disclosed_mode, probe_principle_gaps, probe_prof_report, probe_cards')
     .eq('material_id', materialId);
   if (e2) throw new Error(`getProbeReportsForMaterial failed: ${e2.message}`);
   const principleLabels = {};
@@ -7003,7 +7332,6 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     completion: r.probe_completion,
     phase: r.phase,
     disclosedMode: r.disclosed_mode,
-    studentShareLevel: r.student_share_level,
     principleGaps: r.probe_principle_gaps,
     profReport: r.probe_prof_report,
     cards: r.probe_cards,
@@ -7012,35 +7340,16 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
 }
 
 // The student's OWN opt-in level for professor visibility (migration 064, spec
-// § Consent). OWNER-SCOPED: the .eq('user_id') makes a non-owner's write flip zero
-// rows — a data-layer backstop behind the endpoint's ownership check, same posture
-// as atomic_begin_scoring. Returns true if a row actually moved, so the caller can
-// 404 without leaking whether the session exists.
+// setStudentShareLevel IS DELETED (auto-report, 2026-09-01). It was the writer for
+// the learner's own sharing rung, and there is no rung to set: a completed probe
+// reports the learner's name and gaps automatically. The COLUMN
+// sessions.student_share_level deliberately STAYS -- 23 learners really did choose
+// a level and destroying that record is not part of this change -- but nothing
+// writes it any more and nothing reads it to decide visibility.
 //
-// Mutable in BOTH directions and repeatedly — unlike disclosed_mode, which is
-// write-once. Taylor ruled 2026-08-03 that a student may raise as well as lower.
-// Storing the concrete LEVEL (not a boolean "yes") is what stops a later prof
-// report_mode bump from silently escalating an existing opt-in.
-async function setStudentShareLevel({ sessionId, userId, level }) {
-  const client = getClient();
-  if (!client) throw new Error('setStudentShareLevel requires Supabase to be configured');
-  if (!sessionId || !userId) throw new Error('setStudentShareLevel: sessionId and userId are required');
-  // AUDIT: whitelist, not passthrough — an unrecognized level would read as ordinal
-  // 0 in shapeProfReport and silently drop the student to completion-only rather
-  // than erroring. Reject at the boundary so that can't happen quietly.
-  const ALLOWED = ['completion', 'aggregate_gaps', 'named_gaps'];
-  if (!ALLOWED.includes(level)) {
-    throw new Error(`setStudentShareLevel: invalid level '${level}'`);
-  }
-  const { data, error } = await client
-    .from('sessions')
-    .update({ student_share_level: level })
-    .eq('session_id', sessionId)
-    .eq('user_id', userId)
-    .select('session_id');
-  if (error) throw new Error(`setStudentShareLevel failed: ${error.message}`);
-  return Array.isArray(data) && data.length > 0;
-}
+// Its endpoint (POST /api/probe/v2/:sessionId/share-level) is gone with it. Do not
+// reintroduce either without re-ruling the consent model; see
+// notes/specs/probe_scoring_report_spec.md § Consent.
 
 // Owner-scoped: the professor's materials (newest first) for the prof hub list.
 // Status-only metadata — never the payload/answer key.
@@ -7253,7 +7562,7 @@ module.exports = {
   getProjectIsTemplate,
   getProbeMaterialStatusById,
   getProbeReportsForMaterial,
-  setStudentShareLevel,
+
   listProbeMaterials,
   getProbeCompletionCounts,
   isNotOwnersOwnSession,   // A11 -- any new professor-facing sessions reader must apply it
@@ -7265,6 +7574,7 @@ module.exports = {
   PERSIST_AGENT_LABELS,
   checkAgentLabelDrift,
   __setMockClient,
+  __testClient,
   updateSession,
   updateSessionPhase,
   setSessionCloseState,
@@ -7290,6 +7600,12 @@ module.exports = {
   recordTermsAcceptance,
   getLatestTermsAcceptance,
   atomicDecrementCredit,
+  // Subscriptions ($7.99/mo full access, migration 099)
+  getSubscription,
+  getSubscriptionByStripe,
+  upsertSubscription,
+  getPeriodSpendUsd,
+  SUBSCRIPTION_ACTIVE_STATUSES,
   // Why Summit free-taste entitlement (migration 032)
   getWhySummitEntitlement,
   claimFreeSession,
@@ -7381,6 +7697,7 @@ module.exports = {
   appendSharpSentence,
   getSharpSentences,
   getFluencyRepsByNodeIds,
+  getFluencySessionReps,
   getFluencySpeedItemsByNodeIds,
   getFluencyTracesByNodeIds,
   // Day 3 helpers (project session stats)

@@ -6,6 +6,7 @@
   <title>Fluency Drill — Summit</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Cpolygon points='50,15 85,80 15,80' fill='%232c3e50'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/theme.css" />
+  <link rel="stylesheet" href="/summit-ui.css">
   <style>
     /* One-turn-at-a-time redesign (Taylor 2026-07-30): the drill takes the whole
        screen but shows ONLY the current tutor turn — no transcript, no previous
@@ -18,7 +19,7 @@
     #stage { flex: 1 1 auto; overflow-y: auto; display: flex; align-items: center; justify-content: center; padding: 24px 16px; box-sizing: border-box; }
     #turn { max-width: 720px; width: 100%; font-size: 1.15rem; line-height: 1.6; color: var(--text, #1a2230); }
     #turn.system { color: var(--muted, #778); font-style: italic; font-size: 1rem; text-align: center; }
-    #turn.error { color: #c0392b; }
+    #turn.error { color: var(--su-gap); }
     #turn p:first-child { margin-top: 0; }
     .cursor { display: inline-block; width: 7px; height: 1em; background: currentColor; opacity: .5; vertical-align: text-bottom; animation: blink 1s steps(2) infinite; }
     @keyframes blink { 50% { opacity: 0; } }
@@ -33,7 +34,7 @@
     .reveal { border-left: 3px solid #b8b8b8; background: #f6f6f4;
               padding: .7rem .9rem; margin: 0 0 1rem; border-radius: 3px; }
     .reveal-label { font-size: .75rem; letter-spacing: .04em; text-transform: uppercase;
-                    color: #777; margin-bottom: .3rem; }
+                    color: var(--su-mute); margin-bottom: .3rem; }
   </style>
 </head>
 <body>

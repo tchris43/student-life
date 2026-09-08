@@ -74,6 +74,7 @@ const generatedCount = require('./lib/generated-count.js');
 // #321 — the session score, computed from A4's emitted counts. Pure + unit-tested.
 const { computeSessionScore, RUBRIC_VERSION_LEGACY } = require('./lib/computed-score.js');
 const { isProjectTrackSession } = require('./lib/project-track.js');
+const subscriptionAccess = require('./lib/subscription-access.js');
 const outboundWrites = require('./lib/outbound-writes.js');
 const projectSessionContext = require('./lib/project-session-context.js');
 
@@ -738,10 +739,60 @@ const upload = multer({
 const TEXT_EXTENSIONS = ['.txt', '.md', '.csv'];
 const IMAGE_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.webp', '.gif'];
 
+// Source-code files. PILOT_SCOPE blocker #1: Reynolds' intro-CS exams include
+// code-based questions, and a `.py` / `.java` / `.sql` file used to fall through
+// to the final `Unsupported file type` leg. Nothing else was needed to read them
+// — a source file IS plain UTF-8 text, so they join the branch `.txt` already
+// used rather than getting a parser of their own.
+//
+// AUDIT — WHY THERE IS NO SANITIZING HERE, AND WHY ADDING SOME WOULD BE A BUG.
+// An uploaded file is never executed: the buffer becomes a STRING, and the only
+// two places it goes are (a) a `<textarea>.value` on the professor's review page
+// (public/probe-text-review.html:222) and (b) a model prompt. It is never eval'd,
+// never require'd, and never assigned through innerHTML — verified 2026-08-31.
+// So there is nothing here to escape, and escaping WOULD corrupt the exam:
+// `#include <vector>`, `a < b`, and `List<String>` all become nonsense. If a
+// future edit ever renders source text as HTML, THAT render is where escaping
+// belongs — this function must keep returning the file's bytes verbatim.
+// (Prompt injection via uploaded text is a real standing concern, but it is
+// identical for .txt and .pdf and is not changed by this list.)
+const CODE_EXTENSIONS = [
+  '.py', '.java', '.c', '.h', '.cpp', '.cc', '.hpp', '.cs', '.js', '.jsx',
+  '.ts', '.tsx', '.go', '.rb', '.rs', '.php', '.swift', '.kt', '.scala',
+  '.r', '.m', '.pl', '.lua', '.sh', '.sql', '.json', '.yaml', '.yml',
+  '.xml', '.html', '.css', '.ipynb',
+];
+
+// The single list of extensions read straight off the wire as UTF-8 text.
+const READABLE_TEXT_EXTENSIONS = [...TEXT_EXTENSIONS, ...CODE_EXTENSIONS];
+
+// Human-readable extension list for the refusal message. Kept short on purpose —
+// naming all 35 would bury the point.
+const SUPPORTED_TYPES_SENTENCE =
+  '.pdf, .docx, .pptx, .txt, .md, .csv, and source-code files ' +
+  '(.py, .java, .c, .cpp, .js, .sql, and similar)';
+
+// The professor-facing sentence for a file type Summit cannot read.
+//
+// AUDIT — WHAT MAY AND MAY NOT CROSS THIS BOUNDARY (Taylor ruled 2026-08-31:
+// a detail is fine "if it doesn't give a hacking clue"). What crosses: the
+// rejected extension and the supported-type list — both already public in the
+// upload control's `accept=` attribute, so this reveals nothing new. What must
+// NEVER cross: parser error text, module names, stack frames, or filesystem
+// paths. Those stay in console.error, server-side. Note this takes only the
+// EXTENSION off the name, never echoing the caller-controlled filename back.
+function unsupportedFileTypeMessage(filename) {
+  const ext = path.extname(filename || '').toLowerCase();
+  const named = ext ? `${ext} files` : 'files without an extension';
+  return `Summit cannot read ${named}. Send the exam as ${SUPPORTED_TYPES_SENTENCE} ` +
+    `— or paste the text directly. If it is a Word .doc, open it and "Save As" .docx; ` +
+    `if it is a .zip, upload the individual files.`;
+}
+
 async function extractTextRaw(buffer, filename) {
   const ext = path.extname(filename).toLowerCase();
 
-  if (TEXT_EXTENSIONS.includes(ext)) {
+  if (READABLE_TEXT_EXTENSIONS.includes(ext)) {
     return buffer.toString('utf-8');
   }
 
@@ -785,7 +836,16 @@ async function extractTextRaw(buffer, filename) {
     );
   }
 
-  throw new Error(`Unsupported file type: ${ext}`);
+  // AUDIT: tagged with `.code` and `.detail` so a call site can tell "the
+  // professor sent the wrong kind of file" (his to fix, say so) apart from "a
+  // parser library broke" (ours to fix, stays internal). Before this they were
+  // the same anonymous Error and both surfaced as a bare `could_not_read_file`,
+  // which is exactly why blocker #1 read as a mystery. Keep the message prefix
+  // — tests/unit/extract-text.test.js pins it.
+  const err = new Error(`Unsupported file type: ${ext || '(none)'}`);
+  err.code = 'unsupported_file_type';
+  err.detail = unsupportedFileTypeMessage(filename);
+  throw err;
 }
 
 // The invariant every caller of extractText relies on: it resolves a STRING or
@@ -1685,6 +1745,10 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
     tokenUsage.recordFromResponse(response, {
       endpoint: options.endpoint,
       sessionId: isValidSessionId(options.sessionId) ? options.sessionId : null,
+      // Migration 100: forwarded for EVERY caller, so a session-less call site
+      // (the headless carve) counts against its owner's spend cap. Callers with
+      // a session leave it undefined and are attributed through the join.
+      userId: options.userId || null,
       latencyMs: Date.now() - startedAt,
       fallbackModel: model,
     });
@@ -1917,8 +1981,25 @@ app.post('/api/upload', handleUpload, async (req, res) => {
         : {}),
     });
   } catch (err) {
-    console.error(`File extraction error for ${filename}:`, err.message);
-    res.status(400).json({ error: `Could not extract text from ${filename}: ${err.message}` });
+    // THE TRACE (PILOT blocker #1) — log the extension so a refusal is
+    // diagnosable. See the matching block in /api/probe/v2/configure.
+    const failedExt = path.extname(filename || '').toLowerCase() || '(none)';
+    console.error(
+      `File extraction error for ${filename} ext=${failedExt} code=${err.code || 'parser_error'}:`,
+      err.message,
+    );
+    // AUDIT: this path historically echoed err.message — internal parser text —
+    // straight into the response. It now follows the same convention as the other
+    // two upload endpoints and the one this endpoint's own consumer documents
+    // (public/index.html:3037): `error` is the machine code, `detail` is the
+    // human sentence. An unsupported type gets the actionable sentence; a parser
+    // failure's message stays in the log above and never crosses the wire.
+    res.status(400).json({
+      error: 'could_not_read_file',
+      detail: err.code === 'unsupported_file_type'
+        ? err.detail
+        : `Could not extract text from ${filename}. It may be corrupted.`,
+    });
   }
 });
 
@@ -2525,10 +2606,16 @@ function salvageCloseProblem({
 // Pure + exported so the gate is unit-tested without booting the SSE handler.
 function shouldRunCloseNet({
   enabled, phase, a3EmptyTurn, closeArmedOrScored, validSessionId, dbEnabled,
-  clientDisconnected,
+  clientDisconnected, turnAgent,
 } = {}) {
   return enabled === true
     && phase === 'loop'
+    // Both of the net's deterministic gates read A3's ⟦n/N⟧ marker, and the taste,
+    // Why Summit and demo A3 variants never emit one — so on those the net could
+    // only ever classify (and bill) without being able to arm. Skip it there
+    // outright, so "no safety net on this surface" is explicit rather than an
+    // accident of prompt wording. Taylor ruled 2026-09-03.
+    && closeDetector.emitsProgressMarker(turnAgent) === true
     && a3EmptyTurn !== true
     && closeArmedOrScored !== true
     && validSessionId === true
@@ -3023,10 +3110,27 @@ app.post('/api/chat', async (req, res) => {
         const explicitProbe = !!(req.body && req.body.probe === true);
         const startingProjectSession = !!(req.body && req.body.projectId);
         const routingProfile = await db.getProfile(req.user_id);
+
+        // Migration 099 — a SUBSCRIBER IS NOT A FREE-TIER EXPLORER.
+        // This branch reads creditBalance === 0 as "free tier", which was true
+        // while credits were the only paid path. A $7.99/mo subscriber holds
+        // ZERO credits by design, so without this check every subscriber is
+        // hijacked into the freemium probe and never reaches the paid session
+        // they are being billed for — silently, since the probe works fine.
+        //
+        // Read only in the case that would otherwise be hijacked (0 credits,
+        // non-bypass), so the common paths cost no extra query.
+        let routingHasSubscription = false;
+        if (routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass) {
+          const routingSub = await db.getSubscription(req.user_id);
+          routingHasSubscription = !!(routingSub && routingSub.isActive);
+        }
+
         if (
           explicitProbe
           || (!startingProjectSession
-            && routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass)
+            && routingProfile && routingProfile.creditBalance === 0 && !routingProfile.isBypass
+            && !routingHasSubscription)
         ) {
           return probeChat.handleProbeChat(req, res, {
             db,
@@ -3059,6 +3163,10 @@ app.post('/api/chat', async (req, res) => {
   // existing session row.
   let sessionUserId = null;
   let sessionIsBypass = false;
+  // Migration 099. 'bypass' | 'subscription' | 'credits'. Decides whether the
+  // credit decrement fires later in this request — a subscriber holds no
+  // credits, so charging them would 402 a paying user mid-session.
+  let sessionAccessMode = 'credits';
   if (isFirstTurn && db.isEnabled()) {
     if (!req.user_id) {
       return res.status(401).json({
@@ -3094,15 +3202,42 @@ app.post('/api/chat', async (req, res) => {
     // than SQL-bypassing all profiles because: (a) no DB state to selectively
     // un-bypass later, (b) auditable in code, (c) one-toggle in Render.
     // Origin: Taylor 2026-05-20.
+    // ---- Access decision (migration 099: subscription | credits | bypass) ----
+    // Order and rationale live in lib/subscription-access.js so the gate, the
+    // status endpoint, and the tests cannot drift apart on a money rule.
+    //
+    // SOFT BLOCK: the spend cap is enforced HERE, and this whole block runs on
+    // the FIRST TURN ONLY. That is what makes the block soft — a session already
+    // under way is never re-gated, so a learner who crosses the cap mid-session
+    // finishes it and meets the wall at their next session start (Taylor ruled
+    // 2026-09-01). Moving this onto every turn would silently make it hard.
     if (process.env.PAYWALL_DISABLED === '1' || profile.isBypass) {
       sessionIsBypass = true;
-    } else if (profile.creditBalance > 0) {
-      sessionIsBypass = false;
+      sessionAccessMode = 'bypass';
     } else {
-      return res.status(402).json({
-        error: 'no_credits',
-        message: 'No sessions remaining. Visit /onboarding/paywall.html to top up.',
+      const access = await subscriptionAccess.resolveAccess({
+        userId: req.user_id, profile, db,
       });
+      if (!access.allowed) {
+        if (access.reason === 'spend_cap_reached') {
+          // 429, not 402: they HAVE paid. A 402 here would send a paying
+          // subscriber to the buy page, which is both wrong and insulting.
+          return res.status(429).json({
+            error: 'spend_cap_reached',
+            message: "You've hit this month's usage limit. It resets when your next billing period starts.",
+            resetAt: access.resetAt,
+          });
+        }
+        return res.status(402).json({
+          error: 'no_access',
+          reason: access.reason,
+          message: access.reason === 'subscription_inactive'
+            ? 'Your subscription is not active. Visit /onboarding/paywall.html to restart it.'
+            : 'No sessions remaining. Visit /onboarding/paywall.html to subscribe.',
+        });
+      }
+      sessionIsBypass = false;
+      sessionAccessMode = access.mode;   // 'subscription' | 'credits'
     }
     sessionUserId = req.user_id;
     // AUDIT: project_id is optional on session creation. Frontend passes
@@ -3163,6 +3298,7 @@ app.post('/api/chat', async (req, res) => {
         sessionId,
         userId: req.user_id,
         isBypassSession: sessionIsBypass,
+        accessMode: sessionAccessMode,
         projectId: projectIdFromBody,
         bypassProjectCurriculum: bypassCurriculumFromBody,
       });
@@ -3188,6 +3324,9 @@ app.post('/api/chat', async (req, res) => {
     // end_intake decrement skips the credit math when userId is null.
     sessionUserId = existingSessionMeta?.userId ?? null;
     sessionIsBypass = !!existingSessionMeta?.isBypassSession;
+    // Migration 099. Defaults to 'credits' in _sessionRowToMeta for pre-099
+    // rows, so a resumed legacy session charges exactly as it did before.
+    sessionAccessMode = existingSessionMeta?.accessMode ?? 'credits';
   }
 
   const resolvedPhase = threeAgent.resolvePhase(existingSessionMeta);
@@ -3253,6 +3392,9 @@ app.post('/api/chat', async (req, res) => {
   if (projectTrack && phase === 'intake') {
     const chargeable = sessionUserId
       && !sessionIsBypass
+      // Migration 099: subscribers hold no credits; charging them would fail
+      // the decrement and 402 a paying user mid-session.
+      && sessionAccessMode !== 'subscription'
       && existingSessionMeta?.tasteVariant !== 'why_summit';
     let charged = false;
 
@@ -4678,7 +4820,8 @@ app.post('/api/chat', async (req, res) => {
         // A2 decrement below so the tested A2 credit/refund path stays untouched.
         let probeCreditDecremented = false;
         let canStartProbe = true;
-        if (sessionUserId && !sessionIsBypass) {
+        // Migration 099: subscribers are not charged a credit (they hold none).
+        if (sessionUserId && !sessionIsBypass && sessionAccessMode !== 'subscription') {
           try {
             const decResult = await db.atomicDecrementCredit(sessionUserId);
             if (decResult.success) {
@@ -4849,7 +4992,9 @@ app.post('/api/chat', async (req, res) => {
       // end_loop (consume hook). taste_variant is SERVER-STAMPED on the row by
       // /api/why-summit/start, never read from the request body, so this skip
       // cannot be forged to get free *standard* sessions.
-      if (sessionUserId && !sessionIsBypass && existingSessionMeta?.tasteVariant !== 'why_summit') {
+      // Migration 099: a SUBSCRIBER is never charged a credit — they hold none,
+      // so decrementing would fail and 402 a paying user mid-session.
+      if (sessionUserId && !sessionIsBypass && sessionAccessMode !== 'subscription' && existingSessionMeta?.tasteVariant !== 'why_summit') {
         try {
           const decResult = await db.atomicDecrementCredit(sessionUserId);
           if (decResult.success) {
@@ -5132,6 +5277,7 @@ app.post('/api/chat', async (req, res) => {
         validSessionId: isValidSessionId(sessionId),
         dbEnabled: db.isEnabled(),
         clientDisconnected,
+        turnAgent,
       })) {
         // Provenance for the logs: did A3 forget the tool entirely (the original
         // 02eb10e7 signature), or fire it and have the close fail to take (#198)?
@@ -5142,19 +5288,40 @@ app.post('/api/chat', async (req, res) => {
         const priorUserMsg = messages[messages.length - 1];
         const priorLearnerText = priorUserMsg && priorUserMsg.role === 'user'
           && typeof priorUserMsg.content === 'string' ? priorUserMsg.content : '';
+        // Session-depth gate (2026-09-03, session e2bf08a8). The net may not arm
+        // before A3 has run MIN_LOOP_TURNS_FOR_CLOSE loop turns — a close is a
+        // structural finish line and turn 2 cannot be one. Counted from A3's own
+        // ⟦n/N⟧ markers rather than from user messages, because `messages` is ONE
+        // continuous history that includes the intake turns: counting those let a
+        // full-intake session clear the floor while still on A3's second turn,
+        // which is the exact incident shape. Intake carries no marker.
+        // computeLoopDepth adds the +1 for the turn being classified (A3's
+        // current turn is not yet in `messages`) and credits a context-overflow
+        // continuation up to the floor — those start a brand-new session id with a
+        // two-message history, so the raw count restarts at 1 on exactly the
+        // longest sessions.
+        // AUDIT: `messages` is CLIENT-SUPPLIED (validated for alternation at the
+        // top of this handler, not for provenance), so a crafted client could pad
+        // it with marker-bearing assistant turns to clear this gate. Accepted: the
+        // only thing that buys is ending YOUR OWN session early — no privilege,
+        // paywall, or other learner's data is reachable through it, and the learner
+        // can already end the session with the Finished button. It is not a
+        // security boundary; it is a floor under a classifier.
+        const loopTurns = closeDetector.computeLoopDepth(messages);
         closeDetector.detectClose({
           callModelWithTool,
           turnText: fullResponse,
           priorLearnerText,
           sessionId, // cost attribution only (migration 066)
         }).then((verdict) => {
-          const armed = closeDetector.shouldArmClose(verdict, fullResponse);
+          const armed = closeDetector.shouldArmClose(verdict, fullResponse, { loopTurns });
           // Log EVERY decision (arm or not) so production false-positives are
           // auditable and feed back into the backtest eval set. stderr only.
           if (verdict.ran) {
             console.log(
               `[close-detector] session=${sessionId} reason=${netReason} ` +
-              `isClose=${verdict.isClose} confidence=${verdict.confidence} armed=${armed}`,
+              `isClose=${verdict.isClose} confidence=${verdict.confidence} ` +
+              `loopTurns=${loopTurns} armed=${armed}`,
             );
           }
           if (!armed) return null;
@@ -5622,6 +5789,53 @@ app.get('/api/admin/sessions', async (req, res) => {
 // AUDIT: Cost is calculated at READ time from model-prices.json — historical
 // rows aren't pinned to whatever prices were in effect when the row was written.
 // Edit model-prices.json to re-cost the entire history without re-deploying.
+// ============================================================
+// GET /api/admin/version — what commit is actually running here?
+// ============================================================
+//
+// IN ONE LINE: turns "is my fix deployed?" from a question only the Render
+// dashboard can answer into one curl.
+//
+// WHY IT EXISTS. The $7.99 subscription + spend-cap work merged to main
+// 2026-09-03 23:13 UTC. Production kept serving the previous build until about
+// 2026-09-04 21:58 UTC, when an unrelated commit triggered the deploy that
+// finally shipped it. For ~22 hours every token_usage row landed with
+// cost_usd NULL and the spend cap metered nothing — and the only reason that was
+// caught at all is that someone happened to query the table. Nothing in this repo
+// could report the deployed SHA, so "merged" and "live" were indistinguishable.
+//
+// ADMIN-GATED ON PURPOSE, not public. A commit SHA tells an outsider precisely
+// which published fixes a host has not picked up. Summit is mid-security
+// assessment with BYU CES SOC; a public build fingerprint is the kind of finding
+// that costs more to explain than the endpoint saves.
+//
+// AUDIT: the payload is an ALLOWLIST and must stay one. This handler sits inside
+// arm's reach of process.env, and anyone reading this route holds the admin
+// password — spreading env into the response would hand them every secret at
+// once. tests/unit/admin-version.test.js pins the exact key set; widening it
+// requires editing that assertion deliberately.
+//
+// AUDIT: bootedAt is the PROCESS start, not the deploy time. Render restarts a
+// service for reasons other than a deploy (OOM, host migration, a manual
+// restart), so a fresh bootedAt with an unchanged commit means "restarted", not
+// "redeployed". Reading it as a deploy signal is the mistake this comment exists
+// to prevent.
+const SERVER_BOOTED_AT = new Date().toISOString();
+
+app.get('/api/admin/version', (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+
+  res.json({
+    // 'unknown' rather than undefined or a guess: a missing SHA must read as
+    // "this host does not report one" (local dev, any non-Render runtime), never
+    // as a value someone could mistake for proof of what is deployed.
+    commit: process.env.RENDER_GIT_COMMIT || 'unknown',
+    branch: process.env.RENDER_GIT_BRANCH || 'unknown',
+    service: process.env.RENDER_SERVICE_NAME || 'local',
+    bootedAt: SERVER_BOOTED_AT,
+  });
+});
+
 app.get('/api/admin/token-usage', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
 
@@ -7154,9 +7368,46 @@ app.get('/api/me/credits', async (req, res) => {
     console.error(`[me/credits] profile_missing user=${req.user_id}`);
     return res.status(500).json({ error: 'profile_missing' });
   }
+  // Migration 099: subscription state rides along on the SAME endpoint rather
+  // than a new one, because every caller that cares about "can I start a
+  // session" already polls this. A second endpoint would mean two round trips
+  // and two chances for the UI to render a stale half of the answer.
+  //
+  // AUDIT: read-only and best-effort. A subscription read failure degrades to
+  // "no subscription" in the payload rather than 500ing — this endpoint also
+  // drives the post-purchase poll on success.html, and failing it there would
+  // leave a learner who just paid staring at an error.
+  let subscription = null;
+  try {
+    const sub = await db.getSubscription(req.user_id);
+    if (sub) {
+      let spendUsd = null;
+      if (sub.isActive) {
+        spendUsd = await db.getPeriodSpendUsd(req.user_id, sub.currentPeriodStart);
+      }
+      const capUsd = subscriptionAccess.capForSubscription(sub);
+      subscription = {
+        status: sub.status,
+        isActive: sub.isActive,
+        // What the learner is shown as their reset date.
+        currentPeriodEnd: sub.currentPeriodEnd,
+        cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+        capUsd,
+        // NULL spend = unknown (read failed). The UI must render "unknown"
+        // rather than 0, or a blip would tell a capped user they have full
+        // headroom. atCap mirrors the gate's own fail-open behaviour.
+        spendUsd,
+        atCap: spendUsd == null ? false : spendUsd >= capUsd,
+      };
+    }
+  } catch (err) {
+    console.error(`[me/credits] subscription read failed user=${req.user_id}:`, err.message);
+  }
+
   return res.json({
     creditBalance: profile.creditBalance,
     isBypass: profile.isBypass,
+    subscription,
   });
 });
 
@@ -7249,6 +7500,10 @@ app.get('/api/me/landing', async (req, res) => {
   // Separate read on purpose — see the AUDIT note on db.getInstructorRole.
   const isInstructor = await db.getInstructorRole(req.user_id);
   const needsLegalReacceptance = await userNeedsLegalReacceptance(req.user_id);
+  // Migration 099: without this a subscriber (0 credits by design) is routed to
+  // the free Probe funnel on every sign-in. Best-effort — getSubscription is
+  // no-throw and a failure degrades to the pre-subscription routing.
+  const landingSub = await db.getSubscription(req.user_id);
   const landing = decideLanding({
     consentSeenAt: state ? state.consentSeenAt : null,
     onboardingCompleted: profile.onboardingCompleted,
@@ -7257,6 +7512,7 @@ app.get('/api/me/landing', async (req, res) => {
     hasAnyCourse,
     isInstructor,
     needsLegalReacceptance,
+    hasActiveSubscription: !!(landingSub && landingSub.isActive),
   });
   return res.json({ landing });
 });
@@ -8416,11 +8672,20 @@ app.post(
           : {}),
       });
     } catch (err) {
+      // THE TRACE (PILOT blocker #1) — extension included so a refusal is
+      // diagnosable. See the matching block in /api/probe/v2/configure.
+      const failedExt = path.extname(filename || '').toLowerCase() || '(none)';
       console.error(
-        `[POST /api/projects/:id/source] parse/store failed project=${req.params.id} file=${filename}:`,
+        `[POST /api/projects/:id/source] parse/store failed project=${req.params.id} file=${filename} ext=${failedExt} code=${err.code || 'parser_error'}:`,
         err.message,
       );
-      res.status(400).json({ error: 'parse_or_store_failed', detail: err.message });
+      // An unsupported file type is the uploader's to fix and gets the sentence
+      // saying how. Anything else is internal — its message stays in the log
+      // above rather than going back over the wire.
+      if (err.code === 'unsupported_file_type') {
+        return res.status(400).json({ error: 'could_not_read_file', detail: err.detail });
+      }
+      res.status(400).json({ error: 'parse_or_store_failed' });
     }
   },
 );
@@ -10357,11 +10622,12 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
     // §2), and it read as wrong to the professor himself: "I can also choose the
     // privacy, but that is weird because I thought my students had to choose that."
     //
-    // Every professor-created material now pins to the TOP of the ladder, so the
-    // material's ceiling can never bind and the STUDENT's own stored level
-    // (sessions.student_share_level) is the only thing that decides what he sees.
-    // The column and shapeProfReport's Math.min ceiling stay exactly as they were —
-    // this pins the input, it does not remove the mechanism.
+    // Every professor-created material is minted at the TOP of the old ladder, which
+    // since AUTO-REPORT (2026-09-01) simply means "this material shares". There is no
+    // ceiling left for it to be the top OF: shapeProfReport's Math.min is deleted and
+    // sessions.student_share_level decides nothing. What survives here is the reason
+    // the professor sets no value — that is trigger (d) above, and it is now true by
+    // construction rather than by a pinned input.
     //
     // NOT a widening of anything already minted: disclosed_mode is locked write-once
     // at probe start, so raising a material's ceiling cannot reach back into a
@@ -10467,8 +10733,23 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
         try {
           sourceMaterial = await extractText(req.file.buffer, req.file.originalname);
         } catch (e) {
-          console.error('[probe-v2/configure] extractText failed:', e.message);
-          return res.status(400).json({ error: 'could_not_read_file' });
+          // THE TRACE (PILOT blocker #1). Every refusal now logs the extension,
+          // so the next one is diagnosable from Render's logs instead of leaving
+          // nothing anywhere — which is what made a code-file rejection look like
+          // a mystery. Deliberately a log line and NOT a database row: a row would
+          // newly retain a professor's filename for a file we otherwise discard.
+          const ext = path.extname(req.file.originalname || '').toLowerCase() || '(none)';
+          console.error(
+            `[probe-v2/configure] extractText failed ext=${ext} code=${e.code || 'parser_error'}:`,
+            e.message,
+          );
+          // An unsupported type is the professor's to fix in one action, so it
+          // gets the sentence saying which action. A parser failure is ours, and
+          // its message stays in the log above.
+          return res.status(400).json({
+            error: 'could_not_read_file',
+            ...(e.code === 'unsupported_file_type' ? { detail: e.detail } : {}),
+          });
         }
       }
 
@@ -11015,38 +11296,20 @@ app.get('/api/probe/v2/material/:materialId/reports', async (req, res) => {
   }
 });
 
-// POST /api/probe/v2/:sessionId/share-level — the STUDENT's own opt-in for how much
-// of their probe their professor may see (migration 064, spec § Consent). Owner-scoped:
-// a session that isn't theirs 404s (no existence leak), and db.setStudentShareLevel
-// re-scopes on user_id so a non-owner write flips zero rows regardless.
+// POST /api/probe/v2/:sessionId/share-level IS DELETED (auto-report, 2026-09-01).
 //
-// Callable repeatedly, in BOTH directions — this is the "change your mind later"
-// surface, not a one-time gate. Completion-only visibility is NOT settable away from
-// here: it is the floor, applied in shapeProfReport, so the lowest a student can go
-// via this endpoint is 'completion'.
-app.post('/api/probe/v2/:sessionId/share-level', async (req, res) => {
-  try {
-    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    const { sessionId } = req.params;
-    if (!isValidSessionId(sessionId)) return res.status(404).json({ error: 'not_found' });
-    const { level } = req.body || {};
-    // AUDIT: the whitelist lives in db.setStudentShareLevel (single source of truth);
-    // an unknown level throws there and surfaces as a 400 here, never a silent
-    // downgrade to completion-only.
-    let moved;
-    try {
-      moved = await db.setStudentShareLevel({ sessionId, userId: req.user_id, level });
-    } catch (err) {
-      if (/invalid level/.test(err.message)) return res.status(400).json({ error: 'invalid_level' });
-      throw err;
-    }
-    if (!moved) return res.status(404).json({ error: 'not_found' });   // not theirs / no such session
-    return res.status(200).json({ ok: true, level });
-  } catch (err) {
-    console.error('[probe-v2/share-level] failed:', err.message);
-    return res.status(500).json({ error: 'internal' });
-  }
-});
+// It was the learner's "change how much my professor sees" surface. There is no
+// such choice any more: a completed probe reports their name and gaps
+// automatically, disclosed on the start screen before the first question
+// (notes/specs/probe_scoring_report_spec.md § Consent, privacy policy §7).
+//
+// GONE RATHER THAN 410'd on purpose. A route that answers at all is a route a
+// client can be written against, and the one thing this consent model must never
+// grow back is a post-hoc control that implies results can be retracted -- privacy
+// policy §7 says plainly that they cannot. An unknown path 404s, which is the
+// honest answer.
+//
+// db.setStudentShareLevel is deleted with it. The COLUMN stays; see db.js.
 
 app.post('/api/experiment/event', async (req, res) => {
   try {
@@ -11335,10 +11598,47 @@ app.post('/api/stripe/create-checkout', async (req, res) => {
       return res.status(401).json({ error: 'sign_in_required' });
     }
     const stripe = getStripeClient();
-    const priceId = process.env.STRIPE_PRICE_5CREDITS;
+
+    // ---- SKU selection (migration 099) ----
+    // The $7.99/mo subscription is the ONLY thing sold as of 2026-09-01; the
+    // 5-credit pack was retired (Taylor's ruling). Existing credit balances are
+    // still honoured at the gate — they simply cannot be topped up any more.
+    //
+    // AUDIT — SECURITY: the price id is resolved SERVER-SIDE from an allow-listed
+    // key. It is never read from the request body. Accepting a client-supplied
+    // price id would let a caller check out against any price in the Stripe
+    // account, including a $0 one, and grant themselves a subscription free.
+    const SKUS = {
+      full_summit: {
+        priceId: process.env.STRIPE_PRICE_SUBSCRIPTION,
+        mode: 'subscription',
+      },
+    };
+    const requestedSku = (req.body && typeof req.body.sku === 'string' && req.body.sku)
+      || 'full_summit';
+    const sku = SKUS[requestedSku];
+    if (!sku) {
+      return res.status(400).json({ error: 'unknown_sku' });
+    }
+    const priceId = sku.priceId;
     if (!stripe || !priceId) {
-      console.error('[stripe/create-checkout] payment_not_configured: stripeClient=' + !!stripe + ' priceId=' + !!priceId);
+      console.error('[stripe/create-checkout] payment_not_configured: stripeClient=' + !!stripe + ' sku=' + requestedSku + ' priceId=' + !!priceId);
       return res.status(503).json({ error: 'payment_not_configured' });
+    }
+
+    // One subscription per user. Without this a learner who clicks Subscribe
+    // twice ends up billed twice for the same access, and the local mirror
+    // (keyed on user_id) would silently keep only the newer one — so the first
+    // subscription would bill forever with nothing in Summit pointing at it.
+    try {
+      const existingSub = await db.getSubscription(req.user_id);
+      if (existingSub && existingSub.isActive) {
+        return res.status(409).json({ error: 'already_subscribed' });
+      }
+    } catch (e) {
+      // Non-fatal: a read failure should not block a purchase. Worst case is the
+      // duplicate described above, which is recoverable in the Stripe dashboard.
+      console.error('[stripe/create-checkout] subscription pre-check failed:', e.message);
     }
 
     // Resolve canonical public URL for redirect destinations. Prefer explicit
@@ -11348,8 +11648,8 @@ app.post('/api/stripe/create-checkout', async (req, res) => {
       || `${req.protocol}://${req.get('host')}`;
 
     const session = await stripe.checkout.sessions.create({
-      mode: 'payment',                       // one-time, NOT subscription
-      currency: 'usd',                       // explicit — defensive; defaults from Price object anyway
+      // migration 099: recurring. Was 'payment' (one-time credit pack).
+      mode: sku.mode,
       line_items: [{ price: priceId, quantity: 1 }],
       client_reference_id: req.user_id,      // LOAD-BEARING: links payment to Summit user
       success_url: `${publicUrl}/onboarding/success.html?session_id={CHECKOUT_SESSION_ID}`,
@@ -11365,6 +11665,43 @@ app.post('/api/stripe/create-checkout', async (req, res) => {
     return res.status(502).json({ error: 'payment_provider_error' });
   }
 });
+
+// Extract a subscription's billing period (migration 099).
+//
+// ⚠ THE PERIOD LIVES ON THE SUBSCRIPTION ITEM, NOT THE SUBSCRIPTION.
+// stripe@22.1.1 pins API version 2026-04-22.dahlia, which moved
+// current_period_start/current_period_end off the Subscription object and onto
+// each item (node_modules/stripe/cjs/resources/SubscriptionItems.d.ts:50,54 —
+// on Subscriptions.d.ts the same names survive ONLY as list-query filters).
+//
+// Reading them off `sub` yields undefined, and `new Date(undefined * 1000)` is
+// an Invalid Date whose .toISOString() THROWS. In the webhook that surfaces as a
+// 500, Stripe retries, throws again, and gives up — so no subscriptions row is
+// ever written while the customer keeps being billed $7.99/mo and gets 402
+// no_access forever. That is the charged-without-granting failure this whole
+// area exists to prevent, which is why this is a named function with its own
+// test rather than an inline expression repeated at two call sites.
+//
+// Throws a DESCRIPTIVE error rather than returning nulls: a subscription with no
+// resolvable period must fail loudly and be retried, never be persisted with a
+// null period (which resolveAccess would then treat as unmetered access).
+function extractSubscriptionPeriod(sub) {
+  const item = sub && sub.items && Array.isArray(sub.items.data) ? sub.items.data[0] : null;
+  // Fall back to the subscription itself so a future API version that moves the
+  // fields back does not break us.
+  const start = (item && item.current_period_start) ?? (sub && sub.current_period_start);
+  const end = (item && item.current_period_end) ?? (sub && sub.current_period_end);
+  if (!Number.isFinite(start) || !Number.isFinite(end)) {
+    throw new Error(
+      `subscription ${sub && sub.id} has no resolvable billing period `
+      + `(item=${!!item} start=${start} end=${end})`,
+    );
+  }
+  return {
+    currentPeriodStart: new Date(start * 1000).toISOString(),
+    currentPeriodEnd: new Date(end * 1000).toISOString(),
+  };
+}
 
 // ---------------------------------------------
 // POST /api/stripe/webhook
@@ -11410,6 +11747,50 @@ app.post('/api/stripe/webhook', async (req, res) => {
           return res.status(200).json({ received: true, no_action: 'missing_client_ref' });
         }
 
+        // ---- SUBSCRIPTION checkout (migration 099) ----
+        // This is the ONLY thing sold as of 2026-09-01. The credit-pack branch
+        // below is retained for the historical one-time purchases already in
+        // Stripe (and any refund/replay of them), not because it is still sold.
+        //
+        // WHY WE RE-FETCH THE SUBSCRIPTION rather than trusting the session: the
+        // checkout session carries only the subscription ID, not its status or
+        // billing period, and the period end is what the learner is SHOWN as
+        // their reset date. Reading it from the source avoids persisting a
+        // guessed date.
+        if (session.mode === 'subscription') {
+          if (!session.subscription) {
+            console.error(`[stripe/webhook] subscription_checkout_missing_sub event_id=${event.id}`);
+            return res.status(500).json({ error: 'processing_error' });
+          }
+          // NO idempotency GATE here, deliberately — unlike the credit grant
+          // below, which is ADDITIVE and would double-grant on a Stripe retry.
+          // Upserting a subscription is naturally idempotent: same user_id, same
+          // Stripe ids, same period → the identical row.
+          //
+          // AUDIT: gating on recordStripeEventIfNew would be actively WRONG here.
+          // It returns false for a DB read error as well as for a duplicate, so a
+          // transient blip would be read as "already handled", the upsert would be
+          // skipped, and the customer would be charged monthly with no access and
+          // no row pointing at it. Applying twice costs nothing; skipping once
+          // costs a paying customer.
+          const sub = await stripe.subscriptions.retrieve(session.subscription);
+          await db.upsertSubscription({
+            userId,
+            stripeCustomerId: session.customer,
+            stripeSubscriptionId: sub.id,
+            status: sub.status,
+            ...extractSubscriptionPeriod(sub),
+            cancelAtPeriodEnd: sub.cancel_at_period_end === true,
+          });
+          // AUDIT: allow-list logging — ids and status only. Never the customer
+          // email or the raw event body.
+          // Audit trail only — the access decision above no longer depends on it,
+          // so a failure here must not fail the request.
+          await db.recordStripeEventIfNew(event.id);
+          console.log(`[stripe/webhook] subscription_started user_id=${userId} sub=${sub.id} status=${sub.status} event_id=${event.id}`);
+          return res.status(200).json({ received: true });
+        }
+
         // Defensive currency check — log if unexpected (don't block).
         if (session.currency && session.currency !== 'usd') {
           console.warn(`[stripe/webhook] unexpected_currency=${session.currency} event_id=${event.id}`);
@@ -11442,6 +11823,17 @@ app.post('/api/stripe/webhook', async (req, res) => {
             console.log(`[stripe/webhook] duplicate event_id=${event.id}`);
             return res.status(200).json({ received: true, duplicate: true });
           }
+          if (result.reason === 'profile_missing') {
+            // AUDIT (migration 097): the balance update had no profile row to
+            // land on. Before 097 this path did not exist — the grant silently
+            // "succeeded" and the learner was charged with zero credits. The
+            // function now rolls the whole txn back INCLUDING the idempotency
+            // row, so this 500 buys a retry that can actually succeed once the
+            // profile exists. Logged distinctly because it is an account-
+            // provisioning failure (handle_new_auth_user), not a billing one.
+            console.error(`[stripe/webhook] grant_profile_missing user_id=${userId} event_id=${event.id} pi=${session.payment_intent} — CHARGED, NOT GRANTED, will retry`);
+            return res.status(500).json({ error: 'processing_error' });
+          }
           // Real failure — return 500 so Stripe retries. Idempotency layer
           // protects against double-grant on retry.
           console.error(`[stripe/webhook] grant_failed event_id=${event.id} reason=${result.reason}`);
@@ -11454,13 +11846,77 @@ app.post('/api/stripe/webhook', async (req, res) => {
         return res.status(200).json({ received: true });
       }
 
+      // ---- SUBSCRIPTION LIFECYCLE (migration 099) ----
+      // Renewals, cancellations, payment failures and plan changes all arrive
+      // here. Without these the local mirror is only ever correct at signup:
+      // a canceled subscriber would keep access forever, and a renewed one
+      // would be measured against a stale (already-ended) billing period, so
+      // their spend cap would never reset.
+      //
+      // Stripe's status vocabulary is written through VERBATIM — see the note
+      // on subscriptions.status in migration 099 for why we don't map it to a
+      // boolean here.
+      case 'customer.subscription.created':
+      case 'customer.subscription.updated':
+      case 'customer.subscription.deleted': {
+        const sub = event.data.object;
+
+        // Resolve the owner. Subscription events carry Stripe ids only, never
+        // our client_reference_id, so the local mirror is the only link back.
+        const owner = await db.getSubscriptionByStripe({
+          subscriptionId: sub.id,
+          customerId: sub.customer,
+        });
+
+        if (!owner) {
+          // Ordering race: Stripe can deliver customer.subscription.created
+          // BEFORE checkout.session.completed, which is the event that carries
+          // the user id. 500 so Stripe retries — by the next attempt the
+          // checkout event has normally landed and the row exists.
+          //
+          // AUDIT: this is deliberately a retry, not a 200. Swallowing it would
+          // permanently lose a cancellation or a status change for a real
+          // subscriber, and nothing downstream would ever notice.
+          console.warn(`[stripe/webhook] subscription_owner_unknown sub=${sub.id} customer=${sub.customer} event_id=${event.id} — retrying`);
+          return res.status(500).json({ error: 'owner_not_found_yet' });
+        }
+
+        // 'deleted' means the subscription has actually ended (not merely
+        // scheduled to). Stripe still sends the object with its final status;
+        // force 'canceled' so access closes even if that status lags.
+        const status = event.type === 'customer.subscription.deleted'
+          ? 'canceled'
+          : sub.status;
+
+        await db.upsertSubscription({
+          userId: owner.userId,
+          stripeCustomerId: sub.customer,
+          stripeSubscriptionId: sub.id,
+          status,
+          ...extractSubscriptionPeriod(sub),
+          cancelAtPeriodEnd: sub.cancel_at_period_end === true,
+        });
+
+        await db.recordStripeEventIfNew(event.id);
+        console.log(`[stripe/webhook] subscription_${event.type.split('.').pop()} user_id=${owner.userId} sub=${sub.id} status=${status} cancel_at_period_end=${sub.cancel_at_period_end === true} event_id=${event.id}`);
+        return res.status(200).json({ received: true });
+      }
+
       case 'charge.refunded': {
         const charge = event.data.object;
         const paymentIntentId = charge.payment_intent;
 
+        // AUDIT (migration 097): Stripe fires charge.refunded for PARTIAL refunds
+        // too — `refunded` is true only once the charge is fully refunded. Before
+        // 097 neither amount was read, so refunding $2 of $10 revoked all 5
+        // credits. amount_refunded is CUMULATIVE across refunds on the charge;
+        // the DB function derives this event's increment from it, which is why
+        // both amounts are passed rather than a delta.
         const result = await db.atomicStripeRefund({
           paymentIntentId,
           eventId: event.id,
+          amountTotal: charge.amount,
+          amountRefunded: charge.amount_refunded,
         });
 
         if (!result.success) {
@@ -11473,11 +11929,25 @@ app.post('/api/stripe/webhook', async (req, res) => {
             console.warn(`[stripe/webhook] refund_no_matching_grant pi=${paymentIntentId} event_id=${event.id}`);
             return res.status(200).json({ received: true, no_match: true });
           }
+          if (result.reason === 'invalid_amounts' || result.reason === 'missing_amounts') {
+            // A charge we cannot proportion against. Retrying re-sends the same
+            // unusable amounts forever, so stop at 200 and leave a loud line for
+            // manual settlement rather than a stuck webhook. Deliberately does
+            // NOT revoke anything: guessing is the failure mode that costs a
+            // learner credits they paid for.
+            console.error(`[stripe/webhook] refund_unproportionable pi=${paymentIntentId} event_id=${event.id} amount=${charge.amount} refunded=${charge.amount_refunded} — NO CREDITS REVOKED, settle by hand`);
+            return res.status(200).json({ received: true, no_action: 'invalid_amounts' });
+          }
+          if (result.reason === 'profile_missing') {
+            // Mirror of the grant path — txn rolled back, retry is real.
+            console.error(`[stripe/webhook] refund_profile_missing pi=${paymentIntentId} event_id=${event.id} — will retry`);
+            return res.status(500).json({ error: 'processing_error' });
+          }
           console.error(`[stripe/webhook] refund_failed event_id=${event.id} reason=${result.reason}`);
           return res.status(500).json({ error: 'processing_error' });
         }
 
-        console.log(`[stripe/webhook] refund_processed user_id=${result.user_id} credits_returned=${result.credits_returned} decremented=${result.credits_decremented} partial_spend=${result.partial_spend} event_id=${event.id}`);
+        console.log(`[stripe/webhook] refund_processed user_id=${result.user_id} credits_returned=${result.credits_returned} decremented=${result.credits_decremented} partial_spend=${result.partial_spend} fully_refunded=${result.fully_refunded} revoked_total=${result.credits_revoked_total} event_id=${event.id}`);
         return res.status(200).json({ received: true });
       }
 
@@ -11632,6 +12102,12 @@ module.exports = {
   runDecomposeJob, // exported for unit tests (the professor-facing failure paths --
                    // a failed carve is terminal and he cannot retry it, so the row
                    // it leaves behind is the only diagnosis anyone will ever get)
+  // Exported for unit tests (migration 099). The Stripe billing period moved
+  // onto the subscription ITEM in API 2026-04-22.dahlia; reading it off the
+  // subscription yields an Invalid Date that throws in the webhook and leaves a
+  // paying customer with no access. Tested directly because no browser or
+  // integration test reaches this code path.
+  extractSubscriptionPeriod,
   // Exported for unit tests. normalizeTesterName is what stands between a
   // learner-supplied string and a professor's roster; buildProberDeps is where the
   // name was silently dropped (testerName: null) while the UI collected it correctly
@@ -11666,7 +12142,9 @@ module.exports = {
   buildWhySummitSeedBlock, // exported for unit tests (Why Summit probe seed block)
   buildCrossProjectStyleBlock, // exported for unit tests (bug #91 cross-project style carry)
   excludeIndictmentExchange, // exported for unit tests (Why Summit A4 indictment exclusion)
-  extractText, // exported for unit tests (PDF/docx/pptx/text extraction)
+  extractText, // exported for unit tests (PDF/docx/pptx/code/text extraction)
+  unsupportedFileTypeMessage, // exported for unit tests (blocker #1 actionable refusal)
+  READABLE_TEXT_EXTENSIONS, // exported for unit tests (blocker #1 code-file allowlist)
   unusableSourceReason, // exported for unit tests (scanned-PDF / empty-extraction guard)
   __setMockStripeClient, // test-only Stripe client override
   __setMockAnthropicClient, // test-only Anthropic client override

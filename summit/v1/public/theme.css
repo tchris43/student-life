@@ -187,14 +187,14 @@ body.chat-page {
   transition: color 0.4s ease;
 }
 /* filled = a field the learner has already moved past (decided) */
-.ip-seg.filled .ip-bar { background: #e85d4a; }
+.ip-seg.filled .ip-bar { background: var(--su-progress, #4A5568); }
 .ip-seg.filled .ip-label { color: #6b6b86; }
 /* current = the field being decided right now. The BAR stays unfilled — a
    segment only fills once the learner moves on to the next phase. The active
    phase is signalled by the highlighted (gently pulsing) label alone, so the
    bar never reads as "filling" mid-question. */
 .ip-seg.current .ip-bar { background: #e6e5ee; }
-.ip-seg.current .ip-label { color: #e85d4a; font-weight: 600; animation: ip-pulse 1.6s ease-in-out infinite; }
+.ip-seg.current .ip-label { color: var(--su-progress, #4A5568); font-weight: 600; animation: ip-pulse 1.6s ease-in-out infinite; }
 @keyframes ip-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 
 /* WITHIN-PRINCIPLE fill (shared-todo #328) — the current segment fills
@@ -226,7 +226,7 @@ body.chat-page {
 .message {
   max-width: min(75%, 640px);
   padding: 12px 16px;
-  border-radius: 12px;
+  border-radius: var(--su-r-bubble, 12px);
   line-height: 1.5;
   font-size: 14px;
   word-wrap: break-word;
@@ -234,15 +234,15 @@ body.chat-page {
 
 .message.user {
   align-self: flex-end;
-  background: #3d3570;
-  color: #f0eef5;
+  background: var(--su-accent, #2A2A52);
+  color: var(--su-on-accent, #FFFFFF);
   border-bottom-right-radius: 4px;
 }
 
 .message.assistant {
   align-self: flex-start;
-  background: #f0f0f3;
-  color: #333;
+  background: var(--su-bg-alt, #FAFCFF);
+  color: var(--su-ink, #0F1B2D);
   border: 1px solid #e0e0e5;
   border-bottom-left-radius: 4px;
 }
@@ -294,7 +294,7 @@ body.chat-page {
   display: inline-block;
   width: 2px;
   height: 14px;
-  background: #d4a745;
+  background: var(--su-live, #D4A745);
   margin-left: 2px;
   animation: blink 0.8s infinite;
   vertical-align: text-bottom;
@@ -321,7 +321,7 @@ body.chat-page {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #d4a745;   /* same accent as the caret it stands in for */
+  background: var(--su-live, #D4A745);   /* same accent as the caret it stands in for */
   animation: thinkdots 1.2s ease-in-out infinite;
 }
 .message.assistant .thinking-dots i:nth-child(2) { animation-delay: 0.18s; }
@@ -635,7 +635,7 @@ body.chat-page {
 }
 .message.assistant pre,
 .message.summary pre {
-  background: #1e1e2e;
+  background: var(--su-code-bg, #1E1E2E);
   color: #e8e8f0;
   padding: 10px 14px;
   border-radius: 6px;
@@ -702,7 +702,7 @@ body.chat-page {
 }
 
 .welcome .tagline {
-  color: #d4a745;
+  color: var(--su-mute, #68758A);
   font-style: italic;
   margin-top: 12px;
 }
@@ -710,7 +710,7 @@ body.chat-page {
 /* Setup instructions (shown when no API key) */
 .setup-instructions {
   background: #faf8f0;
-  border: 1px solid #d4a745;
+  border: 1px solid var(--su-hair, #D9E2F0);
   border-radius: 8px;
   padding: 24px;
   margin: 40px auto;
@@ -719,7 +719,7 @@ body.chat-page {
 }
 
 .setup-instructions h3 {
-  color: #d4a745;
+  color: var(--su-ink, #0F1B2D);
   margin-bottom: 12px;
 }
 
@@ -903,7 +903,7 @@ body.chat-page {
   outline: none;
   margin: 3px 0;
   padding: 8px 12px;
-  background: #1e1e2e;
+  background: var(--su-code-bg, #1E1E2E);
   color: #e8e8f0;
   border-radius: 6px;
   font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
@@ -1073,8 +1073,8 @@ body.chat-page {
 }
 
 .finish-btn:hover {
-  border-color: #d4a745;
-  color: #d4a745;
+  border-color: var(--su-accent, #2A2A52);
+  color: var(--su-accent, #2A2A52);
 }
 
 .finish-btn:disabled {
@@ -1129,7 +1129,7 @@ body.chat-page {
 
 .hero .tagline {
   font-size: 18px;
-  color: #d4a745;
+  color: var(--su-mute, #68758A);
   font-style: italic;
 }
 
@@ -1173,7 +1173,7 @@ body.chat-page {
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: #d4a745;
+  background: var(--su-mute, #68758A);
 }
 
 .cta {
@@ -1272,12 +1272,12 @@ body.chat-page {
 }
 
 .header-btn.new-session {
-  border-color: #d4a745;
-  color: #d4a745;
+  border-color: var(--su-accent-on-dark, #4A4A7A);
+  color: var(--su-on-accent, #FFFFFF);
 }
 
 .header-btn.new-session:hover {
-  background: rgba(212, 167, 69, 0.1);
+  background: color-mix(in srgb, var(--su-accent-on-dark, #4A4A7A) 40%, transparent);
 }
 
 /* ============================================================
@@ -1407,14 +1407,14 @@ body.chat-page {
   font-size: 1.05em;
   font-weight: 600;
   color: #fff;
-  background: #e85d4a;
+  background: var(--su-accent, #2A2A52);
   border: none;
   border-radius: 8px;
   cursor: pointer;
   min-height: 50px;
   transition: background 0.15s;
 }
-.intake-intro-btn:hover { background: #d04a37; }
+.intake-intro-btn:hover { background: var(--su-accent-deep, #1A1A3E); }
 
 /* Two-button chooser + secondary style (form-intake mode, todo #162) */
 .intake-intro-actions {
@@ -1472,7 +1472,7 @@ body.chat-page {
   line-height: 1.4;
   margin-bottom: 6px;
 }
-.design-form-req { color: #e85d4a; }
+.design-form-req { color: var(--su-gap, #8E2A20); }
 .design-form-field textarea {
   width: 100%;
   box-sizing: border-box;

@@ -10,7 +10,7 @@
      are numbered in narrative order — add one by appending to SLIDES below. */
   :root {
     --dim: #8b8b96;
-    --bg: #0f0f1a; --panel: #ffffff; --line: #2a2a3d; --accent: #e85d4a;
+    --bg: #0f0f1a; --panel: #ffffff; --line: #2a2a3d; --accent: var(--su-accent);
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
@@ -62,6 +62,7 @@
   @media (max-width: 700px), (max-height: 560px) { .hint { display: none; } }
   @media (max-width: 700px) { .caption { font-size: 13.5px; } }
 </style>
+  <link rel="stylesheet" href="/summit-ui.css">
 </head>
 <body>
 

@@ -172,24 +172,24 @@ test('an unknown report mode is treated as none, not as visible', () => {
   );
 });
 
-test('a student told nothing would be shared stays uncounted', () => {
-  // They probed while the material disclosed 'none'. A later mode bump does not
-  // reach back and break that promise — write-once disclosed_mode, the same rule
-  // shapeProfReport enforces.
+// AUTO-REPORT (2026-09-01) removed the per-session disclosed_mode suppressor from
+// shapeCompletionCounts, matching shapeProfReport. Two tests stood here asserting it
+// -- "a student told nothing would be shared stays uncounted" and "a material where
+// every session predates sharing reads empty" -- and both described the ladder's
+// write-once provenance gate rather than anything that still runs.
+//
+// WHAT STILL GATES THE STRIP, and is tested elsewhere in this file: report_mode
+// 'none' returns 'sharing_off' with no numbers at all. That is the learner's own
+// project probe, which has no professor audience -- a real product state, not a rung.
+test('a session disclosed under any mode is counted (the suppressor is gone)', () => {
   const out = live([
     sess({ userId: 'u1' }),
     sess({ userId: 'u2', disclosedMode: 'none' }),
     sess({ userId: 'u3', disclosedMode: null }),
   ]);
-  assert.equal(out.counts.started, 1);
-  assert.equal(out.attempts, 1);
-  assert.equal(out.counts.scored, 1);
-});
-
-test('a material where every session predates sharing reads empty, not live', () => {
-  const out = live([sess({ disclosedMode: 'none' })]);
-  assert.equal(out.counts.started, 0);
-  assert.equal(out.state, 'empty');
+  assert.equal(out.counts.started, 3, 'all three learners reach the strip');
+  assert.equal(out.attempts, 3);
+  assert.equal(out.counts.scored, 3);
 });
 
 // ---------------------------------------------------------------
@@ -242,13 +242,16 @@ test('lastActivity is the newest across visible sessions', () => {
   assert.equal(out.lastActivity, '2026-08-24T18:30:00Z');
 });
 
-test('lastActivity ignores suppressed sessions', () => {
-  // A hidden student must not leak their activity time through the max.
+// The suppressed-session case is gone with the suppressor (see above): there is no
+// hidden student whose activity time could leak through the max, because no session
+// of a sharing material is hidden. What the max must still do is ignore a NULL,
+// which the test below pins.
+test('lastActivity spans every session, whatever its disclosed mode', () => {
   const out = live([
     sess({ userId: 'u1', lastActivity: '2026-08-20T10:00:00Z' }),
     sess({ userId: 'u2', disclosedMode: 'none', lastActivity: '2026-08-24T18:30:00Z' }),
   ]);
-  assert.equal(out.lastActivity, '2026-08-20T10:00:00Z');
+  assert.equal(out.lastActivity, '2026-08-24T18:30:00Z');
 });
 
 test('a null lastActivity does not clobber a real one', () => {

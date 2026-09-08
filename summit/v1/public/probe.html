@@ -90,22 +90,22 @@
        screen. Both are the system's buttons now. */
     .btn {
       font-size: 14.5px; font-weight: 600; padding: 11px 20px;
-      border-radius: var(--su-r-control, 6px); border: 2px solid var(--su-accent, #1a1a3e);
-      cursor: pointer; background: var(--su-accent, #1a1a3e); color: var(--su-on-accent, #fff);
+      border-radius: var(--su-r-control, 6px); border: 2px solid var(--su-accent, var(--su-accent-deep));
+      cursor: pointer; background: var(--su-accent, var(--su-accent-deep)); color: var(--su-on-accent, #fff);
     }
-    .btn:hover { background: var(--su-accent-deep, #2a2a52); border-color: var(--su-accent-deep, #2a2a52); }
+    .btn:hover { background: var(--su-accent-deep, var(--su-accent)); border-color: var(--su-accent-deep, var(--su-accent)); }
     .btn:disabled { opacity: 0.5; cursor: default; }
     .btn-secondary {
-      background: transparent; color: var(--su-accent, #2a2a52);
-      border-color: var(--su-accent, #2a2a52);
+      background: transparent; color: var(--su-accent, var(--su-accent));
+      border-color: var(--su-accent, var(--su-accent));
     }
-    .btn-secondary:hover { background: var(--su-accent-soft, #ECEDF5); color: var(--su-accent-deep, #1a1a3e); }
-    .state-msg { font-size: 14.5px; color: var(--su-mid, #6a6a62); padding: 12px 0; }
+    .btn-secondary:hover { background: var(--su-accent-soft, var(--su-accent-soft)); color: var(--su-accent-deep, var(--su-accent-deep)); }
+    .state-msg { font-size: 14.5px; color: var(--su-mid, var(--su-mute)); padding: 12px 0; }
     .state-msg.err { color: var(--su-gap, #c14b3e); }
-    .file-hint { font-size: 13px; color: #6a6a62; line-height: 1.5; }
+    .file-hint { font-size: 13px; color: var(--su-mute); line-height: 1.5; }
 
     /* disclosure banner */
-    .disclosure { font-size: 13px; line-height: 1.5; color: #5a5a52; background: #f3f1ea; border: 1px solid #e6e1cf; border-radius: 9px; padding: 11px 14px; margin: 18px 0 10px; }
+    .disclosure { font-size: 13px; line-height: 1.5; color: var(--su-mid); background: var(--su-bg-alt); border: 1px solid var(--su-hair); border-radius: 9px; padding: 11px 14px; margin: 18px 0 10px; }
 
     /* CHAT — mirrors index.html: full-width white message column with bubbles
        constrained + a centered composer, all inside a fixed-viewport internal
@@ -161,24 +161,24 @@
        workspace off the screen. */
     .chat-screen[data-mode="transfer"] .messages {
       grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto;
-      border-right: 1px solid #d9e2f0;
+      border-right: 1px solid var(--su-hair);
     }
     .chat-screen[data-mode="transfer"] .turn-now { padding: 28px 28px 28px 34px; }
     .chat-screen[data-mode="transfer"] .turn-now .message.assistant {
       font-size: 16px; line-height: 1.65; font-weight: 400; letter-spacing: 0;
-      max-width: 36em; color: #4a5568;
+      max-width: 36em; color: var(--su-mid);
     }
     /* The problem statement itself — the SECOND assistant message, after the lead —
        is the thing being answered, so it keeps the weight. */
     .chat-screen[data-mode="transfer"] .turn-now .message.assistant:last-child {
-      font-size: 18px; line-height: 1.55; font-weight: 500; color: #0f1b2d;
+      font-size: 18px; line-height: 1.55; font-weight: 500; color: var(--su-ink);
       margin-top: 18px; padding-top: 18px; border-top: 1px solid #e9eff8;
     }
     /* The workspace: right pane, full height. */
     .chat-screen[data-mode="transfer"] .input-area {
       grid-column: 2; grid-row: 2; min-height: 0;
       display: flex; flex-direction: column;
-      border-top: 0; background: #fafcff; padding: 0 24px 20px;
+      border-top: 0; background: var(--su-bg-alt); padding: 0 24px 20px;
     }
     .chat-screen[data-mode="transfer"] .answer-label { padding: 16px 0 8px; }
     .chat-screen[data-mode="transfer"] .input-row {
@@ -229,7 +229,7 @@
          scrolls. A learner can re-read the problem by scrolling; they cannot type
          into a box that is not there. */
       .chat-screen[data-mode="transfer"] .messages {
-        border-right: 0; border-bottom: 1px solid #d9e2f0;
+        border-right: 0; border-bottom: 1px solid var(--su-hair);
         flex: 1 1 auto; min-height: 0; max-height: 45vh; overflow-y: auto;
       }
       .chat-screen[data-mode="transfer"] .input-area { flex: 0 0 auto; padding: 0 18px 16px; }
@@ -280,7 +280,7 @@
     /* the avatar is a ::before on .message.assistant in theme.css */
     .chat-screen .message.assistant::before { display: none; }
     .chat-screen .message.assistant {
-      color: #0f1b2d; background: none; border: 0; margin-left: 0; position: static;
+      color: var(--su-ink); background: none; border: 0; margin-left: 0; position: static;
     }
 
     /* The current question owns the column. */
@@ -298,8 +298,8 @@
        lands on top of it. Hiding it outright left a blank column during the wait,
        which reads as the app having eaten the answer. */
     .chat-screen .turn-now .message.user {
-      font-size: 14px; line-height: 1.6; color: #4a5568; max-width: 36em;
-      padding-left: 14px; border-left: 2px solid #2563eb; margin-bottom: 22px;
+      font-size: 14px; line-height: 1.6; color: var(--su-mid); max-width: 36em;
+      padding-left: 14px; border-left: 2px solid var(--su-accent); margin-bottom: 22px;
     }
 
     /* ── THE QUESTION LANDS (2026-08-24) ──────────────────────
@@ -331,7 +331,7 @@
       color: #7c8ba1; animation: qLand .22s ease-out both;
     }
     .chat-screen .turn-break::after { content: ''; flex: 1 1 auto; height: 1px; background: #e3ebf6; }
-    .chat-screen .turn-break.closing { color: #2563eb; }
+    .chat-screen .turn-break.closing { color: var(--su-accent); }
     .chat-screen .turn-break.closing::after { background: #cfe0fb; }
     @media (prefers-reduced-motion: reduce) {
       .chat-screen .turn-now .message.assistant.landed,
@@ -348,7 +348,7 @@
     .chat-screen .turn-pinned[hidden] { display: none; }
     .chat-screen .pinned-head { font-size: 10.5px; font-weight: 660; letter-spacing: .1em;
       text-transform: uppercase; color: #94a1b8; margin-bottom: 8px; }
-    .chat-screen .turn-pinned .message { font-size: 13.5px; line-height: 1.6; color: #4a5568;
+    .chat-screen .turn-pinned .message { font-size: 13.5px; line-height: 1.6; color: var(--su-mid);
       margin: 0 0 10px; }
     .chat-screen .turn-pinned .message:last-child { margin-bottom: 0; }
     .chat-screen .turn-pinned pre { font-size: 12px; line-height: 1.65; margin: 0; }
@@ -359,16 +359,16 @@
        with nothing replacing it, so a quiet, closed-by-default disclosure stands in.
        Replace it with rail-driven review once messages carry a principle id. */
     .chat-screen .turn-past { padding: 0 34px; }
-    .chat-screen .turn-past .message { font-size: 14.5px; line-height: 1.6; color: #4a5568;
-      max-width: 36em; padding-left: 14px; border-left: 2px solid #d9e2f0; margin-bottom: 18px; }
-    .chat-screen .turn-past .message.user { border-left-color: #2563eb; }
+    .chat-screen .turn-past .message { font-size: 14.5px; line-height: 1.6; color: var(--su-mid);
+      max-width: 36em; padding-left: 14px; border-left: 2px solid var(--su-hair); margin-bottom: 18px; }
+    .chat-screen .turn-past .message.user { border-left-color: var(--su-accent); }
     .chat-screen .turn-past[hidden] { display: none; }
     .history-toggle {
       display: block; width: 100%; text-align: left; font: inherit; font-size: 12.5px;
-      color: #68758a; background: none; border: 0; border-bottom: 1px solid #e9eff8;
+      color: var(--su-mute); background: none; border: 0; border-bottom: 1px solid #e9eff8;
       padding: 11px 34px; cursor: pointer;
     }
-    .history-toggle:hover { color: #0f1b2d; background: #f6f9fe; }
+    .history-toggle:hover { color: var(--su-ink); background: #f6f9fe; }
     .history-toggle[hidden] { display: none; }
 
     /* The composer becomes a real answer box, not a chat bar. */
@@ -376,7 +376,7 @@
     .answer-label { display: flex; align-items: baseline; justify-content: space-between;
       gap: 12px; padding: 14px 0 7px; }
     .answer-label b { font-size: 11.5px; font-weight: 640; letter-spacing: .05em;
-      text-transform: uppercase; color: #68758a; }
+      text-transform: uppercase; color: var(--su-mute); }
     .answer-label span { font-size: 12px; color: #94a1b8; }
     /* ⚠ FULL WIDTH, matching its own label. theme.css gives .input-row
        `max-width: 800px; margin: 0 auto` for the old centred chat bar — but the
@@ -386,8 +386,8 @@
        (tests/browser/probe-screens.spec.js), not by reading.
        The transfer branch below already had to undo the same two properties for
        its own reasons; this is the normal-session half of that fix. */
-    .chat-screen .input-row { border: 1px solid #d9e2f0; border-radius: 10px; padding: 10px 12px;
-      background: #fafcff; align-items: flex-end; gap: 8px;
+    .chat-screen .input-row { border: 1px solid var(--su-hair); border-radius: 10px; padding: 10px 12px;
+      background: var(--su-bg-alt); align-items: flex-end; gap: 8px;
       max-width: none; margin-left: 0; margin-right: 0; }
     .chat-screen .input-row:focus-within { border-color: #b9c9e4; box-shadow: 0 0 0 3px rgba(37,99,235,.10); background: #fff; }
     /* theme.css gives .composer its OWN background + border + radius. Inside the
@@ -398,14 +398,14 @@
       min-height: 62px; max-height: 220px;
     }
     .chat-screen .composer:focus-within { border-color: transparent; }
-    .chat-screen .cmp-line { font-size: 14.5px; line-height: 1.6; color: #0f1b2d; }
+    .chat-screen .cmp-line { font-size: 14.5px; line-height: 1.6; color: var(--su-ink); }
     /* The add-code button sits with the text, not sunk to the bottom of a tall box. */
     .chat-screen .cmp-add-wrap { align-self: flex-start; padding-top: 2px; }
     .chat-screen .cmp-add-btn { border-radius: 7px; }
     /* Finish is an escape hatch, not a call to action — tuck it beside the label. */
     .chat-screen .finish-row { text-align: right; padding: 0 34px; background: none; }
-    .chat-screen .send-btn { background: #0f1b2d; border-radius: 8px; }
-    .chat-screen .send-btn:hover:not(:disabled) { background: #26264a; }
+    .chat-screen .send-btn { background: var(--su-accent); border-radius: 8px; }
+    .chat-screen .send-btn:hover:not(:disabled) { background: var(--su-accent-deep); }
     @media (max-width: 760px) {
       .chat-screen .turn-now, .chat-screen .turn-past { padding-left: 18px; padding-right: 18px; }
       .chat-screen .turn-now .message.assistant { font-size: 18px; }
@@ -424,8 +424,8 @@
     #probeProgress { display: none !important; }
 
     .spine {
-      --sp-blue:#2563eb; --sp-soft:#eff5ff; --sp-ink:#0f1b2d; --sp-ink2:#4a5568;
-      --sp-muted:#68758a; --sp-faint:#94a1b8; --sp-rule:#d9e2f0; --sp-rule-soft:#e9eff8;
+      --sp-blue:var(--su-accent); --sp-soft:var(--su-bg-sunk); --sp-ink:var(--su-ink); --sp-ink2:var(--su-mid);
+      --sp-muted:var(--su-mute); --sp-faint:#94a1b8; --sp-rule:var(--su-hair); --sp-rule-soft:#e9eff8;
       --sp-good:#2e7d52; --sp-good-soft:#e9f3ed;
       flex: 0 0 250px; min-width: 0; background: #f6f9fe; border-right: 1px solid var(--sp-rule);
       display: flex; flex-direction: column; padding: 16px 0 14px; overflow-y: auto;
@@ -503,7 +503,7 @@
        It lives on the START SCREEN as of 2026-08-27 (#startDisclosure), before the
        Begin click, so the class also has to work outside .chat-screen — hence the
        explicit margin here rather than relying on `.chat-screen .disclosure`. */
-    .disclosure-notice { border-left: 3px solid var(--su-accent, #2a2a52); }
+    .disclosure-notice { border-left: 3px solid var(--su-accent, var(--su-accent)); }
     .disclosure-notice[hidden] { display: none; }
     #startDisclosure { margin: 18px 0 4px; text-align: left; }
 
@@ -511,26 +511,26 @@
        them, not a field plus a checkbox. Left-aligned and boxed so it reads as a form
        to fill in rather than as marketing copy — the centred-everything tell in
        CLAUDE.md's "it still looks AI" list. */
-    .name-choice { border: 1px solid #e6e1cf; border-radius: 10px; padding: 14px 16px 12px; margin: 14px 0 6px; text-align: left; }
-    .name-choice legend { font-size: 13px; font-weight: 600; color: #3d3d38; padding: 0 6px; }
+    .name-choice { border: 1px solid var(--su-hair); border-radius: 10px; padding: 14px 16px 12px; margin: 14px 0 6px; text-align: left; }
+    .name-choice legend { font-size: 13px; font-weight: 600; color: var(--su-ink); padding: 0 6px; }
     .nc-opt { display: flex; gap: 10px; align-items: flex-start; padding: 9px 8px; border-radius: 8px; cursor: pointer; }
-    .nc-opt:hover { background: #faf8f1; }
+    .nc-opt:hover { background: var(--su-bg-alt); }
     .nc-opt input { margin-top: 3px; flex: none; }
     .nc-body { display: block; }
-    .nc-body b { display: block; font-size: 14px; font-weight: 600; color: #2a2a24; }
-    .nc-body small { display: block; font-size: 12.5px; line-height: 1.5; color: #6a6a62; margin-top: 2px; }
+    .nc-body b { display: block; font-size: 14px; font-weight: 600; color: var(--su-ink); }
+    .nc-body small { display: block; font-size: 12.5px; line-height: 1.5; color: var(--su-mute); margin-top: 2px; }
     /* Indented under its option so it reads as belonging to it. Hidden until the
        named branch is chosen — an always-visible field is the silent default this
        whole control exists to avoid. */
     .nc-name-row { margin: 0 8px 6px 30px; }
     .nc-name-row[hidden] { display: none; }
-    .nc-name-lab { display: block; font-size: 12.5px; color: #6a6a62; margin-bottom: 4px; }
-    #testerNameInput { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 14px;
-      border: 1px solid #d8d2bf; border-radius: 7px; background: #fff; color: #2a2a24; }
-    #testerNameInput:focus { outline: 2px solid var(--su-accent, #2a2a52); outline-offset: 1px; }
-    #ncNameHint { display: block; font-size: 12px; color: #8a8a80; margin-top: 4px; }
-    .nc-state { font-size: 12.5px; color: #8a8a80; min-height: 1em; margin: 4px 8px 0; }
-    .nc-state.err { color: #a2392f; }
+    .nc-name-lab { display: block; font-size: 12.5px; color: var(--su-mute); margin-bottom: 4px; }
+    #testerNameInput { width: 100%; box-sizing: border-box; padding: 8px 10px; font: inherit; font-size: 16px;
+      border: 1px solid var(--su-line-strong); border-radius: 7px; background: #fff; color: var(--su-ink); }
+    #testerNameInput:focus { outline: 2px solid var(--su-accent, var(--su-accent)); outline-offset: 1px; }
+    #ncNameHint { display: block; font-size: 12px; color: var(--su-mute); margin-top: 4px; }
+    .nc-state { font-size: 12.5px; color: var(--su-mute); min-height: 1em; margin: 4px 8px 0; }
+    .nc-state.err { color: var(--su-gap); }
     /* the share ASK — same banner shell, plus the rung list */
     /* THE RUNGS (2026-08-27). Stacked full-width rows, not a button bar: each option
        carries a sentence saying what it costs, and three of those cannot sit side by
@@ -539,15 +539,15 @@
     .share-ask-rungs { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
     .share-ask-rungs .share-btn {
       display: block; width: 100%; text-align: left; padding: 10px 12px;
-      border: 1px solid #d8d2bf; border-radius: 8px; background: #fff; cursor: pointer; font: inherit;
+      border: 1px solid var(--su-line-strong); border-radius: 8px; background: #fff; cursor: pointer; font: inherit;
     }
     .share-ask-rungs .share-btn:hover { border-color: #b9b09a; background: #fffdf7; }
-    .share-ask-rungs .share-btn b { display: block; font-size: 13.5px; font-weight: 600; color: #2a2a24; }
-    .share-ask-rungs .share-btn small { display: block; font-size: 12.5px; line-height: 1.45; color: #6a6a62; margin-top: 2px; }
+    .share-ask-rungs .share-btn b { display: block; font-size: 13.5px; font-weight: 600; color: var(--su-ink); }
+    .share-ask-rungs .share-btn small { display: block; font-size: 12.5px; line-height: 1.45; color: var(--su-mute); margin-top: 2px; }
     /* The chosen rung is marked on the button itself, so a learner returning to their
        report can see where they stand without expanding the control. */
-    .share-ask-rungs .share-btn.is-chosen { border-color: var(--su-accent, #2a2a52); border-width: 2px; padding: 9px 11px; background: #f7f7fd; }
-    .share-ask-rungs .share-btn.is-chosen b::after { content: ' ✓'; color: var(--su-accent, #2a2a52); }
+    .share-ask-rungs .share-btn.is-chosen { border-color: var(--su-accent, var(--su-accent)); border-width: 2px; padding: 9px 11px; background: #f7f7fd; }
+    .share-ask-rungs .share-btn.is-chosen b::after { content: ' ✓'; color: var(--su-accent, var(--su-accent)); }
     .share-ask-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
     /* Was a cream outline button beside a near-black filled one, neither from
        any system — the pair Taylor flagged as mismatched. Both are now the
@@ -558,30 +558,33 @@
        is picked. */
     .share-btn {
       font: inherit; font-size: 14px; font-weight: 600; cursor: pointer;
-      min-height: 40px; padding: 8px 16px; border-radius: 0;
-      border: 2px solid var(--su-accent, #2A2A52);
-      background: transparent; color: var(--su-accent, #2A2A52);
+      min-height: 44px; padding: 8px 16px; border-radius: 0;
+      border: 2px solid var(--su-accent, var(--su-accent));
+      background: transparent; color: var(--su-accent, var(--su-accent));
     }
-    .share-btn:hover:not(:disabled) { background: var(--su-accent-soft, #ECEDF5); }
+    .share-btn:hover:not(:disabled) { background: var(--su-accent-soft, var(--su-accent-soft)); }
     .share-btn[aria-pressed="true"] {
-      background: var(--su-accent, #2A2A52); border-color: var(--su-accent, #2A2A52);
+      background: var(--su-accent, var(--su-accent)); border-color: var(--su-accent, var(--su-accent));
       color: var(--su-on-accent, #fff);
     }
     .share-btn:disabled { opacity: .55; cursor: default; }
-    .share-ask-state { font-size: 12px; color: #6a6a62; margin-top: 8px; min-height: 1em; }
+    .share-ask-state { font-size: 12px; color: var(--su-mute); margin-top: 8px; min-height: 1em; }
     /* The delete control is deliberately QUIETER than the share ask: it is an escape
        hatch, not the thing we want a learner reaching for by reflex. Same shell so it
        reads as the same family of control. */
     .delete-scan { margin-top: 12px; }
-    .delete-scan #deleteScanText { font-size: 13px; color: #6a6a62; }
+    .delete-scan #deleteScanText { font-size: 13px; color: var(--su-mute); }
     .delete-scan .share-ask-row { margin-top: 8px; }
-    .delete-scan.is-confirming #deleteScanBtn { border-color: #a2392f; color: #a2392f; }
-    .share-ask-state.err { color: #a2392f; }
-    /* Collapsed summary — shown ONLY once the learner has actually answered
-       (shareLevel !== null). It still states the current choice, because a consent
-       control whose state is invisible is worse than an ugly one. */
-    .share-collapsed { display: flex; align-items: center; gap: 8px; font: inherit; font-size: 13px; color: #5a5a52; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; width: 100%; }
-    .share-collapsed:hover { color: #3f3f38; }
+    .delete-scan.is-confirming #deleteScanBtn { border-color: var(--su-gap); color: var(--su-gap); }
+    .share-ask-state.err { color: var(--su-gap); }
+    /* Collapsed summary. DEAD as of auto-report (2026-09-01): the result screen has
+       no question to fold away, and the gear button itself is deleted from the markup
+       rather than hidden. These rules are kept only so the class has a defined
+       appearance if the node is ever reintroduced -- nothing renders it today.
+       Design tokens here are main's (--su-gap / --su-mid), not the literals this
+       branch forked from. */
+    .share-collapsed { display: flex; align-items: center; gap: 8px; font: inherit; font-size: 13px; color: var(--su-mid); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; width: 100%; }
+.share-collapsed:hover { color: #3f3f38; }
     .share-collapsed:hover .share-collapsed-text { text-decoration: underline; }
     .share-gear { font-size: 14px; line-height: 1; flex: 0 0 auto; }
     .disclosure.is-collapsed { padding: 8px 12px; }
@@ -590,10 +593,10 @@
     .probe-progress { flex: 0 0 auto; padding: 10px 20px 8px; border-bottom: 1px solid #eee; background: #fff; }
     .probe-progress-label { font-size: 0.82rem; color: #777; margin-bottom: 6px; }
     .probe-progress-track { height: 4px; border-radius: 2px; background: #eee; overflow: hidden; }
-    .probe-progress-fill { height: 100%; width: 0; border-radius: 2px; background: #e85d4a; transition: width .35s ease; }
+    .probe-progress-fill { height: 100%; width: 0; border-radius: 2px; background: var(--su-progress); transition: width .35s ease; }
     @media (prefers-reduced-motion: reduce) { .probe-progress-fill { transition: none; } }
     .finish-row { text-align: center; padding: 8px 0 2px; background: #ffffff; }
-    .finish-link { font-size: 12.5px; color: #8a8a82; background: none; border: none; cursor: pointer; text-decoration: underline; }
+    .finish-link { font-size: 12.5px; color: var(--su-mute); background: none; border: none; cursor: pointer; text-decoration: underline; }
 
     /* Thinking dots for a Prober turn in flight (2026-07-29). The chat had NO
        indicator at all: addMsg('bot','') made an empty bubble and nothing moved until
@@ -611,7 +614,7 @@
     .report { font-size: 15px; line-height: 1.65; color: #2a2a2a; overflow-wrap: break-word; }
     /* result loading affordance (#3): a visible spinner while scoring runs */
     .scoring-row { display: flex; align-items: center; gap: 11px; padding: 6px 0; }
-    .spinner { width: 20px; height: 20px; flex: 0 0 auto; border: 3px solid #e2e2da; border-top-color: #1a1a3e; border-radius: 50%; animation: spin 0.8s linear infinite; }
+    .spinner { width: 20px; height: 20px; flex: 0 0 auto; border: 3px solid #e2e2da; border-top-color: var(--su-accent-deep); border-radius: 50%; animation: spin 0.8s linear infinite; }
     @keyframes spin { to { transform: rotate(360deg); } }
 
     /* ── End-of-probe GAP VIEW (structured student report) ──────────────────
@@ -806,8 +809,8 @@
        One accent, used only for what the learner should act on: the card border
        when opened, the problem button, the count chips. Everything else is ink on
        white so the cards read as objects rather than as a coloured wall. */
-    .db-grid { --blue:#2563eb; --blue-deep:#1d4ed8; --blue-soft:#eff5ff; --blue-line:#d3e2fb;
-               --ink:#0f1b2d; --ink-soft:#4a5568; }
+    .db-grid { --blue:#2563eb; --blue-deep:#1d4ed8; --blue-soft:var(--su-bg-sunk); --blue-line:#d3e2fb;
+               --ink:var(--su-ink); --ink-soft:var(--su-mid); }
     /* ============================================================
        THE REPORT — one note at a time.
        Rebuilt 2026-08-20 to the approved mockup (artifact 007f021e).
@@ -1144,13 +1147,13 @@
     .rep .pane-scroll .messages{min-height:100%; overflow:visible;}
     .rep .message{scroll-margin:24px;}
     .rep .message mark{
-      background:rgba(232,93,74,.32); color:inherit; border-radius:3px; padding:0 2px;
+      background:var(--su-accent-soft); color:inherit; border-radius:3px; padding:0 2px;
     }
-    .rep .message.user.hit{box-shadow:0 0 0 2px #E85D4A, 0 6px 18px rgba(232,93,74,.22);}
+    .rep .message.user.hit{box-shadow:0 0 0 2px var(--su-accent), 0 6px 18px color-mix(in srgb, var(--su-accent) 22%, transparent);}
     .rep .message.user.flash{animation:rep-land 1.4s ease-out 1;}
     @keyframes rep-land{
-      0%,25%{box-shadow:0 0 0 4px rgba(232,93,74,.55), 0 6px 18px rgba(232,93,74,.3);}
-      100%{box-shadow:0 0 0 2px #E85D4A, 0 6px 18px rgba(232,93,74,.22);}
+      0%,25%{box-shadow:0 0 0 4px color-mix(in srgb, var(--su-accent) 55%, transparent), 0 6px 18px color-mix(in srgb, var(--su-accent) 30%, transparent);}
+      100%{box-shadow:0 0 0 2px var(--su-accent), 0 6px 18px color-mix(in srgb, var(--su-accent) 22%, transparent);}
     }
     @media (prefers-reduced-motion:reduce){ .rep .message.user.flash{animation:none;} }
     .rep .composer-replay{
@@ -1227,12 +1230,12 @@
     .rep-back{
       display:inline-flex; align-items:center; gap:6px; flex:0 0 auto;
       font-size:13px; font-weight:600; text-decoration:none;
-      color:var(--su-accent, #2A2A52);
+      color:var(--su-accent, var(--su-accent));
       padding:6px 10px; border-radius:var(--su-r-control, 6px);
       border:1px solid transparent;
     }
-    .rep-back:hover{background:var(--su-accent-soft, #ECEDF5); border-color:var(--su-hair, #D9E2F0);}
-    .rep-back:focus-visible{outline:2px solid var(--su-accent, #2A2A52); outline-offset:2px;}
+    .rep-back:hover{background:var(--su-accent-soft, var(--su-accent-soft)); border-color:var(--su-hair, var(--su-hair));}
+    .rep-back:focus-visible{outline:2px solid var(--su-accent, var(--su-accent)); outline-offset:2px;}
     .arr .a-crumb{font-size:13px; color:var(--a-faint);}
     .arr .a-crumb b{color:var(--a-soft); font-weight:600;}
     .arr .a-chip{
@@ -1496,12 +1499,15 @@
     </div>
     <!-- start (hidden by default — revealed only for a fresh materialId session) -->
     <div class="screen su" id="startScreen" style="display:none">
-      <!-- The band, so entering a code and landing here is visibly the same
-           product as the dashboard the code was pasted into. -->
-      <div class="su-band">
-        <b>Summit</b>
-        <span>Probe</span>
-      </div>
+      <!-- NO band here. This screen sits inside the page-global <header class="header">
+           above, so a .su-band here rendered a SECOND stacked SUMMIT bar directly
+           under the first (caught in a screenshot 2026-09-01, invisible until the
+           coral retirement made both bars the same navy). The band's stated job --
+           "landing here is visibly the same product as the dashboard" -- is already
+           done by that global header.
+           AUDIT: the real fix is the other direction -- retire the legacy .header
+           and let .su-band be the global header on all three probe screens. That
+           touches the chat and report screens too, so it is its own change. -->
       <div class="card">
         <h1>A quick probe</h1>
         <p>A probe is a short conversation that asks you questions instead of giving you answers — it finds where your reasoning breaks, not what you can recall. Answer as best you can; there’s no grade.</p>
@@ -1514,77 +1520,47 @@
              that used to live here were built for self-serve probing and, once
              probe_config.mode existed, asked the student a question whose answer was
              then silently discarded. Do not re-add a picker here. -->
-        <!-- THE DISCLOSURE NOTICE (Taylor ruled 2026-08-27) — BEFORE the Begin click,
-             not a banner that persists through the scan.
-             WHY HERE. The thing it discloses is irreversible: the professor sees the
-             student's name and their completion the moment the scan starts, and no
-             later choice takes that back. A notice shown after Begin is shown after
-             the only moment it could have changed anything. It also un-does a walk
-             complaint about the old persistent banner ("kinda annoying to see the
-             entire time" / "blocks the question") — the answer to that is a clear
-             pre-start screen, never a longer banner.
-             WHY IT DOESN'T VARY. It used to be one of three sentences keyed off the
-             professor's configured report_mode. He no longer configures one, so there
-             is nothing to vary on: it states the FLOOR — what happens whatever the
-             learner picks below and afterward — and says the rest is theirs.
-             REWORDED 2026-08-27 (DRAFT, awaiting Taylor's ruling — do not push) from
-             "will see your name and that you completed this scan". That wording
-             assumed the learner is named, and the name choice directly beneath it
-             makes that a promise the payload may not keep: `tester_name` was NULL on
-             92 of 99 live sessions and the roster renders 'Anonymous'. It says
-             "whichever name you choose to put on it" and names the anonymous route
-             out loud, so it is true on both branches and cannot read as fine print on
-             a decision already made for them. It deliberately avoids "below" — the
-             string is a SERVER constant that also reaches learners through the
-             course-fork door, and a layout word in it would be false there.
+        <!-- THE DISCLOSURE NOTICE (auto-report — Taylor ruled 2026-09-01) — BEFORE
+             the Begin click, never a banner that persists through the scan.
+             WHY HERE. What it discloses is irreversible: finishing the probe sends the
+             learner's name and gaps to their professor, and nothing afterward takes
+             that back. A notice shown after Begin is shown after the only moment it
+             could have changed anything. It also answers a walk complaint about the
+             old persistent banner ("blocks the question") — the answer to that is a
+             clear pre-start screen, never a longer banner.
+             WHY IT IS THIS SHORT. It used to hedge across a sharing ladder, an
+             anonymous route, and an alternate assignment. None of the first two
+             exists now, and Taylor ruled the third off this screen (it lives in
+             privacy policy §7.4 and pilot understanding §2.3, neither of which claims
+             this screen names it). What is left is the whole disclosure: the name,
+             the gaps, and that it is not a grade.
+             DO NOT let a future edit imply the sharing is reversible — privacy
+             policy §7 says plainly that it is not, and a softening word here would
+             make this screen the lie.
              THE COPY IS DUPLICATED from lib/probe-v2.js DISCLOSURE_NOTICE on purpose
              (this screen renders before any request that could carry it) and
              tests/unit/probe-disclosure-notice.test.js asserts the two are character
              for character identical, because the copy that drifts is the one nobody
-             is reading. Edit both or neither. -->
-        <div class="disclosure disclosure-notice" id="startDisclosure">Before you start: your professor will see that you completed this probe, and whichever name you choose to put on it — that part you can't take back. You can choose to stay anonymous instead. They won't see your answers or your results unless you choose to share them afterward. This is optional and doesn't affect your grade. If your professor assigned it, you can ask for an alternate assignment instead.</div>
-        <!-- THE NAME CHOICE (2026-08-27). The disclosure above promises the professor
-             sees a name; until now the probe UI never collected one, so `tester_name`
-             was NULL on 92 of 99 live sessions and the roster rendered 'Anonymous'.
-             That is two defects at once: the copy promised something the payload did
-             not deliver, and the professor could not award the completion credit the
-             whole Reynolds pilot rests on.
-             A DELIBERATE CHOICE, NOT A BLANK FIELD. A field that silently defaults to
-             anonymous is not consent, and neither is one everybody drifts into naming
-             themselves in. Both consequences are stated where the choice is made, and
-             neither option is worded as the safe one: naming yourself is what makes
-             completion credit possible, staying anonymous costs nothing and still
-             feeds the class totals. Nothing is preselected — Begin stays disabled
-             until the learner picks. -->
-        <fieldset class="name-choice" id="nameChoice">
-          <legend>How should your professor see you on the class list?</legend>
-
-          <label class="nc-opt" for="ncNamed">
-            <input type="radio" name="ncMode" id="ncNamed" value="named">
-            <span class="nc-body">
-              <b>Put my name on it</b>
-              <small>Your professor can see you took this and give you credit for completing it.</small>
-            </span>
-          </label>
-          <div class="nc-name-row" id="ncNameRow" hidden>
-            <label class="nc-name-lab" for="testerNameInput">The name your professor knows you by</label>
-            <input type="text" id="testerNameInput" maxlength="60" autocomplete="name"
-                   placeholder="e.g. Alex Whitmore" aria-describedby="ncNameHint">
-            <small id="ncNameHint">Whatever appears on their roll — this is only used on the class list.</small>
-          </div>
-
-          <label class="nc-opt" for="ncAnon">
-            <input type="radio" name="ncMode" id="ncAnon" value="anon">
-            <span class="nc-body">
-              <b>Stay anonymous</b>
-              <small>You show up as “Anonymous.” Your answers still count toward the
-                class totals, and nothing here affects your grade — but your professor
-                can’t give you completion credit for a probe they can’t match to you.</small>
-            </span>
-          </label>
-
+             is reading. Edit both or neither. It deliberately says "below" only in
+             the HTML-adjacent sense that the name field follows it; the server
+             constant carries the same words for the course-fork door. -->
+        <div class="disclosure disclosure-notice" id="startDisclosure">Before you start: your professor will see the name you give below and the gaps this probe finds. This is not a grade.</div>
+        <!-- THE NAME (auto-report, 2026-09-01). REQUIRED, and no longer a choice
+             between naming yourself and staying anonymous.
+             WHY REQUIRED. The anonymous rung is gone from the product, and a name
+             field that accepts blank would put it straight back — through the door
+             marked "just leave it empty". The professor also cannot award completion
+             credit to a row he cannot identify, which is the thing the pilot rests
+             on. Begin stays disabled until a non-whitespace name is typed.
+             The roster's 'Anonymous' fallback in lib/probe-v2.js STAYS: it now covers
+             only legacy rows and a null tester_name, not a live route. -->
+        <div class="nc-name-row" id="ncNameRow">
+          <label class="nc-name-lab" for="testerNameInput">The name your professor knows you by</label>
+          <input type="text" id="testerNameInput" maxlength="60" autocomplete="name"
+                 placeholder="e.g. Alex Whitmore" aria-describedby="ncNameHint" required>
+          <small id="ncNameHint">Whatever appears on their roll — this is only used on the class list.</small>
           <div class="nc-state" id="ncState"></div>
-        </fieldset>
+        </div>
         <div style="display:flex; flex-direction:column; gap:8px;">
           <button class="btn" id="beginBtn" disabled>Begin</button>
         </div>
@@ -1688,22 +1664,21 @@
       <!-- #3: spinner sits beside the status text so "scoring" reads as active work, not a dead screen. -->
       <div class="scoring-row"><div class="spinner" id="resultSpinner" style="display:none"></div><div id="resultState" class="state-msg" style="padding:8px 0"></div></div>
       <div class="report" id="report"></div>
-      <!-- Change-your-mind surface. The learner has just seen their own report, which
-           is the moment they can actually judge what they'd be sharing. Populated by
-           renderShareAsk() only if this probe shares something. -->
+      <!-- WHAT WAS SENT, stated once (auto-report, 2026-09-01). NOT a control.
+           This used to be the change-your-mind surface: three rungs, a saved state,
+           and a gear to reopen it. All of that is gone with the sharing ladder —
+           a completed probe reports automatically and there is nothing here to
+           decide. It is now one sentence telling the learner the send happened,
+           filled by renderShareAsk(), and rendered only when this probe actually has
+           a professor audience (a learner's own project probe has none).
+           DO NOT re-add a button here. Privacy policy §7 is explicit that results
+           already sent cannot be un-told, so any control in this spot would promise
+           a retraction the product cannot perform. The nodes below are kept (empty)
+           because renderShareAsk() still addresses them and the delete-scan control
+           below reuses the same shell classes. -->
       <div class="disclosure share-ask" id="shareAskResult" hidden>
-        <button type="button" class="share-collapsed" id="shareCollapsedResult" aria-expanded="false" hidden>
-          <span class="share-gear" aria-hidden="true">⚙</span><span class="share-collapsed-text" id="shareCollapsedResultText"></span>
-        </button>
         <div id="shareFullResult">
           <div id="shareAskResultText"></div>
-          <!-- THREE RUNGS, built by renderShareAsk() (Taylor ruled 2026-08-27): my
-               gaps with my name / my gaps in the class totals, not tied to me / just
-               that I finished. They are BUILT rather than written here because the
-               top rung's description depends on the name choice made at the start,
-               and because a rung above this session's locked ceiling must never be
-               offered. Empty in the markup so a rung can never render without the
-               sentence explaining what it costs. -->
           <div class="share-ask-rungs" id="shareRungsResult"></div>
           <div class="share-ask-state" id="shareAskResultState"></div>
         </div>
@@ -3842,25 +3817,18 @@
 
     // ── The share ask (spec § Consent, migration 064) ──────────────────
     // Two pieces of state, both from the server:
-    //   shareMode  — the MOST this probe could ever share (disclosed_mode). 'none'
-    //                or 'completion' → nothing to opt into → no ask is rendered.
-    //   shareLevel — the learner's OWN current choice. null = never answered, which
-    //                the server reads as completion-only. Silence is not agreement,
-    //                so there is deliberately no dismiss-means-yes path.
+    //   shareMode — whether this probe has a professor audience at all.
+    //                'none' = a learner's own project probe: nobody to disclose to,
+    //                so no disclosure is rendered. Anything else = an assigned probe,
+    //                which reports automatically on completion.
+    //   There is no shareLevel any more (auto-report, 2026-09-01). The learner has no
+    //   per-result choice to store, and the server no longer sends one.
     let shareMode = 'none';
-    let shareLevel = null;
 
-    // ── The NAME CHOICE (2026-08-27) ───────────────────────────────────
-    // `testerName` is the string the professor will see on his class list, or null
-    // for "Anonymous". `nameChosen` is the separate fact that the learner ANSWERED —
-    // null name plus answered means they deliberately chose anonymity, which is not
-    // the same state as never having been asked, and Begin is gated on the answer
-    // rather than on the string.
-    //
-    // WHY THIS EXISTS: the disclosure above promises the professor sees a name, and
-    // until now nothing on this page ever collected one — `tester_name` was NULL on
-    // 92 of 99 live sessions and the roster rendered every one of them 'Anonymous'.
-    // The copy was writing a cheque the payload did not cash.
+    // THE NAME (auto-report, 2026-09-01).
+    // `testerName` is the string the professor will see on his class list. It is now
+    // REQUIRED: the anonymous route is gone, and a blank-accepting field would be
+    // that route wearing a different label. Begin stays disabled until it is filled.
     //
     // WHERE IT IS PERSISTED: on the chat turn, not at mint. `/api/chat` already
     // forwards `testerName` (server.js) and `recordChatExchange` fills `tester_name`
@@ -3869,43 +3837,32 @@
     // why sending it on every turn is safe rather than merely harmless. One write
     // site was chosen over two on purpose: two would race on exactly this column.
     let testerName = null;
-    let nameChosen = false;
-    // Whether a name is ALREADY STORED on this session, per /result. Distinct from
-    // `testerName` above, which is only ever set by this tab's start screen: a
-    // learner arriving at their finished report through any other door has no
-    // `testerName` and a `hasName` of whatever they chose the first time.
-    let hasName = false;
+
     // Did /result actually ANSWER? `shareMode` is 'none' both when the probe shares
     // nothing and when the read failed, and those two call for opposite behaviour on
     // the fork door below. Only adoptShareState sets this.
     let shareKnown = false;
 
+    // Begin is gated on a non-whitespace name and nothing else. The hint only
+    // appears once the learner has actually typed something, so an untouched start
+    // screen does not open wearing an error.
     function paintNameChoice() {
-      const named = $('ncNamed').checked;
-      $('ncNameRow').hidden = !named;
       const typed = $('testerNameInput').value.trim();
-      // A learner who picks "put my name on it" and leaves the box empty has not
-      // finished choosing — falling through to anonymous there would be the silent
-      // default this control exists to remove.
-      nameChosen = $('ncAnon').checked || (named && typed.length > 0);
-      testerName = (named && typed.length > 0) ? typed : null;
-      $('beginBtn').disabled = !nameChosen;
+      testerName = typed.length > 0 ? typed : null;
+      $('beginBtn').disabled = !testerName;
       $('ncState').className = 'nc-state';
-      $('ncState').textContent = named && !typed
-        ? 'Add the name your professor will recognise, or choose to stay anonymous.'
+      $('ncState').textContent = (!testerName && $('testerNameInput').value.length > 0)
+        ? 'Add the name your professor will recognise.'
         : '';
     }
 
     function wireNameChoice() {
-      if (!$('nameChoice')) return;
-      for (const el of [$('ncNamed'), $('ncAnon')]) el.addEventListener('change', paintNameChoice);
+      if (!$('ncNameRow')) return;
       $('testerNameInput').addEventListener('input', paintNameChoice);
-      // Picking the radio should put the cursor where the next action is.
-      $('ncNamed').addEventListener('change', () => { if ($('ncNamed').checked) $('testerNameInput').focus(); });
       paintNameChoice();
     }
 
-    // ── The disclosure NOTICE ──────────────────────────────────────────
+    // The disclosure NOTICE ──────────────────────────────────────────
     // MOVED 2026-08-27 to #startDisclosure on the start screen, BEFORE the Begin
     // click, and it no longer varies by mode (lib/probe-v2.js DISCLOSURE_NOTICE).
     // There is nothing left to render here — the markup note where the banner used
@@ -3914,143 +3871,67 @@
     // deliberately not displayed anywhere today.
     let disclosureNotice = null;
 
-    // ── THE THREE RUNGS (Taylor ruled 2026-08-27) ──────────────────
-    // "just that I finished / my gaps in the class totals, not tied to me / my gaps
-    // with my name." The anonymous MIDDLE is the one that makes a professor's class
-    // map work without identifying anyone, and it is the rung that quietly vanished
-    // when his picker was removed: the ask used to offer `shareMode` vs completion,
-    // and with every material pinned to named_gaps that was two buttons, not three.
-    // So the rungs are listed here now rather than derived from shareMode.
+    // THE SHARING RESULT LINE (auto-report — Taylor ruled 2026-09-01).
     //
-    // ORDER IS MOST-SHARED FIRST and is deliberate: the floor is the last thing read,
-    // so the list does not lead with the opt-out. `ord` mirrors REPORT_MODE_ORDER
-    // (lib/probe-v2.js) — a rung above the session's own locked ceiling is not
-    // offered, because choosing it would be a promise shapeProfReport's Math.min
-    // would silently break.
-    const SHARE_RUNGS = [
-      { level: 'named_gaps', ord: 3, label: 'My gaps, with my name' },
-      { level: 'aggregate_gaps', ord: 2, label: 'My gaps, but not my name' },
-      { level: 'completion', ord: 1, label: 'Just that I finished' },
-    ];
-    const SHARE_ORD = { none: 0, completion: 1, aggregate_gaps: 2, named_gaps: 3 };
+    // WHAT REPLACED WHAT: the three-rung ask, its blurbs, its collapse/gear state,
+    // and submitShareLevel are all GONE. A completed probe reports the learner's
+    // name and gaps to their professor automatically, disclosed on the start screen
+    // before the first question, so by the time this screen renders there is no
+    // choice left to offer and nothing to save.
+    //
+    // WHY A LINE AND NOT SILENCE: the learner is entitled to know the send happened.
+    // Removing the control without saying anything would leave them guessing.
+    //
+    // WHY IT IS NOT A CONTROL, and must never become one: privacy policy §7 states
+    // plainly that once results have reached the professor they cannot be un-told.
+    // A button here — even a well-meaning "stop sharing" — would promise a
+    // retraction the product cannot perform. The learner's real out is the §2.3
+    // alternative assignment, taken INSTEAD of using Summit, and it is upstream of
+    // this screen by design. Delete-this-scan below is a different promise (it
+    // removes the scan going forward, it does not reach what he already saw).
+    const SHARE_RESULT_LINE =
+      'Your results have gone to your professor, under the name you gave.';
 
-    // WHAT EACH RUNG ACTUALLY MEANS, in the words it means them in. The top rung's
-    // wording DEPENDS ON THE NAME CHOICE: a learner who stayed anonymous can still
-    // share their specific gaps, but they arrive on the roster as "Anonymous" — and
-    // telling them their name goes with it would be false. This is the one place the
-    // two consent decisions on this page meet.
-    function rungBlurb(level) {
-      if (level === 'named_gaps') {
-        // `hasName` is the SESSION's stored fact, from /result — not this tab's
-        // `testerName`, which only the start screen sets. On a reload, a re-opened
-        // ?sessionId, or the professor's link, `testerName` is null even for a
-        // learner who did put their name on it, and this sentence would have told
-        // them they appear as "Anonymous" at the exact moment they were consenting.
-        // A false sentence on a consent control is the same defect class as none.
-        // `testerName ||` keeps the mint path right in the same tab, where the
-        // learner has just chosen but /result has not been asked yet.
-        return (testerName || hasName)
-          ? 'Your instructor sees which ideas you personally found hardest, next to your name, so they know where to help you.'
-          : 'Your instructor sees which ideas you personally found hardest — listed as “Anonymous,” because that is how you chose to appear.';
-      }
-      if (level === 'aggregate_gaps') {
-        return 'Your answers go into the class totals — which ideas the class as a whole found hardest — with nothing tied back to you.';
-      }
-      return 'Only that you finished. Your instructor always sees that much; it cannot be switched off.';
-    }
-
-    const SHARE_ASK_LEAD =
-      'What would you like your instructor to see? You can change this any time, and changing it takes effect straight away.';
-
-    // Per-instance "the learner clicked the gear open" override. NOT consent state —
-    // purely which way this one box is currently displayed. Answering re-collapses it.
-    const shareExpanded = { chat: false, result: false };
-
-    // ONE INSTANCE NOW (2026-08-27). The chat-screen copy was removed when the ask
-    // moved to the end; `where` is kept in the signature because every call site and
-    // the collapse state are keyed on it, and a second instance is one object away.
     function shareAskEls(where) {
       return { box: $('shareAskResult'), text: $('shareAskResultText'), rows: $('shareRungsResult'),
-               state: $('shareAskResultState'), collapsed: $('shareCollapsedResult'),
-               collapsedText: $('shareCollapsedResultText'), full: $('shareFullResult') };
+               state: $('shareAskResultState'), full: $('shareFullResult') };
     }
 
-    function currentRungLabel() {
-      const hit = SHARE_RUNGS.find((r) => r.level === shareLevel);
-      return hit ? hit.label : null;
-    }
-
-    function paintShareAsk(where) {
-      const el = shareAskEls(where);
-      if (!el.box) return;
-      el.state.className = 'share-ask-state';
-      // The FLOOR, said out loud (2026-08-26). shapeProfReport caps the effective
-      // level at Math.max(1, student), so 'completion' is the lowest a learner can
-      // go — there is no off. The old wording here was 'you can change this any
-      // time', which a learner can only read as 'I can take all of it back'. Taking
-      // it back IS real and IS retroactive (contract test, 7b744bd); it just stops
-      // at completion, and the sentence has to stop there too.
-      el.state.textContent = shareLevel === null
-        ? 'You haven’t answered yet — for now, only your completion is shared.'
-        : shareLevel === 'completion'
-          ? 'Only your completion is shared. Your instructor always sees that you finished this — that part can’t be switched off — but nothing else is shared. You can share more any time.'
-          : 'Shared with your instructor. You can stop sharing any time, and it disappears from what they see — apart from the fact that you finished.';
-
-      // Selection state lives on the buttons, so a learner returning to the report can
-      // see which rung they are on without expanding anything.
-      for (const btn of el.rows.querySelectorAll('.share-btn')) {
-        btn.setAttribute('aria-pressed', String(btn.dataset.level === shareLevel));
-        btn.classList.toggle('is-chosen', btn.dataset.level === shareLevel);
-      }
-
-      // AUDIT: the collapse gate is `shareLevel !== null` and nothing else. An
-      // UNANSWERED ask must never fold away — null is not a choice, the server reads
-      // it as completion-only, and hiding the question behind an icon would turn
-      // "they never answered" into "they were never really asked". Silence is not
-      // agreement (see the § Consent note on the markup above).
-      const answered = shareLevel !== null;
-      const showFull = !answered || shareExpanded[where];
-      el.collapsedText.textContent = answered
-        ? 'Sharing with your instructor: ' + (currentRungLabel() || 'Just that you finished').toLowerCase()
-        : '';
-      el.collapsed.hidden = !answered;
-      el.collapsed.setAttribute('aria-expanded', String(showFull));
-      el.full.hidden = !showFull;
-      el.box.classList.toggle('is-collapsed', answered && !showFull);
-    }
-
-    // Renders the ask on the result screen. Safe to call repeatedly.
+    // Renders the static line on the result screen. Safe to call repeatedly.
+    //
+    // AUDIT: 'none' still renders NOTHING. A learner's own project probe has no
+    // professor audience, and telling them their results went to a professor who
+    // does not exist would be the same class of false sentence the old rung blurbs
+    // were carefully written to avoid.
     function renderShareAsk(where) {
       const el = shareAskEls(where);
       if (!el.box) return;
-      const ceiling = SHARE_ORD[shareMode] || 0;
-      if (ceiling === 0) return;             // this probe shares nothing -> no control at all
-      el.text.textContent = SHARE_ASK_LEAD;
-      el.rows.replaceChildren();
-      for (const rung of SHARE_RUNGS) {
-        if (rung.ord > ceiling) continue;    // never offer above this session's locked ceiling
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'share-btn';
-        btn.dataset.level = rung.level;
-        const b = document.createElement('b'); b.textContent = rung.label;
-        const sm = document.createElement('small'); sm.textContent = rungBlurb(rung.level);
-        btn.append(b, sm);
-        btn.onclick = () => submitShareLevel(where, rung.level);
-        el.rows.appendChild(btn);
-      }
+      if (!shareMode || shareMode === 'none') return;
+      el.text.textContent = SHARE_RESULT_LINE;
+      if (el.rows) el.rows.replaceChildren();
+      if (el.state) { el.state.className = 'share-ask-state'; el.state.textContent = ''; }
+      // No collapse affordance at all: there is nothing to fold away and no question
+      // to reopen, and the gear button is gone from the markup rather than hidden —
+      // a hidden button is still a control one CSS edit away from being live.
+      if (el.full) el.full.hidden = false;
+      el.box.classList.remove('is-collapsed');
       el.box.hidden = false;
-      // The gear is the ONLY way back to the question once answered, so it must
-      // always reopen — the copy promises "you can change this any time".
-      el.collapsed.onclick = () => { shareExpanded[where] = !shareExpanded[where]; paintShareAsk(where); };
-      paintShareAsk(where);
     }
 
     // ---- Delete this scan (2026-08-26) ----
-    // A learner-initiated deletion path. Lowering the share level stops SHARING;
-    // this removes the scan itself. The privacy policy (§9.1) promises deletion on
-    // request; this is the in-product version of that promise for the one object a
+    // A learner-initiated deletion path, and since auto-report (2026-09-01) the ONLY
+    // learner-initiated action left on this screen — there is no share level to
+    // lower. It removes the scan itself. The privacy policy (§9.1) promises deletion
+    // on request; this is the in-product version of that promise for the one object a
     // probe learner actually has.
+    //
+    // AUDIT — WHAT IT CANNOT DO, and why the success copy is worded as it is.
+    // Deleting the scan does not reach what the professor has ALREADY seen; privacy
+    // policy §7 says so explicitly. The success sentence therefore claims only what
+    // is true — the conversation and results are gone FROM SUMMIT — and makes no
+    // claim about his copy in either direction (Taylor ruled 2026-09-01). An earlier
+    // version said "everything your instructor could see about it are gone", which
+    // read as a retraction the product cannot perform. Do not widen it back.
     //
     // Two clicks, never one: the first arms it, the second does it. There is no undo
     // on the server, so an accidental single click must not be able to destroy a
@@ -4093,7 +3974,7 @@
         $('summitCta').style.display = 'none';
         $('projectCta').style.display = 'none';
         $('emailCta').style.display = 'none';
-        $('deleteScanText').textContent = 'This probe has been deleted. Your conversation, your results, and everything your instructor could see about it are gone.';
+        $('deleteScanText').textContent = 'This probe has been deleted. Your conversation and your results are gone from Summit.';
         btn.hidden = true; cancel.hidden = true;
         state.textContent = '';
       } catch (e) {
@@ -4108,61 +3989,21 @@
       }
     }
 
-    async function submitShareLevel(where, level) {
-      const el = shareAskEls(where);
-      // Every rung, not two named buttons (2026-08-27, when the ask became a list).
-      // The whole list locks while the save is in flight: leaving the others live
-      // would let a second click race the first, and the loser of that race decides
-      // what the professor sees.
-      const setRungsDisabled = (v) => {
-        for (const b of el.rows.querySelectorAll('.share-btn')) b.disabled = v;
-      };
-      setRungsDisabled(true);
-      el.state.className = 'share-ask-state'; el.state.textContent = 'Saving…';
-      try {
-        const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/share-level', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ level }),
-        });
-        if (!res.ok) throw new Error('save failed');
-        shareLevel = level;
-        shareExpanded[where] = false;   // answered → fold back to the gear summary
-        paintShareAsk(where);
-      } catch (e) {
-        // AUDIT: a failed save must NOT paint as saved. The stored level is still
-        // whatever it was — for a first answer, that means completion-only. Showing
-        // "shared" here would tell the learner they opted in when they hadn't.
-        // Forcing expanded matters on a CHANGE-of-mind failure: shareLevel is already
-        // non-null there, so without this the box would be eligible to collapse and
-        // could fold the error message out of sight.
-        shareExpanded[where] = true;
-        el.full.hidden = false;
-        el.box.classList.remove('is-collapsed');
-        el.collapsed.setAttribute('aria-expanded', 'true');
-        el.state.className = 'share-ask-state err';
-        el.state.textContent = 'Could not save that — your choice is unchanged. Try again.';
-      } finally {
-        setRungsDisabled(false);
-      }
-    }
-
-    // Every /result response carries the learner's own consent state (all phases),
-    // which is how a RESUMED session gets asked at all — it never sees /start's
+    // Every /result response carries the probe's disclosure state (all phases),
+    // which is how a RESUMED session learns it at all — it never sees /start's
     // disclosure. Server values always win over whatever the client last held.
+    //
+    // AUTO-REPORT (2026-09-01): `shareLevel` and `hasName` are no longer sent or
+    // adopted. There is no stored rung to show back and no rung blurb whose wording
+    // depends on whether a name exists.
     function adoptShareState(j) {
       if (!j) return;
       if (typeof j.shareMode === 'string') shareMode = j.shareMode;
-      shareLevel = j.shareLevel || null;
-      // The notice text for THAT mode, from the same response. This is the only way
-      // a resumed session gets it — it never sees /start's `disclosure`.
-      //
-      // Guarded the same way as shareMode above, and for the same reason: pollResult
-      // calls this on a non-200 too, where `j` is `{}`. Overwriting on an absent
-      // field would keep the mode and wipe the sentence, downgrading a named_gaps
-      // learner from their specific notice to the generic floor one on the next
-      // render. Absent means "this response did not say", not "there is nothing".
+      // Guarded on presence, not truthiness: pollResult calls this on a non-200 too,
+      // where `j` is `{}`. Overwriting on an absent field would wipe the sentence
+      // while keeping the mode. Absent means "this response did not say", not
+      // "there is nothing".
       shareKnown = true;
-      // The server is the authority on whether a name is stored — see rungBlurb.
-      if (typeof j.hasName === 'boolean') hasName = j.hasName;
       if (typeof j.disclosureNotice === 'string') disclosureNotice = j.disclosureNotice;
       else if (j.disclosureNotice === null) disclosureNotice = null;
     }
