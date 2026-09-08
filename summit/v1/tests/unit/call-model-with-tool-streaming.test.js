@@ -235,3 +235,151 @@ test('cache: true is explicit and also caches', async () => {
   await callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, { cache: true });
   assert.deepEqual(seen[0].params.system[0].cache_control, { type: 'ephemeral' });
 });
+
+// ---------------------------------------------------------------------------
+// The stream idle watchdog (2026-09-04) — the fix for the hang, and the fix that
+// is easiest to write in a form that does nothing.
+// ---------------------------------------------------------------------------
+// On 2026-09-04 a carve wrote 'running', spent an attempt, produced no token_usage row
+// and was never heard from again. The obvious fix — pass the SDK a `timeout` — is a
+// no-op TWICE OVER, and this block exists to keep anyone (including a future rewrite of
+// this file) from shipping it:
+//
+//   1. BaseAnthropic.DEFAULT_TIMEOUT is already 600000ms, so a 10-minute ceiling passes
+//      the default back to the SDK.
+//   2. That timer is armed around `await fetch(...)` and cleared in its `finally`
+//      (client.js fetchWithTimeout) — which runs when RESPONSE HEADERS arrive, before a
+//      single byte of the SSE body. A stream that opens and then STALLS is unbounded
+//      under it, whatever the value.
+//
+// So the watchdog has to sit on the events. These tests drive it with tiny timers.
+
+// An emitter-shaped stream double, matching the SDK's MessageStream surface as far as
+// this wrapper touches it: .on('streamEvent'), .abort(), .finalMessage().
+function makeStallingStream({ eventsBeforeStalling = 0, eventGapMs = 5 }) {
+  const listeners = [];
+  let aborted = false;
+  let settle;
+  const done = new Promise((_, reject) => { settle = reject; });
+  const stream = {
+    aborted: () => aborted,
+    on(name, fn) { if (name === 'streamEvent') listeners.push(fn); return stream; },
+    abort() {
+      aborted = true;
+      // What the real SDK rejects finalMessage() with once abort() lands.
+      const Anthropic = require('@anthropic-ai/sdk');
+      settle(new Anthropic.APIUserAbortError({}));
+    },
+    finalMessage: () => done,
+  };
+  // Emit a few events, then go silent forever — the stall.
+  let emitted = 0;
+  const tick = setInterval(() => {
+    if (emitted >= eventsBeforeStalling || aborted) { clearInterval(tick); return; }
+    emitted += 1;
+    listeners.forEach((fn) => fn({ type: 'ping' }));
+  }, eventGapMs);
+  if (typeof tick.unref === 'function') tick.unref();
+  return stream;
+}
+
+test('a stream that goes silent is ABORTED, not awaited forever', async () => {
+  const stalling = makeStallingStream({ eventsBeforeStalling: 0 });
+  __setMockAnthropicClient({ messages: { stream: () => stalling, async create() { throw new Error('wrong transport'); } } });
+  try {
+    await assert.rejects(
+      callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, {
+        stream: true, max_tokens: 1000, endpoint: 'decompose-runner', idleTimeoutMs: 20,
+      }),
+      (e) => e.constructor.name === 'APIUserAbortError',
+    );
+    assert.equal(stalling.aborted(), true, 'the underlying request must actually be cancelled');
+  } finally {
+    __setMockAnthropicClient(null);
+  }
+  // COUNTER-EXAMPLE: replace the watchdog with `{ timeout: idleTimeoutMs }` passed to
+  // messages.stream() and this hangs until the test runner gives up — the SDK's request
+  // timer is long gone by the time the body stalls. That is the exact change that looks
+  // like a fix and is not one.
+});
+
+test('a slow but LIVE stream is never cut short — every event re-arms the watchdog', async () => {
+  // Events at 5ms against a 40ms idle budget: far more total elapsed time than the
+  // budget, but never 40ms of silence. This is the healthy-slow carve (296 seconds of
+  // generation, punctuated by pings) and it must survive.
+  const listeners = [];
+  let aborted = false;
+  const finished = {
+    id: 'msg_test', type: 'message', role: 'assistant', model: 'claude-opus-5',
+    stop_reason: 'tool_use',
+    content: [{ type: 'tool_use', id: 't', name: TOOL.name, input: { ok: true } }],
+    usage: { input_tokens: 1, output_tokens: 1 },
+  };
+  const stream = {
+    on(name, fn) { if (name === 'streamEvent') listeners.push(fn); return stream; },
+    abort() { aborted = true; },
+    finalMessage: async () => {
+      for (let i = 0; i < 20; i += 1) {
+        await new Promise((r) => setTimeout(r, 5));
+        listeners.forEach((fn) => fn({ type: 'ping' }));
+      }
+      return finished;
+    },
+  };
+  __setMockAnthropicClient({ messages: { stream: () => stream, async create() { throw new Error('wrong transport'); } } });
+  try {
+    const response = await callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, {
+      stream: true, max_tokens: 1000, endpoint: 'decompose-runner', idleTimeoutMs: 40,
+    });
+    assert.equal(response.stop_reason, 'tool_use');
+    assert.equal(aborted, false, 'a stream that keeps talking must never be aborted');
+  } finally {
+    __setMockAnthropicClient(null);
+  }
+  // COUNTER-EXAMPLE: arm the timer once instead of re-arming on each event (an overall
+  // deadline rather than an idle one) and this aborts a perfectly healthy generation at
+  // 40ms — which at production values means killing every carve longer than the budget.
+});
+
+test('a caller that asks for no watchdog gets the old behavior exactly', async () => {
+  const seen = [];
+  __setMockAnthropicClient(makeMockClient(seen));
+  try {
+    await callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, {
+      stream: true, max_tokens: 8192, endpoint: 'architect-decompose',
+    });
+    assert.equal(seen[0].via, 'stream');
+    // The mock's stream() has no .on() at all — proving the wrapper does not require an
+    // emitter when no watchdog was asked for. Seven other call sites depend on that, and
+    // so does the Ollama shim, whose stream() returns a bare { finalMessage }.
+  } finally {
+    __setMockAnthropicClient(null);
+  }
+  // COUNTER-EXAMPLE: make the watchdog unconditional and this call site starts paying
+  // for a timer it never asked for.
+});
+
+test('a stream with no event emitter still runs when a watchdog was requested', () => {
+  // THE OLLAMA SHIM'S SHAPE. lib/llm-provider.js returns a bare { finalMessage } from
+  // stream() — no .on(), no .abort(). The decompose runner passes idleTimeoutMs
+  // unconditionally, so under LLM_PROVIDER=ollama the wrapper meets a watchdog request
+  // and a stream that cannot be watched, on every single carve.
+  const bare = { finalMessage: async () => finishedMessage() };
+  __setMockAnthropicClient({ messages: { stream: () => bare, async create() { throw new Error('wrong transport'); } } });
+  return callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, {
+    stream: true, max_tokens: 1000, endpoint: 'decompose-runner', idleTimeoutMs: 20,
+  }).then((response) => {
+    assert.equal(response.stop_reason, 'tool_use',
+      'an unwatchable stream must degrade to the old unwatched behavior, not throw');
+  }).finally(() => __setMockAnthropicClient(null));
+  // COUNTER-EXAMPLE: drop the `typeof stream.on === 'function'` guard and this throws
+  // TypeError — which under LLM_PROVIDER=ollama would break every local carve, and the
+  // symptom (reason 'model_failed') would point at the model rather than at the wiring.
+});
+
+// NOT A TEST, ON PURPOSE — the third counter-example for the stall test above.
+// Removing `stream.abort()` from the watchdog does not make a test go red: it makes the
+// suite HANG, because finalMessage() then never settles. Verified 2026-09-04 by removing
+// it and watching the run stop dead. That is the same failure the learner experienced,
+// which is why the abort is the load-bearing half — firing a timer that does not cancel
+// anything changes nothing at all.

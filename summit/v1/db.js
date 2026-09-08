@@ -2544,14 +2544,31 @@ async function getProject(userId, projectId) {
   const client = getClient();
   if (!client || !userId || !projectId) return null;
 
-  const { data: project, error: projError } = await client
+  // DEPLOY-ORDER SAFETY (migration 101, 2026-09-04). decompose_diag is listed LAST and
+  // read through a retry, because PostgREST rejects the WHOLE select with 42703 when a
+  // column is absent — and this function returns null on any error, which the callers
+  // read as "no such project". On an instance whose database has not run 101 (a rolling
+  // deploy, a rollback, a branch database) an unguarded select here would 404 EVERY
+  // PROJECT FOR EVERY LEARNER. A diagnostics column must never be able to do that, so
+  // the read degrades to "no diagnostics" exactly the way the write does.
+  const PROJECT_COLUMNS_BASE = 'id, name, scope_description, master_gameplan, is_template, course_id, stage, probe_opt_in, probe_material_id, created_at, decompose_status, decompose_reason, decompose_attempts, decompose_updated_at, decompose_budget_source_hash';
+  const readProject = (columns) => client
     .from('projects')
     // decompose_* (migration 075, #263): the gate reads these on the SAME row read the
     // ownership middleware already does, so gating a session start costs no extra query.
-    .select('id, name, scope_description, master_gameplan, is_template, course_id, stage, probe_opt_in, probe_material_id, created_at, decompose_status, decompose_reason, decompose_attempts, decompose_updated_at, decompose_budget_source_hash')
+    .select(columns)
     .eq('id', projectId)
     .eq('user_id', userId)        // LOAD-BEARING: ownership check
     .maybeSingle();
+
+  let { data: project, error: projError } = await readProject(`${PROJECT_COLUMNS_BASE}, decompose_diag`);
+  if (projError && projError.code === '42703') {
+    console.error(
+      `[db] getProject: decompose_diag column absent (migration 101 not applied?) — `
+      + `reading without diagnostics project=${projectId}`,
+    );
+    ({ data: project, error: projError } = await readProject(PROJECT_COLUMNS_BASE));
+  }
 
   if (projError) {
     console.error(`[db] getProject failed user=${userId} project=${projectId}:`, projError.message);
@@ -2597,6 +2614,11 @@ async function getProject(userId, projectId) {
     decomposeReason: project.decompose_reason,
     decomposeAttempts: project.decompose_attempts || 0,
     decomposeUpdatedAt: project.decompose_updated_at,
+    // migration 101 — the run's diagnostics. deriveDecomposeState reads ONE field out
+    // of this (`hb`) to decide how long a silent 'running' row gets before it is called
+    // dead, so it must be carried on EVERY row handed to that function or the short
+    // window is silently unreachable and the change is inert in production.
+    decomposeDiag: project.decompose_diag || null,
     // migration 079 / #273 — sha256 of the source the attempt budget was last reset for.
     // Read ONLY by scheduleProjectDecompose, to tell new material from the same file
     // uploaded twice. Never surfaced to the client.
@@ -2981,10 +3003,17 @@ async function setProjectDecomposeStatus(
   projectId,
   {
     status, reason = null, incrementAttempt = false, resetAttempts = false,
-    budgetSourceHash = null, onlyIfStatus = null,
+    budgetSourceHash = null, onlyIfStatus = null, diag = undefined,
   },
 ) {
   const client = getClient();
+  // DIAGNOSTICS NEVER TRAVEL ALONE. `diag` must ride a status write, and a diag-only
+  // call is refused rather than supported — because `decompose_updated_at` is only
+  // stamped when `status` is set, so a diag-only "cheap heartbeat" would raise `hb` on
+  // a row whose liveness clock never moves. deriveDecomposeState reads hb >= 1 as
+  // "this row is expected to move every 30s" and would then reap a perfectly healthy
+  // carve at two minutes, every time. Refusing the shape closes that trap at the seam
+  // rather than in a comment nobody reads.
   if (!client || !projectId || (!status && !resetAttempts)) return { updated: false };
   try {
     // A status-less reset writes the counter and NOTHING else. Bumping
@@ -2999,6 +3028,11 @@ async function setProjectDecomposeStatus(
         decompose_updated_at: new Date().toISOString(),
       }
       : {};
+    // Migration 101 diagnostics. Rides the SAME update as whatever else this call
+    // is doing, so a phase and the status it was recorded under can never disagree
+    // — and so a heartbeat costs one statement rather than two. `undefined` means
+    // "leave it alone"; an explicit null clears it.
+    if (diag !== undefined) fields.decompose_diag = diag;
     // New source material earns a fresh budget (Taylor ruled 2026-08-17). Set rather
     // than decremented, and checked before the increment below so the two can never
     // both fire on one call. The hash is written in the SAME update as the zero, so the
@@ -3025,12 +3059,35 @@ async function setProjectDecomposeStatus(
       // (an RPC for an increment) is more moving parts than the risk warrants.
       fields.decompose_attempts = ((cur && cur.decompose_attempts) || 0) + 1;
     }
-    let q = client.from('projects').update(fields).eq('id', projectId);
     // The conditional guard. Chained as a second .eq so the check and the write are ONE
     // statement — reading the status first and then updating would reopen exactly the
     // race this exists to close.
-    if (onlyIfStatus) q = q.eq('decompose_status', onlyIfStatus);
-    const { error } = await q;
+    const run = async (f) => {
+      let q = client.from('projects').update(f).eq('id', projectId);
+      if (onlyIfStatus) q = q.eq('decompose_status', onlyIfStatus);
+      return q;
+    };
+    let { error } = await run(fields);
+    // DEPLOY-ORDER SAFETY (migration 101). If this code reaches an instance whose
+    // database has not run 101 yet — a rolling deploy, a rollback, a branch database —
+    // PostgREST rejects the WHOLE update with 42703 (undefined_column). That would not
+    // degrade the diagnostics; it would take down the STATUS MACHINE, because this
+    // function swallows its errors by contract. Every carve would then read 'running'
+    // forever and every learner would sit behind a spinner, caused by a column that only
+    // ever existed to help us read the row afterwards.
+    //
+    // So the diagnostics are dropped and the real write is retried. Loud in the log,
+    // invisible to the learner, and self-healing the moment the migration lands.
+    // AUDIT: only ever retried WITHOUT the diag field, so this cannot loop.
+    if (error && error.code === '42703' && fields.decompose_diag !== undefined) {
+      console.error(
+        `[db] setProjectDecomposeStatus: decompose_diag column absent (migration 101 not `
+        + `applied?) — writing status without diagnostics project=${projectId}`,
+      );
+      const { decompose_diag: _dropped, ...withoutDiag } = fields;
+      if (Object.keys(withoutDiag).length === 0) return { updated: false };
+      ({ error } = await run(withoutDiag));
+    }
     if (error) {
       console.error(`[db] setProjectDecomposeStatus failed project=${projectId}:`, error.message);
       return { updated: false };
@@ -3051,11 +3108,24 @@ async function setProjectDecomposeStatus(
 async function getProjectDecomposeStatus(projectId) {
   const client = getClient();
   if (!client || !projectId) return null;
-  const { data, error } = await client
+  // Same deploy-order guard as getProject, and it matters MORE here: this function
+  // THROWS on a read error by contract (#187), so an unguarded select against a
+  // database without migration 101 would turn every decompose-gate read into a thrown
+  // error rather than a degraded one.
+  const BASE = 'decompose_status, decompose_reason, decompose_attempts, decompose_updated_at';
+  const read = (columns) => client
     .from('projects')
-    .select('decompose_status, decompose_reason, decompose_attempts, decompose_updated_at')
+    .select(columns)
     .eq('id', projectId)
     .maybeSingle();
+  let { data, error } = await read(`${BASE}, decompose_diag`);
+  if (error && error.code === '42703') {
+    console.error(
+      `[db] getProjectDecomposeStatus: decompose_diag column absent (migration 101 not `
+      + `applied?) — reading without diagnostics project=${projectId}`,
+    );
+    ({ data, error } = await read(BASE));
+  }
   if (error) {
     console.error(`[db] getProjectDecomposeStatus read error project=${projectId}:`, error.message);
     throw new Error(`getProjectDecomposeStatus read failed: ${error.message}`);
@@ -3066,6 +3136,10 @@ async function getProjectDecomposeStatus(projectId) {
     reason: data.decompose_reason,
     attempts: data.decompose_attempts || 0,
     updatedAt: data.decompose_updated_at,
+    // Migration 101. deriveDecomposeState reads exactly ONE field out of this
+    // (`hb`) and ignores the rest; everything else here is for a human reading
+    // the row after a failure.
+    diag: data.decompose_diag || null,
   };
 }
 
