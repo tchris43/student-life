@@ -251,15 +251,34 @@ Checked against the working tree at `781b5d6`, same method as the original (file
 match plus targeted greps), plus the five oracle properties in
 [specs/oracles_v1.md](specs/oracles_v1.md).
 
-**Three of the nineteen closed. Fifteen open, one of them structural.**
+**Two of the nineteen closed, one half-closed. Fifteen open, one of them structural.**
 
 ### Closed
 
 | Row | What closed it |
 |---|---|
-| **S6** Scorer degrades silently | `score-clamp.test.js` D1/D1b assert the `_degraded` marker is present on a clamped score and **absent** on a clean one. The register's "no assertion found" was wrong. |
 | **M5** Spend cap sees only part of the spend | Migration 100 (`59d7095`) LEFT JOINs and counts a row naming the user directly; `spend-cap-attribution-contract.test.js` (09-08) pins the SQL. Re-measured: $0.5188 attributed, $0.0201 not. |
 | **C1** Consent read in 3 modules, asserted in none | `consent-boundary-contract.test.js` pins the JS write path (counter-example proven), and all three `consenting_*` views are now asserted to carry `consent_research IS TRUE`. Both halves. |
+
+### Half-closed — S6, corrected 2026-09-08 after a peer session pushed back
+
+The register row asked for an assertion on `score->'_degraded'` and said none existed.
+**One does**, and predates the register: `score-clamp.test.js` D1 asserts a clamped
+score persists the marker naming the field, D1b asserts a clean score carries no marker
+at all. The original `◐` came from a filename grep that could not see inside
+`score-clamp`.
+
+**But the row is about degrading *silently*, and that half is still open.** `_degraded`
+is written at `server.js:6800` and read by **nothing** — no query, no alert, no
+professor-facing or operator-facing surface. Grepped 2026-09-08: the only non-test
+matches in the repo are the four comment lines around the write itself. So a degraded
+score is now *recorded* and *pinned*, and still nobody would find out. The remaining
+work is a read, not a test.
+
+⚠ **Two different things share a name.** Register row **S6** (the scorer degrades
+without signalling) is NOT oracle **S-6** (two sessions of different quality must not
+score the same). S-6 is pinned by `score-meaningfulness.test.js`; S6 is the row above.
+Flagged by the session that built the register, after this re-audit conflated them.
 
 ### Still open
 
@@ -273,6 +292,7 @@ match plus targeted greps), plus the five oracle properties in
 | **L12** Anthropic outage user path | Unchanged. | Dry-run |
 | **L13** Supabase outage | Unchanged. | Dry-run |
 | **S1** Closed tab stays unscored | Oracle **T-4** still `violated`. The boot sweep is the only thing that reaches it. | Ruling, then code |
+| **S6** Scorer degrades silently | Half-closed. The marker is written and pinned; **nothing reads it**. | A read — query, alert, or operator surface |
 | **S9** No stopping rule for success | Unchanged. | Prompt work — Drive |
 | **P2** `shapeProfReport` dedupe | No dedupe assertion in any prof-report test. | Ruling #14, then code |
 | **A3** Admin route sweep | Nothing enumerates the route table. | → worktree `register-gap-tests` |
