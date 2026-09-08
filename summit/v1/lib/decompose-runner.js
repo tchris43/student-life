@@ -185,12 +185,8 @@ const HEARTBEAT_MS = 30 * 1000;
 // end to end and was never quiet for anything close to this — while cutting a genuinely
 // dead stream in a minute and a half instead of never.
 //
-// AUDIT — WORST-CASE WAIT IS NOT SETTLED HERE. 'model_timeout' is transient, so a
-// persistently stalling endpoint costs MAX_AUTO_ATTEMPTS x this plus the backoffs before
-// the learner is told anything: ~6 minutes. Far better than the unbounded hang it
-// replaces, but "how long may a learner wait before the carve gives up" is a product
-// decision with a cost side (every attempt is a fresh ~$0.45 Opus call) and it has not
-// been made. Surfaced for Taylor rather than pre-empted here.
+// WORST-CASE WAIT — settled 2026-09-08, see MAX_TIMEOUT_ATTEMPTS below. A stalling
+// endpoint no longer costs the full MAX_AUTO_ATTEMPTS; it stops after two.
 const MODEL_STREAM_IDLE_TIMEOUT_MS = 90 * 1000;
 
 // The SHORT window, used only for a row that has proven it comes from a heartbeating
@@ -200,19 +196,56 @@ const MODEL_STREAM_IDLE_TIMEOUT_MS = 90 * 1000;
 // for the longest legitimate silence. A heartbeat removes that ambiguity: a live run
 // now rewrites its row every HEARTBEAT_MS, so quiet for two minutes means dead.
 //
-// Sized at four missed beats, not one: a single failed status write is swallowed by
-// design (db.js never throws from setProjectDecomposeStatus), and one Supabase blip
-// must not be enough to declare a running $0.45 carve dead and let the learner start a
-// second one on top of it.
+// Sized at SIX missed beats, not one: a failed status write is swallowed by design
+// (db.js never throws from setProjectDecomposeStatus), so a Supabase write outage looks
+// from the outside exactly like a dead process — the run is fine, its evidence is not.
+// One blip must not be enough to declare a running $0.45 carve dead and let the learner
+// start a second one on top of it.
+//
+// Widened from four beats to six on 2026-09-08 (Taylor's call). Four covered a single
+// dropped write; six covers a ~2.5-minute write outage, which is the realistic shape of
+// the event — Supabase degradations last minutes, not seconds. The cost of being wrong
+// is asymmetric and that is what sizes this: reaping LATE costs a learner one extra
+// minute of spinner, while reaping EARLY costs a duplicate $0.45 Opus call charged to
+// their $10 monthly cap AND abandons a carve that was about to succeed. Three minutes
+// is still five times faster than the fifteen this replaces for the case it exists for.
 //
 // AUDIT: this is opt-in BY EVIDENCE, never by a version flag. A row with no `hb` keeps
 // STALE_RUNNING_MS — which covers every row written before migration 101 deployed, and
 // every row written by an older instance during a rolling deploy. A mixed fleet
 // therefore cannot false-reap: the worst case is the old 15-minute wait.
-const STALE_RUNNING_HEARTBEAT_MS = 4 * HEARTBEAT_MS;
+const STALE_RUNNING_HEARTBEAT_MS = 6 * HEARTBEAT_MS;
 
 // Total attempts the SERVER will make on its own: the initial run plus two retries.
 const MAX_AUTO_ATTEMPTS = 3;
+
+// ...except for a STALLED STREAM, which gets two attempts, not three (Taylor's call,
+// 2026-09-08 — this is the "how long may a learner wait" decision the idle timeout
+// deliberately left open).
+//
+// The retry ladder above is sized for a 429: a rate limit retried at 30s almost always
+// clears, so spending a third attempt on it is worth the money. A 'model_timeout' is a
+// different animal wearing the same 'transient' label. It means the stream OPENED and
+// then went silent for ninety seconds — the request was accepted and the generation
+// died mid-flight. Nothing about waiting 30 more seconds makes that likelier to work,
+// and the evidence for retrying it at all is much weaker than for a 429.
+//
+// The cost side is what decides it. Every attempt is a fresh ~$0.45 Opus call billed to
+// the learner's $10 monthly cap, and since #263 there is no mid-run persistence — a
+// retry restarts from chunk 0 and repays the whole thing. Three attempts against a
+// persistently stalling endpoint is ~$1.35 and ~6 minutes, which is 13% of a
+// subscriber's month spent proving a provider is down.
+//
+// So: stop at two, and hand the learner the retry button instead. Worst case becomes
+// ~$0.90 and ~3.5 minutes, and the third attempt still EXISTS — it is just the
+// learner's to spend deliberately rather than the server's to spend on their behalf.
+// MAX_TOTAL_ATTEMPTS still bounds what those presses can cost.
+//
+// AUDIT: this is keyed to the reason, not to the bucket. 'model_timeout' stays in the
+// transient bucket on purpose — it must keep presenting as failed_retryable so the
+// learner GETS that button. Widening this to the whole bucket would take 429 down to
+// two attempts too, which is the opposite of the 2026-08-11 ruling.
+const MAX_TIMEOUT_ATTEMPTS = 2;
 
 // Total attempts a PROJECT gets across every entry point, learner presses included
 // (shared-todo #273 residue, Taylor ruled 2026-08-17). MAX_AUTO_ATTEMPTS bounds ONE
@@ -900,6 +933,25 @@ async function runProjectDecomposeWithRetry({
       }
       return last;
     }
+    // A stalled stream gets fewer attempts than the rest of the transient bucket — see
+    // MAX_TIMEOUT_ATTEMPTS. Checked here rather than in bucketForReason so the reason
+    // stays transient and still presents to the learner as retryable.
+    if (last.reason === 'model_timeout' && attempt >= MAX_TIMEOUT_ATTEMPTS) {
+      logger.log(
+        `[decompose-runner] stopping after ${attempt} stalled streams project=${projectId} — `
+        + `remaining attempts are the learner's to spend`,
+      );
+      // The same trap the actionable/internal branch above lands on: suppressFailedStatus
+      // was true for this attempt because more attempts REMAINED, and we have just decided
+      // not to take them. Without this write the row stays 'running' until it ages into a
+      // false process_lost — the exact invisible failure this whole branch exists to end.
+      await writeStatus(
+        deps, projectId,
+        { status: 'failed', reason: last.reason, diag: diag.finish('failed') },
+        logger,
+      );
+      return last;
+    }
     if (attempt < maxAttempts) {
       const backoffMs = 30000 * attempt;   // 30s, then 60s
       logger.log(
@@ -1350,6 +1402,7 @@ module.exports = {
   MODEL_STREAM_IDLE_TIMEOUT_MS,
   createRunDiag,
   MAX_AUTO_ATTEMPTS,
+  MAX_TIMEOUT_ATTEMPTS, // a stalled stream stops early — 2026-09-08
   MAX_TOTAL_ATTEMPTS,   // #273 residue — the lifetime learner-retry spend ceiling
   DECOMPOSE_USER_MESSAGE,
   DEBOUNCE_MS,

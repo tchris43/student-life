@@ -30,6 +30,8 @@ const {
   STALE_RUNNING_HEARTBEAT_MS,
   HEARTBEAT_MS,
   MODEL_STREAM_IDLE_TIMEOUT_MS,
+  MAX_AUTO_ATTEMPTS,
+  MAX_TIMEOUT_ATTEMPTS,
 } = require('../../lib/decompose-runner.js');
 const masterSchema = require('../../lib/master-gameplan-schema.js');
 
@@ -278,11 +280,73 @@ test('a row with no heartbeat keeps the long window, so a mixed deploy cannot fa
   // into a perfectly healthy five-minute carve.
 });
 
-test('the short window is four heartbeats, not one — a swallowed write is survivable', () => {
-  assert.equal(STALE_RUNNING_HEARTBEAT_MS, 4 * HEARTBEAT_MS);
+test('the short window is six heartbeats, not one — a write outage is survivable', () => {
+  assert.equal(STALE_RUNNING_HEARTBEAT_MS, 6 * HEARTBEAT_MS);
   assert.ok(STALE_RUNNING_HEARTBEAT_MS < STALE_RUNNING_MS);
+  // Three minutes, not two: a Supabase write outage is indistinguishable from process
+  // loss out here (db.js swallows the failed write), and those outages last minutes.
+  assert.ok(STALE_RUNNING_HEARTBEAT_MS >= 3 * 60 * 1000,
+    'must cover a multi-minute write outage without reaping a live carve');
   // COUNTER-EXAMPLE: set it to 1 * HEARTBEAT_MS and one dropped status write — which
   // db.js swallows by design — declares a live $0.45 carve dead.
+});
+
+// ---------------------------------------------------------------------------
+// How long the learner waits, and what it costs them — MAX_TIMEOUT_ATTEMPTS.
+// ---------------------------------------------------------------------------
+
+test('a stalling endpoint costs two Opus calls, not three', async () => {
+  let calls = 0;
+  const { deps } = makeDeps({
+    model: () => { calls += 1; throw new Anthropic.APIUserAbortError({}); },
+  });
+
+  const r = await runProjectDecomposeWithRetry({
+    projectId: 'p1', userId: 'u1', deps, logger: silent, sleep: async () => {},
+  });
+
+  assert.equal(r.reason, 'model_timeout');
+  assert.equal(calls, MAX_TIMEOUT_ATTEMPTS,
+    'a stream that opened and died twice does not get a third ~$0.45 attempt');
+  assert.ok(MAX_TIMEOUT_ATTEMPTS < MAX_AUTO_ATTEMPTS, 'otherwise this whole branch is dead code');
+  // COUNTER-EXAMPLE: delete the MAX_TIMEOUT_ATTEMPTS branch in the retry loop and this
+  // reads 3 — ~$1.35 and ~6 minutes spent proving a provider is down, against a $10 cap.
+});
+
+test('giving up early still LANDS the failure — it does not leave the row running', async () => {
+  const { deps, writes } = makeDeps({
+    model: () => { throw new Anthropic.APIUserAbortError({}); },
+  });
+
+  await runProjectDecomposeWithRetry({
+    projectId: 'p1', userId: 'u1', deps, logger: silent, sleep: async () => {},
+  });
+  await settle();
+
+  const status = writes.filter((w) => w.status);
+  assert.equal(status[status.length - 1].status, 'failed');
+  assert.equal(status[status.length - 1].reason, 'model_timeout');
+  // COUNTER-EXAMPLE: `return last` without the writeStatus above. Attempt 2 ran with
+  // suppressFailedStatus true (attempts still remained when it started), so the row
+  // stays 'running' and the learner waits out the full stale window for a run that
+  // already gave up — the exact invisible failure of 2026-09-04, reintroduced.
+});
+
+test('a 429 still gets all three attempts — the cap is the reason, not the bucket', async () => {
+  let calls = 0;
+  const { deps } = makeDeps({
+    model: () => { calls += 1; throw new Error('overloaded_error'); },
+  });
+
+  await runProjectDecomposeWithRetry({
+    projectId: 'p1', userId: 'u1', deps, logger: silent, sleep: async () => {},
+  });
+
+  assert.equal(calls, MAX_AUTO_ATTEMPTS,
+    'the 2026-08-11 ruling: an ordinary transient failure is retried twice before the learner sees it');
+  // The negative case. COUNTER-EXAMPLE: implement the cap by moving 'model_timeout' into
+  // its own bucket, or by lowering MAX_AUTO_ATTEMPTS, and this drops to 2 — a rate limit
+  // that would have cleared on the third try now fails a paying learner's first carve.
 });
 
 // ---------------------------------------------------------------------------
