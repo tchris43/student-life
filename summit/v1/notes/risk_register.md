@@ -7,6 +7,17 @@ identical from outside.
 
 **What Taylor does with it.** Fill the `RANK` column. Everything else is already filled.
 
+> **STATUS 2026-09-08.** Ranked by Taylor 2026-09-04. Since then: **M5 and C1 are
+> CLOSED**, and **L2 and S1 are named as known gaps** in `tests/unit/oracle-gaps.test.js`
+> rather than merely tracked here. Twenty-two new contracts landed across
+> `spend-cap-attribution-contract`, `score-meaningfulness` and `consent-boundary-contract`,
+> each with its counter-example proven by running it. The properties behind all of this
+> live in [notes/specs/oracles_v1.md](specs/oracles_v1.md) — **read that first**: a row
+> here says what can break, a property there says what correct means.
+>
+> ⚠ **Two sessions have worked this register.** If a row looks untouched, check the file
+> date and `git log` before building against it.
+
 **Ranking scale** — likelihood × cost, one letter:
 
 | | Meaning |
@@ -32,7 +43,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | # | Failure mode | What the learner experiences | Silent? | Coverage | RANK |
 |---|---|---|---|---|---|
 | L1 | Upload succeeds but the carve fails, session blocked | Can't start; the gate holds them | Loud | ✅ `decompose-gate.test.js`, `decompose-reliability-contract.test.js` | **A** |
-| L2 | Carve fails ~1 in 3 on identical input and blames the learner | Told their material is bad when the system broke | Loud but misattributed | ◐ `decompose-runner.test.js` — flakiness itself untested | **A** |
+| L2 | Carve fails ~1 in 3 on identical input and blames the learner | Told their material is bad when the system broke | Loud but misattributed | ◐ **named as a known gap 2026-09-08** in `oracle-gaps.test.js` (oracles D-5) — still broken; needs a deterministic seam before it can be asserted at all | **A** |
 | L3 | Carve retries burn spend without a ceiling | Nothing; cost lands on us | Silent | ✅ `decompose-retry-ceiling.test.js` | **C** |
 | L4 | Large source silently truncated | Taught from a fraction of their material, never told | **Silent** | ◐ `source-truncate.test.js`, `decompose-split-*` — untested on a real large source | **A** |
 | L5 | Password-protected / blank / image-only PDF | Depends — may look like an empty source | Half-silent | ◐ `extract-text.test.js`, `ocr.test.js` | **B** |
@@ -51,7 +62,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 
 | # | Failure mode | What the learner experiences | Silent? | Coverage | RANK |
 |---|---|---|---|---|---|
-| S1 | Session finishes, tab closes, never gets scored | Finished and got nothing back | **Silent** | ◐ recovery fires only on `/result` poll — a closed tab stays unscored | **A** |
+| S1 | Session finishes, tab closes, never gets scored | Finished and got nothing back | **Silent** | ◐ **named as a known gap 2026-09-08** in `oracle-gaps.test.js` (oracles T-4) — recovery fires only on a `/result` poll. Fix pattern already exists: the stranded-decompose boot sweep | **A** |
 | S2 | Close detector arms too early | Session ends mid-lesson | Loud | ✅ `close-detector.test.js`, `close-net-gate.test.js`; rulings #8–11 | **A** |
 | S3 | Close detector never arms on a variant with no progress marker | Session never closes itself | Silent | ✅ `close-net-gate.test.js`; ruling #10 | **B** |
 | S4 | Failed turns inflate the exchange count, scoring a thin session | Gets a score built on two real answers | **Silent** | ✅ `probe-v2-db.test.js`, `probe-v2-failed-turn.test.js`; ruling #15 | **B** |
@@ -85,7 +96,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | M2 | Curriculum Designer runs before the paywall gate | ~$0.20/design spend on credit-less users | **Silent** | ✅ pinned, accepted — `design-credit-leak.test.js`; ruling #23 | **W** |
 | M3 | Stripe webhook double-credits or drops a purchase | Wrong balance | **Silent** | ✅ `stripe-webhook.test.js`, `subscription-period.test.js` | **A** |
 | M4 | Refund path contradicts the Terms | Chargeback exposure | Loud eventually | ✅ `stripe-refund-contract.test.js`; ruling #18 | **A** |
-| M5 | A subscriber's monthly spend exceeds $20 and nobody finds out | Margin inverts silently; nothing self-limits under a subscription | **Silent** | ⬜ **not measurable today** — see the M5 findings below. Threshold ruled 2026-09-04: **$20/subscriber/month**, alert not cap | **A** |
+| M5 | A subscriber's spend exceeds their cap and nobody finds out | Margin inverts silently; nothing self-limits under a subscription | **Silent** | ✅ **CLOSED 2026-09-08.** Cap is **$10/period** (ruled 2026-09-01, shipped `3f6e338`); `59d7095`/migration 100 made it count session-less spend; `spend-cap-attribution-contract.test.js` now pins the LEFT JOIN and both attribution paths. Re-measured: $0.5188 attributed vs $0.0201 not. See the M5 section below | **A ✅** |
 | M6 | OCR spend unbounded on a scanned upload | Cost spike | Silent | ✅ `ocr-spend.test.js` | **A** |
 
 ---
@@ -105,7 +116,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 
 | # | Failure mode | What happens | Silent? | Coverage | RANK |
 |---|---|---|---|---|---|
-| C1 | Non-consenting learner's data reaches the research view | Consent boundary crossed, unrecoverable | **Silent** | ◐→✅ **2026-09-08:** `consent-boundary-contract.test.js` now pins the JavaScript half (6 contracts, counter-example proven). The Postgres half — the `consenting_*` views filtering on the flag — is still unpinned and unreachable from a unit test | **A** |
+| C1 | Non-consenting learner's data reaches the research view | Consent boundary crossed, unrecoverable | **Silent** | ✅ **CLOSED 2026-09-08.** `consent-boundary-contract.test.js` — 10 contracts: the `setConsent` write path (6) and all three `consenting_*` views filtering on `consent_research`, joined live not snapshotted (4). Counter-examples proven for both halves. Residual: nothing proves the DEPLOYED db matches the migrations | **A ✅** |
 | C2 | Account deletion misses a table | Data survives a deletion request | **Silent** | ✅ `account-deletion-db.test.js`; ruling #16 — 26 tables from a name-keyed list | **A** |
 | C3 | A newly added table isn't added to the deletion list | Same as C2, arrives later | **Silent** | ⬜ no drift check on the table list | **A** |
 | C4 | Learner's verbatim quote crosses into a professor view | Consent breach | **Silent** | ✅ `class-misconceptions.spec.js`; ruling #14 | **A** |
@@ -140,12 +151,12 @@ becomes work where the row is `◐` or `⬜`.** That subset is the real list:
 | L12 | Anthropic outage — user path untested | Failure-mode dry-run |
 | L13 | Supabase outage — nothing found | Failure-mode dry-run |
 | S1 | Closed tab stays unscored | Design decision, then code |
-| S6 | Scorer degrades silently, no assertion | Assert on `score->'_degraded'` |
+| S6 | Scorer degrades silently, no assertion | Assert on `score->'_degraded'` — **still open.** NOT the same as oracle S-6 (score meaningfulness), which IS now pinned by `score-meaningfulness.test.js`. Two different things with confusingly similar names |
 | S9 | No stopping rule for success | Prompt work — Drive tier |
 | P2 | `shapeProfReport` dedupe still open | Apply ruling #14 |
-| M5 | Nothing joins spend to subscription price | New — see below |
+| ~~M5~~ | ~~Nothing joins spend to subscription price~~ | ✅ **DONE** — migration 100 + `spend-cap-attribution-contract.test.js` |
 | A3 | No sweep asserting every `/api/admin/*` is gated | One contract test over the route table |
-| C1 | `consent_research` read in 3 modules, asserted in none | Contract test on the privacy boundary |
+| ~~C1~~ | ~~`consent_research` read in 3 modules, asserted in none~~ | ✅ **DONE** — `consent-boundary-contract.test.js`, 10 contracts |
 | C3 | Deletion table list has no drift check | Schema-diff test |
 | X1 | Agent-check drift — recurred 3× | Awaiting a ruling, not code |
 | X2 | Nothing enforces replay evidence on a prompt edit | Process or a gate hook |
