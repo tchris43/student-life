@@ -234,6 +234,58 @@ flagged; **not acted on**.
 
 ---
 
+## RE-AUDIT 2026-09-08 — the 19 gaps, four days on
+
+Checked against the working tree at `781b5d6`, same method as the original (filename
+match plus targeted greps), plus the five oracle properties in
+[specs/oracles_v1.md](specs/oracles_v1.md).
+
+**Three of the nineteen closed. Fifteen open, one of them structural.**
+
+### Closed
+
+| Row | What closed it |
+|---|---|
+| **S6** Scorer degrades silently | `score-clamp.test.js` D1/D1b assert the `_degraded` marker is present on a clamped score and **absent** on a clean one. The register's "no assertion found" was wrong. |
+| **M5** Spend cap sees only part of the spend | Migration 100 (`59d7095`) LEFT JOINs and counts a row naming the user directly; `spend-cap-attribution-contract.test.js` (09-08) pins the SQL. Re-measured: $0.5188 attributed, $0.0201 not. |
+| **C1** Consent read in 3 modules, asserted in none | `consent-boundary-contract.test.js` pins the JS write path (counter-example proven), and all three `consenting_*` views are now asserted to carry `consent_research IS TRUE`. Both halves. |
+
+### Still open
+
+| Row | Status today | Shape |
+|---|---|---|
+| **L2** Carve flakiness | Reduced, not closed. `decompose-reliability-contract.test.js` pins the *bucketing* so a transient failure retries instead of blaming the learner. The flakiness itself (oracle **D-5**) is still `violated`. | Characterization |
+| **L4** Large source | No Isaiah 36–66 smoke run in `qa-reports/`. | One real run |
+| **L6** Upload hardening | The 10MB limit exists (`server.js:735`); nothing tests it, and type is decided by **filename extension** (`server.js:10756`). | → worktree `upload-hardening` |
+| **L7** Prompt injection | Nothing. | → worktree `upload-hardening` (characterize only) |
+| **L11** SSE death mid-answer | Unchanged. | Dry-run |
+| **L12** Anthropic outage user path | Unchanged. | Dry-run |
+| **L13** Supabase outage | Unchanged. | Dry-run |
+| **S1** Closed tab stays unscored | Oracle **T-4** still `violated`. The boot sweep is the only thing that reaches it. | Ruling, then code |
+| **S9** No stopping rule for success | Unchanged. | Prompt work — Drive |
+| **P2** `shapeProfReport` dedupe | No dedupe assertion in any prof-report test. | Ruling #14, then code |
+| **A3** Admin route sweep | Nothing enumerates the route table. | → worktree `register-gap-tests` |
+| **C3** Deletion-list drift | Nothing. | → worktree `register-gap-tests` |
+| **X1** Agent-check drift | Awaiting a ruling, not code. Recurred 3×. | Ruling |
+| **X2** Replay evidence on a prompt edit | Nothing enforces it. | Process or a gate hook |
+| **X5** GRANT lint | Nothing. | → worktree `register-gap-tests` |
+| **X4** Implicit consumers | Structural — cannot be fully closed. | — |
+
+### One new violation, found by writing the oracles down
+
+**C-2** — `lib/fluency-drill.js:685` defaults `consent` to `false` and does not source
+it from `profiles.consent_research`. The default is the safe direction so nothing is
+leaking, but a second surface is now deciding consent for itself, which is exactly how
+C-1 stops being true. Not yet a register row; it belongs under §6.
+
+### What the re-audit does NOT change
+
+Nothing here touches the two facts that sit outside the register: **no human has
+watched a live scan end to end**, and the BYU CES SOC assessment plus the BYU → LLC
+software assignment are both open and not Summit's to close.
+
+---
+
 ## How this register was built
 
 Worth stating, because the method sets the trust level of every row.
