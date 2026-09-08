@@ -119,6 +119,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | C1 | Non-consenting learner's data reaches the research view | Consent boundary crossed, unrecoverable | **Silent** | ✅ **CLOSED 2026-09-08.** `consent-boundary-contract.test.js` — 10 contracts: the `setConsent` write path (6) and all three `consenting_*` views filtering on `consent_research`, joined live not snapshotted (4). Counter-examples proven for both halves. Residual: nothing proves the DEPLOYED db matches the migrations | **A ✅** |
 | C2 | Account deletion misses a table | Data survives a deletion request | **Silent** | ✅ `account-deletion-db.test.js`; ruling #16 — 26 tables from a name-keyed list | **A** |
 | C3 | A newly added table isn't added to the deletion list | Same as C2, arrives later | **Silent** | ⬜ no drift check on the table list | **A** |
+| C5 | A surface writes a consent flag from a local default instead of the account column | Their consent answer is not what gets recorded | **Silent** | ✅ `fluency-drill.test.js` — four behavioral tests, fails closed on a read error; ruling #39 | **A** |
 | C4 | Learner's verbatim quote crosses into a professor view | Consent breach | **Silent** | ✅ `class-misconceptions.spec.js`; ruling #14 | **A** |
 
 ---
@@ -302,12 +303,21 @@ Flagged by the session that built the register, after this re-audit conflated th
 | **X5** GRANT lint | Nothing. | → worktree `register-gap-tests` |
 | **X4** Implicit consumers | Structural — cannot be fully closed. | — |
 
-### One new violation, found by writing the oracles down
+### One new violation, found by writing the oracles down — and CLOSED the same day
 
-**C-2** — `lib/fluency-drill.js:685` defaults `consent` to `false` and does not source
-it from `profiles.consent_research`. The default is the safe direction so nothing is
-leaking, but a second surface is now deciding consent for itself, which is exactly how
-C-1 stops being true. Not yet a register row; it belongs under §6.
+**C-2** — `lib/fluency-drill.js` defaulted `consent` to `false` instead of sourcing it
+from `profiles.consent_research`. The default was the safe direction so nothing leaked,
+but a second surface was deciding consent for itself, which is exactly how C-1 stops
+being true.
+
+✅ **Fixed 2026-09-08.** Taylor ruled the drill reads the real column (rulings ledger
+**#39**, carrying the generalized rule: *a hardcoded consent value is a bug even when
+the hardcoded value is the safe one*). The handler now reads the profile before opening
+SSE and still fails closed on a read error. Four behavioral tests in
+`fluency-drill.test.js` pin it; the counter-example was run. **Forward-only** — drill
+rows written before today keep `consent = false` and were not backfilled.
+
+Now a row under §6, coverage `✅`.
 
 ### What the re-audit does NOT change
 

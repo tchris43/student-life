@@ -84,30 +84,20 @@ test('a session that finished is scored even if the learner never returns',
   });
 
 // ---------------------------------------------------------------------------
-// GAP 3 — oracles C-2/C-1 · risk register C1
+// GAP 3 — CLOSED 2026-09-08. Moved out, per this file's own rule.
 //
-// Moved here 2026-09-08 from consent-boundary-contract.test.js so every known gap is
-// findable in one place.
+// oracles C-2/C-1 · risk register C1 — the fluency drill decided consent for itself,
+// passing a hardcoded `false` rather than reading profiles.consent_research. Taylor
+// ruled 2026-09-08 that it reads the real column (rulings ledger #39).
 //
-// THE PROPERTY: research consent is per account, and there is exactly ONE source of
-// truth — profiles.consent_research.
+// The test that guards it now lives beside the code, in
+// tests/unit/fluency-drill.test.js — four behavioral assertions driving the real
+// handler: consenting, non-consenting, a failed read (fails closed), and a missing
+// profile row. Counter-example proven by restoring the literal and watching the
+// consenting case go red.
 //
-// WHAT HAPPENS INSTEAD: lib/fluency-drill.js:685 takes `consent` from its own caller
-// and does not read the account flag, the way lib/probe-chat.js does (Taylor's ruling,
-// 2026-06-04). Its own AUDIT comment calls this a follow-up.
-//
-// THE DEFAULT IS SAFE — it is false, so nothing leaks today, and this gap is listed
-// third rather than first for exactly that reason. What is violated is the
-// single-source-of-truth property: a second surface now decides consent for itself,
-// and the next person to wire a caller through can set it true without ever consulting
-// the account flag. That is how a safe default becomes a breach without anyone
-// deciding to change a privacy rule.
-//
-// TO UN-SKIP: have fluency-drill source profiles.consent_research. This test should
-// then pass unchanged.
+// Deliberately behavioral rather than a grep over the lib file: the precedent is
+// generation-failures.test.js, which stayed green for weeks while the instrument it
+// guarded was dead, because it asserted the CALL existed and the call was never the
+// problem.
 // ---------------------------------------------------------------------------
-test('fluency drill sources consent from the account flag, not its caller',
-  { skip: 'KNOWN GAP (oracles C-2, register C1) — lib/fluency-drill.js:685 takes consent from its caller. Safe default (false), but a second source of truth. Un-skip when it reads profiles.consent_research.' },
-  () => {
-    assert.fail('placeholder — see the comment block above');
-  });

@@ -682,7 +682,10 @@ function persistDrillExchange(deps, { sessionId, messages, fullResponse, systemP
     deps.db.recordChatExchange({
       sessionId,
       testerName: null,
-      consent: !!consent, // AUDIT: v1 defaults false; source from profiles.consent_research like probe (follow-up).
+      // AUDIT: sourced from profiles.consent_research by the handler (2026-09-08).
+      // The `!!` stays load-bearing: a caller that omits `consent` entirely must
+      // land on false, not undefined, or the column records a non-answer as consent.
+      consent: !!consent,
       userContent,
       assistantContent: fullResponse || '',
       systemPromptChars,
@@ -807,6 +810,29 @@ async function handleFluencyDrill(req, res, deps) {
     return res.status(409).json({ error: 'empty_scope' });
   }
 
+  // -- Resolve research consent BEFORE opening SSE (Taylor ruled 2026-09-08) --
+  // The per-row consent flag on a persisted drill exchange is the PER-ACCOUNT
+  // research consent, `profiles.consent_research`, exactly as probe-chat.js:583
+  // and curriculum-designer.js:996 already read it. Until now this file passed a
+  // hardcoded `false`, which is the SAFE direction but makes the drill a second
+  // surface deciding consent for itself — oracle C-2, and the mechanism by which
+  // C-1 ("exactly one source of truth") stops being true.
+  //
+  // AUDIT: fails CLOSED. A read error leaves `false`, so a database wobble
+  // under-collects rather than over-collecting. The asymmetry is deliberate: an
+  // over-collected row is an unrecoverable consent breach, an under-collected one
+  // is a lost research row. Never invert this to default true.
+  //
+  // Placed after the empty-scope 409 so a refused drill never pays for the read,
+  // and before openSse so a failure is still a clean JSON error path.
+  let consentResearch = false;
+  try {
+    const prof = await deps.db.getProfile(req.user_id);
+    consentResearch = !!(prof && prof.consentResearch);
+  } catch (err) {
+    console.error(`[fluency-drill] consent read failed session=${sessionId}:`, err.message);
+  }
+
   // -- mint the drill's own session row BEFORE persist (todo #134). The drill
   // sessionId is client-minted and has no pre-created stub; without this row the
   // transcript INSERT fails the sessions FK (user_id NOT NULL) and is silently
@@ -850,14 +876,14 @@ async function handleFluencyDrill(req, res, deps) {
         sessionId, learnerText, queue: detQueue, escalation,
       });
       persistDrillExchange(deps, {
-        sessionId, messages, fullResponse, systemPromptChars: 0, consent: false,
+        sessionId, messages, fullResponse, systemPromptChars: 0, consent: consentResearch,
       });
       return undefined;
     }
 
     const fullResponse = await runDrill(deps, res, { sessionId, systemPrompt, messages, nodeIndex });
     persistDrillExchange(deps, {
-      sessionId, messages, fullResponse, systemPromptChars: systemPrompt.length, consent: false,
+      sessionId, messages, fullResponse, systemPromptChars: systemPrompt.length, consent: consentResearch,
     });
     writeSse(res, { type: 'done' });
   } catch (err) {

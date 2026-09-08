@@ -749,3 +749,90 @@ test('#267: nothing-built still says run a session first', async () => {
   assert.equal(emptyReason, 'nothing_built');
   assert.match(contextText, /run a Summit session first/);
 });
+
+// =================================================================
+// Research consent — oracle C-2, risk-register row C1
+// =================================================================
+// THE PROPERTY (oracles_v1.md C-1): research consent is per account and there is
+// exactly ONE source of truth, `profiles.consent_research`. Any surface deciding
+// what may be studied reads that column and not a local flag.
+//
+// WHAT WAS WRONG. This file passed a hardcoded `consent: false` into
+// persistDrillExchange, with its own AUDIT calling it a follow-up. Nothing leaked
+// — false is the safe direction — but the drill had become a SECOND surface
+// deciding consent for itself, which is precisely how C-1 stops being true. It was
+// the only violated property of the five with no test of any kind.
+//
+// Taylor ruled 2026-09-08: read the real column. These three tests are what stop
+// it drifting back.
+//
+// WHY THESE ARE BEHAVIORAL AND NOT A GREP. The nearest precedent in this repo is
+// generation-failures.test.js, which stayed green for weeks while the instrument
+// it guarded was dead — because it grepped the lib files for the CALL, and the
+// call was never the problem. So these drive the real handler through the real
+// fake-deps harness and assert on what reaches recordChatExchange.
+
+// A ctxDb with the three members persistDrillExchange actually needs. Without
+// isEnabled the persist returns early and every assertion below passes vacuously.
+function consentDb({ profile, profileThrows = false } = {}) {
+  const dbm = ctxDb({
+    nodes: [{
+      id: 'n1', nodeKey: 'k1', parentNodeKey: 'u1', type: 'leaf',
+      isThin: false, isPartial: false, canonicalText: 'the banked kernel',
+    }],
+    traces: { n1: { reasoningTrace: 'built it' } },
+  });
+  dbm.isEnabled = () => true;
+  dbm.getProfile = async () => {
+    if (profileThrows) throw new Error('profiles read failed');
+    return profile;
+  };
+  dbm.recordChatExchange = (row) => { dbm.seen.exchange = row; };
+  return dbm;
+}
+
+async function drillOnce(dbm) {
+  process.env[FLAG] = '1';
+  await handleFluencyDrill(
+    { body: { messages: [{ role: 'user', content: 'hi' }], sessionId: 's', scope: { projectId: 'p' } }, user_id: 'u' },
+    fakeRes(),
+    baseDeps(dbm),
+  );
+  return dbm.seen.exchange;
+}
+
+// CE: restoring the literal `consent: false` at the persist call site — the exact
+// edit that would silently re-open the gap — makes this go red and the next two
+// stay green, which is why the consenting case is asserted first.
+test('a consenting learner\'s drill exchange is recorded as consenting', async () => {
+  const dbm = consentDb({ profile: { consentResearch: true } });
+  const row = await drillOnce(dbm);
+  assert.ok(row, 'the exchange was persisted at all');
+  assert.equal(row.consent, true);
+});
+
+// CE: coercing with a truthy check on the profile object rather than on the flag
+// (`!!prof`) → every learner with a profile row reads as consenting.
+test('a non-consenting learner is recorded as non-consenting', async () => {
+  const dbm = consentDb({ profile: { consentResearch: false } });
+  assert.equal((await drillOnce(dbm)).consent, false);
+});
+
+// CE: removing the try/catch, or defaulting the variable to true, turns a database
+// wobble into an over-collection. The asymmetry is deliberate and load-bearing: an
+// over-collected row is an unrecoverable consent breach, an under-collected one is
+// a lost research row. This is oracle C-2 stated as a test.
+test('a failed consent read defaults to NOT consented, and the drill still runs', async () => {
+  const dbm = consentDb({ profileThrows: true });
+  const row = await drillOnce(dbm);
+  assert.equal(row.consent, false, 'fails closed');
+  assert.ok(row.assistantContent !== undefined, 'and the learner still got their drill');
+});
+
+// CE: a profile row that simply does not exist (a first-run account) must land on
+// false, not undefined — undefined would record a non-answer as consent once the
+// column is written.
+test('a missing profile row is not consent', async () => {
+  const dbm = consentDb({ profile: null });
+  assert.equal((await drillOnce(dbm)).consent, false);
+});

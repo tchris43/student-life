@@ -164,11 +164,20 @@ the value is coerced to a real boolean, `consent_seen_at` stamps once, and a fai
 aborts rather than writing on a guess. Counter-example proven by dropping the
 `!== undefined` guard in `db.js` — exactly one test went red.
 
-⚠ **C-2 · A surface that cannot read consent must default to NOT consented.**
-`lib/fluency-drill.js:685` defaults `consent` to `false` and does **not** source it from
-`profiles.consent_research` — its own AUDIT calls this a follow-up. The default is the
-safe direction, so nothing is leaking; but a second surface is now deciding consent for
-itself, which is exactly how C-1 stops being true. — `violated` (safely)
+**C-2 · A surface that cannot read consent must default to NOT consented.**
+✅ **FIXED 2026-09-08** (Taylor's ruling, rulings ledger **#39**). `lib/fluency-drill.js`
+now reads `profiles.consent_research` before opening SSE, mirroring `probe-chat.js:583`,
+and still fails CLOSED on a read error. Pinned by four behavioral tests in
+`fluency-drill.test.js` driving the real handler — consenting, non-consenting, failed
+read, and a missing profile row; counter-example proven by restoring the literal.
+The generalized rule from #39: **a hardcoded consent value is a bug even when the
+hardcoded value is the safe one.** — `held`
+
+⚠ **Forward-only, and worth knowing:** drill exchanges persisted before 2026-09-08 all
+carry `consent = false` and were not backfilled. A consenting learner's older drill
+transcripts stay outside research reach. That is the safe direction and matches how
+`student_share_level` was handled, but it means drill data has a visible before/after
+line in it.
 
 **C-3 · Consent is a gate on what is *read*, never a filter applied afterward.**
 A non-consenting learner's data must not reach a research query at all. Filtering
@@ -210,10 +219,15 @@ Two honest limits on the property, neither of which changes the ruling:
 
 ## What this exercise found
 
-**Five properties do not currently hold**, all of them already register rows: **S-6**
-(nothing checks that a score is meaningful), **D-5** (identical input, different carve),
-**P-6** (the cap sees 22% of spend), **T-4** (a closed tab stays unscored), and **C-2**
-(a second surface deciding consent for itself).
+**Five properties did not hold when this was drafted**, all of them already register
+rows: **S-6** (nothing checks that a score is meaningful), **D-5** (identical input,
+different carve), **P-6** (the cap sees 22% of spend), **T-4** (a closed tab stays
+unscored), and **C-2** (a second surface deciding consent for itself).
+
+**Three of the five are now closed** — S-6 pinned by `score-meaningfulness.test.js`,
+P-6 fixed by migration 100 and pinned by `spend-cap-attribution-contract.test.js`, and
+C-2 fixed by Taylor's ruling #39 on 2026-09-08. **D-5 and T-4 remain**, and both are
+named out loud in `tests/unit/oracle-gaps.test.js` so every run reports them.
 
 **C-5 came back clean.** It was the one candidate for a promise the code does not keep,
 and checking it found the reverse: the system already does what a learner would assume,
