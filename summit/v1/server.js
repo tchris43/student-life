@@ -40,6 +40,14 @@ const ocr = require('./lib/ocr.js');   // page selection + scanned-source OCR (m
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const misconceptionCards = require('./lib/misconception-cards.js');
 const conceptTagger = require('./lib/concept-tagger.js');
+// 2026-08-31: the professor's carve had no failure record — see runDecomposeJob.
+const { recordGenerationFailure, PHASE } = require('./lib/generation-failures.js');
+const probeClassFraming = require('./lib/probe-class-framing.js');
+const probeCarve = require('./lib/probe-carve.js');   // #344 -- Scott's Probe Decomposer
+const probeDesignSession = require('./lib/probe-design-session.js');
+const probeDesignChat = require('./lib/probe-design-chat.js');
+const probeDesignPlan = require('./lib/probe-design-plan.js');
+const probeLegacyView = require('./lib/probe-legacy-view.js');
 const transferClose = require('./lib/transfer-close.js');
 const transferRead = require('./lib/transfer-read.js');
 const probeOnProject = require('./lib/probe-on-project.js');
@@ -505,6 +513,16 @@ const VALID_AGENTS = new Set([
   // that no run will ever use. Wire it through getDraftPromptForAgent if Scott needs to
   // test Mode 2 before publishing.
   'agent_master_architect_mode2', // Curriculum Designer — Architect Mode 2 (episode authoring)
+  // Added 2026-09-01 (#344) — the PRE-PROBE DESIGN SESSION. Scott's three prompts give
+  // a professor publishing a probe the same experience a learner gets before a project:
+  // a silent carve, a short design conversation, a compiled plan he confirms.
+  // Registering the keys FIRST is item 1 of his ten, and it is the item that has bitten
+  // twice already (agent_leaf_triage, agent3_project): without it the prompt cannot be
+  // published or edited from the admin panel at all, so Scott authors a file the system
+  // has no way to reach.
+  'agent_probe_decomposer', // Probe carve on the decompose_source contract (+ per-node seed, depth_target)
+  'agent_probe_intake',     // Professor-facing: the door (mode) and the budget
+  'agent_probe_architect',  // Compiles propose_scan; display → confirm → publish
 ]);
 
 function livePromptPath(agent) { return path.join(__dirname, 'prompts', `${agent}.md`); }
@@ -1306,7 +1324,22 @@ function getEndLoopTool() {
 // rather than a stream. Different from callModel because (a) the response
 // shape is a tool_use block, not a text stream, (b) the consumer parses
 // `input` rather than forwarding tokens to the browser via SSE.
-async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
+async function callModelWithTool(systemPrompt, messages, toolOrTools, options = {}) {
+  // ONE TOOL OR SEVERAL (2026-09-08). Every caller before this passed a single tool
+  // object and got it FORCED via tool_choice, which is right when there is exactly one
+  // legal answer. The scoped re-carve is the first call with TWO legal answers: emit
+  // the addition, or report that the source does not contain it. Forcing
+  // decompose_source there would make refusal impossible to express — the schema
+  // requires a non-empty decomposition — so "not in your material" could only come
+  // back as an invented node, which is the precise failure the refusal exists to stop.
+  //
+  // PROVABLY INERT for the existing call sites: an object still becomes [tool] with
+  // tool_choice forced to its name, byte-identical to before. An ARRAY switches to
+  // tool_choice {type:'any'} — still obliged to call SOMETHING, just free to pick
+  // which. `tool` below stays bound to the FIRST entry so every mock branch and the
+  // usage-row endpoint fallback keep working unchanged.
+  const toolList = Array.isArray(toolOrTools) ? toolOrTools : [toolOrTools];
+  const tool = toolList[0];
   // TODO(phase2b-cleanup): DELETE these two FORCE_* env-var branches once the
   // mock-mode scenario extension lands. Temporary smoke-test helpers for
   // verifying the refund branches in /api/chat's end_intake decrement hook.
@@ -1643,8 +1676,11 @@ async function callModelWithTool(systemPrompt, messages, tool, options = {}) {
       },
     ],
     messages,
-    tools: [tool],
-    tool_choice: { type: 'tool', name: tool.name },
+    tools: toolList,
+    // Forced to the single tool when there is one; 'any' when the caller offered a
+    // choice. Never 'auto': every caller here needs structured output, and 'auto'
+    // lets the model answer in prose that no downstream parser reads.
+    tool_choice: toolList.length === 1 ? { type: 'tool', name: tool.name } : { type: 'any' },
   };
 
   // AUDIT: thinking + output_config pass-through (2026-08-13). callModel has carried
@@ -2647,6 +2683,32 @@ function shouldRunCloseNet({
 // Deps bundle for the Curriculum Designer handler (Master Builder Phase 1).
 // The tool input_schema is the locked master_gameplan contract; validateMaster
 // is the shape + dependency-completeness gate.
+// #344 — the probe design session's deps. Deliberately SMALLER than the project
+// designer's: no credit gate, no schema validators threaded through (the probe ones
+// live in lib and are imported there), no decompose-split machinery. The handler
+// owns a plain two-phase loop and needs exactly this much.
+function buildProbeDesignDeps(req) {
+  return {
+    db,
+    isValidSessionId,
+    callModel,
+    // The SCOPED RE-CARVE needs a forced-tool, non-streaming call to the Decomposer —
+    // a different shape from the streamed conversational turns above, and the same
+    // wrapper the at-creation carve uses. Injected rather than imported inside the
+    // handler so a test can drive the whole re-carve path without a live model.
+    callModelWithTool,
+    runScopedRecarve: probeCarve.runScopedRecarve,
+    // Draft-aware, same as every other prompt loader here: Scott can dev-draft the
+    // Intake and the Architect and test them before publishing, which is the whole
+    // point of registering the keys in VALID_AGENTS (item 1).
+    loadPrompt: (agent) => {
+      const draft = req ? getDraftPromptForAgent(req, agent) : null;
+      if (draft) return draft;
+      try { return fs.readFileSync(livePromptPath(agent), 'utf8'); } catch (_) { return null; }
+    },
+  };
+}
+
 function buildDesignerDeps(req) {
   return {
     db,
@@ -2780,7 +2842,18 @@ app.post('/api/chat', async (req, res) => {
       + `roles=${messages.slice(0, 4).map((m) => (m && m.role) || '?').join(',')}`);
     return res.status(400).json({ error: code, message });
   };
-  if (messages.length > 0 && messages[0].role !== 'user') {
+  // #344: THE PROBE DESIGN SESSION IS MODEL-FIRST, and that is not a bug to fix on
+  // the client. The Intake OPENS the conversation — it is handed the carve's counts
+  // and asks the professor what kind of check he wants — so his transcript legitimately
+  // begins with an assistant turn. Every other flow on this endpoint is learner-first,
+  // which is what this rule protects.
+  //
+  // Discriminated the same way the dispatch below is: a material and no project. That
+  // keeps ONE definition of "this is a probe design request" rather than two that can
+  // drift. The rest of the sequence rules (no two same-role turns in a row) still
+  // apply — only the FIRST-ROLE rule is lifted.
+  const isProbeDesignRequest = !!(req.body && req.body.materialId && !req.body.projectId);
+  if (!isProbeDesignRequest && messages.length > 0 && messages[0].role !== 'user') {
     return rejectSequence('first_message_not_user', 'First message must be from user');
   }
   for (let i = 1; i < messages.length; i++) {
@@ -2873,6 +2946,33 @@ app.post('/api/chat', async (req, res) => {
       // POST /api/probe/v2/start (the entry gate), so it's never a first turn here.
       if (existingSessionMeta && probeV2.PROBE_V2_PHASES.has(existingSessionMeta.phase)) {
         return probeV2.handleProbeV2Chat(req, res, buildProberDeps(req));
+      }
+      // #344: a PROBE DESIGN session routes on phase, like every branch above it.
+      // Placed before the Curriculum Designer branch because the two phase sets are
+      // disjoint and the probe one is cheaper to test; order is not load-bearing.
+      // The session is minted by this handler's own first turn, so there is no
+      // separate entry gate to keep in step.
+      // A RESUMED probe design session routes on phase, like every branch above it.
+      if (existingSessionMeta && probeDesignSession.DESIGN_PHASES.has(existingSessionMeta.phase)) {
+        return probeDesignChat.handleProbeDesignChat(req, res, buildProbeDesignDeps(req));
+      }
+      // ...and its FIRST turn routes on the body, because there is no session yet to
+      // route on. The handler mints it.
+      //
+      // THIS LINE IS THE BUG THIS BLOCK EXISTS TO FIX (2026-09-01). The phase guard
+      // above was the whole dispatch, and its own comment claimed "the session is
+      // minted by this handler's own first turn" — which the guard made impossible.
+      // A first turn fell straight past it into the project first-turn block below,
+      // which has no projectId to work with on a probe, and reached Anthropic with an
+      // empty message array: 400 "messages: at least one message is required". The
+      // comment and the code contradicted each other and both read fine.
+      //
+      // Discriminated on materialId WITHOUT projectId: a probe design session is the
+      // only first turn on this endpoint that carries a material and no project. The
+      // learner probe mints its session at /api/probe/v2/start, so it is never a
+      // first turn here.
+      if (isFirstTurn && req.body && req.body.materialId && !req.body.projectId) {
+        return probeDesignChat.handleProbeDesignChat(req, res, buildProbeDesignDeps(req));
       }
       // Curriculum Designer (Master Builder Phase 1): a resumed design session
       // routes to the design handler purely on phase (like the probe branches).
@@ -10364,26 +10464,93 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
   // professor to review, so 'ready' would strand the probe unpublished. Course
   // templates leave this false and stop at 'ready' for the prof to review+publish.
   const autoPublish = !!opts.autoPublish;
+  // COLLABORATOR SEAM (2026-08-31). This job's whole job is to survive failure
+  // gracefully, and until now none of that behavior was reachable from a test
+  // without booting a server and breaking Anthropic — so the failure paths were the
+  // least-covered code on the professor's side of the product. Defaults to the real
+  // modules; production call sites pass nothing and are unchanged.
+  const io = opts.io || { db, probeV2, conceptTagger, probeCarve };
   // draftsOptedIn is captured by the CALLER at fire time (browserOptedIntoDrafts(req)),
   // because this job outlives the request. Absent → false → published prompt.
-  const deps = buildDecomposerDeps(opts.assessmentFormat, !!opts.draftsOptedIn);
+  const deps = opts.decomposerDeps
+    || {
+      ...buildDecomposerDeps(opts.assessmentFormat, !!opts.draftsOptedIn),
+      // Blocker #4: the professor's framing, ALREADY RENDERED by the route
+      // (lib/probe-class-framing.js owns the allowlist and the header). Absent on
+      // the first, blind carve and on every material nobody framed — which is what
+      // keeps an unconfigured carve byte-identical to today's.
+      classFraming: opts.classFraming || null,
+    };
+  // What recordGenerationFailure needs, and the reason it was never called here:
+  // buildDecomposerDeps carries the model plumbing, not the database.
+  const failureDeps = { db: io.db };
+  const decomposerModel = process.env.DECOMPOSER_MODEL || null;
   let payload = null;
   let lastErr = null;
   const startedAt = Date.now();
   try {
     for (let attempt = 1; attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
       decomposeProgress.set(materialId, { attempt, startedAt });
-      try { payload = await probeV2.runDecomposer(sourceMaterial, deps); break; }
+      try {
+        // #344 item 2: Scott's Probe Decomposer, on the shared decompose_source
+        // contract. It DECLINES rather than throws -- disabled by the kill switch,
+        // prompt not published, model refused the tool, output truncated, or the
+        // carve failed probe validation -- and every decline falls through to the
+        // old carve below. A professor whose material will not decompose is a dead
+        // pilot surface; "the new path was not ready" must never be the reason.
+        // The guard is not defensive padding: `io` is an injection point, and a
+        // caller that supplies a partial one must get the LEGACY carve rather than a
+        // TypeError inside a background job whose whole contract is that it never
+        // throws into its caller.
+        const probeAttempt = (opts.probeDesignSession === false || !io.probeCarve)
+          ? { ok: false, reason: 'not_a_probe' }
+          : await io.probeCarve.runProbeCarve(sourceMaterial, {
+            callModelWithTool,
+            draft: opts.draftProbeDecomposer || null,
+            classFraming: opts.classFraming || null,
+            // console, not a `logger` binding: runDecomposeJob logs to console
+            // throughout and there is no logger in this scope. Passing an undefined
+            // one turned every carve into a ReferenceError caught by the retry loop,
+            // which then recorded three identical failures and fell through to a
+            // dead material -- caught by the fallback tests, not by code review.
+            logger: console,
+          });
+        if (probeAttempt.ok) { payload = probeAttempt.payload; break; }
+        if (probeAttempt.reason !== 'disabled' && probeAttempt.reason !== 'not_a_probe') {
+          console.warn(`[probe-v2/configure] probe carve declined (${probeAttempt.reason}) material=${materialId} -- falling back to the legacy carve`);
+        }
+        payload = await io.probeV2.runDecomposer(sourceMaterial, deps); break;
+      }
       catch (err) {
         lastErr = err;
         // Per-attempt log (the retries were previously silent — only the FINAL
         // failure logged, so a slow retry-loop looked identical to a hang).
         console.warn(`[probe-v2/configure] decompose attempt ${attempt}/${DECOMPOSER_MAX_ATTEMPTS} failed material=${materialId}: ${err && err.message}`);
+        // ONE ROW PER ATTEMPT, not one per job. The console line above already had
+        // the attempt number and it is exactly what is gone by the time anyone
+        // asks — a material that took three passes and one that took one are
+        // indistinguishable afterwards, and a recovered carve leaves no trace at
+        // all. Fire-and-forget, like every other caller: this runs on a path that
+        // is already failing and must never become the reason it failed.
+        recordGenerationFailure(failureDeps, {
+          userId: ownerUserId,
+          endpoint: 'probe-v2-configure',
+          agent: 'decomposer',
+          model: decomposerModel,
+          phase: PHASE.REQUEST,
+          error: err,
+          attempt,
+          systemPromptChars: deps && deps.systemPrompt ? deps.systemPrompt.length : null,
+          // sessionId is null on purpose — a carve belongs to a MATERIAL, and there
+          // is no session yet. materialId is the handle a professor can be asked
+          // about ("the upload that failed"), so it rides in meta.
+          meta: { materialId, sourceChars: typeof sourceMaterial === 'string' ? sourceMaterial.length : null },
+        });
       }
     }
     if (!payload) {
       console.error(`[probe-v2/configure] decompose failed material=${materialId} after ${DECOMPOSER_MAX_ATTEMPTS} attempts:`, lastErr && lastErr.message);
-      await db.markProbeMaterialFailed(materialId, ownerUserId);
+      await io.db.markProbeMaterialFailed(materialId, ownerUserId);
       return;
     }
     // Gap-Finder scan size (#210, Scott's ruling + Taylor's Rule A): the creator's
@@ -10396,7 +10563,7 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
     const createConfig = opts.probeConfig;
     if (createConfig && createConfig.mode === 'gapfinder'
         && (createConfig.gapfinder_target_areas === undefined || createConfig.gapfinder_target_areas === null)) {
-      const derived = probeV2.deriveGapfinderTargetAreas(payload);
+      const derived = io.probeV2.deriveGapfinderTargetAreas(payload);
       if (derived) {
         configPatch = { ...createConfig, gapfinder_target_areas: derived };
         console.log(`[probe-v2/configure] derived gapfinder scan size material=${materialId} areas=${derived}`);
@@ -10412,7 +10579,7 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
     // cannot throw (tagAndApply swallows everything). A tagging failure must never
     // cost a learner their carve — an untagged carve behaves exactly as every carve
     // did before this shipped, degrading to the material-keyed lookup.
-    const taggedCount = await conceptTagger.tagAndApply(payload, callModelWithTool);
+    const taggedCount = await io.conceptTagger.tagAndApply(payload, callModelWithTool);
     if (taggedCount > 0) {
       console.log(`[probe-v2/configure] concept-tagged ${taggedCount} principles material=${materialId}`);
     }
@@ -10421,13 +10588,25 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
     // (spec A9). A write that throws AFTER a good decompose lands as 'failed' so the
     // status poll terminates instead of stranding at 'decomposing'.
     try {
-      await db.setProbePayload(materialId, ownerUserId, payload, configPatch);   // → 'ready'
+      await io.db.setProbePayload(materialId, ownerUserId, payload, configPatch);   // → 'ready'
       if (autoPublish) {
-        await db.publishProbeMaterial(materialId, ownerUserId);       // 'ready' → 'published' (learner: no review gate)
+        await io.db.publishProbeMaterial(materialId, ownerUserId);       // 'ready' → 'published' (learner: no review gate)
       }
     } catch (err) {
       console.error(`[probe-v2/configure] persist failed material=${materialId}:`, err && err.message);
-      await db.markProbeMaterialFailed(materialId, ownerUserId);
+      // PHASE.PERSIST, not REQUEST: a carve that succeeded and was then lost is a
+      // different incident from one that never came back, and it costs a real
+      // Decomposer run. Collapsing the two would hide the more expensive one.
+      recordGenerationFailure(failureDeps, {
+        userId: ownerUserId,
+        endpoint: 'probe-v2-configure',
+        agent: 'decomposer',
+        model: decomposerModel,
+        phase: PHASE.PERSIST,
+        error: err,
+        meta: { materialId, carveSucceeded: true },
+      });
+      await io.db.markProbeMaterialFailed(materialId, ownerUserId);
     }
   } finally {
     decomposeProgress.delete(materialId);
@@ -10683,7 +10862,19 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
       });
     }
 
-    const materialId = await db.createProbeMaterial({ ownerUserId: req.user_id, title, courseId, reportMode, probeConfig: cfg });
+    // sourceText PERSISTED (2026-08-31, blocker #4). It used to be stored only on
+    // the OCR/text-review path, so a normally-uploaded material carved once and then
+    // threw its own source away — and every later operation that needs the source
+    // was impossible. Found by driving the reframe on a real upload: the route 409'd
+    // because the material it was asked to re-carve had nothing left to carve.
+    // AUDIT: this is the professor's uploaded course material sitting in a column
+    // that was previously null for most rows. It is already what the carve was built
+    // from and it is owner-scoped everywhere it is read; the change is that it now
+    // OUTLIVES the carve. If retention ever needs to be bounded, this is the row.
+    const materialId = await db.createProbeMaterial({
+      ownerUserId: req.user_id, title, courseId, reportMode, probeConfig: cfg,
+      sourceText: sourceMaterial,
+    });
     // Fire-and-forget — NOT awaited. The .catch is mandatory (an unawaited
     // rejection is an unhandledRejection); runDecomposeJob already marks 'failed'
     // on expected paths, so this only traps a truly unexpected throw.
@@ -11027,7 +11218,33 @@ app.get('/api/probe/v2/material/:materialId/payload', async (req, res) => {
       const isTemplate = await db.getProjectIsTemplate(cfg.projectId);
       if (!isTemplate) return res.status(404).json({ error: 'material_not_found' });
     }
-    return res.status(200).json({ payload: cfg.payload, status: cfg.status, reportMode: cfg.reportMode });
+    // `designable` replaced `reframable` on 2026-09-01. The question the professor's
+    // screen needs answered is now whether a DESIGN SESSION can run, not whether a
+    // one-shot reframe can — and both rest on the same two facts (a new-shape carve,
+    // and a source to re-carve from), so the check moved rather than being duplicated.
+    const designable = cfg.status === 'ready' && probeDesignPlan.shouldRunDesignSession({
+      autoPublish: false,
+      hasSource: !!cfg.hasSourceText,
+      carveIsNew: probeLegacyView.isNewCarveShape(cfg.payload),
+    });
+    // A NEW-SHAPE CARVE IS TRANSLATED FOR THE VIEWERS, not shipped raw.
+    //
+    // THE BUG THIS FIXES (Taylor 2026-09-04, live): decomposition-view.html reads
+    // `principle_hierarchy` and `seeds`, which is every payload written before the
+    // #344 cutover. A new-shape carve has neither — it has `decomposition` — so
+    // "Review decomposition" rendered a page containing ONLY the depth target. Not an
+    // error, not an empty state: a professor's whole carve silently absent from the
+    // one screen built to show it to him.
+    //
+    // Translating here rather than teaching the client both shapes: every other reader
+    // of this endpoint would need the same fork, and deriveLegacyProbeView already
+    // exists and is separately tested. forProber stays FALSE — this is the owner's own
+    // material and the answers are his; the firewall is the PROBER's payload, not this.
+    const view = probeLegacyView.isNewCarveShape(cfg.payload)
+      ? probeLegacyView.deriveLegacyProbeView(cfg.payload, { forProber: false })
+      : cfg.payload;
+    // title so the design screen can name the material without a second fetch.
+    return res.status(200).json({ payload: view, status: cfg.status, reportMode: cfg.reportMode, designable, title: cfg.title });
   } catch (err) {
     console.error('[probe-v2/material-payload] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
@@ -11046,6 +11263,60 @@ app.post('/api/probe/v2/material/:materialId/publish', async (req, res) => {
     return res.status(200).json({ ok: true, status: 'published' });
   } catch (err) {
     console.error('[probe-v2/material-publish] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// ===========================================================================
+// The professor's hand-edit of one question, between carve and publish.
+// ===========================================================================
+// The FRAMING and REFRAME routes that used to live here were removed 2026-09-01.
+// Scott's pre-probe design session (#344) collects the same thing in conversation
+// and re-carves through the Architect's capped scoped-recall rather than a whole
+// re-carve on a free-text form, so keeping both would have been two ways to bend the
+// same carve — drifting the first time either changed.
+//
+// The endpoints went with the form deliberately. An authenticated professor could
+// still have POSTed /reframe by URL and silently replaced a material's questions
+// with no surface anywhere saying why; a dead route that re-carves is a liability,
+// not a spare part.
+//
+// What survives is the one thing the design session does NOT do: rewording a single
+// question by hand. lib/probe-class-framing.js also survives — applySeedEdit is what
+// this route calls, and runProbeCarve still accepts a classFraming block for when
+// the Intake's notes are wired into the carve.
+app.patch('/api/probe/v2/material/:materialId/seed/:index', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const { materialId } = req.params;
+    const index = Number(req.params.index);
+    const cfg = await db.getProbeMaterialConfig(materialId, req.user_id);
+    if (!cfg) return res.status(404).json({ error: 'material_not_found' });
+    if (cfg.status !== 'ready') return res.status(409).json({ error: 'not_editable', status: cfg.status });
+    let next;
+    try {
+      next = probeClassFraming.applySeedEdit(cfg.payload, index, {
+        problem: req.body && req.body.problem,
+        code: req.body && req.body.code,
+      });
+    } catch (e) {
+      // The pure function's message names what was wrong (empty question, index out
+      // of range) and is safe to surface — it describes his own input, nothing else.
+      return res.status(400).json({ error: 'invalid_edit', detail: e.message });
+    }
+    const wrote = await db.replaceProbePayload(materialId, req.user_id, next);
+    if (!wrote) return res.status(409).json({ error: 'not_editable' });
+    // ANSWER-KEY DRIFT, surfaced rather than hidden. He edited the QUESTION; the
+    // answer and rubric are untouched and were written against the OLD wording, and
+    // the Scorer grades against them. A small rewording is fine; a different
+    // question means the key is now wrong and only he can know which this was.
+    return res.status(200).json({
+      ok: true,
+      answerKeyUnchanged: true,
+      warning: 'The answer key and rubric for this question were not changed. If you changed what the question asks, re-carve instead of editing.',
+    });
+  } catch (err) {
+    console.error('[probe-v2/material-seed-edit] failed:', err.message);
     return res.status(500).json({ error: 'internal' });
   }
 });
@@ -11888,6 +12159,9 @@ if (require.main === module) {
 // `require('./server.js')` and pull these out for direct unit testing.
 module.exports = {
   app,
+  runDecomposeJob, // exported for unit tests (the professor-facing failure paths --
+                   // a failed carve is terminal and he cannot retry it, so the row
+                   // it leaves behind is the only diagnosis anyone will ever get)
   // Exported for unit tests (migration 099). The Stripe billing period moved
   // onto the subscription ITEM in API 2026-04-22.dahlia; reading it off the
   // subscription yields an Invalid Date that throws in the webhook and leaves a

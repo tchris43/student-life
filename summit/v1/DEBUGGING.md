@@ -1425,6 +1425,26 @@ at `PHASE.STREAM`, both persist the turn with `TURN_FAILED_MARKER`, both emit
 - If a learner gets "taking longer than expected" on a scan that actually finished: check `pollBudgetSpentMs()` -- the six-minute budget must accumulate VISIBLE time only, or a locked phone burns it while its timers are throttled.
 - If you need the real scoring latency: query `token_usage.latency_ms`, NOT `sessions.probe_scoring_started_at` -- that column is a claim lease and is re-stamped, reading 5-9s for genuinely long waits.
 
+## Probe question formatting (code, mazes, traces)
+- If **code in a probe question renders as one run-on paragraph**: check `lib/seed-code-format.js` — `probe.html` runs assistant turns through `marked.parse()`, so anything unfenced collapses. `fenceInlineCode` fences code runs in the seed `problem`; `formatSeedForProber` fences the `code` field. Both are applied in `_formatProberPayload` (`lib/probe-v2.js`), not in the seal.
+- If **a seed's `code` field is populated but the learner never sees it**: check the allowlist in `sealProberPayload` (`lib/probe-v2.js`). It is an allowlist by design — a field not listed there is silently dropped, which is exactly how `code` went missing from todo #122 until 2026-08-31. Any NEW seed field needs a line there or it never reaches the Prober.
+- If **a prose paragraph renders in monospace inside a probe question**: `looksLikeCodeLine` false-positived. The predicate is pinned by `tests/unit/seed-code-format.test.js` against real stored seeds; add the offending line there as a negative case. Known blind spots: pseudocode written in plain English, and a bare SQL statement.
+- If **the professor's decomposition review shows a mangled question but the learner's probe looks fine** (or the reverse): they are two different renderers. The professor screen is `.seed-q` in `public/decomposition-view.html` (plain `white-space: pre-wrap`, no markdown); the learner screen is `marked.parse()` in `public/probe.html`.
+
+## Professor carve failures (runDecomposeJob)
+- If **a professor's material sits at `payload_status='failed'` and nobody knows why**: query `generation_failures where endpoint='probe-v2-configure'`. One row per failed ATTEMPT, `meta.materialId` names the upload, `phase='request'` = the carve never came back, `phase='persist'` = the carve succeeded and was lost on the write (the more expensive incident).
+- If **the table is empty for a material that visibly failed**: check that `recordGenerationFailure` is still called in both catch blocks of `runDecomposeJob` (`server.js`). It is fire-and-forget by design, so a regression here is silent — `tests/unit/decompose-failure-recording.test.js` is what holds it.
+- If **a carve took three passes and looks identical to one that took one**: it isn't — the recovered attempts each leave a row with `attempt`. Before 2026-08-31 they left nothing, which is why a slow retry loop and a hang were indistinguishable.
+
+## Professor probe configuration (question edits)
+- If **you are looking for the framing form or the `/reframe` route**: both were REMOVED on 2026-09-04 (#344). The professor now shapes his probe through the design session (`probe-design.html`), not a form before the carve. `lib/probe-class-framing.js` survives only for `applySeedEdit` and `renderClassFramingBlock`; `canReframe` is no longer reachable from any route.
+- If **a probe's answer key doesn't match its question**: he hand-edited the question. `PATCH …/seed/:index` changes `problem`/`code` only and never touches `answer`/`rubric`; the response and the UI both say so. The fix is a re-carve, which regenerates both together.
+
+## Probe scoped re-carve (lib/probe-recarve.js)
+- If the professor names a missing principle and nothing happens: check `lib/probe-design-chat.js` — the Architect must be handed `RECARVE_FLAG_TOOL` on BOTH turn paths (the chained pass after Intake, and a resumed turn). Missing it on one leaves the channel dead on that path only.
+- If a re-carve reports `no_source`: the material predates source_text persistence (2026-08-31) — `db.getProbeMaterialSourceText` returns null and there is nothing to generate from. Re-upload fixes it.
+- If a grafted principle has no links or reads thin in the probe: check `graftRecarve` merges `links` and `decomposed_source_material`, not just `decomposition`. A spread that only concatenates nodes drops both silently.
+- If publish fails `plan_no_longer_valid` right after a re-carve: the stored `pending_scan_plan` was not cleared. A grafted node appears in no partition group, so the old plan is invalid by construction.
 ## Billing — why a session may run and charge nothing (2026-09-01)
 
 - If a project session ran, spent real money, and `credit_balance` did not move:

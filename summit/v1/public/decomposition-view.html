@@ -49,7 +49,14 @@
 
     /* seeds */
     .seed { background: #fff; border: 1px solid #ececea; border-radius: 10px; padding: 18px 20px; margin-bottom: 16px; }
-    .seed-q { font-size: 14.5px; font-weight: 600; line-height: 1.55; margin-bottom: 12px; overflow-wrap: break-word; }
+    /* pre-wrap (2026-08-31, blocker #2): the problem is written with real line
+       breaks — a maze grid, a C listing, an indented register trace — and it was
+       being collapsed into one paragraph here, so the professor reviewing the probe
+       saw a mangled question and could not tell whether it was the Decomposer's
+       fault or the screen's. Matches `.fv` directly below, which already does this
+       for the answer and rubric. `.seed-q` is declared once in this file — checked,
+       per the duplicate-rule trap in CLAUDE.md. */
+    .seed-q { font-size: 14.5px; font-weight: 600; line-height: 1.55; margin-bottom: 12px; overflow-wrap: break-word; white-space: pre-wrap; }
     .seed-code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre; background: #f6f6f4; border: 1px solid #ececea; border-radius: 8px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: #2a2a2a; overflow-x: auto; margin: 0 0 12px; }
     .seed-field { margin-top: 10px; }
     .seed-field .fl { font-size: 11px; letter-spacing: 0.5px; text-transform: uppercase; color: #9a9a92; margin-bottom: 3px; }
@@ -77,6 +84,16 @@
     .state-msg.err { color: #c14b3e; }
     .backlink { display: inline-block; margin-top: 6px; font-size: 13.5px; color: #3d6699; text-decoration: none; }
     .backlink:hover { text-decoration: underline; }
+
+    /* The framing form's CSS was removed 2026-09-01 — the pre-probe design session
+       (#344) replaces it. Its job (who the class is, what to leave alone) is now the
+       Probe-Intake's conversation, and two surfaces collecting the same thing is how
+       they drift. The seed-editor rules below stay: hand-editing one question's
+       wording is not something the design session does. */
+    .seed-edit { margin-top: 10px; }
+    .seed-edit textarea { width: 100%; box-sizing: border-box; font: inherit; font-size: 13.5px; line-height: 1.55; padding: 9px 11px; border: 1px solid #dcdcd6; border-radius: 8px; resize: vertical; min-height: 90px; }
+    .seed-edit .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+    .link-btn { background: none; border: 0; padding: 0; font: inherit; font-size: 12.5px; color: #3d6699; cursor: pointer; text-decoration: underline; }
 
     /* publish bar (review → publish) */
     .pub-note { font-size: 14px; line-height: 1.55; color: #4a4a46; margin-bottom: 12px; }
@@ -239,7 +256,22 @@
         pc.appendChild(row);
       });
       if ((payload.principle_hierarchy || []).length) {
-        $('principlesLabel').textContent = (payload.principle_hierarchy.length) + ' concepts Summit will test';
+        // COUNT THE TWO KINDS SEPARATELY (Taylor 2026-09-04). The list is two
+        // different things wearing one schema: `conceptual` rows are the principles
+        // the probe reasons about, `recall` rows are the facts hanging off them. A
+        // new-shape carve puts every leaf in here too, so one total read "19 concepts
+        // Summit will test" for a carve with five — overstating the thing a professor
+        // is being asked to certify by nearly 4x.
+        //
+        // Missing `kind` counts as conceptual, matching the row renderer's own
+        // default just below: a legacy carve that never set it keeps its old total.
+        const rows = payload.principle_hierarchy;
+        const recall = rows.filter((p) => p.kind === 'recall').length;
+        const concepts = rows.length - recall;
+        const noun = (n, one, many) => n + ' ' + (n === 1 ? one : many);
+        $('principlesLabel').textContent = recall
+          ? noun(concepts, 'concept', 'concepts') + ' and ' + noun(recall, 'recall item', 'recall items') + ' Summit will test'
+          : noun(concepts, 'concept', 'concepts') + ' Summit will test';
         $('principlesCard').style.display = '';
         // The toggle only appears if there is something to reveal — a flat concept
         // list with no dependencies would otherwise show a button that does nothing.
@@ -288,6 +320,10 @@
         // Only attach if something actually landed inside — a seed with no answer,
         // rubric, or extensions would otherwise show a toggle that opens to nothing.
         if (more.childElementCount > 1) seed.appendChild(more);
+        // The editor attaches ONLY on a live material the professor still owns
+        // and has not published. The sample decomposition has no material to
+        // write to, and a published one is a class mid-scan.
+        if (window.__EDITABLE_MATERIAL_ID) attachSeedEditor(seed, window.__EDITABLE_MATERIAL_ID, i, s);
         sc.appendChild(seed);
       });
       if ((payload.seeds || []).length) { $('seedsLabel').textContent = (payload.seeds.length) + ' probe problems'; $('seedsCard').style.display = ''; }
@@ -334,6 +370,51 @@
       }
     }
 
+    // ============================================================
+    // The professor's own hand on a single question.
+    // ============================================================
+    // The framing FORM that used to live here was removed 2026-09-01: the pre-probe
+    // design session (#344) collects the same thing in conversation, and two surfaces
+    // asking a professor who his class is would drift apart the first time either
+    // changed. What survives is the narrow thing the session does NOT do — rewording
+    // one question by hand.
+    // --- one question, in his own hand -------------------------------
+    function attachSeedEditor(seedEl, materialId, index, seed) {
+      const btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'link-btn'; btn.textContent = 'Edit this question';
+      const box = document.createElement('div'); box.className = 'seed-edit'; box.hidden = true;
+      const ta = document.createElement('textarea'); ta.value = seed.problem || '';
+      const row = document.createElement('div'); row.className = 'row';
+      const save = document.createElement('button'); save.type = 'button'; save.className = 'act act-secondary'; save.textContent = 'Save question';
+      const cancel = document.createElement('button'); cancel.type = 'button'; cancel.className = 'link-btn'; cancel.textContent = 'Cancel';
+      const note = document.createElement('span'); note.className = 'fr-note';
+      row.appendChild(save); row.appendChild(cancel); row.appendChild(note);
+      box.appendChild(ta); box.appendChild(row);
+      // THE WARNING IS PERMANENT, not a toast that flashes past. He is editing the
+      // question while the answer key underneath it stays exactly as written — and
+      // the Scorer grades against that key. Rewording is fine; changing what the
+      // question ASKS makes the key wrong, and only he can tell which he just did.
+      const warn = document.createElement('p'); warn.className = 'fr-warn';
+      warn.textContent = 'The answer key and rubric stay as they are. Reword freely — but if you change what the question asks, use "Rewrite the questions for my class" instead, so the key is regenerated with it.';
+      box.appendChild(warn);
+
+      btn.addEventListener('click', function () { box.hidden = !box.hidden; if (!box.hidden) ta.focus(); });
+      cancel.addEventListener('click', function () { ta.value = seed.problem || ''; box.hidden = true; note.textContent = ''; });
+      save.addEventListener('click', async function () {
+        note.textContent = 'Saving…';
+        try {
+          const res = await window.authedFetch(
+            '/api/probe/v2/material/' + encodeURIComponent(materialId) + '/seed/' + index,
+            { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ problem: ta.value, code: seed.code || '' }) },
+          );
+          if (res.ok) { window.location.reload(); return; }
+          const body = await res.json().catch(function () { return {}; });
+          note.textContent = body.detail || ('Could not save (error ' + res.status + ').');
+        } catch (e) { note.textContent = 'Could not save.'; }
+      });
+      seedEl.appendChild(btn); seedEl.appendChild(box);
+    }
+
     (async function boot() {
       const params = new URLSearchParams(window.location.search);
       const materialId = params.get('materialId');
@@ -357,6 +438,10 @@
           payload = body.payload;
           if (!payload) { setState('This material hasn’t finished decomposing yet.', false); return; }
           setState('', false);
+          // Blocker #4. 'ready' is the only editable state: 'published' means the
+          // link is in a syllabus and learners may be mid-scan, and anything else
+          // has no payload to edit. Set BEFORE render() — the seed rows read it.
+          window.__EDITABLE_MATERIAL_ID = body.status === 'ready' ? materialId : null;
           render(payload);
           renderPublishBar(materialId, body.status);
           return;

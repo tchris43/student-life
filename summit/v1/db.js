@@ -204,6 +204,13 @@ const PERSIST_AGENT_LABELS = [
   'prober', 'scorer',
   'agent1_why_summit', 'agent2_why_summit', 'agent3_why_summit',
   'master_intake', 'master_architect',
+  // #344 item 4 — the probe design session, mirroring master_intake/master_architect
+  // deliberately so analytics can compare the two without a mapping table. Widened
+  // by migration 097 IN THE SAME COMMIT, per the rule above: messages_agent_check has
+  // silently lost transcripts three times when a label shipped ahead of its CHECK.
+  // NOTE: 'probe_intake' is an AGENT here; the identically named sessions.phase
+  // belongs to the old probe flow and is unrelated.
+  'probe_intake', 'probe_architect',
   'fluency_drill',
   // The session-CLOSE scoring turn (2026-08-03). Widened by migration 065 in the
   // same commit. Deliberately NOT reusing 'scorer' — that labels the PROBE scorer,
@@ -6413,6 +6420,41 @@ async function getPublishedProbeMaterialByCourse(courseId) {
 // Mint a probe-v2 session: ONE idempotent upsert creating a probe_v2_active
 // session linked to a material (so scoring can resolve the payload + /api/chat
 // routes turns to the Prober). Mirrors insertSessionStub's idempotency.
+// Mint a PROBE DESIGN session (#344 item 4). Modelled on mintProbeV2Session, NOT on
+// insertSessionStub — and that distinction is the bug this function exists to fix.
+//
+// insertSessionStub accepts no `phase` and no `materialId`. Passing them is not an
+// error: JavaScript drops the unknown keys, the row lands with the table's DEFAULT
+// phase, and the design session is invisible to a dispatch that routes on phase. The
+// professor's second turn then falls through to a path with no project, and Anthropic
+// answers "messages: at least one message is required" from three layers away.
+//
+// The phase and the material are what make this row FINDABLE, so they are written
+// here rather than patched afterwards: a mint that needs a follow-up UPDATE to be
+// correct is a mint with a window where it is not.
+async function mintProbeDesignSession({ sessionId, userId, materialId, phase }) {
+  const client = getClient();
+  if (!client) throw new Error('mintProbeDesignSession requires Supabase to be configured');
+  if (!sessionId || !userId) throw new Error('mintProbeDesignSession: sessionId and userId are required');
+  if (!materialId) throw new Error('mintProbeDesignSession: materialId is required');
+  const now = new Date().toISOString();
+  const { error } = await client.from('sessions').upsert(
+    {
+      session_id: sessionId,
+      user_id: userId,
+      is_bypass_session: false,
+      created_at: now,
+      last_activity: now,
+      message_count: 0,
+      consent: false,
+      phase,
+      material_id: materialId,
+    },
+    { onConflict: 'session_id', ignoreDuplicates: true },
+  );
+  if (error) throw new Error(`mintProbeDesignSession failed: ${error.message}`);
+}
+
 async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode, projectId = null }) {
   const client = getClient();
   if (!client) throw new Error('mintProbeV2Session requires Supabase to be configured');
@@ -6845,6 +6887,113 @@ async function setProbePayload(materialId, ownerUserId, payload, probeConfig) {
   if (error) throw new Error(`setProbePayload failed: ${error.message}`);
 }
 
+// ---------------------------------------------------------------------------
+// The professor's framing for his own class (blocker #4, 2026-08-31).
+// ---------------------------------------------------------------------------
+// Merged INTO probe_config rather than given its own column: probe_config is
+// already the prof-set config bag (#185), already read back by runDecomposeJob,
+// and already travels with the material everywhere it needs to. A column would
+// have been a migration plus a second thing to remember to select.
+//
+// STATUS-GUARDED AWAY FROM 'published'. A published material's link is in a
+// syllabus and learners may be mid-scan; the framing is what a re-carve would run
+// on, so letting it change under them is the same defect as re-carving a designed
+// project. Guarded here AND at the route, because this is the write that lasts.
+// Returns true when a row moved, false when the guard refused it.
+async function saveProbeClassFraming(materialId, ownerUserId, framing) {
+  const client = getClient();
+  if (!client) throw new Error('saveProbeClassFraming requires Supabase to be configured');
+  const { data: existing, error: readErr } = await client
+    .from('probe_materials')
+    .select('probe_config, payload_status')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (readErr) throw new Error(`saveProbeClassFraming read failed: ${readErr.message}`);
+  if (!existing) return false;
+  if (existing.payload_status === 'published') return false;
+  // SPREAD, never replace: probe_config carries `mode` and the derived
+  // `gapfinder_target_areas`, and clobbering those would silently downgrade the
+  // material to a mode-less carve — the exact failure getProbeMaterialForReview's
+  // comment warns about one function up.
+  const next = { ...(existing.probe_config || {}) };
+  if (framing) next.class_framing = framing; else delete next.class_framing;
+  const { error } = await client
+    .from('probe_materials')
+    .update({ probe_config: next })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .neq('payload_status', 'published');
+  if (error) throw new Error(`saveProbeClassFraming failed: ${error.message}`);
+  return true;
+}
+
+// Replace the carve on a material the professor has NOT published yet — the
+// landing point for both a re-carve under his framing and a hand-edited question.
+//
+// GUARDED TO 'ready', which is the whole safety story: 'decomposing' means a carve
+// is already in flight and this would race it, and 'published' means learners are
+// on it. setProbePayload cannot be reused — it guards on 'decomposing' because it
+// is the FIRST write, and this one is by definition a second.
+// Returns true when a row moved, false when the guard refused it.
+async function replaceProbePayload(materialId, ownerUserId, payload) {
+  const client = getClient();
+  if (!client) throw new Error('replaceProbePayload requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .update({ probe_payload: payload })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'ready')
+    .select('material_id');
+  if (error) throw new Error(`replaceProbePayload failed: ${error.message}`);
+  return Array.isArray(data) && data.length > 0;
+}
+
+// Write probe_config wholesale on an UNPUBLISHED material (#344 item 6). The
+// design session's confirm step lands here: the whole confirmed plan plus the legacy
+// projections buildProbeConfigFromPlan computed.
+//
+// GUARDED TO 'ready'. A published material's link is in a syllabus and learners may
+// be mid-scan holding unit ids from its payload; re-pointing the scan under them is
+// the same defect as re-carving a designed project. The CALLER composes the object
+// (buildProbeConfigFromPlan spreads over the existing one) — this writes what it is
+// given, so a caller that forgets to spread clobbers, and that is the caller's test
+// to have, not a merge hidden down here where nobody would look for it.
+// Returns true when a row moved, false when the guard refused.
+async function setProbeConfig(materialId, ownerUserId, probeConfig) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeConfig requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .update({ probe_config: probeConfig })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'ready')
+    .select('material_id');
+  if (error) throw new Error(`setProbeConfig failed: ${error.message}`);
+  return Array.isArray(data) && data.length > 0;
+}
+
+// Move a 'ready' material back to 'decomposing' so a re-carve can run through the
+// existing runDecomposeJob path unchanged — that job's own writes are guarded on
+// 'decomposing', so without this flip a re-carve would complete and then silently
+// drop its result. Guarded to 'ready' so it can never pull a published material
+// out from under a class.
+async function markProbeMaterialDecomposing(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('markProbeMaterialDecomposing requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .update({ payload_status: 'decomposing' })
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .eq('payload_status', 'ready')
+    .select('material_id');
+  if (error) throw new Error(`markProbeMaterialDecomposing failed: ${error.message}`);
+  return Array.isArray(data) && data.length > 0;
+}
+
 // Publish a material so the entry gate (getProbePayload status check) accepts it.
 // Owner-scoped + status-guarded: only a 'ready' material publishes — you can't
 // publish one that never decomposed (prevents no_payload cause C). The configure
@@ -6977,6 +7126,28 @@ async function acceptProbeMaterialText(materialId, ownerUserId) {
   return data[0].source_text;
 }
 
+// getProbeMaterialSourceText -- owner-scoped, ONE column. For the scoped re-carve,
+// which needs the actual text to generate a flagged node from.
+//
+// SEPARATE FROM getProbeMaterialConfig ON PURPOSE. That function deliberately returns
+// `hasSourceText` (a boolean) rather than the text itself, because its result is what
+// the /payload endpoint sends to the browser -- widening it to carry source_text would
+// ship the professor's entire uploaded document to the client on every payload fetch,
+// on a page that has no use for it. The re-carve is the one caller that genuinely
+// needs the bytes, so it gets its own narrow read instead.
+async function getProbeMaterialSourceText(materialId, ownerUserId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeMaterialSourceText requires Supabase to be configured');
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('source_text')
+    .eq('material_id', materialId)
+    .eq('owner_user_id', ownerUserId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeMaterialSourceText failed: ${error.message}`);
+  return data ? (data.source_text || null) : null;
+}
+
 // Boot-time maintenance sweep: any material still 'decomposing' past the cutoff
 // is almost certainly STRANDED — its unawaited in-process decompose job died with
 // a process restart (see runDecomposeJob's AUDIT). Flip those to 'failed' so the
@@ -7066,12 +7237,20 @@ async function getProbeMaterialConfig(materialId, ownerUserId) {
   if (!client) throw new Error('getProbeMaterialConfig requires Supabase to be configured');
   const { data, error } = await client
     .from('probe_materials')
-    .select('probe_payload, payload_status, report_mode, project_id')
+    // probe_config joins here (blocker #4) so the review screen can prefill the
+    // professor's framing form from what he saved last time. It is his own text,
+    // and this route is already owner-scoped.
+    // source_text is selected as a NULL-CHECK ONLY (see the mapper): whether the
+    // material can still be re-carved. The text itself is never returned here.
+    .select('probe_payload, payload_status, report_mode, project_id, probe_config, source_text, title')
     .eq('material_id', materialId)
     .eq('owner_user_id', ownerUserId)
     .maybeSingle();
   if (error) throw new Error(`getProbeMaterialConfig failed: ${error.message}`);
-  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode, projectId: data.project_id } : null;
+  // hasSourceText, not sourceText. The caller only needs to know whether a
+  // re-carve is possible; shipping the whole source to a browser to answer a
+  // boolean would be a payload nobody asked for.
+  return data ? { payload: data.probe_payload, status: data.payload_status, reportMode: data.report_mode, projectId: data.project_id, probeConfig: data.probe_config || null, hasSourceText: !!data.source_text, title: data.title || null } : null;
 }
 
 // Leak guard helper (migration 040, plan §2.5): is the project a course template?
@@ -7254,7 +7433,13 @@ async function listProbeMaterials(ownerUserId) {
   if (!ownerUserId) throw new Error('listProbeMaterials: ownerUserId is required');
   const { data, error } = await client
     .from('probe_materials')
-    .select('material_id, title, payload_status, report_mode, course_id, created_at')
+    // #344: probe_payload and source_text ride along ONLY to answer a boolean --
+    // is this material designable (a new-shape carve, with a source to re-carve
+    // from). The payload itself is the answer key, so it is reduced to `designable`
+    // in the mapper below and NEVER leaves this function. A list endpoint that
+    // returned every material's carve would be the widest answer-key leak in the
+    // product.
+    .select('material_id, title, payload_status, report_mode, course_id, created_at, probe_payload, source_text')
     .eq('owner_user_id', ownerUserId)
     .order('created_at', { ascending: false });
   if (error) throw new Error(`listProbeMaterials failed: ${error.message}`);
@@ -7265,6 +7450,10 @@ async function listProbeMaterials(ownerUserId) {
     reportMode: r.report_mode,
     courseId: r.course_id,
     createdAt: r.created_at,
+    // A BOOLEAN, never the carve. `decomposition` is the new-shape marker (see
+    // lib/probe-legacy-view.js isNewCarveShape) and source_text is what a re-carve
+    // would need; both are required before a design session can run.
+    designable: !!(r.probe_payload && Array.isArray(r.probe_payload.decomposition) && r.source_text),
   }));
 }
 
@@ -7402,6 +7591,11 @@ module.exports = {
   persistProbeCards,
   touchProbeScoringLease,
   getProbeTranscriptForOwner,
+  saveProbeClassFraming,
+  setProbeConfig,
+  mintProbeDesignSession,
+  replaceProbePayload,
+  markProbeMaterialDecomposing,
   insertGenerationFailure,
   insertPrincipleGeneration,      // #328, migration 093 — the within-principle bar's series
   checkPrincipleGenerationTable,  // #328 — boot tripwire: the insert is fire-and-forget, so a
@@ -7530,6 +7724,7 @@ module.exports = {
   listProjectSourceFiles,
   deleteProjectSourceFile,
   getProjectSourceText,
+  getProbeMaterialSourceText,
   getProjectMasterGameplan,
   setProjectMasterGameplan,
   getProjectDecomposedSource,
