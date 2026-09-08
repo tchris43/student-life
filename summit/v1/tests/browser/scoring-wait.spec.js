@@ -81,13 +81,26 @@ test('the very first thing on screen carries a time estimate', async ({ page }) 
 // apologised from 45s, which sits inside this window -- so this goes red on the
 // shipped bug with margin on both sides rather than racing a boundary.
 test('a normal wait is never apologised for while it is still normal', async ({ page }) => {
-  await openScoring(page, { scale: 20 });
+  const SCALE = 20;
+  await openScoring(page, { scale: SCALE });
   const seen = [];
-  for (let i = 0; i < 20; i++) {
+  const t0 = Date.now();
+  // MEASURE THE SIMULATED CLOCK, DO NOT ASSUME IT (fixed 2026-09-01). This used to
+  // compute coverage as 20 iterations x 150ms x scale and trust it. waitForTimeout
+  // is a FLOOR, not a promise: once the browser tier joined the deploy gate, 215
+  // specs run in parallel workers and a 150ms sleep can land at 300ms+. At scale 20
+  // that overshoot walks the sample window past the 80s apology stage, the apology
+  // legitimately appears, and the test goes red on a page that is behaving
+  // correctly -- roughly one run in three.
+  // So sample against the real elapsed clock and stop at 70 simulated seconds:
+  // still well past the 45s the OLD table apologised at (so the shipped bug is
+  // still caught with margin), and 10s clear of 80s (so jitter cannot reach it).
+  const STOP_AT_SIMULATED_MS = 70_000;
+  while ((Date.now() - t0) * SCALE < STOP_AT_SIMULATED_MS && seen.length < 60) {
     seen.push(await stateText(page));
-    await page.waitForTimeout(150);
+    await page.waitForTimeout(100);
   }
-  const coveredS = 20 * 150 * 20 / 1000;   // ~60 simulated seconds
+  const coveredS = (Date.now() - t0) * SCALE / 1000;
   const offenders = seen.filter((t) => APOLOGY.test(t));
   expect(offenders,
     `the copy apologised for the wait ${Math.round(coveredS)}s in, and p50 is 67.3s — `

@@ -16,12 +16,15 @@
 // WHAT IS COVERED HERE vs WHAT IS NOT — read this before trusting a green run:
 //   ✅ setConsent's partial-update semantics (below). This is the half that lives in
 //      JavaScript and the half where a silent bug is plausible.
-//   ⬜ C-3 and C-5 are enforced in POSTGRES, by the `consenting_*` view definitions
-//      filtering on profiles.consent_research. A unit test cannot reach them — the
-//      test harness never touches a real database, by design (see the AUDIT in
-//      token-usage.js on why). Verified by hand against prod 2026-09-04 via
-//      pg_get_viewdef; if those views are ever rewritten, NOTHING here goes red.
-//      That is a real gap and it is stated rather than papered over.
+//   ✅ C-3 and C-5, to the extent an offline test can reach them: the newest
+//      migration defining each `consenting_*` view is scanned and asserted to filter
+//      on profiles.consent_research, joined LIVE rather than snapshotted per row.
+//      That is what makes withdrawal reach backward, and it is now guarded against a
+//      later tidy-up migration dropping the WHERE clause.
+//   ⬜ What remains uncovered: whether the DEPLOYED database matches those
+//      migrations. A statement run by hand in the SQL editor could still diverge, and
+//      nothing here would go red. Verified by hand against prod 2026-09-04 via
+//      pg_get_viewdef, all three views. Stated rather than papered over.
 //
 // Origin: Taylor 2026-09-08, step 3 of the risk-register rollout.
 
@@ -198,3 +201,70 @@ test('fluency drill sources consent from the account flag, not its caller',
   () => {
     assert.fail('placeholder — see the comment block above');
   });
+
+// ---------------------------------------------------------------------------
+// THE POSTGRES HALF — C-3 and C-5, pinned against the migration SQL.
+//
+// The header above says a unit test cannot reach the `consenting_*` views because
+// the harness never touches a real database. True of CALLING them; not true of the
+// definition the repo would deploy. Scanning for the newest migration that defines
+// each view gets most of the guard for none of the risk, and it is what stops a
+// later "tidy-up" migration from quietly turning the filter off.
+//
+// HONEST FLOOR, restated because it matters here: this proves the repo's newest
+// DEFINITION filters on consent. It does not prove the deployed database matches —
+// a statement run by hand in the SQL editor could still diverge. Verified against
+// prod 2026-09-04 via pg_get_viewdef, all three views.
+// ---------------------------------------------------------------------------
+
+const fs = require('fs');
+const path = require('path');
+const MIGRATIONS_DIR = path.join(__dirname, '..', '..', 'migrations');
+
+function latestDefining(viewName) {
+  // String.raw, not a plain template literal: `\s` inside a normal template is
+  // just the letter s, which silently turns this into a regex matching nothing.
+  const re = new RegExp(String.raw`CREATE\s+OR\s+REPLACE\s+VIEW\s+public\.` + viewName + String.raw`\b`, 'i');
+  const hits = fs.readdirSync(MIGRATIONS_DIR)
+    .filter((f) => f.endsWith('.sql'))
+    .filter((f) => re.test(fs.readFileSync(path.join(MIGRATIONS_DIR, f), 'utf-8')))
+    .sort();
+  assert.ok(hits.length > 0, `no migration defines ${viewName}`);
+  const file = hits[hits.length - 1];
+  const sql = fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf-8');
+  const start = sql.search(re);
+  // Definition only, comments stripped — migration 025's header discusses the
+  // filter at length, and prose must not be able to satisfy these assertions.
+  const body = sql.slice(start).split(';')[0]
+    .split('\n').filter((l) => !l.trim().startsWith('--')).join('\n');
+  return { file, body };
+}
+
+const RESEARCH_VIEWS = ['consenting_sessions', 'consenting_scores', 'consenting_memories'];
+
+// CONTRACT 7 — every research view filters on the consent flag.
+// Counter-example: delete the WHERE clause from any one of them and that view starts
+// returning non-consenting learners to Scott's research role. Nothing errors.
+for (const view of RESEARCH_VIEWS) {
+  test(`${view} filters on profiles.consent_research`, () => {
+    const { file, body } = latestDefining(view);
+    assert.match(body, /consent_research\s+IS\s+TRUE/i,
+      `${file}: ${view} must filter on the account consent flag`);
+  });
+}
+
+// CONTRACT 8 — C-5, withdrawal reaches BACKWARD.
+// The mechanism is that the view JOINs profiles and reads the flag at query time, so
+// flipping it stops past rows being returned immediately. A view that instead copied
+// consent onto each row at write time would be a snapshot: withdrawal would only
+// affect future data, which is NOT what Taylor ruled (2026-09-04) and is less than
+// the system already provides.
+// Counter-example: change the filter to read a per-row column (e.g. `s.consent`)
+// instead of joining profiles — red, and withdrawal silently stops reaching backward.
+test('consent is read live from profiles, so withdrawal reaches past data', () => {
+  const { file, body } = latestDefining('consenting_sessions');
+  assert.match(body, /JOIN\s+public\.profiles/i,
+    `${file}: the flag must be joined live, not snapshotted onto each row`);
+  assert.match(body, /p\.consent_research/i,
+    `${file}: the filter must read the profiles column, not a copy`);
+});
