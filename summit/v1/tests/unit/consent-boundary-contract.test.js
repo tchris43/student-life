@@ -178,29 +178,11 @@ test('a read failure aborts rather than writing on a guess', async () => {
   await assert.rejects(() => db.setConsent(USER, { research: true }), /setConsent read failed/);
 });
 
-// ---------------------------------------------------------------------------
-// KNOWN GAP — skipped deliberately, not forgotten.
-//
-// oracles_v1.md C-2: "a surface that cannot read consent must default to NOT
-// consented." lib/fluency-drill.js:685 passes `consent: !!consent` from its own
-// caller and does NOT source profiles.consent_research the way lib/probe-chat.js
-// does (Taylor's ruling, 2026-06-04). Its own AUDIT comment calls this a follow-up.
-//
-// The DEFAULT is safe — false, so nothing leaks. What is violated is C-1, the
-// single-source-of-truth property: a second surface is now deciding consent for
-// itself, and the next person to wire a caller through can flip it to true without
-// ever consulting the account flag.
-//
-// This test is written against the INTENDED behavior and skipped, rather than
-// omitted, so the suite states the gap out loud instead of looking complete.
-// Un-skip it when fluency-drill sources the account flag; it should then pass
-// unchanged. Tracked as risk-register row C1.
-// ---------------------------------------------------------------------------
-test('fluency drill sources consent from the account flag, not its caller',
-  { skip: 'KNOWN GAP — lib/fluency-drill.js:685 still takes consent from its caller. Safe default (false), but a second source of truth. Un-skip when it reads profiles.consent_research.' },
-  () => {
-    assert.fail('placeholder — see the comment block above');
-  });
+// KNOWN GAP, moved out 2026-09-08. lib/fluency-drill.js:685 still takes consent from
+// its caller instead of sourcing profiles.consent_research, so a second surface decides
+// consent for itself. The skip-marked test naming it now lives with every other known
+// gap in tests/unit/oracle-gaps.test.js — one place to look for what is broken on
+// purpose, rather than a skip buried in each surface's own file.
 
 // ---------------------------------------------------------------------------
 // THE POSTGRES HALF — C-3 and C-5, pinned against the migration SQL.

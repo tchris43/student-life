@@ -53,11 +53,15 @@ Per row, never a global constant: a session that fell back to the legacy path ke
 legacy version. Otherwise the bump labels rows that were never computed, destroying the
 distinction it exists to draw. — `held`, `rubric-version-contract.test.js`
 
-⚠ **S-6 · Two sessions of visibly different quality must not produce the same score.**
-This is A4's own rule and the reason the formula replaced the model's typed number —
-three Isaiah sessions at 44%, 67% and 71% coverage all stored **62**. It is the only
-property here that is about the score being *meaningful* rather than *well-formed*, and
-**nothing checks it.** — `unpinned`
+**S-6 · Two sessions of visibly different quality must not produce the same score.**
+A4's own rule, and the reason the formula replaced the model's typed number — three
+Isaiah sessions at 44%, 67% and 71% coverage all stored **62**. ✅ **Pinned 2026-09-08**
+by `score-meaningfulness.test.js`: those three coverages now produce three different
+numbers; the score is strictly monotonic in evidence; the ends are real (0 and 100, so
+a compressed scale cannot hide); the transfer term actually moves the number; a session
+that ran out of time outscores one that failed the transfer; and overshooting the
+transfer clamps rather than inflates. Counter-example proven by removing the
+renormalisation — three tests went red. — `held`
 
 ---
 
@@ -169,7 +173,10 @@ itself, which is exactly how C-1 stops being true. — `violated` (safely)
 **C-3 · Consent is a gate on what is *read*, never a filter applied afterward.**
 A non-consenting learner's data must not reach a research query at all. Filtering
 results after the fact means the data was already loaded, and one forgotten `.filter()`
-becomes a breach. — `unpinned`
+becomes a breach. — ✅ **Pinned 2026-09-08**: all three `consenting_*` views are
+asserted to carry `consent_research IS TRUE`, joined live from `profiles` rather than
+snapshotted per row — which is also the mechanism behind C-5. Counter-example proven by
+deleting the WHERE clause from one view; exactly that view's tests went red.
 
 ⚠ **C-4 · A learner's own words never cross to a professor.**
 Only labels and aggregates, minimum cohort size enforced. — `held` for the
