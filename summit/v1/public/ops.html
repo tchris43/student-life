@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Summit — Ops</title>
+<link rel="stylesheet" href="/summit-ui.css">
+<style>
+  /* Page-local only. Nothing here redefines an su- class — it composes with them,
+     per the naming rule at the top of summit-ui.css. */
+  body { margin: 0; background: var(--su-bg); color: var(--su-ink); font-family: var(--su-sans); }
+  main { max-width: 1100px; }
+
+  /* The verdict strip. One line, and it is the whole point of the page: a person
+     should be able to answer "is anything wrong" from the first screenful without
+     reading a single table. */
+  .verdict {
+    padding: var(--su-4) var(--su-5);
+    border-bottom: 1px solid var(--su-hair);
+    display: flex; align-items: baseline; gap: var(--su-3); flex-wrap: wrap;
+  }
+  .verdict-count {
+    font-family: var(--su-mono); font-variant-numeric: tabular-nums;
+    font-size: 34px; font-weight: 700; line-height: 1;
+  }
+  .verdict.clear .verdict-count { color: var(--su-held); }
+  .verdict.trouble .verdict-count { color: var(--su-gap); }
+  .verdict-text { font-size: 15px; color: var(--su-mid); }
+  .verdict-stamp { margin-left: auto; font-size: 12.5px; color: var(--su-mute); font-family: var(--su-mono); }
+
+  .panels { padding: 0 var(--su-5) var(--su-8); }
+  .panel-head {
+    display: flex; align-items: baseline; gap: var(--su-3);
+    padding-top: var(--su-6); margin-bottom: var(--su-3);
+    border-top: 2px solid var(--su-rule);
+  }
+  .panel-head h2 {
+    margin: 0; font-family: var(--su-serif); font-size: 19px; font-weight: 600;
+  }
+  .panel-head .n {
+    font-family: var(--su-mono); font-variant-numeric: tabular-nums;
+    font-size: 15px; font-weight: 700;
+  }
+  .panel-note { margin: 0 0 var(--su-3); font-size: 13.5px; color: var(--su-mute); max-width: 74ch; }
+
+  .num { font-family: var(--su-mono); font-variant-numeric: tabular-nums; }
+  .id  { font-family: var(--su-mono); font-size: 12.5px; color: var(--su-mid); }
+
+  /* Wide rows scroll in their own container — the body never scrolls sideways. */
+  .scroller { overflow-x: auto; }
+  .scroller .su-rows { min-width: 560px; }
+
+  .gate { padding: var(--su-6) var(--su-5); max-width: 30rem; }
+  .broken {
+    border-left: 4px solid var(--su-gap-fill); background: var(--su-gap-wash);
+    padding: var(--su-3) var(--su-4); color: var(--su-gap); font-size: 14px;
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+
+<div class="su-band"><b>Summit</b> <span>Ops</span>
+  <span class="su-band-end">admin</span>
+</div>
+
+<div class="su-pagehead">
+  <h1>Is anything wrong right now?</h1>
+  <p>Five reads against the tables that already record how Summit fails a user. Nothing here changes anything — it only looks.</p>
+</div>
+
+<!-- Password gate. Held in memory only, never stored: an admin password in
+     localStorage outlives the tab it was typed into. Same convention as admin.html. -->
+<div class="gate" id="gate">
+  <label class="su-field">
+    <span class="su-label">Admin password</span>
+    <input class="su-input" type="password" id="pw" autofocus autocomplete="current-password">
+  </label>
+  <button class="su-btn" id="go" type="button">Show me</button>
+  <p class="su-error" id="gateErr" hidden></p>
+</div>
+
+<main id="app" hidden>
+  <div class="verdict" id="verdict">
+    <span class="verdict-count" id="verdictCount">–</span>
+    <span class="verdict-text" id="verdictText">Loading…</span>
+    <span class="verdict-stamp" id="stamp"></span>
+  </div>
+
+  <div class="panels">
+
+    <div class="panel-head">
+      <h2>Stranded in scoring</h2><span class="n" id="nStranded"></span>
+    </div>
+    <p class="panel-note">Sessions that entered scoring and never came out. These are people who
+      finished a scan and received nothing. Threshold is 10 minutes — scoring normally
+      finishes inside one.</p>
+    <div class="scroller"><div class="su-rows" id="stranded"></div></div>
+
+    <div class="panel-head">
+      <h2>Carves failed or hung</h2><span class="n" id="nCarves"></span>
+    </div>
+    <p class="panel-note">A carve runs at setup time, so this is a professor's problem, not a
+      learner's. <b>Hung</b> means it has been decomposing for over 30 minutes and has lost its
+      process — nothing will ever finish it.</p>
+    <div class="scroller"><div class="su-rows" id="carves"></div></div>
+
+    <div class="panel-head">
+      <h2>Generations that never reached anyone</h2><span class="n" id="nFailures"></span>
+    </div>
+    <p class="panel-note">Last 24 hours. A row here is a turn the learner saw fail.</p>
+    <div class="scroller"><div class="su-rows" id="failures"></div></div>
+
+    <div class="panel-head">
+      <h2>Scores that degraded instead of failing</h2><span class="n" id="nDegraded"></span>
+    </div>
+    <p class="panel-note">The score was kept but a field was clamped or dropped. Quietly worse,
+      and until this page existed nothing anywhere read the marker. Field names only — never
+      the learner's scored content.</p>
+    <div class="scroller"><div class="su-rows" id="degraded"></div></div>
+
+    <div class="panel-head">
+      <h2>Spend against the cap</h2><span class="n" id="nSpend"></span>
+    </div>
+    <p class="panel-note">Active subscribers, this billing period. A blank spend means the read
+      failed — it does <b>not</b> mean zero.</p>
+    <div class="scroller"><div class="su-rows" id="spend"></div></div>
+
+  </div>
+</main>
+
+<script>
+(() => {
+  'use strict';
+  let password = '';
+  let timer = null;
+
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g,
+    (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  // A section that failed its read renders as visibly broken. It must never render
+  // as empty: empty reads as "nothing is wrong", which is the one lie a monitoring
+  // page cannot afford to tell.
+  const brokenHtml = '<p class="broken">This read failed. Treat it as unknown, not as clear.</p>';
+  const emptyHtml = (what) => '<p class="su-empty">Nothing ' + esc(what) + '.</p>';
+
+  const ago = (m) => (m == null ? '—' : m < 60 ? m + 'm' : m < 1440
+    ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd');
+
+  function row(name, sub, endHtml, dateText) {
+    return '<div class="su-row"><span class="su-row-name">' + name
+      + (sub ? '<span class="su-row-sub">' + sub + '</span>' : '')
+      + '</span>'
+      + (dateText ? '<span class="su-row-date num">' + esc(dateText) + '</span>' : '')
+      + (endHtml ? '<span class="su-row-end">' + endHtml + '</span>' : '')
+      + '</div>';
+  }
+
+  function badge(kind, text) {
+    return '<span class="su-badge ' + kind + '">' + esc(text) + '</span>';
+  }
+
+  function render(s) {
+    $('stamp').textContent = new Date(s.generatedAt).toLocaleTimeString();
+
+    // --- stranded ---
+    let problems = 0;
+    const st = s.stranded;
+    if (st.error) { $('stranded').innerHTML = brokenHtml; $('nStranded').textContent = '?'; }
+    else {
+      problems += st.count;
+      $('nStranded').textContent = st.count;
+      $('stranded').innerHTML = st.count === 0 ? emptyHtml('stuck')
+        : st.rows.map((r) => row(
+          '<span class="id">' + esc(r.sessionId) + '</span>',
+          r.noLeaseStamp ? 'no lease stamp — the claim was cleared but the phase never moved' : '',
+          badge('gap', ago(r.minutesStuck) + ' stuck'), '')).join('');
+    }
+
+    // --- carves ---
+    const cv = s.carves;
+    if (cv.error) { $('carves').innerHTML = brokenHtml; $('nCarves').textContent = '?'; }
+    else {
+      problems += cv.failed + cv.hung;
+      $('nCarves').textContent = cv.count;
+      $('carves').innerHTML = cv.count === 0 ? emptyHtml('failed or hanging')
+        : cv.rows.map((r) => row(
+          esc(r.title || r.id),
+          esc(r.kind) + (r.reason ? ' · ' + esc(r.reason) : '')
+            + (r.attempts != null ? ' · attempt ' + esc(r.attempts) : ''),
+          badge(r.status === 'failed' ? 'gap' : (r.hung ? 'gap' : 'shaky'),
+            r.hung ? 'hung' : r.status),
+          ago(r.minutesOld))).join('');
+    }
+
+    // --- generation failures ---
+    const gf = s.failures;
+    if (gf.error) { $('failures').innerHTML = brokenHtml; $('nFailures').textContent = '?'; }
+    else {
+      problems += gf.count;
+      $('nFailures').textContent = gf.count;
+      $('failures').innerHTML = gf.count === 0 ? emptyHtml('in the last 24 hours')
+        : gf.rows.map((r) => row(
+          esc(r.agent || r.endpoint || 'unknown'),
+          esc(r.phase || '') + (r.error ? ' · ' + esc(r.error) : '')
+            + (r.statusCode ? ' · ' + esc(r.statusCode) : ''),
+          badge('gap', 'attempt ' + esc(r.attempt == null ? '?' : r.attempt)),
+          new Date(r.at).toLocaleTimeString())).join('');
+    }
+
+    // --- degraded scores ---
+    const dg = s.degraded;
+    if (dg.error) { $('degraded').innerHTML = brokenHtml; $('nDegraded').textContent = '?'; }
+    else {
+      problems += dg.count;
+      $('nDegraded').textContent = dg.count;
+      $('degraded').innerHTML = dg.count === 0 ? emptyHtml('degraded')
+        : dg.rows.map((r) => row(
+          '<span class="id">' + esc(r.sessionId) + '</span>',
+          (r.clamped.length ? 'clamped: ' + esc(r.clamped.join(', ')) : '')
+            + (r.dropped.length ? (r.clamped.length ? ' · ' : '') + 'dropped: ' + esc(r.dropped.join(', ')) : ''),
+          badge('shaky', 'degraded'),
+          new Date(r.at).toLocaleDateString())).join('');
+    }
+
+    // --- spend --- (not counted as a problem unless a subscriber is over)
+    const sp = s.spend;
+    if (sp.error) { $('spend').innerHTML = brokenHtml; $('nSpend').textContent = '?'; }
+    else {
+      $('nSpend').textContent = sp.count;
+      $('spend').innerHTML = sp.count === 0 ? emptyHtml('— no active subscribers')
+        : sp.rows.map((r) => {
+          const over = r.spendUsd != null && r.capUsd != null && r.spendUsd >= r.capUsd;
+          if (over) problems += 1;
+          return row('<span class="id">' + esc(r.userId) + '</span>',
+            'period from ' + esc(new Date(r.periodStart).toLocaleDateString()),
+            badge(over ? 'gap' : 'held',
+              (r.spendUsd == null ? 'unknown' : '$' + r.spendUsd.toFixed(2))
+              + (r.capUsd == null ? '' : ' / $' + r.capUsd.toFixed(2))), '');
+        }).join('');
+    }
+
+    const v = $('verdict');
+    v.className = 'verdict ' + (problems === 0 ? 'clear' : 'trouble');
+    $('verdictCount').textContent = problems;
+    $('verdictText').textContent = problems === 0
+      ? 'Nothing needs attention.'
+      : (problems === 1 ? 'thing needs attention.' : 'things need attention.');
+  }
+
+  async function load() {
+    try {
+      const res = await fetch('/api/admin/ops', { headers: { 'X-Admin-Password': password } });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      render(await res.json());
+    } catch (err) {
+      $('verdict').className = 'verdict trouble';
+      $('verdictCount').textContent = '!';
+      $('verdictText').textContent = 'Could not reach the ops endpoint: ' + err.message;
+    }
+  }
+
+  async function login() {
+    password = $('pw').value;
+    const res = await fetch('/api/admin/ops', { headers: { 'X-Admin-Password': password } });
+    if (!res.ok) {
+      $('gateErr').hidden = false;
+      $('gateErr').textContent = res.status === 401
+        ? 'Wrong password.'
+        : 'Could not load (HTTP ' + res.status + ').';
+      return;
+    }
+    $('gate').hidden = true;
+    $('app').hidden = false;
+    render(await res.json());
+    // A minute is short enough to catch something during a class and long enough
+    // that the page is not a load generator against the database it is watching.
+    timer = setInterval(load, 60000);
+  }
+
+  $('go').addEventListener('click', login);
+  $('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
+  window.addEventListener('beforeunload', () => { if (timer) clearInterval(timer); });
+})();
+</script>
+</body>
+</html>

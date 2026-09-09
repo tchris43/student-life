@@ -5894,6 +5894,54 @@ app.get('/api/admin/version', (req, res) => {
   });
 });
 
+// ============================================================
+// GET /api/admin/ops — is anything wrong right now?
+// ============================================================
+//
+// IN ONE LINE: five reads against tables that already record every way Summit
+// fails a user, and that until 2026-09-09 nothing had ever read.
+//
+// WHY IT EXISTS. Summit's verification is thorough up to the moment code ships
+// and blind afterward: every gate in the repo is a pre-merge gate. The cost was
+// measured, not theorized — three sessions sat in `probe_v2_scoring` for 23, 75
+// and 81 days, three people who finished a scan and received nothing, while
+// risk-register row S1 sat on a list looking like a hypothetical. Built for the
+// Gap-Finder pilot, where the failure that actually bites will be one nobody
+// predicted and thirty students will meet it before Taylor does.
+//
+// ADMIN-GATED AT THE FUNCTION HEAD, before any read. Same boundary as every
+// other /api/admin/* route (Tier 3 of the pre-demo review). The page shell at
+// public/ops.html is static like admin.html — the shell is public, the data is
+// not, and that is the same trust model admin.html has always had.
+//
+// AUDIT: the payload carries ids, timestamps and counts — never learner content.
+// No transcript, no answer text, no score body, only the NAMES of degraded
+// fields. An operator needs to know THAT a session is stuck, not what was said
+// in it. Widening any select in db.getOpsSnapshot turns this into a research
+// surface with no consent gate in front of it. tests/unit/ops-snapshot.test.js
+// pins the boundary.
+//
+// AUDIT: it does not alert, and that is deliberate for v1. Someone has to look.
+// During a two-hour class window looking is enough, and an alerting path nobody
+// has tuned generates noise that teaches everyone to ignore it.
+app.get('/api/admin/ops', async (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+
+  try {
+    const snapshot = await db.getOpsSnapshot();
+    if (!snapshot) {
+      // Distinct from an empty snapshot ON PURPOSE: "the database is not
+      // configured" and "nothing is wrong" must never render the same, or a
+      // misconfigured host reads as a healthy one.
+      return res.status(503).json({ error: 'Database not configured' });
+    }
+    res.json(snapshot);
+  } catch (err) {
+    console.error('[admin/ops] snapshot failed:', err.message);
+    res.status(500).json({ error: 'Failed to read ops snapshot' });
+  }
+});
+
 app.get('/api/admin/token-usage', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
 

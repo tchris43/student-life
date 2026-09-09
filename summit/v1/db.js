@@ -7577,8 +7577,255 @@ async function deleteDraft(agent) {
   if (error) throw new Error(`deleteDraft: ${error.message}`);
 }
 
+// ============================================================
+// OPS SNAPSHOT — the five reads behind /api/admin/ops (2026-09-09)
+// ============================================================
+//
+// IN ONE LINE: answers "is anything wrong right now", from tables that already
+// record the answer and that nothing has ever read.
+//
+// WHY IT EXISTS. Every gate in this repo is a PRE-MERGE gate — intent-check,
+// blast-radius, contract tests, the risk register, the oracles. All of them ask
+// whether a change is correct before it lands. None asks how anyone would find
+// out if it broke after it landed. On 2026-09-09 three sessions had been sitting
+// in `probe_v2_scoring` for 23, 75 and 81 days: three people who finished a scan
+// and got nothing, while risk-register row S1 sat on a list looking hypothetical.
+// This is the second half the process was missing, built for the Gap-Finder pilot.
+//
+// IDS AND COUNTS ONLY — NEVER CONTENT. Nothing here selects a transcript, an
+// answer, a score body or a learner's words. An operator page needs to know THAT
+// a session is stuck, not what the learner said in it. Widening any select below
+// to carry learner content turns an ops tool into a second research surface with
+// no consent gate in front of it. That is the line; do not cross it casually.
+//
+// EVERY READ FAILS SOFT, INDEPENDENTLY. One broken query must degrade its own
+// panel and leave the other four standing — a monitoring page that goes blank
+// when one table is unhappy is worse than no page, because blank reads as fine.
+// Each section returns `{ error: true }` rather than throwing, and the caller
+// renders that as a visibly broken panel.
+//
+// AUDIT: `probe_materials` has no updated_at, so a carve's age is measured from
+// `created_at`. A material is created and carved in the same request, so the two
+// are within seconds of each other on the path that matters — but a material
+// re-carved later will report its ORIGINAL age. Read "hung" as "created a long
+// time ago and still decomposing", which is the question being asked anyway.
+
+const OPS_STRANDED_MINUTES = 10;
+
+function minutesSince(iso) {
+  if (!iso) return null;
+  const ms = Date.now() - new Date(iso).getTime();
+  return Number.isFinite(ms) ? Math.floor(ms / 60000) : null;
+}
+
+// Sessions that entered scoring and never came out.
+//
+// AUDIT: the threshold is 10 minutes and it is a DECISION, not a default (Taylor
+// ruled it 2026-09-09). Scoring normally finishes inside a minute; the stale-lease
+// recovery in probe-v2 uses 5 minutes internally, deliberately shorter, because it
+// ACTS on what it finds. This page only reports, so it waits longer to avoid
+// showing a healthy retry chain as a problem.
+async function readStrandedScorings(client) {
+  const cutoff = new Date(Date.now() - OPS_STRANDED_MINUTES * 60000).toISOString();
+  const { data, error } = await client
+    .from('sessions')
+    .select('session_id, probe_scoring_started_at, material_id, created_at')
+    .eq('phase', 'probe_v2_scoring')
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) {
+    console.error('[db] ops stranded read failed:', error.message);
+    return { error: true };
+  }
+  // Filtered in JS rather than SQL because probe_scoring_started_at can be NULL —
+  // a session stuck in the phase with no lease stamp at all is the WORSE case (it
+  // means the claim was cleared without the phase moving), and a SQL `lt` on a
+  // NULL column silently drops exactly those rows.
+  const rows = (data || [])
+    .filter((r) => !r.probe_scoring_started_at || r.probe_scoring_started_at < cutoff)
+    .map((r) => ({
+      sessionId: r.session_id,
+      startedAt: r.probe_scoring_started_at,
+      noLeaseStamp: !r.probe_scoring_started_at,
+      materialId: r.material_id,
+      minutesStuck: minutesSince(r.probe_scoring_started_at || r.created_at),
+    }));
+  return { thresholdMinutes: OPS_STRANDED_MINUTES, count: rows.length, rows };
+}
+
+// Carves that failed outright, and carves still decomposing long past plausible.
+async function readCarveTrouble(client) {
+  const staleCutoff = new Date(Date.now() - 30 * 60000).toISOString();
+  const [materials, projects] = await Promise.all([
+    client
+      .from('probe_materials')
+      .select('material_id, title, payload_status, created_at, ocr_attempts')
+      .in('payload_status', ['failed', 'decomposing'])
+      .order('created_at', { ascending: false })
+      .limit(50),
+    client
+      .from('projects')
+      .select('id, decompose_status, decompose_reason, decompose_attempts, decompose_updated_at')
+      .in('decompose_status', ['failed', 'running'])
+      .order('decompose_updated_at', { ascending: false })
+      .limit(50),
+  ]);
+  if (materials.error || projects.error) {
+    console.error(
+      '[db] ops carve read failed:',
+      (materials.error || projects.error).message,
+    );
+    return { error: true };
+  }
+  const materialRows = (materials.data || []).map((m) => ({
+    kind: 'probe material',
+    id: m.material_id,
+    title: m.title,
+    status: m.payload_status,
+    // A 'decomposing' row older than the cutoff has lost its process: nothing will
+    // ever finish it, and without this flag it is indistinguishable from in-flight.
+    hung: m.payload_status === 'decomposing' && m.created_at < staleCutoff,
+    reason: null,
+    attempts: m.ocr_attempts,
+    at: m.created_at,
+    minutesOld: minutesSince(m.created_at),
+  }));
+  const projectRows = (projects.data || []).map((p) => ({
+    kind: 'project',
+    id: p.id,
+    title: null,
+    status: p.decompose_status,
+    hung: p.decompose_status === 'running' && p.decompose_updated_at < staleCutoff,
+    reason: p.decompose_reason,
+    attempts: p.decompose_attempts,
+    at: p.decompose_updated_at,
+    minutesOld: minutesSince(p.decompose_updated_at),
+  }));
+  const rows = [...materialRows, ...projectRows];
+  return {
+    count: rows.length,
+    failed: rows.filter((r) => r.status === 'failed').length,
+    hung: rows.filter((r) => r.hung).length,
+    rows,
+  };
+}
+
+// Generations that never reached the learner (migration 083).
+async function readGenerationFailures(client) {
+  const since = new Date(Date.now() - 24 * 3600000).toISOString();
+  const { data, error } = await client
+    .from('generation_failures')
+    .select('id, created_at, session_id, endpoint, agent, phase, error_name, status_code, attempt')
+    .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(50);
+  if (error) {
+    console.error('[db] ops generation-failure read failed:', error.message);
+    return { error: true };
+  }
+  const rows = data || [];
+  const byPhase = {};
+  for (const r of rows) byPhase[r.phase || 'unknown'] = (byPhase[r.phase || 'unknown'] || 0) + 1;
+  return {
+    windowHours: 24,
+    count: rows.length,
+    byPhase,
+    rows: rows.map((r) => ({
+      at: r.created_at,
+      sessionId: r.session_id,
+      endpoint: r.endpoint,
+      agent: r.agent,
+      phase: r.phase,
+      error: r.error_name,
+      statusCode: r.status_code,
+      attempt: r.attempt,
+    })),
+  };
+}
+
+// Scores that degraded instead of failing — the open half of register row S6.
+//
+// AUDIT: `_degraded` is written by server.js and, until this function existed,
+// read by nothing anywhere in the repo. The marker's whole purpose is to make an
+// upstream A4 prompt defect visible in production; a marker nobody queries is the
+// same as no marker.
+async function readDegradedScores(client) {
+  const { data, error } = await client
+    .from('scores')
+    .select('session_id, score, created_at, rubric_version')
+    .order('created_at', { ascending: false })
+    .limit(200);
+  if (error) {
+    console.error('[db] ops degraded-score read failed:', error.message);
+    return { error: true };
+  }
+  const rows = (data || [])
+    .filter((r) => r.score && typeof r.score === 'object' && r.score._degraded)
+    .map((r) => ({
+      sessionId: r.session_id,
+      at: r.created_at,
+      rubricVersion: r.rubric_version,
+      // Only the FIELD NAMES that degraded — never the values, which are the
+      // learner's own scored content.
+      clamped: r.score._degraded.clamped || [],
+      dropped: r.score._degraded.dropped || [],
+    }));
+  return { scanned: (data || []).length, count: rows.length, rows };
+}
+
+// What every active subscriber has spent this period, against their cap.
+async function readSpend(client) {
+  const { data, error } = await client
+    .from('subscriptions')
+    .select('user_id, status, current_period_start, spend_cap_usd')
+    .eq('status', 'active')
+    .limit(100);
+  if (error) {
+    console.error('[db] ops spend read failed:', error.message);
+    return { error: true };
+  }
+  const subs = data || [];
+  const rows = await Promise.all(subs.map(async (s) => {
+    const spend = await getPeriodSpendUsd(s.user_id, s.current_period_start);
+    return {
+      userId: s.user_id,
+      periodStart: s.current_period_start,
+      // null means the read failed. It must NOT render as 0 — that is the exact
+      // misreading migration 099's own AUDIT warns about, and it would show an
+      // over-cap subscriber as comfortably under.
+      spendUsd: spend,
+      capUsd: s.spend_cap_usd == null ? null : Number(s.spend_cap_usd),
+    };
+  }));
+  return { count: rows.length, rows };
+}
+
+// The whole snapshot. Each section independent; one failure never takes the page.
+async function getOpsSnapshot() {
+  const client = getClient();
+  if (!client) return null;
+  const [stranded, carves, failures, degraded, spend] = await Promise.all([
+    readStrandedScorings(client).catch(() => ({ error: true })),
+    readCarveTrouble(client).catch(() => ({ error: true })),
+    readGenerationFailures(client).catch(() => ({ error: true })),
+    readDegradedScores(client).catch(() => ({ error: true })),
+    readSpend(client).catch(() => ({ error: true })),
+  ]);
+  return {
+    generatedAt: new Date().toISOString(),
+    stranded,
+    carves,
+    failures,
+    degraded,
+    spend,
+  };
+}
+
 module.exports = {
   isEnabled,
+  // Ops snapshot (2026-09-09) — the five reads behind /api/admin/ops.
+  getOpsSnapshot,
+  OPS_STRANDED_MINUTES,
   // Dev-prompt drafts (migration 035)
   getAllDrafts,
   upsertDraft,
