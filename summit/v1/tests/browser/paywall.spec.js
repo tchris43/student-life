@@ -215,8 +215,12 @@ test('Stripe Buy click without Supabase session sends fetch WITHOUT Authorizatio
   await page.goto('/onboarding/paywall.html?stripe=1');
   await page.click('#add-payment-btn');
 
-  // Wait for error to render
-  await expect(page.locator('#stripe-error')).toContainText('sign in again', { timeout: 5000 });
+  // Wait for error to render. Copy changed 2026-09-09: the probe report now
+  // sends fresh GUESTS here, and "sign in again" was wrong for someone who never
+  // signed in. The signed-out 401 must offer a clickable way in, not a dead
+  // sentence -- that link is the assertion, not the wording around it.
+  await expect(page.locator('#stripe-error')).toContainText('sign in', { timeout: 5000 });
+  await expect(page.locator('#stripe-error a[href="/onboarding/signin.html"]')).toBeVisible();
 
   expect(requestSeen).not.toBeNull();
   expect(requestSeen.method).toBe('POST');

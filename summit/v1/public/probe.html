@@ -1712,18 +1712,22 @@
         <button class="btn" id="nextSessionBtn">Continue to your next session →</button>
         <div class="file-hint" style="margin-top:8px;">Your next session uses what this probe found to start you at the right level.</div>
       </div>
-      <!-- #8 conversion CTA: standalone probe → capture email for access. Post-report
-           ONLY (per Scott's #8: never inside the diagnostic or report body). Reuses
-           /api/interest (Option E: email → interest signal, access granted manually). -->
+      <!-- #8 conversion CTA: standalone probe → the paid path. Post-report ONLY
+           (per Scott's #8: never inside the diagnostic or report body).
+           CHANGED 2026-09-09: this was an email-capture form posting to
+           /api/interest for a MANUAL grant, written while codes were the only way
+           in. The $7.99/mo subscription is now self-serve, so the highest-traffic
+           report in the product was routing buyers into a waiting list.
+           Links to paywall.html rather than calling create-checkout here: that
+           page already handles the signed-out visitor, shows the price and the
+           legal links, and carries the redeem-code path for code-holders. A
+           second checkout call site would be a second thing to keep correct. -->
       <div id="emailCta" style="display:none; margin-top:24px; border-top:1px solid #e5e5e5; padding-top:20px;">
         <div style="font-weight:600; margin-bottom:6px;">Want to close these gaps?</div>
-        <div class="file-hint" style="margin-bottom:10px;">Drop your email to get access to continue with Summit.</div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <input id="emailInput" type="email" placeholder="you@example.com" autocomplete="email"
-            style="flex:1 1 200px; padding:9px 12px; border:1px solid #dcdcd6; border-radius:8px; font-size:14px; box-sizing:border-box;">
-          <button class="btn" id="emailSubmitBtn">Get access →</button>
-        </div>
-        <div id="emailState" class="state-msg" style="margin-top:10px;"></div>
+        <div class="file-hint" style="margin-bottom:10px;">Full access to Summit is $7.99/month. Cancel anytime.</div>
+        <a class="btn" id="subscribeCtaBtn" href="/onboarding/paywall.html"
+           style="display:inline-block; text-decoration:none;">Continue with Summit →</a>
+        <div class="file-hint" style="margin-top:8px;">Have a beta access code? You can redeem it there too.</div>
       </div>
       <!-- Always-present escape so the result screen is never a dead-end (incomplete
            probes don't reveal the Summit CTA above). -->
@@ -3684,41 +3688,10 @@
         cta.style.display = '';
         $('nextSessionBtn').onclick = () => { window.location.href = '/?projectId=' + encodeURIComponent(projectId); };
       } else {
-        // Standalone probe → capture email for access (#8). Replaces the auto free-Summit
-        // button; access is granted via /api/interest (Option E: interest signal → manual
-        // grant / code redemption). To restore the free-session button, show summitCta here.
+        // Standalone probe → the paid path (#8). Replaces the auto free-Summit
+        // button. To restore the free-session button, show summitCta here.
         $('emailCta').style.display = '';
-        wireEmailCta();
       }
-    }
-    // #8: wire the post-report email-capture CTA → /api/interest (guest-friendly: plain
-    // fetch, no auth needed; the endpoint takes user_id||null).
-    function wireEmailCta() {
-      const btn = $('emailSubmitBtn');
-      if (!btn || btn.dataset.wired) return;
-      btn.dataset.wired = '1';
-      btn.onclick = async () => {
-        const email = ($('emailInput').value || '').trim();
-        if (!email || !email.includes('@') || email.length > 254) {
-          $('emailState').textContent = 'Please enter a valid email.'; $('emailState').className = 'state-msg err'; return;
-        }
-        btn.disabled = true; $('emailState').className = 'state-msg'; $('emailState').textContent = 'Submitting…';
-        try {
-          const res = await fetch('/api/interest', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, source: 'probe_report' }),
-          });
-          if (res.ok) {
-            $('emailCta').innerHTML = '<div style="font-weight:600;">Thanks — we’ll be in touch with access.</div>';
-          } else {
-            const j = await res.json().catch(() => ({}));
-            $('emailState').textContent = j.error === 'invalid_email' ? 'Please enter a valid email.' : 'Could not submit — please try again.';
-            $('emailState').className = 'state-msg err'; btn.disabled = false;
-          }
-        } catch (e) {
-          $('emailState').textContent = 'Could not reach the server.'; $('emailState').className = 'state-msg err'; btn.disabled = false;
-        }
-      };
     }
     function renderIncomplete() {
       clearScoring();

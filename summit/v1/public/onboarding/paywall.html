@@ -136,7 +136,6 @@
     </div>
 
     <p class="pw-fine">
-      Beta access codes are temporary and will expire when paid plans launch.<br>
       Your past sessions are saved to your account.<br>
       <a href="/legal/refund-policy.html" style="color:var(--su-mute);">Refund policy</a> &middot;
       <a href="/legal/terms.html" style="color:var(--su-mute);">Terms</a> &middot;
@@ -248,7 +247,12 @@
         if (!res.ok) {
           const data = await res.json().catch(() => ({}));
           if (res.status === 401) {
-            stripeError.textContent = 'Please sign in again — your session may have expired.';
+            // No ?next= here: signin.html routes to the role's dashboard and
+            // ignores a return param (see its header comment on why that routing
+            // is deliberate). Adding one would be an auth-surface change. The
+            // dashboard carries the subscribe promo, so they land one click away.
+            stripeError.innerHTML =
+              'Please <a class="su-link" href="/onboarding/signin.html">sign in</a> to subscribe.';
           } else if (res.status === 503) {
             stripeError.textContent = 'Payment system is being set up. Please try again later.';
           } else if (res.status === 409) {
