@@ -35,6 +35,16 @@ const PE_HEADER = Buffer.from('MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00\xff\xf
 // .docx/.pptx, which is why the .docx leg fails differently below).
 const ZIP_HEADER = Buffer.from('PK\x03\x04\x14\x00\x00\x00\x08\x00' + 'B'.repeat(64), 'latin1');
 
+// A PE header followed by section bytes — long enough to clear the guard's
+// 32-char sample gate, which the bare header above is not. This is what a real
+// mis-renamed .exe looks like to the readable-text leg; the bare header is a
+// fixture, not a file anyone actually uploads.
+function realisticExeBytes() {
+  const stub = 'MZ\x90\x00\x03\x00\x00\x00\x04\x00\x00\x00\xff\xff\x00\x00'
+    + '\xb8\x00\x00\x00\x00\x00\x00\x00\x40\x00\x00\x00\x00\x00\x00\x00';
+  return Buffer.from(stub.repeat(8), 'latin1');
+}
+
 let server;
 let baseUrl;
 
@@ -132,32 +142,42 @@ test('L6: an .exe renamed .docx is refused by the zip container check', async ()
   );
 });
 
-test('L6 — OPEN DECISION: an .exe renamed .txt is accepted as source material', async () => {
-  // THIS IS THE ONE THAT IS NOT OBVIOUSLY RIGHT. `.txt` — and all 35 entries
-  // in READABLE_TEXT_EXTENSIONS (.py, .json, .sql, …) — are read straight off
-  // the wire with buffer.toString('utf-8') at server.js:797. There is no
-  // parser to reject anything, so ARBITRARY BYTES become "source material":
-  // the replacement characters asserted below are what a PE header looks like
-  // after a lossy utf-8 decode, and unusableSourceReason has no opinion about
-  // them because the string is non-empty and the extension is not .pdf.
+test('L6 — CLOSED 2026-09-09: an .exe renamed .txt is now refused', async () => {
+  // THIS WAS THE OPEN DECISION, and Taylor ruled it shut on 2026-09-09.
+  // `.txt` — and all 35 entries in READABLE_TEXT_EXTENSIONS (.py, .json,
+  // .sql, …) — are read straight off the wire with buffer.toString('utf-8') at
+  // server.js:797, with no parser to reject anything. So ARBITRARY BYTES used
+  // to become "source material" and get carved at full Opus cost, with the
+  // failure reported as though the professor's document were the problem.
   //
-  // Consequence today: a mis-renamed binary is carved by the Decomposer at
-  // full token cost, and the failure is reported to the professor as though
-  // his document were the problem.
+  // Closed by the non-text-ratio guard in unusableSourceReason. The threshold
+  // and its trade live in tests/unit/binary-upload-guard.test.js; this test
+  // only pins the end-to-end outcome at the upload boundary.
   //
-  // Pinned, NOT endorsed. Counter-example: add a binary-content check to
-  // unusableSourceReason (e.g. reject when the decoded text carries a
-  // replacement-character ratio above some floor) and this test goes red —
-  // which is the point: the day someone fixes this, the test names the
-  // behavior that changed.
-  const text = await extractText(PE_HEADER, 'malware.txt');
-  assert.equal(typeof text, 'string');
-  assert.match(text, /�/); // lossy decode of the non-utf8 bytes
-  assert.equal(unusableSourceReason(text, 'malware.txt'), null);
+  // Counter-example: delete the looksLikeBinary branch from
+  // unusableSourceReason and this goes red with a 200.
+  const exe = realisticExeBytes();
+  const res = await upload(exe, 'malware.txt');
+  const body = await res.json();
+  assert.equal(res.status, 400);
+  assert.equal(body.error, 'no_readable_text');
+  assert.match(body.detail, /does not look like text/);
+});
 
-  const res = await upload(PE_HEADER, 'malware.txt');
+test('L6 — HONEST FLOOR: a binary shorter than the sample gate still gets through', async () => {
+  // The limit of the fix, asserted rather than left as a footnote. Below
+  // MIN_BINARY_SAMPLE (32 chars) the ratio is noise, so the guard abstains —
+  // which is what keeps a legitimately tiny .txt working, and is why the
+  // 22-character PE_HEADER fixture below is still accepted. A snippet this
+  // small is not the failure the guard exists to prevent (there is no
+  // expensive carve in 22 bytes), but nobody should discover this by surprise.
+  //
+  // Counter-example: drop MIN_BINARY_SAMPLE to 0 and this goes red — and the
+  // "very short file is exempt" test in binary-upload-guard.test.js goes red
+  // with it, which is the trade being made visible in both directions.
+  assert.ok(PE_HEADER.toString('utf-8').length < 32);
+  const res = await upload(PE_HEADER, 'tiny-malware.txt');
   assert.equal(res.status, 200);
-  assert.equal((await res.json()).success, true);
 });
 
 // ---------------------------------------------------------------------------

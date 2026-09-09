@@ -47,7 +47,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | L3 | Carve retries burn spend without a ceiling | Nothing; cost lands on us | Silent | ✅ `decompose-retry-ceiling.test.js` | **C** |
 | L4 | Large source silently truncated | Taught from a fraction of their material, never told | **Silent** | ◐ `source-truncate.test.js`, `decompose-split-*` — untested on a real large source | **A** |
 | L5 | Password-protected / blank / image-only PDF | Depends — may look like an empty source | Half-silent | ◐ `extract-text.test.js`, `ocr.test.js` | **B** |
-| L6 | `.exe` renamed `.pdf`, or a >10MB file | Mostly rejected — but a binary renamed `.txt` is ACCEPTED | Loud, except the `.txt` leg | ◐ `upload-hardening-l6.test.js` characterizes all six cases; the `.txt` leg is an open decision | **A ⚠** |
+| L6 | `.exe` renamed `.pdf`, or a >10MB file | Refused, with a sentence naming the fix | Loud | ✅ `upload-hardening-l6.test.js` (boundary), `binary-upload-guard.test.js` (the 20% non-text floor) | **A** |
 | L7 | Prompt injection via uploaded file text | Agent follows instructions inside the learner's own document | **Silent** | ◐ `upload-hardening-l7-injection.test.js` characterizes what reaches the prompt; NO fix (prompt content = mandatory stop) | **A ⚠** |
 | L8 | Session state lost on refresh mid-close | Dropped back into the scan, closing problem gone | Loud | ✅ `session-resume.test.js`, `probe-start-resume-contract.test.js`, `close-response-persist.test.js` | **A** |
 | L9 | Context overflow auto-continue loses depth | Long sessions restart their gates | Silent | ✅ `should-auto-continue.test.js`; ruling #11 | **A** |
@@ -146,7 +146,6 @@ becomes work where the row is `◐` or `⬜`.** That subset is the real list:
 |---|---|---|
 | L2 | Carve flakiness itself untested | Characterization — pin what it does today |
 | L4 | Split/truncation untested on a real large source | One real run (Isaiah 36–66 smoke test) |
-| L6 ⚠ | ~~No upload-hardening test~~ — characterized 2026-09-09; one open decision (binary renamed `.txt`) | Taylor rules the `.txt` leg |
 | L7 ⚠ | ~~No prompt-injection test~~ — characterized 2026-09-09; the forged-delimiter finding is unfixed | Drive-tier prompt edit, four-step |
 | L11 | SSE death mid-answer | Failure-mode dry-run |
 | L12 | Anthropic outage — user path untested | Failure-mode dry-run |
@@ -166,9 +165,15 @@ becomes work where the row is `◐` or `⬜`.** That subset is the real list:
 
 **Nineteen rows.** That is the pilot-readiness list, and it is a list rather than a feeling.
 
-⚠ **L6 and L7 were not in Taylor's ranking.** Both are `⬜`, both are on the upload path —
+**L6 CLOSED 2026-09-09.** Characterized, then fixed: a binary renamed `.txt` is now refused by a
+20%-non-text-character floor in `unusableSourceReason`. Taylor ruled the threshold. Known limit,
+asserted rather than assumed: a binary under 32 characters still passes, which is the price of
+keeping legitimately tiny `.txt` files working.
+
+⚠ **L7 was not in Taylor's ranking.** It was `⬜`, and it is on the upload path —
 the only place an outsider's bytes enter Summit — and everything around them was ranked A.
-Marked `A ⚠` on the assumption it was an oversight; say so if it wasn't.
+Marked `A ⚠` on the assumption it was an oversight; say so if it wasn't. L6 is now `A`/✅; L7 stays
+`A ⚠` and `◐` — its fix is a prompt edit, which is a mandatory stop.
 
 ### Two corrections to the register as first built
 
