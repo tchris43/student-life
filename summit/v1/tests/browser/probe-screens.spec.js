@@ -16,7 +16,16 @@
 // take every desktop branch, short enough that height bugs surface. A tall
 // viewport hides this entire class of bug, which is why they all shipped.
 //
-// Screenshots land in qa-reports/<date>/screens/ (the CLAUDE.md convention).
+// WHERE THE SCREENSHOTS GO, AND WHY NOT qa-reports/<date>/ (fixed 2026-09-09).
+// This spec runs on EVERY deploy-gate run, not just on a deliberate QA pass, so
+// it must not write into a dated qa-reports folder: that folder is a RECORD of
+// what the product looked like on its date. This spec pointed at
+// qa-reports/2026-08-21/screens/ and had been quietly overwriting August's record
+// with today's rendering ever since — every gate run left seven modified PNGs in
+// the tree, which is how it was noticed. Shots now land in test-results/ (already
+// gitignored) and the dated folders stay immutable. A real QA pass still follows
+// the CLAUDE.md convention: copy the shots you want to keep into
+// qa-reports/<today>/ deliberately.
 //
 // Run: npx playwright test tests/browser/probe-screens.spec.js
 
@@ -25,7 +34,7 @@ const { beginNamed } = require('./helpers/probe-start.js');
 const path = require('path');
 
 const VP = { width: 1297, height: 530 };
-const SHOTS = path.join(__dirname, '../../qa-reports/2026-08-21/screens');
+const SHOTS = path.join(__dirname, '../../test-results/screens');
 
 const sse = (events) => ({
   status: 200,

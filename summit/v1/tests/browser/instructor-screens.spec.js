@@ -17,13 +17,19 @@
 // VIEWPORT: 1297x530, Taylor's own window — wide enough for every desktop branch,
 // short enough that height bugs surface.
 //
+// SCREENSHOTS GO TO test-results/, NOT qa-reports/<date>/ (fixed 2026-09-09).
+// Same reason as probe-screens.spec.js, which carries the long version: this runs
+// on every deploy-gate run, and a dated qa-reports folder is a RECORD of its date,
+// not a scratch output dir. Pointing here at qa-reports/2026-08-21/instructor/ had
+// been overwriting August's record on every run. test-results/ is gitignored.
+//
 // Run: npx playwright test tests/browser/instructor-screens.spec.js
 
 const { test, expect } = require('@playwright/test');
 const path = require('path');
 
 const VP = { width: 1297, height: 530 };
-const SHOTS = path.join(__dirname, '../../qa-reports/2026-08-21/instructor');
+const SHOTS = path.join(__dirname, '../../test-results/instructor');
 
 const MATERIALS = {
   materials: [
