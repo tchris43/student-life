@@ -47,8 +47,8 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | L3 | Carve retries burn spend without a ceiling | Nothing; cost lands on us | Silent | ✅ `decompose-retry-ceiling.test.js` | **C** |
 | L4 | Large source silently truncated | Taught from a fraction of their material, never told | **Silent** | ◐ `source-truncate.test.js`, `decompose-split-*` — untested on a real large source | **A** |
 | L5 | Password-protected / blank / image-only PDF | Depends — may look like an empty source | Half-silent | ◐ `extract-text.test.js`, `ocr.test.js` | **B** |
-| L6 | `.exe` renamed `.pdf`, or a >10MB file | Should be rejected at `server.js:717` | Loud | ⬜ no upload-hardening test found | **A ⚠** |
-| L7 | Prompt injection via uploaded file text | Agent follows instructions inside the learner's own document | **Silent** | ⬜ nothing found | **A ⚠** |
+| L6 | `.exe` renamed `.pdf`, or a >10MB file | Mostly rejected — but a binary renamed `.txt` is ACCEPTED | Loud, except the `.txt` leg | ◐ `upload-hardening-l6.test.js` characterizes all six cases; the `.txt` leg is an open decision | **A ⚠** |
+| L7 | Prompt injection via uploaded file text | Agent follows instructions inside the learner's own document | **Silent** | ◐ `upload-hardening-l7-injection.test.js` characterizes what reaches the prompt; NO fix (prompt content = mandatory stop) | **A ⚠** |
 | L8 | Session state lost on refresh mid-close | Dropped back into the scan, closing problem gone | Loud | ✅ `session-resume.test.js`, `probe-start-resume-contract.test.js`, `close-response-persist.test.js` | **A** |
 | L9 | Context overflow auto-continue loses depth | Long sessions restart their gates | Silent | ✅ `should-auto-continue.test.js`; ruling #11 | **A** |
 | L10 | A3 returns an empty turn, conversation dead-stops | Screen just stops | Loud | ✅ `empty-a3-turn.test.js` | **A** |
@@ -146,8 +146,8 @@ becomes work where the row is `◐` or `⬜`.** That subset is the real list:
 |---|---|---|
 | L2 | Carve flakiness itself untested | Characterization — pin what it does today |
 | L4 | Split/truncation untested on a real large source | One real run (Isaiah 36–66 smoke test) |
-| L6 ⚠ | No upload-hardening test | Oversize, wrong-type, renamed-extension |
-| L7 ⚠ | No prompt-injection test | Adversarial text inside an uploaded document |
+| L6 ⚠ | ~~No upload-hardening test~~ — characterized 2026-09-09; one open decision (binary renamed `.txt`) | Taylor rules the `.txt` leg |
+| L7 ⚠ | ~~No prompt-injection test~~ — characterized 2026-09-09; the forged-delimiter finding is unfixed | Drive-tier prompt edit, four-step |
 | L11 | SSE death mid-answer | Failure-mode dry-run |
 | L12 | Anthropic outage — user path untested | Failure-mode dry-run |
 | L13 | Supabase outage — nothing found | Failure-mode dry-run |
