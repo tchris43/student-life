@@ -103,8 +103,9 @@ Prod routes verified live and behaving, via unauthenticated probes:
 safe — no real money can move.
 
 1. Sign in at `summitproficiency.com`
-2. Go to **`/onboarding/paywall.html?stripe=1`** — confirmed serving in prod; `?stripe=1`
-   reveals the Buy button that is hidden by default. This skips the whole Probe funnel.
+2. Go to **`/onboarding/paywall.html`** — the Subscribe button shows by default as of
+   2026-09-09; `?stripe=1` is now inert and no longer needed. This skips the Probe funnel.
+   The redeem-code card sits below Subscribe on the same page.
 3. Run the 4242 test card through checkout.
 4. Confirm the paid features actually unlock afterward — that's the half the route probes
    cannot prove.

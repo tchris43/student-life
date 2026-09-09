@@ -57,33 +57,36 @@ function mockSession() {
 }
 
 // =====================================================
-// Test 1a: default view (no ?stripe=1) — both redeem + interest forms visible
-// Per Option E (2026-05-21): redeem-code is the only continue path;
-// interest-capture is signal only (no grant, no continue from that path).
+// Test 1a: default view — BOTH paid paths visible (Taylor ruled 2026-09-09)
+// Subscribe is the headline; a beta code is the second path. The
+// interest-capture form and its decline link were removed with the same ruling:
+// they asked people to raise a hand for a plan now one click away.
+//
+// WHAT THIS TEST GUARDS. Making Subscribe the default by SWAPPING the views —
+// the obvious edit — deletes the code input from the page and locks out every
+// Reynolds-forwarded prof and pilot participant, who have no other way in.
+// The redeem assertions below are the counter-example: they go red on that edit.
 // =====================================================
 
-test('paywall default view shows redeem-code + interest-capture forms', async ({ page }) => {
+test('paywall default view shows BOTH subscribe and redeem-code', async ({ page }) => {
   await page.goto('/onboarding/paywall.html');
 
-  // Hero copy reflects beta posture
-  await expect(page.locator('#hero-title')).toContainText('private beta');
+  await expect(page.locator('#hero-title')).toContainText('Keep learning with Summit');
+  await expect(page.locator('#hero-subtitle')).toContainText('$7.99/month');
 
-  // Both default-view cards visible; Stripe card hidden
+  // Subscribe — the headline path
+  await expect(page.locator('#stripe-card')).toBeVisible();
+  await expect(page.locator('#add-payment-btn')).toContainText('Subscribe');
+  await expect(page.locator('#add-payment-btn')).toContainText('$7.99/month');
+
+  // Redeem-code — LOAD-BEARING: the only path for code-holding profs/pilots.
   await expect(page.locator('#redeem-card')).toBeVisible();
-  await expect(page.locator('#interest-card')).toBeVisible();
-  await expect(page.locator('#stripe-card')).toBeHidden();
-
-  // Redeem-code controls
   await expect(page.locator('#redeem-code')).toBeVisible();
   await expect(page.locator('#redeem-btn')).toContainText('Redeem code');
 
-  // Interest-capture controls
-  await expect(page.locator('#interest-email')).toBeVisible();
-  await expect(page.locator('#interest-btn')).toContainText('Yes — email me');
-
-  // Decline link is visible (signal-only path)
-  await expect(page.locator('#decline-link')).toBeVisible();
-  await expect(page.locator('#decline-link')).toContainText('No thanks');
+  // Interest-capture is GONE from the DOM, not merely hidden.
+  await expect(page.locator('#interest-card')).toHaveCount(0);
+  await expect(page.locator('#decline-link')).toHaveCount(0);
 
   // Legal links present
   await expect(page.locator('a[href="/legal/refund-policy.html"]')).toBeVisible();
@@ -92,136 +95,28 @@ test('paywall default view shows redeem-code + interest-capture forms', async ({
 });
 
 // =====================================================
-// Test 1b: ?stripe=1 view — Stripe Buy is shown, interest hidden
+// Test 1b: ?stripe=1 is an INERT alias now — old links must still work
+// The param used to gate the Stripe card. It no longer gates anything; this
+// pins that an old bookmark or emailed link lands on the same working page
+// rather than a blank or half-rendered one.
 // =====================================================
 
-test('paywall ?stripe=1 view shows Stripe Buy (not interest-capture)', async ({ page }) => {
+test('paywall ?stripe=1 renders identically to the default view', async ({ page }) => {
   await page.goto('/onboarding/paywall.html?stripe=1');
 
-  // Hero copy switches to "out of credits"
-  // Migration 099: credits are no longer sold, so "you've used all your credits"
-  // read as a dead end on what is now the subscribe page.
   await expect(page.locator('#hero-title')).toContainText('Keep learning with Summit');
-  // Migration 099: the 5-credit pack was retired; the paid path is the
-  // $7.99/mo subscription (Taylor ruled 2026-09-01).
   await expect(page.locator('#hero-subtitle')).toContainText('$7.99/month');
-
-  // Stripe card is visible; interest card is hidden
   await expect(page.locator('#stripe-card')).toBeVisible();
-  await expect(page.locator('#interest-card')).toBeHidden();
-  await expect(page.locator('#add-payment-btn')).toContainText('Subscribe');
+  await expect(page.locator('#redeem-card')).toBeVisible();
   await expect(page.locator('#add-payment-btn')).toContainText('$7.99/month');
 });
 
 // =====================================================
-// Test 2: interest-capture submission with valid email → confirmation
+// The three interest-capture flow tests that stood here (email submit, the
+// "redeem it here" escape hatch, and the decline link) were DELETED 2026-09-09
+// with the UI they drove. /api/interest itself is untouched and still holds the
+// signups already collected — it simply has no caller in the product any more.
 // =====================================================
-
-test('interest-capture: email submit records signal + shows confirmation (no continue link)', async ({ page }) => {
-  let requestBody = null;
-  await page.route('**/api/interest', async (route) => {
-    try {
-      requestBody = JSON.parse(route.request().postData() || '{}');
-    } catch (_) { requestBody = { _parseError: true }; }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      // Option E: no auto-grant on email submit
-      body: JSON.stringify({ success: true, declined: false, creditsAdded: 0 }),
-    });
-  });
-
-  await page.goto('/onboarding/paywall.html');
-  await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
-  await page.fill('#interest-email', 'test-paywall-spec@example.com');
-
-  const responsePromise = page.waitForResponse('**/api/interest', { timeout: 5000 });
-  await page.click('#interest-btn');
-  await responsePromise;
-
-  await expect(page.locator('#interest-success')).toBeVisible({ timeout: 2000 });
-
-  // BOTH cards hidden after submit (redeem + interest)
-  await expect(page.locator('#interest-card')).toBeHidden();
-  await expect(page.locator('#redeem-card')).toBeHidden();
-
-  // CRITICAL (Option E hard gate): no top-level continue-to-Summit link.
-  // Only the "redeem it here" escape hatch link (href="#") inside the
-  // signal-only confirmation is allowed. Make sure no anchor pointing
-  // at "/" exists in the success state.
-  await expect(page.locator('#interest-success a[href="/"]')).toHaveCount(0);
-
-  // Escape hatch link IS present (clicking it shows the redeem-code card again)
-  await expect(page.locator('#back-to-redeem-link')).toBeVisible();
-
-  // Verify the request payload
-  expect(requestBody).not.toBeNull();
-  expect(requestBody.email).toBe('test-paywall-spec@example.com');
-  expect(requestBody.source).toBe('paywall_v1');
-  expect(requestBody.declined).toBe(false);
-});
-
-test('interest-capture: "redeem it here" link in success state restores redeem-card', async ({ page }) => {
-  await page.route('**/api/interest', async (route) => {
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ success: true, declined: false, creditsAdded: 0 }),
-    });
-  });
-
-  await page.goto('/onboarding/paywall.html');
-  await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
-  await page.fill('#interest-email', 'test-back-to-redeem@example.com');
-
-  const responsePromise = page.waitForResponse('**/api/interest', { timeout: 5000 });
-  await page.click('#interest-btn');
-  await responsePromise;
-
-  await expect(page.locator('#interest-success')).toBeVisible({ timeout: 2000 });
-
-  // Click "redeem it here" escape link
-  await page.click('#back-to-redeem-link');
-
-  // Redeem-card visible, interest-success hidden
-  await expect(page.locator('#redeem-card')).toBeVisible();
-  await expect(page.locator('#interest-success')).toBeHidden();
-});
-
-test('interest-capture: "No thanks" link records decline + blocks continue', async ({ page }) => {
-  let requestBody = null;
-  await page.route('**/api/interest', async (route) => {
-    try {
-      requestBody = JSON.parse(route.request().postData() || '{}');
-    } catch (_) { requestBody = { _parseError: true }; }
-    await route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({ success: true, declined: true, creditsAdded: 0 }),
-    });
-  });
-
-  await page.goto('/onboarding/paywall.html');
-  await page.waitForFunction(() => typeof window.authedFetch === 'function', { timeout: 5000 });
-
-  const responsePromise = page.waitForResponse('**/api/interest', { timeout: 5000 });
-  await page.click('#decline-link');
-  await responsePromise;
-
-  await expect(page.locator('#decline-state')).toBeVisible({ timeout: 2000 });
-  await expect(page.locator('#interest-card')).toBeHidden();
-  await expect(page.locator('#decline-state')).toContainText('Come back anytime');
-
-  // CRITICAL: no continue-to-Summit link in the decline state (hard gate)
-  await expect(page.locator('#decline-state a[href="/"]')).toHaveCount(0);
-
-  // Verify the request payload
-  expect(requestBody).not.toBeNull();
-  expect(requestBody.declined).toBe(true);
-  expect(requestBody.source).toBe('paywall_v1');
-  // Email is not sent on decline
-  expect(requestBody.email).toBeUndefined();
-});
 
 // =====================================================
 // Redeem-code form tests — Option E (UI back on default view, hard-gate path)
@@ -247,9 +142,8 @@ test('redeem-code form: bypass code → shows bypass-activated message', async (
   await expect(page.locator('#redeem-success')).toBeVisible({ timeout: 2000 });
   await expect(page.locator('#redeem-success-msg')).toContainText('Bypass activated');
 
-  // BOTH cards hidden after redeem (redeem + interest)
+  // Cards hidden after a successful redeem
   await expect(page.locator('#redeem-card')).toBeHidden();
-  await expect(page.locator('#interest-card')).toBeHidden();
 
   // Continue-to-Summit link IS present (redeem = ONLY path with continue).
   // Pinned as "an in-app destination", not a literal path: 3e38956 deliberately

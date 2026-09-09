@@ -1468,3 +1468,12 @@ at `PHASE.STREAM`, both persist the turn with `TURN_FAILED_MARKER`, both emit
   server.js:3021 is unpaywalled by construction — today that is the designer
   (:2978), probe-first (:2856), and the freemium probe (:2983).
 - Full write-up: notes/billing_charge_path_findings.md
+
+## Stripe Billing Portal (POST /api/stripe/billing-portal — 2026-09-09)
+
+The only cancel path a learner has. Mints a Stripe Billing Portal session from
+the customer id on the caller's OWN `subscriptions` row (never the request body).
+
+- If **cancel returns 502 `payment_provider_error` and the log says `[stripe/billing-portal] failed`**: the Billing Portal has never been configured for this Stripe mode. Dashboard → Settings → Billing → Customer portal → configure and save. **This configuration does NOT carry over from test mode to live** — it is the most likely first-day-live failure, and test-mode success proves nothing about it.
+- If **the "Manage subscription" link never appears for a real subscriber**: `loadSubscriptionStrip` in `public/onboarding/dashboard.html` only renders it when `subscription.isActive`, which is `active|trialing` ONLY. A `past_due` customer (declined card) falls through to the promo branch instead — check `subscriptions.status` before assuming the link is broken.
+- If **cancel returns 404 `no_subscription` for someone who is definitely paying**: their `subscriptions` row is missing or has a null `stripe_customer_id` — the checkout webhook upserted status without a customer. Cross-check `processed_stripe_events` for their `checkout.session.completed`.

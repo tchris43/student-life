@@ -71,7 +71,7 @@
     /* THE ONLY .hidden RULE ON THIS PAGE -- keep it that way. There were two
        (this one, and a non-!important duplicate ten lines down), and the
        !important copy silently won. Every gate state here -- #redeem-card,
-       #interest-card, #stripe-card and the three success states -- shows and
+       #stripe-card and the success states -- shows and
        hides on this class, so an edit that landed on the dead copy would have
        reported success while the live rule stood. Duplicate removed 2026-09-01. */
     .hidden { display: none !important; }
@@ -101,13 +101,13 @@
     <div class="pw-body">
 
       <!-- Hero copy is set dynamically below based on ?stripe=1 query param.
-           Default view = interest-capture; Stripe view = the subscription. -->
+           Both paid paths show together: subscribe, then redeem-code. -->
       <div class="su-pagehead" style="padding-left:0; padding-right:0;">
-        <h1 id="hero-title">Summit is in private beta</h1>
-        <p class="subtitle" id="hero-subtitle">Redeem your beta access code below to keep using Summit, or let us know if you'd like to hear when paid plans open.</p>
+        <h1 id="hero-title">Keep learning with Summit</h1>
+        <p class="subtitle" id="hero-subtitle">Full access to Summit &mdash; <strong>$7.99/month</strong>. Cancel anytime; access runs to the end of the period you paid for.</p>
       </div>
 
-    <!-- Redeem-code card — DEFAULT view (no ?stripe=1). Codes are the ONLY
+    <!-- Redeem-code card — always shown, alongside subscribe. Codes are the ONLY
          path to continue using Summit during private beta. Reynolds-forwarded
          profs get codes via Reynolds. Pilot participants get them via Taylor.
          Option E (2026-05-21): hard gate with codes; email submit is signal
@@ -119,21 +119,6 @@
       <div class="pw-error" id="redeem-error"></div>
     </div>
 
-    <!-- Interest-capture form — DEFAULT view (no ?stripe=1 query param).
-         Option E (2026-05-21): email submit captures signal only.
-         No auto-grant. User cannot continue from this state — has to
-         redeem a code (above) to access Summit. Decline records "no thanks"
-         signal. -->
-    <div class="su-panel pw-card" id="interest-card">
-      <label for="interest-email">Or — interested in paid plans when they launch?</label>
-      <input class="su-input" type="email" id="interest-email" placeholder="you@example.com" autocomplete="email">
-      <button class="su-btn pw-btn" id="interest-btn">Yes — email me when available</button>
-      <div class="pw-error" id="interest-error"></div>
-      <div style="margin-top: var(--su-3);">
-        <a href="#" class="su-link" id="decline-link">No thanks &mdash; I'm not interested</a>
-      </div>
-    </div>
-
     <!-- Success messages — SIBLINGS of the cards so card-hide doesn't hide them. -->
 
     <!-- Redeem code success — ONLY path with a continue-to-Summit link -->
@@ -141,24 +126,6 @@
       <div style="font-size:2em; color:var(--su-held); margin-bottom:8px;">✓</div>
       <div style="font-size:1.1em; margin-bottom:12px;" id="redeem-success-msg">Code redeemed!</div>
       <a href="/onboarding/dashboard.html" style="color:var(--su-held); text-decoration:underline; font-weight:500;">Continue using Summit →</a>
-    </div>
-
-    <!-- Interest-submit success — Option E: signal only, NO continue link.
-         User has to redeem a code to actually access Summit. -->
-    <div class="su-panel pw-card hidden" id="interest-success">
-      <div style="font-size:2em; color:var(--su-held); margin-bottom:8px;">✓</div>
-      <div style="font-size:1.1em; margin-bottom:8px;">Thanks for letting us know!</div>
-      <div style="font-size:0.95em; color:var(--su-mid);">
-        We'll email you before paid billing opens. In the meantime, if you have a beta access code,
-        <a href="#" id="back-to-redeem-link" style="color:var(--su-held); text-decoration:underline;">redeem it here</a>.
-      </div>
-    </div>
-
-    <!-- Decline state — Option E: signal only, NO continue link -->
-    <div class="su-panel pw-card hidden" id="decline-state">
-      <div style="font-size:2em; color:var(--su-mute); margin-bottom:8px;">👋</div>
-      <div style="font-size:1.1em; margin-bottom:12px;">No problem. Come back anytime.</div>
-      <div style="font-size:0.9em; color:var(--su-mute);">If you change your mind, just reload this page.</div>
     </div>
 
     <!-- Stripe Checkout — SHOWN only with ?stripe=1 query param (testing only
@@ -181,22 +148,33 @@
 
   <script>
     // ============================================================
-    // View toggle — ?stripe=1 shows the Stripe Checkout flow (testing).
-    // No query param = interest-capture + redeem-code (Option E).
+    // Paywall view — both paid paths, always
     // ============================================================
-    const isStripeView = new URLSearchParams(window.location.search).has('stripe');
-    if (isStripeView) {
-      document.getElementById('redeem-card').classList.add('hidden');
-      document.getElementById('interest-card').classList.add('hidden');
-      document.getElementById('stripe-card').classList.remove('hidden');
-      document.getElementById('hero-title').textContent = 'Keep learning with Summit';
-      document.getElementById('hero-subtitle').innerHTML =
-        'Full access to Summit &mdash; <strong>$7.99/month</strong>. Cancel anytime; access runs to the end of the period you paid for.';
-    }
+    // BOTH PAID PATHS SHOW TOGETHER. Subscribe is the headline; redeeming a
+    // beta code sits under it as the second path.
+    //
+    // WHY NOT SWAP THE VIEWS. The obvious change when Stripe went live was to
+    // make the Stripe card the default INSTEAD of the redeem card. That locks
+    // out every Reynolds-forwarded prof and every pilot participant in the same
+    // motion — a code is the ONLY way those accounts continue, and the input
+    // would no longer exist on the page. They are different populations, not
+    // two views of one.
+    //
+    // The interest-capture form and its decline link are GONE (Taylor ruled
+    // 2026-09-09): they asked people to raise a hand for paid plans that now
+    // exist and are one click away. /api/interest still exists and still holds
+    // the signups already collected — only the UI that fed it is retired.
+    //
+    // ?stripe=1 no longer does anything. Old links still land here correctly;
+    // the param is simply ignored.
+    document.getElementById('stripe-card').classList.remove('hidden');
+    document.getElementById('hero-title').textContent = 'Keep learning with Summit';
+    document.getElementById('hero-subtitle').innerHTML =
+      'Full access to Summit &mdash; <strong>$7.99/month</strong>. Cancel anytime; access runs to the end of the period you paid for.';
 
     // ============================================================
     // Redeem-code submission (default view) — Option E
-    //   Hard gate: redeeming a valid code is the ONLY way to continue.
+    //   A code is one of TWO ways to continue now — subscribing is the other.
     //   The /api/redeem-code endpoint applies bypass OR adds credits
     //   based on the bypass_codes.grants column ('bypass' or 'credits:N').
     // ============================================================
@@ -245,104 +223,11 @@
           redeemSuccessMsg.textContent = 'Code redeemed!';
         }
         document.getElementById('redeem-card').classList.add('hidden');
-        document.getElementById('interest-card').classList.add('hidden');
         redeemSuccess.classList.remove('hidden');
       } catch (err) {
         redeemError.textContent = 'Network error. Please check your connection.';
         redeemBtn.disabled = false;
         redeemBtn.textContent = 'Redeem code';
-      }
-    });
-
-    // ============================================================
-    // Interest-capture submission (default view) — Option E
-    //   Email submit → records signup (NO grant). User cannot continue
-    //                  from this state — has to redeem a code to access.
-    //   Decline       → records decline. User stays on page (no continue).
-    // ============================================================
-    const interestBtn = document.getElementById('interest-btn');
-    const interestEmail = document.getElementById('interest-email');
-    const interestError = document.getElementById('interest-error');
-    const interestSuccess = document.getElementById('interest-success');
-    const declineLink = document.getElementById('decline-link');
-    const declineState = document.getElementById('decline-state');
-    const backToRedeemLink = document.getElementById('back-to-redeem-link');
-
-    // Pre-fill email from Supabase session if signed in (saves a field for them).
-    (async () => {
-      try {
-        const { data } = await window.supabaseClient.auth.getSession();
-        const userEmail = data?.session?.user?.email;
-        if (userEmail) interestEmail.value = userEmail;
-      } catch (_) { /* no session, leave empty */ }
-    })();
-
-    interestBtn.addEventListener('click', async () => {
-      const email = (interestEmail.value || '').trim();
-      interestError.textContent = '';
-      if (!email || !email.includes('@')) {
-        interestError.textContent = 'Please enter a valid email address.';
-        return;
-      }
-      interestBtn.disabled = true;
-      interestBtn.textContent = 'Submitting…';
-      try {
-        const res = await window.authedFetch('/api/interest', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, source: 'paywall_v1', declined: false }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok || !data.success) {
-          interestError.textContent = 'Something went wrong. Please try again.';
-          interestBtn.disabled = false;
-          interestBtn.textContent = 'Yes — email me when available';
-          return;
-        }
-        // Success — hide BOTH cards (redeem + interest), show signal-only confirmation.
-        // NO continue link — user has to redeem a code to access Summit.
-        document.getElementById('redeem-card').classList.add('hidden');
-        document.getElementById('interest-card').classList.add('hidden');
-        interestSuccess.classList.remove('hidden');
-      } catch (err) {
-        interestError.textContent = 'Network error. Please check your connection.';
-        interestBtn.disabled = false;
-        interestBtn.textContent = 'Yes — email me when available';
-      }
-    });
-
-    // ============================================================
-    // "Redeem it here" link in interest-success state — escape hatch
-    //   Brings the user back to the redeem-code card if they realize
-    //   they have a code after submitting their email.
-    // ============================================================
-    backToRedeemLink.addEventListener('click', (e) => {
-      e.preventDefault();
-      interestSuccess.classList.add('hidden');
-      document.getElementById('redeem-card').classList.remove('hidden');
-      redeemCodeInput.focus();
-    });
-
-    // ============================================================
-    // Decline submission (default view) — Option D
-    //   Records "no thanks" signal, hides cards, shows decline state.
-    //   No grant, no continue-to-Summit link.
-    // ============================================================
-    declineLink.addEventListener('click', async (e) => {
-      e.preventDefault();
-      try {
-        // Fire-and-forget — even if the server errors, we still show the
-        // decline UI. Logging the signal is best-effort.
-        await window.authedFetch('/api/interest', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ source: 'paywall_v1', declined: true }),
-        }).catch(() => {});
-      } finally {
-        // Hide BOTH cards (redeem + interest) — decline = hard stop
-        document.getElementById('redeem-card').classList.add('hidden');
-        document.getElementById('interest-card').classList.add('hidden');
-        declineState.classList.remove('hidden');
       }
     });
 

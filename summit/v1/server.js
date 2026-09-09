@@ -11439,7 +11439,11 @@ app.post('/api/me/set-cohort', async (req, res) => {
 // atomic_record_interest() (migration 007). The grant only fires for
 // signed-in + email-submit cases.
 //
-// Surface: paywall.html (default view when ?stripe=1 query param is absent).
+// Surfaces: probe.html (standalone probe report) and demo.html (prof demo
+// video). The paywall form that used to feed this was REMOVED 2026-09-09
+// when the $7.99 subscription became the paywall's headline path — the
+// endpoint and its collected signups are untouched, it simply has no
+// caller there any more. `declined=true` now has NO producer repo-wide.
 // ---------------------------------------------
 // Option E (2026-05-21): email submit captures interest signal WITHOUT
 // granting credits. Access via code redemption only — manually distributed
@@ -11722,6 +11726,63 @@ app.post('/api/stripe/create-checkout', async (req, res) => {
   } catch (err) {
     // AUDIT: sanitized logging — don't echo Stripe error details to client.
     console.error('[stripe/create-checkout] failed:', err.message);
+    return res.status(502).json({ error: 'payment_provider_error' });
+  }
+});
+
+// POST /api/stripe/billing-portal
+// Authenticated. Returns a Stripe Billing Portal URL for the caller's own
+// subscription — the ONLY way a learner can cancel or change their card.
+// ---------------------------------------------
+// WHY THIS EXISTS. paywall.html tells the learner "Cancel anytime", and until
+// this endpoint there was nothing behind that sentence: no portal, no cancel
+// route, no UI. Their only recourse was emailing Taylor, and the customer who
+// cannot find a cancel button files a chargeback instead — which costs the
+// disputed amount plus a fee and counts against the account's dispute rate.
+//
+// WHY THE PORTAL RATHER THAN OUR OWN CANCEL BUTTON. Stripe hosts cancellation,
+// card updates, invoice history and the proration rules behind one URL. Building
+// our own would mean reimplementing all of it, and every branch we got wrong
+// would be wrong about money. The portal is also what keeps the promise honest
+// when it changes — Stripe updates it, we do not.
+app.post('/api/stripe/billing-portal', async (req, res) => {
+  try {
+    if (!req.user_id) {
+      return res.status(401).json({ error: 'sign_in_required' });
+    }
+    const stripe = getStripeClient();
+    if (!stripe) {
+      console.error('[stripe/billing-portal] payment_not_configured');
+      return res.status(503).json({ error: 'payment_not_configured' });
+    }
+
+    // AUDIT — SECURITY: the customer id is resolved SERVER-SIDE from the caller's
+    // own subscription row, never from the request body. Accepting a client-supplied
+    // customer id would hand any signed-in user a portal session for someone else's
+    // billing account — their card, their invoices, their cancel button.
+    const sub = await db.getSubscription(req.user_id);
+    if (!sub || !sub.stripeCustomerId) {
+      // Nothing to manage. Distinct from 503 so the UI can stay silent rather
+      // than showing a broken-looking error to someone who never subscribed.
+      return res.status(404).json({ error: 'no_subscription' });
+    }
+
+    const publicUrl = process.env.PUBLIC_URL
+      || `${req.protocol}://${req.get('host')}`;
+
+    const portal = await stripe.billingPortal.sessions.create({
+      customer: sub.stripeCustomerId,
+      return_url: `${publicUrl}/onboarding/dashboard.html`,
+    });
+
+    return res.json({ url: portal.url });
+  } catch (err) {
+    // AUDIT: a portal session fails when the Billing Portal has never been
+    // configured in the Stripe Dashboard (Settings -> Billing -> Customer portal).
+    // That is a LIVE-MODE SETUP STEP, separate from test mode: the configuration
+    // does not carry across. The sanitized 502 is what the learner sees; the real
+    // reason is in the log line.
+    console.error('[stripe/billing-portal] failed:', err.message);
     return res.status(502).json({ error: 'payment_provider_error' });
   }
 });

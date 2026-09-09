@@ -1747,11 +1747,60 @@
         return;
       }
 
-      if (sub && sub.isActive) return;      // paying and under the cap: say nothing
+      if (sub && sub.isActive) {
+        // A subscriber is not nagged, but they MUST be able to reach the cancel
+        // button — paywall.html promises "Cancel anytime" and this link is the
+        // only thing that keeps that promise. Rendered quietly: a label and a
+        // text link, never a pressable card competing with the real actions.
+        //
+        // AUDIT: cancelAtPeriodEnd is shown explicitly. A learner who already
+        // cancelled and still sees an unqualified "active" reads it as the
+        // cancellation having failed, and cancels again — or disputes the charge.
+        label.textContent = sub.cancelAtPeriodEnd ? 'Subscription ending' : 'Full access';
+        const until = sub.currentPeriodEnd
+          ? new Date(sub.currentPeriodEnd).toLocaleDateString(undefined,
+              { month: 'long', day: 'numeric' })
+          : null;
+        body.innerHTML = (sub.cancelAtPeriodEnd
+          ? ('Your subscription is set to end' + (until ? ' on ' + until : '')
+             + '. You keep full access until then.')
+          : ('Subscribed at $7.99/month' + (until ? ', renews ' + until : '') + '.'))
+          + ' <a class="su-link" href="#" id="home-sub-manage">Manage subscription</a>';
+        wrap.classList.remove('hidden');
+
+        // Portal URLs are single-use and short-lived, so the session is minted on
+        // click rather than on render — a link built at page load is often dead by
+        // the time it is clicked.
+        document.getElementById('home-sub-manage').addEventListener('click', async (e) => {
+          e.preventDefault();
+          const link = e.currentTarget;
+          link.textContent = 'Opening…';
+          try {
+            const r = await authedFetch('/api/stripe/billing-portal', { method: 'POST' });
+            const d = await r.json();
+            if (r.ok && d.url) { window.location.href = d.url; return; }
+            // Failing silently here would look like a dead link on the one control
+            // that stands between a customer and a chargeback. Name the fallback.
+            link.textContent = 'Manage subscription';
+            body.insertAdjacentHTML('beforeend',
+              '<br><span style="color:var(--su-mute);">Could not open the billing portal. '
+              + 'Email support@summitproficiency.com to cancel or update your card.</span>');
+          } catch (_) {
+            // Same fallback as the non-OK branch above. A network throw is the
+            // MORE likely failure and leaving it silent is what sends a customer
+            // to their bank instead of to support.
+            link.textContent = 'Manage subscription';
+            body.insertAdjacentHTML('beforeend',
+              '<br><span style="color:var(--su-mute);">Could not open the billing portal. '
+              + 'Email support@summitproficiency.com to cancel or update your card.</span>');
+          }
+        });
+        return;
+      }
 
       label.textContent = 'Full access';
       body.innerHTML = 'Unlimited sessions for $7.99/month. '
-        + '<a class="su-link" href="/onboarding/paywall.html?stripe=1">See what’s included</a>';
+        + '<a class="su-link" href="/onboarding/paywall.html">See what’s included</a>';
       wrap.classList.remove('hidden');
     }
     loadSubscriptionStrip();
