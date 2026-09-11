@@ -197,18 +197,25 @@ const HEARTBEAT_MS = 30 * 1000;
 // was hitting a ceiling: the watchdog was aborting live generations. Subtract the
 // 90s window and real streaming stopped at ~210-225s, four times, tightly clustered.
 //
-// THAT CLUSTERING IS THE PART THIS CHANGE DOES NOT EXPLAIN, and the comment above
-// asserts the opposite of what happened: the watchdog re-arms on `streamEvent`,
-// which fires for the periodic pings too, so 90s of TOTAL silence should mean a dead
-// stream, not a thinking one. Four independent runs do not die at the same moment by
-// coincidence. Either the ping assumption is wrong for a long forced-tool turn on
-// Opus 5, or something upstream (SDK, proxy, Render egress) drops the body at ~3.5
-// minutes. 180s is the cheap experiment that tells them apart — if the stream resumes
-// the carve now completes, and if it never resumes the new `stall` block in
-// decompose_diag records exactly how long it streamed before going quiet.
+// MEASURED AND SETTLED, 2026-09-11. The comment above this one asserted that the
+// periodic pings keep a healthy stream non-silent, so 90s of total quiet had to mean a
+// DEAD stream. THAT ASSUMPTION IS FALSE, and it is what made this bug so hard to see.
 //
-// SO THIS IS DELIBERATELY NOT A FIX, IT IS AN INSTRUMENT. Do not read a green run as
-// "solved" without checking decompose_diag.stalls on the next failure.
+// A real Isaiah 53 carve was run against the 180s window and SUCCEEDED — 5 units, 8
+// links, 187.9s of model time, 5,748 stream events — and its longest single silence was
+// 117,496 ms. Just under two minutes with no SSE frame at all, in the middle of a call
+// that was working perfectly. The old 90s window would have aborted that exact call.
+// So Opus 5 on a long forced-tool turn really does go quiet for minutes at a stretch,
+// the pings do not arrive throughout, and the 301-316s cluster was simply where the
+// generation reached its longest think and the watchdog was waiting with a knife.
+//
+// THE MARGIN IS THINNER THAN IT LOOKS. 117s of the 180s budget is already gone on a
+// carve that went well — only ~63s of headroom on the one sample we have. If a denser
+// source turns up and stalls again, the evidence to raise this further is
+// decompose_diag.stream.max_gap_ms, NOT another guess.
+//
+// Do not read a green run as "solved" without checking decompose_diag: `stream` says how
+// close a SUCCESS came to the limit, `stalls` says where a FAILURE gave up.
 //
 // WHAT IT COSTS THE LEARNER — the honest number, corrected 2026-09-11 after the first
 // draft of this comment counted only the idle windows and forgot the streaming in front
@@ -472,6 +479,24 @@ function createRunDiag({
     // Capped at MAX_TIMEOUT_ATTEMPTS + 1 so a pathological run cannot grow the JSONB
     // column without bound; the cap is one wider than the ladder can produce, so under
     // every real policy nothing is dropped.
+    // THE LONGEST SILENCE A COMPLETED CALL SURVIVED, recorded whether it succeeded or
+    // failed. `stalls` above can only ever describe a failure, which means a green carve
+    // tells you nothing about whether the idle window was doing any work — and a window
+    // you can only learn about from failures of a FLAKY step is a window you can never
+    // tune. One successful run with max_gap_ms on it settles what a dozen ambiguous
+    // failures cannot: above 90000 and the old window would have killed this exact call.
+    //
+    // Last write wins across attempts, deliberately: unlike a stall (where comparing
+    // attempts is the whole point) the useful reading here is the call that finished.
+    streamStats(info) {
+      if (!info) return;
+      state.stream = {
+        max_gap_ms: info.maxGapMs ?? null,
+        events: info.events ?? null,
+        streamed_ms: info.streamedMs ?? null,
+        idle_ms: info.idleMs ?? null,
+      };
+    },
     stall(info) {
       if (!info) return;
       if (!Array.isArray(state.stalls)) state.stalls = [];
@@ -1198,6 +1223,10 @@ async function runOneTurn({
         // construction: it only mutates the in-memory diag object, and the abort it
         // rides on proceeds whether or not this runs.
         onIdleAbort: (info) => d.stall(info),
+        // Runs on success too. `stalls` only ever explains a FAILURE; this is what makes
+        // a green carve say how close it came to the limit, which is the only way to know
+        // whether the window is set anywhere near right.
+        onStreamStats: (info) => d.streamStats(info),
         // Migration 100 — THE reason that migration exists. This call runs
         // outside any session, so before this line its cost (~$0.45/attempt,
         // and it retries) was invisible to the subscriber's spend cap.

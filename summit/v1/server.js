@@ -1776,6 +1776,14 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
       const streamStartedMs = Date.now();
       let lastEventMs = streamStartedMs;
       let eventCount = 0;
+      // THE LONGEST SILENCE THIS CALL SURVIVED. Tracked on every call, not only on an
+      // abort, because it is the only thing that can answer "was the window doing any
+      // work?" from a run that SUCCEEDED. Without it a green carve is silent about
+      // whether it ever came close to the limit, so raising or lowering the window stays
+      // guesswork forever: you can only ever learn from failures, and failures of a flaky
+      // step are ambiguous. With it, one successful run settles it — max_gap_ms above the
+      // old 90s means the old window would have killed this exact call.
+      let maxGapMs = 0;
       const disarm = () => { if (watchdog) clearTimeout(watchdog); watchdog = null; };
       const arm = () => {
         disarm();
@@ -1811,7 +1819,10 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
         // microseconds here, but the field is read as "how long did it stream before it
         // went quiet" and that reading has to stay literally true.
         const onStreamEvent = () => {
-          lastEventMs = Date.now();
+          const nowMs = Date.now();
+          const gap = nowMs - lastEventMs;
+          if (gap > maxGapMs) maxGapMs = gap;
+          lastEventMs = nowMs;
           eventCount += 1;
           arm();
         };
@@ -1821,6 +1832,19 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
           response = await stream.finalMessage();
         } finally {
           disarm();
+          // Reported on success AND on failure, and fault-isolated like onIdleAbort:
+          // a throwing stats callback must not turn a good carve into a failed one, nor
+          // mask the real error on the way out of a failing one.
+          if (typeof options.onStreamStats === 'function') {
+            try {
+              options.onStreamStats({
+                maxGapMs,
+                events: eventCount,
+                streamedMs: lastEventMs - streamStartedMs,
+                idleMs,
+              });
+            } catch (_) { /* diagnostics never change the outcome */ }
+          }
         }
       } else {
         response = await stream.finalMessage();

@@ -136,6 +136,15 @@ authors its own.
   Isaiah 53 failed 19 times this way: four aborts clustered at 301-316s of model time
   while a 344s carve succeeded the day before, which is what proved the watchdog was
   killing live calls.
+- If **you are wondering whether the 180s idle window is still enough**: read
+  `decompose_diag.stream.max_gap_ms`, which is recorded on SUCCESSFUL carves too. It is
+  the longest single silence that call survived. Measured 2026-09-11 on a clean Isaiah 53
+  carve: **117,496 ms** — nearly two minutes of total SSE silence inside a call that
+  worked, out of a 180,000 ms budget. Two consequences. (1) The old comment claiming
+  Anthropic's pings keep a healthy stream non-silent is FALSE for a long forced-tool turn
+  on Opus 5; do not reason from it. (2) Only ~63s of headroom remains on that sample, so
+  a denser source could stall again legitimately — raise the window from
+  `max_gap_ms` evidence, never from a guess.
 - If **`decompose_diag.stalls` is absent on a `model_timeout` row**: the row predates
   2026-09-11, OR the `onIdleAbort` callback at the `callModelWithTool` call site in
   `lib/decompose-runner.js` was dropped. Nothing breaks when it goes -- the carve still
