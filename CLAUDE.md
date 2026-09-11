@@ -46,6 +46,54 @@ When sending a shared-todo, file note, or any message to Scott (via the `shared-
 
 ---
 
+## Surface every question as a brief report to a manager (Origin: Taylor 2026-09-11)
+
+*(Lives here rather than in `../CLAUDE.md` for the same reason the ceremony rule does —
+that file is not under version control. It is a cross-project output rule; promote it up
+if `projects/` ever gets a git history.)*
+
+**Every time Claude asks Taylor for a decision, the turn is shaped like a competent
+report to a manager:** here is the situation, here is what is actually causing it, here
+is the call I need from you, here is what I recommend and why. Taylor is the decision
+-maker, not the debugger — he should be able to rule without reconstructing the
+investigation.
+
+**The fixed shape. Four beats, in this order, each a short headed block:**
+
+1. **Situation** — what is broken or blocked, in plain language, from the outside. What
+   it costs and who it affects. Include whether it is blocking or not; do not make him
+   infer urgency.
+2. **Cause** — what is actually going on, in everyday terms first. `file:line` may appear
+   as supporting evidence but never as the explanation itself. **If the original framing
+   of the problem was wrong, say so here and say what is true instead** — a manager needs
+   to know the premise moved.
+3. **The decision** — stated as a question with a concrete answer, ONE decision, in bold.
+   Never a menu, never an open-ended prompt.
+4. **The recommendation** — Claude's pick, in bold, with the one or two reasons that
+   actually drive it, plus the alternative and why it loses. Taylor rules by agreeing or
+   overriding, not by generating the options himself.
+
+Then, optionally, **one closing block** naming what is already handled and needs nothing
+from him. That is what makes the single ask credible — it shows the rest was disposed of
+rather than ignored.
+
+**Register: brief, plain, declarative.** Full sentences, not fragments. No jargon in the
+first pass through any idea. Concrete numbers beat adjectives ("19 attempts, all failed"
+not "repeated failures"). No hedging, no throat-clearing, no narrating what Claude is
+about to do.
+
+**What this rule does NOT change.** It composes with the existing output rules rather
+than replacing them: ONE ASK PER TURN still caps the asks at one; THE ASK IS THE REPORT
+still cuts everything that is neither a problem nor a decision; the bolded one-line title
+still opens the turn; protocol-compliance still compresses to a one-line footer. This
+rule governs the *shape of the ask itself*, which those rules left unspecified.
+
+**The tell it was violated:** Taylor asks for the question again with clearer context, or
+says a version of "report this to me like I'm your manager." That means the decision was
+in there but he could not act on it without doing the reconstruction himself.
+
+---
+
 ## Development Process — Summit-specific
 
 *(The generic build workflow — Drive/Delegated, intent-verification, front-loading, the

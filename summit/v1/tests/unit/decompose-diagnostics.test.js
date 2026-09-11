@@ -548,3 +548,143 @@ test('every deriveDecomposeState call site in server.js passes the diagnostics',
   // diverge. This is a source-shape assertion precisely because the coupling is a
   // hand-copied object literal, which nothing else can catch.
 });
+
+// ---------------------------------------------------------------------------
+// 4. WHEN the stream went quiet — shared-todo #361, 2026-09-11.
+// ---------------------------------------------------------------------------
+// Scott could not carve Isaiah 53 across 19 attempts. Every failure was model_timeout at
+// 301-316 SECONDS of model time, while a carve that SUCCEEDED the day before ran 344s —
+// so the watchdog was aborting live generations, not catching dead ones. Two changes
+// follow, and each is a test here: the window is wider and tunable without a deploy, and
+// a stall now records WHERE it landed so the next failure is readable.
+
+test('the idle window is wide enough to outlast a long thinking turn', () => {
+  assert.ok(MODEL_STREAM_IDLE_TIMEOUT_MS >= 180 * 1000,
+    'Isaiah 53 stalled with ~210s of streaming behind it; a 90s window aborts that '
+    + 'generation while it is still alive');
+  // COUNTER-EXAMPLE: put the constant back to 90 * 1000 and this fails — which is the
+  // value that produced 19 consecutive aborted carves.
+});
+
+test('the idle window is tunable from the environment, and cannot be turned off', () => {
+  const KEY = 'DECOMPOSE_IDLE_TIMEOUT_MS';
+  const original = process.env[KEY];
+  const modulePath = require.resolve('../../lib/decompose-runner.js');
+  const reload = () => { delete require.cache[modulePath]; return require(modulePath); };
+  try {
+    process.env[KEY] = '240000';
+    assert.equal(reload().MODEL_STREAM_IDLE_TIMEOUT_MS, 240000,
+      'the whole point of the override is tuning against a real stall without a deploy');
+
+    // Every one of these must fall back, not disable the watchdog. An unbounded stream
+    // is the 2026-09-04 hang this timer exists to end, and a typo in a Render env var
+    // must not silently reopen it.
+    //
+    // '180' is the load-bearing case: the seconds-for-milliseconds slip anyone tuning
+    // this number would make. Unclamped it arms a 180ms watchdog, aborts every carve,
+    // and reports model_timeout — indistinguishable from the bug being fixed.
+    for (const bad of ['0', '-1', 'abc', '', '180', '30', '36000000']) {
+      process.env[KEY] = bad;
+      assert.equal(reload().MODEL_STREAM_IDLE_TIMEOUT_MS, 180 * 1000,
+        `${JSON.stringify(bad)} must fall back to the default, not disarm or absurdly `
+        + 'widen the watchdog');
+    }
+
+    // The clamp must not swallow legitimate tuning at the edges of the band.
+    for (const good of ['30000', '600000']) {
+      process.env[KEY] = good;
+      assert.equal(reload().MODEL_STREAM_IDLE_TIMEOUT_MS, Number(good),
+        'the boundary values of the allowed band are allowed');
+    }
+
+    delete process.env[KEY];
+    assert.equal(reload().MODEL_STREAM_IDLE_TIMEOUT_MS, 180 * 1000);
+  } finally {
+    if (original === undefined) delete process.env[KEY]; else process.env[KEY] = original;
+    delete require.cache[modulePath];
+    require(modulePath);
+  }
+});
+
+test('the carve hands the watchdog a way to say WHERE the stall landed', async () => {
+  let seen = null;
+  const { deps } = makeDeps({ model: (options) => { seen = options; return toolMessage(GOOD_PAYLOAD); } });
+  await runProjectDecompose({ projectId: 'p1', userId: 'u1', deps, logger: silent });
+
+  assert.equal(typeof seen.onIdleAbort, 'function',
+    'without this the row records total time to abort, which is streamed-time PLUS the '
+    + 'idle window — it cannot tell a stream that died at 3s from one that died at 210s');
+  // COUNTER-EXAMPLE: drop the onIdleAbort line from the call options and this fails.
+  // Nothing else breaks — the carve still aborts, still retries, still reports
+  // model_timeout — which is exactly why the gap survived the first fix.
+});
+
+test('a recorded stall rides the failed row, so the next Isaiah 53 is diagnosable', async () => {
+  const { deps, writes } = makeDeps();
+  const diag = createRunDiag({ deps, projectId: 'p1', logger: silent });
+  diag.attemptStarted(1, { status: 'running', reason: null, incrementAttempt: true });
+
+  // The shape the watchdog actually passes: it streamed for 210s, emitted 84 frames,
+  // then nothing for the whole 180s window.
+  diag.stall({ streamedMs: 210000, events: 84, idleMs: 180000 });
+  diag.attemptFailed('model_timeout');
+
+  const snap = diag.snapshot();
+  assert.equal(snap.stalls[0].streamed_ms, 210000);
+  assert.equal(snap.stalls[0].events, 84);
+  assert.equal(snap.stalls[0].idle_ms, 180000);
+  assert.equal(snap.stalls[0].attempt, 1, 'a sample that cannot be tied to an attempt cannot be compared');
+  assert.ok(snap.stalls[0].at, 'a stall with no timestamp cannot be lined up against token_usage');
+
+  // It has to reach the DATABASE, not just the in-memory mirror — the whole value is a
+  // human reading the row days later. This is the shape the runner's own failure writes
+  // use (see the `diag.finish('failed')` call sites in runProjectDecomposeWithRetry).
+  await deps.db.setProjectDecomposeStatus('p1', {
+    status: 'failed', reason: 'model_timeout', diag: diag.finish('failed'),
+  });
+  await settle();
+  const failed = writes.filter((w) => w.status === 'failed').pop();
+  assert.equal(failed.diag.stalls[0].streamed_ms, 210000);
+  assert.equal(failed.diag.last_attempt_reason, 'model_timeout');
+  // COUNTER-EXAMPLE: have stall() write to a local instead of `state`, and snapshot()
+  // returns a row with no stall block — the failure looks identical to every pre-#361
+  // timeout and the experiment this change exists to run cannot be read.
+});
+
+test('each attempt keeps its OWN stall sample, so they can be compared', async () => {
+  const { deps } = makeDeps();
+  const diag = createRunDiag({ deps, projectId: 'p1', logger: silent });
+
+  diag.attemptStarted(1, { status: 'running', reason: null, incrementAttempt: true });
+  diag.stall({ streamedMs: 210000, events: 84, idleMs: 180000 });
+  diag.attemptStarted(2, { status: 'running', reason: null, incrementAttempt: true });
+  diag.stall({ streamedMs: 213000, events: 86, idleMs: 180000 });
+
+  const { stalls } = diag.snapshot();
+  assert.equal(stalls.length, 2, 'attempt 2 must not overwrite attempt 1');
+  assert.deepEqual(stalls.map((s) => s.attempt), [1, 2]);
+  assert.deepEqual(stalls.map((s) => s.streamed_ms), [210000, 213000]);
+
+  // Bounded, so a pathological run cannot grow the JSONB column without limit.
+  for (let i = 0; i < 20; i += 1) diag.stall({ streamedMs: 1, events: 1, idleMs: 1 });
+  assert.ok(diag.snapshot().stalls.length <= MAX_TIMEOUT_ATTEMPTS + 1,
+    'the array is capped one wider than the retry ladder can produce');
+
+  // COUNTER-EXAMPLE: revert stall() to a single `state.stall = {...}` slot and the
+  // length assertion drops to 1 — the row then answers "did it stall" but not "did both
+  // attempts stall at the SAME point", which is the only question that told us the
+  // watchdog was cutting off live generations rather than catching dead ones.
+});
+
+test('a stall block is absent, not null-filled, when nothing stalled', async () => {
+  const { deps } = makeDeps();
+  const diag = createRunDiag({ deps, projectId: 'p1', logger: silent });
+  diag.attemptStarted(1, { status: 'running', reason: null, incrementAttempt: true });
+  assert.equal(diag.snapshot().stalls, undefined,
+    'a healthy carve must not carry an empty stalls array — a reader scanning rows for '
+    + 'stalls would have to distinguish "no stall" from "stall with no numbers"');
+  diag.stall(null);
+  assert.equal(diag.snapshot().stalls, undefined, 'a callback fired with nothing records nothing');
+  // COUNTER-EXAMPLE: initialise `stalls: []` in the state literal, or drop the
+  // `if (!info) return` guard, and every successful carve grows a meaningless field.
+});

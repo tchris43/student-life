@@ -1756,14 +1756,34 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
     const stream = anthropicClient.messages.stream(params);
     if (idleMs) {
       let watchdog = null;
+      // Stall forensics (2026-09-11, shared-todo #361). An abort tells you the stream
+      // went quiet; it does not tell you WHEN, and "when" is the whole diagnosis — a
+      // stream that died at 3 seconds is a broken connection, one that died at 210
+      // seconds mid-generation is something else entirely. Counting events and stamping
+      // the last one costs two assignments per SSE frame and is the only way the caller
+      // can tell those apart after the fact. Callers that pass no onIdleAbort pay for
+      // the counters and never read them, which is cheaper than a second code path.
+      const streamStartedMs = Date.now();
+      let lastEventMs = streamStartedMs;
+      let eventCount = 0;
       const disarm = () => { if (watchdog) clearTimeout(watchdog); watchdog = null; };
       const arm = () => {
         disarm();
         watchdog = setTimeout(() => {
+          const streamedMs = lastEventMs - streamStartedMs;
           console.error(
             `[callModelWithTool] stream idle >${idleMs}ms endpoint=${options.endpoint || tool.name}`
-            + ' — aborting',
+            + ` after ${streamedMs}ms / ${eventCount} events — aborting`,
           );
+          // AUDIT: fault-isolated on purpose. This runs inside a timer with no caller on
+          // the stack, so a throwing callback would surface as an unhandled exception in
+          // a detached process rather than as a failed carve. Diagnostics may never take
+          // the process down, and they may never prevent the abort below.
+          if (typeof options.onIdleAbort === 'function') {
+            try {
+              options.onIdleAbort({ streamedMs, events: eventCount, idleMs });
+            } catch (_) { /* diagnostics never break the abort */ }
+          }
           try { stream.abort(); } catch (_) { /* already settled */ }
         }, idleMs);
         // Never hold the process open on a watchdog. Same posture as every other timer
@@ -1776,8 +1796,17 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
       // call — which is why it is opt-in and why its failure is retryable rather than
       // fatal. The Ollama shim's stream() has no emitter at all, so it is skipped.
       if (typeof stream.on === 'function') {
+        // Stamp BEFORE re-arming, so lastEventMs is the moment the last frame actually
+        // arrived rather than the moment the next window opened. The two differ by
+        // microseconds here, but the field is read as "how long did it stream before it
+        // went quiet" and that reading has to stay literally true.
+        const onStreamEvent = () => {
+          lastEventMs = Date.now();
+          eventCount += 1;
+          arm();
+        };
         arm();
-        stream.on('streamEvent', arm);
+        stream.on('streamEvent', onStreamEvent);
         try {
           response = await stream.finalMessage();
         } finally {

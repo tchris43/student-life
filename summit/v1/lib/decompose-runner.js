@@ -187,7 +187,75 @@ const HEARTBEAT_MS = 30 * 1000;
 //
 // WORST-CASE WAIT — settled 2026-09-08, see MAX_TIMEOUT_ATTEMPTS below. A stalling
 // endpoint no longer costs the full MAX_AUTO_ATTEMPTS; it stops after two.
-const MODEL_STREAM_IDLE_TIMEOUT_MS = 90 * 1000;
+//
+// RAISED 90s -> 180s AND MADE CONFIGURABLE (Taylor 2026-09-11, shared-todo #361).
+//
+// WHAT THE ROWS SHOWED. Scott could not carve Isaiah 53 across 19 attempts. Every
+// failure was `model_timeout` at 301-316 SECONDS of model time (decompose_diag.
+// timings_ms.model on projects 69298385, 32423447, ee7a1110, 3635c086) — while a
+// carve that SUCCEEDED on 2026-09-10 (project 2767e9e2) ran 343,811ms. So nothing
+// was hitting a ceiling: the watchdog was aborting live generations. Subtract the
+// 90s window and real streaming stopped at ~210-225s, four times, tightly clustered.
+//
+// THAT CLUSTERING IS THE PART THIS CHANGE DOES NOT EXPLAIN, and the comment above
+// asserts the opposite of what happened: the watchdog re-arms on `streamEvent`,
+// which fires for the periodic pings too, so 90s of TOTAL silence should mean a dead
+// stream, not a thinking one. Four independent runs do not die at the same moment by
+// coincidence. Either the ping assumption is wrong for a long forced-tool turn on
+// Opus 5, or something upstream (SDK, proxy, Render egress) drops the body at ~3.5
+// minutes. 180s is the cheap experiment that tells them apart — if the stream resumes
+// the carve now completes, and if it never resumes the new `stall` block in
+// decompose_diag records exactly how long it streamed before going quiet.
+//
+// SO THIS IS DELIBERATELY NOT A FIX, IT IS AN INSTRUMENT. Do not read a green run as
+// "solved" without checking decompose_diag.stalls on the next failure.
+//
+// WHAT IT COSTS THE LEARNER — the honest number, corrected 2026-09-11 after the first
+// draft of this comment counted only the idle windows and forgot the streaming in front
+// of them. An aborted attempt is streamed-time PLUS the window, so at the measured ~210s
+// of streaming an attempt goes from ~300s to ~390s. Two attempts plus the 30s backoff:
+//
+//     before   2 x (210 + 90)  + 30  = ~10.5 minutes
+//     after    2 x (210 + 180) + 30  = ~13.5 minutes
+//
+// Three extra minutes on a scheduled run, not the "3 to 6" the first draft claimed.
+// MAX_TIMEOUT_ATTEMPTS is what keeps that bounded at all, and whether 13.5 minutes is
+// still an acceptable wait is a live question on the row — see the AUDIT there.
+//
+// Env-overridable so this can be tuned against a real stall without a deploy — the whole
+// point of the experiment is that the right number is not yet known.
+//
+// CLAMPED, because the two ways an operator gets this wrong both present as bugs rather
+// than as configuration errors:
+//   * `DECOMPOSE_IDLE_TIMEOUT_MS=180` — the seconds-for-milliseconds slip anyone tuning
+//     "180" would make — would arm a 180ms watchdog, abort every carve almost instantly,
+//     report model_timeout, and block uploads at the 409 gate looking EXACTLY like the
+//     bug this change exists to fix.
+//   * A value in the tens of minutes re-creates the 2026-09-04 unbounded hang through a
+//     perfectly legal-looking number.
+// Out-of-range and unparseable values fall back to the default and say so loudly. Falling
+// back rather than throwing is deliberate: a typo in a Render env var must not take the
+// carve out entirely, and an unbounded stream is the hang this timer exists to end.
+const DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS = 180 * 1000;
+const MIN_MODEL_STREAM_IDLE_TIMEOUT_MS = 30 * 1000;
+const MAX_MODEL_STREAM_IDLE_TIMEOUT_MS = 10 * 60 * 1000;
+const MODEL_STREAM_IDLE_TIMEOUT_MS = (() => {
+  const rawEnv = process.env.DECOMPOSE_IDLE_TIMEOUT_MS;
+  if (rawEnv === undefined || rawEnv === '') return DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS;
+  const raw = Number(rawEnv);
+  const ok = Number.isFinite(raw)
+    && raw >= MIN_MODEL_STREAM_IDLE_TIMEOUT_MS
+    && raw <= MAX_MODEL_STREAM_IDLE_TIMEOUT_MS;
+  if (!ok) {
+    console.error(
+      `[decompose-runner] DECOMPOSE_IDLE_TIMEOUT_MS=${JSON.stringify(rawEnv)} is outside `
+      + `${MIN_MODEL_STREAM_IDLE_TIMEOUT_MS}-${MAX_MODEL_STREAM_IDLE_TIMEOUT_MS}ms `
+      + `(is it in seconds?) — using ${DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS}ms`,
+    );
+    return DEFAULT_MODEL_STREAM_IDLE_TIMEOUT_MS;
+  }
+  return raw;
+})();
 
 // The SHORT window, used only for a row that has proven it comes from a heartbeating
 // process (migration 101: decompose_diag.hb >= 1). The 15 minutes above is generous
@@ -329,7 +397,15 @@ function createRunDiag({
   let live = false;
 
   function snapshot() {
-    return { ...state, chunk: state.chunk ? { ...state.chunk } : null, timings_ms: { ...state.timings_ms } };
+    const snap = {
+      ...state,
+      chunk: state.chunk ? { ...state.chunk } : null,
+      timings_ms: { ...state.timings_ms },
+    };
+    // Copied, not shared: the snapshot is handed to a detached write that may serialise
+    // it after a later attempt has already pushed onto the live array.
+    if (Array.isArray(state.stalls)) snap.stalls = state.stalls.map((s) => ({ ...s }));
+    return snap;
   }
 
   // The only writer. `extra` carries whatever status transition this write rides on;
@@ -374,6 +450,39 @@ function createRunDiag({
     // ANSWERS QUESTION 1. Recorded whether or not the failure is about to be shown.
     attemptFailed(reason) {
       state.last_attempt_reason = reason || null;
+    },
+    // ANSWERS QUESTION 3, added 2026-09-11 (shared-todo #361): WHEN did the stream go
+    // quiet? `timings_ms.model` is total time to abort, which is streamed-time PLUS the
+    // idle window, so it cannot distinguish a stream that died at 3s from one that died
+    // at 210s — and that is the whole difference between a broken connection and a
+    // generation being cut off mid-flight. Written from the watchdog's own callback, so
+    // the numbers are the watchdog's, not a reconstruction.
+    //
+    // Not flushed on its own: it rides the next write, which on this path is always the
+    // backoff phase flush or the failed-status write a beat later. A stall that somehow
+    // never reaches one is a stall whose row says 'running' until the reaper takes it,
+    // and the reaper's verdict is the louder signal anyway.
+    //
+    // AN ARRAY, NOT A SLOT. Each attempt stalls separately, and the question this whole
+    // instrument exists to answer is whether independent attempts stall at the SAME
+    // streamed_ms — four aborts clustered at 301-316s is what said the watchdog was
+    // cutting off live generations rather than catching dead ones. One slot per run
+    // would keep only the last sample and throw away the comparison.
+    //
+    // Capped at MAX_TIMEOUT_ATTEMPTS + 1 so a pathological run cannot grow the JSONB
+    // column without bound; the cap is one wider than the ladder can produce, so under
+    // every real policy nothing is dropped.
+    stall(info) {
+      if (!info) return;
+      if (!Array.isArray(state.stalls)) state.stalls = [];
+      if (state.stalls.length >= MAX_TIMEOUT_ATTEMPTS + 1) return;
+      state.stalls.push({
+        attempt: state.attempt,
+        streamed_ms: info.streamedMs ?? null,
+        events: info.events ?? null,
+        idle_ms: info.idleMs ?? null,
+        at: new Date(now()).toISOString(),
+      });
     },
     // ANSWERS QUESTION 2. A live run rewrites its row on a timer, so silence becomes
     // evidence instead of ambiguity.
@@ -1085,6 +1194,10 @@ async function runOneTurn({
         // this is an idle timer rather than a call ceiling, and for the wait-time
         // question it deliberately leaves open.
         idleTimeoutMs: MODEL_STREAM_IDLE_TIMEOUT_MS,
+        // Records WHERE the stall landed (see diag.stall). Fire-and-forget by
+        // construction: it only mutates the in-memory diag object, and the abort it
+        // rides on proceeds whether or not this runs.
+        onIdleAbort: (info) => d.stall(info),
         // Migration 100 — THE reason that migration exists. This call runs
         // outside any session, so before this line its cost (~$0.45/attempt,
         // and it retries) was invisible to the subscriber's spend cap.

@@ -123,6 +123,33 @@ authors its own.
   `OPEN_QUESTION_REQUIRED` on before Scott's Decomposer prompt publishes. His
   prompt cannot emit a field it has never been told about. Turn the flag back off;
   the field is ACCEPTED with the flag off and only REQUIRED with it on.
+- If **a carve keeps failing `model_timeout` on a source that is not especially
+  large**: it is a STREAM STALL, not a size or budget problem, and neither raising a
+  "timeout budget" nor chunking will touch it. There is no call ceiling on this path --
+  the only timer is `MODEL_STREAM_IDLE_TIMEOUT_MS` in `lib/decompose-runner.js`, an IDLE
+  timer that aborts after that long with no SSE frame at all. Read
+  `decompose_diag.stalls` on the row (#361, 2026-09-11): each entry gives `streamed_ms`
+  (how long it streamed before going quiet) and `events`. A large `streamed_ms` means a
+  live generation was cut off -- widen the window via `DECOMPOSE_IDLE_TIMEOUT_MS`
+  (clamped 30000-600000; out-of-band values fall back to 180000 and log). A tiny
+  `streamed_ms` means the stream really did die -- look at the provider, not the timer.
+  Isaiah 53 failed 19 times this way: four aborts clustered at 301-316s of model time
+  while a 344s carve succeeded the day before, which is what proved the watchdog was
+  killing live calls.
+- If **`decompose_diag.stalls` is absent on a `model_timeout` row**: the row predates
+  2026-09-11, OR the `onIdleAbort` callback at the `callModelWithTool` call site in
+  `lib/decompose-runner.js` was dropped. Nothing breaks when it goes -- the carve still
+  aborts, retries and reports `model_timeout` -- so the failure mode is silent
+  undiagnosability. `tests/unit/decompose-diagnostics.test.js` pins it.
+- If **every carve starts failing instantly with `model_timeout` right after an env
+  change**: check `DECOMPOSE_IDLE_TIMEOUT_MS` for a seconds-for-milliseconds slip
+  (`180` means 180ms). It is clamped to reject that, but the clamp logs to stderr rather
+  than refusing to boot, so grep for `DECOMPOSE_IDLE_TIMEOUT_MS` in the logs.
+- If **a stalled carve's tokens never appear in `token_usage`**: they never will. An
+  aborted call throws before `recordFromResponse` runs, so a stalled carve burns real
+  Opus tokens that no row records and the subscriber spend cap never sees. Known and
+  unfixed as of 2026-09-11 -- do not reconcile spend against `token_usage` alone when
+  a project has `model_timeout` attempts.
 - If **Agent 2 starts emitting its own open_question**: the strip in
   `server.js#getGameplanTool` lost the `delete stripped.open_question` line. The
   field stays declared in `schemas/gameplan.json` (that object is
