@@ -708,6 +708,16 @@ app.get('/api/prompt/draft-status', (req, res) => {
 // Covers /api/prompt (GET + POST), /api/prompt/publish, /api/prompt/draft,
 // and /api/prompt/original. Excludes /api/prompt/draft-status (registered above).
 app.use('/api/prompt', adminLimiter);
+// The ops page lives OUTSIDE /api/admin/* so the A3 sweep's invariant stays literally
+// true — everything under /api/admin really does require the admin password. Moving it
+// out also moved it off the /api/admin limiter mount, so the limiter comes with it.
+//
+// AUDIT: this line is load-bearing, not tidiness. checkOpsAccess deliberately accepts a
+// SHORT credential (OPS_PASSWORD), and the only thing bounding guesses against it is
+// this 10-per-15-minutes cap. Delete this mount and a 7-character password becomes
+// brute-forceable. Same reason /api/prompt is mounted above: DRAFT_PASSWORD is weaker
+// than the admin password too.
+app.use('/api/ops', adminLimiter);
 
 // ============================================================
 // FILE UPLOAD — session-based file storage
@@ -5574,6 +5584,59 @@ function checkPromptAccess(req, res) {
   return true;
 }
 
+// Like checkPromptAccess, but for the ops page: ALSO accepts OPS_PASSWORD when one
+// is configured. Same shape as the DRAFT_PASSWORD carve-out above and for the same
+// reason — a credential scoped to one low-privilege surface, so the admin password
+// does not have to be handed out to reach it.
+//
+// WHY OPS GETS ITS OWN CREDENTIAL (Taylor, 2026-09-09). He asked for a memorable
+// password on the ops page. Setting ADMIN_PASSWORD to it would have moved prompt
+// PUBLISHING and the session/token-usage endpoints behind the same short string —
+// the prompts are the product's IP, so that blast radius is the thing this function
+// exists to avoid. Ops reads ids, timestamps and counts; publishing changes what
+// every learner sees. Different value, different surface.
+//
+// AUDIT: OPS_PASSWORD is OPTIONAL and the admin password ALWAYS works here. Deleting
+// OPS_PASSWORD from the environment reverts this route to admin-only with no code
+// change — which is the rollback if the weaker credential ever turns out to be a
+// mistake.
+//
+// AUDIT: this is a genuinely weaker gate than the rest of /api/admin/*. What sits
+// behind it is user_ids, session ids, spend figures and failure counts — no names, no
+// transcripts, no learner content (db.getOpsSnapshot enforces that, pinned by
+// tests/unit/ops-snapshot.test.js). The adminLimiter mounted on /api/admin still caps
+// guessing at 10 per 15 minutes. If OPS_PASSWORD is ever set to something short,
+// those two facts are what bound the exposure — do not widen the payload without
+// revisiting this comment.
+//
+// AUDIT: the compare runs against every configured secret regardless of the earlier
+// result, so there is no admin-vs-ops timing oracle. Same rationale as
+// checkPromptAccess.
+function checkOpsAccess(req, res) {
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  const opsPassword = process.env.OPS_PASSWORD;
+  if (!adminPassword && !opsPassword) {
+    res.status(503).json({ error: 'Admin not configured — set ADMIN_PASSWORD env var' });
+    return false;
+  }
+  const provided = req.headers['x-admin-password'] || '';
+  const providedHash = crypto.createHash('sha256').update(provided).digest();
+  const matches = (secret) =>
+    crypto.timingSafeEqual(providedHash, crypto.createHash('sha256').update(secret).digest());
+
+  let ok = false;
+  if (adminPassword && matches(adminPassword)) ok = true;
+  if (opsPassword && matches(opsPassword)) ok = true;
+
+  if (!ok) {
+    const ip = req.ip || req.headers['x-forwarded-for'] || 'unknown';
+    console.warn(`[OPS AUTH FAIL] ${new Date().toISOString()} ip=${ip} path=${req.path}`);
+    res.status(401).json({ error: 'Wrong password' });
+    return false;
+  }
+  return true;
+}
+
 // GET /api/prompt?agent=agent1 — read the live file for that agent. Reads from
 // prompts/agent{N}.md fresh each time so admin always sees what's deployed.
 // AUDIT: This does NOT prefer the draft over the live file — the admin's
@@ -5924,7 +5987,7 @@ app.get('/api/admin/version', (req, res) => {
 });
 
 // ============================================================
-// GET /api/admin/ops — is anything wrong right now?
+// GET /api/ops — is anything wrong right now?
 // ============================================================
 //
 // IN ONE LINE: five reads against tables that already record every way Summit
@@ -5938,8 +6001,19 @@ app.get('/api/admin/version', (req, res) => {
 // Gap-Finder pilot, where the failure that actually bites will be one nobody
 // predicted and thirty students will meet it before Taylor does.
 //
-// ADMIN-GATED AT THE FUNCTION HEAD, before any read. Same boundary as every
-// other /api/admin/* route (Tier 3 of the pre-demo review). The page shell at
+// GATED AT THE FUNCTION HEAD, before any read (Tier 3 of the pre-demo review).
+// Accepts the admin password, and ALSO an optional OPS_PASSWORD scoped to this one
+// route — see checkOpsAccess for why ops gets its own credential rather than the
+// admin password being lowered to reach it.
+//
+// WHY IT IS /api/ops AND NOT /api/admin/ops (2026-09-11). tests/unit/admin-route-gate-
+// sweep.test.js asserts every handler under /api/admin/* opens with checkAdminPassword,
+// so nobody can quietly swap a weaker gate onto an admin route. A route using
+// checkOpsAccess cannot satisfy that and should not be exempted from it — widening the
+// sweep would weaken exactly what it protects. So the route moves out of the namespace
+// instead, following the DRAFT_PASSWORD precedent, which lives at /api/prompt for the
+// same reason. The limiter was re-mounted with it; see the AUDIT at that mount. The
+// page shell at
 // public/ops.html is static like admin.html — the shell is public, the data is
 // not, and that is the same trust model admin.html has always had.
 //
@@ -5953,8 +6027,8 @@ app.get('/api/admin/version', (req, res) => {
 // AUDIT: it does not alert, and that is deliberate for v1. Someone has to look.
 // During a two-hour class window looking is enough, and an alerting path nobody
 // has tuned generates noise that teaches everyone to ignore it.
-app.get('/api/admin/ops', async (req, res) => {
-  if (!checkAdminPassword(req, res)) return;
+app.get('/api/ops', async (req, res) => {
+  if (!checkOpsAccess(req, res)) return;
 
   try {
     const snapshot = await db.getOpsSnapshot();

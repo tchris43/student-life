@@ -69,11 +69,13 @@
   <p>Five reads against the tables that already record how Summit fails a user. Nothing here changes anything — it only looks.</p>
 </div>
 
-<!-- Password gate. Held in memory only, never stored: an admin password in
-     localStorage outlives the tab it was typed into. Same convention as admin.html. -->
+<!-- Password gate. Held in memory only, never stored: a password in localStorage
+     outlives the tab it was typed into. Same convention as admin.html.
+     Accepts either the admin password or OPS_PASSWORD — see checkOpsAccess in
+     server.js for why this one route has a credential of its own. -->
 <div class="gate" id="gate">
   <label class="su-field">
-    <span class="su-label">Admin password</span>
+    <span class="su-label">Password</span>
     <input class="su-input" type="password" id="pw" autofocus autocomplete="current-password">
   </label>
   <button class="su-btn" id="go" type="button">Show me</button>
@@ -251,7 +253,7 @@
 
   async function load() {
     try {
-      const res = await fetch('/api/admin/ops', { headers: { 'X-Admin-Password': password } });
+      const res = await fetch('/api/ops', { headers: { 'X-Admin-Password': password } });
       if (!res.ok) throw new Error('HTTP ' + res.status);
       render(await res.json());
     } catch (err) {
@@ -263,7 +265,7 @@
 
   async function login() {
     password = $('pw').value;
-    const res = await fetch('/api/admin/ops', { headers: { 'X-Admin-Password': password } });
+    const res = await fetch('/api/ops', { headers: { 'X-Admin-Password': password } });
     if (!res.ok) {
       $('gateErr').hidden = false;
       $('gateErr').textContent = res.status === 401

@@ -1,4 +1,4 @@
-// Tests for GET /api/admin/ops — the operator's "is anything wrong right now" page.
+// Tests for GET /api/ops — the operator's "is anything wrong right now" page.
 //
 // WHY THE ENDPOINT EXISTS. Every gate in this repo is a PRE-MERGE gate. None of them
 // asks how anyone would find out that something broke AFTER it shipped. The cost was
@@ -19,6 +19,14 @@
 //      no consent gate in front of it — and it would widen one convenient select at a
 //      time, which is exactly the kind of drift a test catches and a code review does
 //      not.
+//
+// THE ROUTE IS /api/ops, NOT /api/admin/ops (moved 2026-09-11). It cannot live under
+// /api/admin/* because admin-route-gate-sweep.test.js asserts every handler there opens
+// with checkAdminPassword, and this one deliberately opens with checkOpsAccess. Moving
+// the route rather than exempting it from the sweep keeps that invariant literally true.
+// Same reason the DRAFT_PASSWORD routes live at /api/prompt. The adminLimiter was
+// re-mounted on /api/ops so the weaker credential is still rate-limited — without that,
+// moving out of the namespace would have silently removed the only brute-force bound.
 //
 // Harness mirrors admin-version.test.js: the real Express app, in-process, real HTTP.
 // db.getOpsSnapshot is stubbed on the module object — server.js holds a reference to
@@ -70,7 +78,7 @@ test.after(async () => {
   if (server) await new Promise((r) => server.close(r));
 });
 
-const get = (headers) => fetch(`${baseUrl}/api/admin/ops`, { headers });
+const get = (headers) => fetch(`${baseUrl}/api/ops`, { headers });
 
 // ---------------------------------------------------------------------------
 // 1 · The gate
@@ -97,7 +105,7 @@ test('wrong password → 401, still no read', async () => {
 // URL lands in Render's request logs and in browser history.
 test('the password is not accepted from the query string', async () => {
   stubSnapshot(CLEAN());
-  const res = await fetch(`${baseUrl}/api/admin/ops?password=${ADMIN_PW}`);
+  const res = await fetch(`${baseUrl}/api/ops?password=${ADMIN_PW}`);
   assert.equal(res.status, 401);
   assert.equal(calls, 0);
 });
@@ -200,3 +208,64 @@ test('a thrown snapshot is a 500, not a partial 200', async () => {
 test('the stranded threshold is 10 minutes', () => {
   assert.equal(db.OPS_STRANDED_MINUTES, 10);
 });
+
+// ---------------------------------------------------------------------------
+// 5 · The ops-only credential
+// ---------------------------------------------------------------------------
+// Taylor asked for a memorable password on the ops page (2026-09-09). Setting
+// ADMIN_PASSWORD to it would have moved prompt PUBLISHING and the session and
+// token-usage endpoints behind the same short string, so ops got its own scoped
+// credential instead — the same shape as the existing DRAFT_PASSWORD carve-out.
+//
+// These tests are the wall. Without them the scoping is a convention, and the next
+// person to reach for checkOpsAccess on a second route breaks it silently.
+
+const OPS_PW = 'ops-only-secret-for-this-test';
+
+test('OPS_PASSWORD opens the ops route — and still reads nothing before the gate', async () => {
+  process.env.OPS_PASSWORD = OPS_PW;
+  try {
+    stubSnapshot(CLEAN());
+    const ok = await get({ 'X-Admin-Password': OPS_PW });
+    assert.equal(ok.status, 200);
+    assert.equal(calls, 1);
+
+    stubSnapshot(CLEAN());
+    const bad = await get({ 'X-Admin-Password': 'guessing' });
+    assert.equal(bad.status, 401);
+    assert.equal(calls, 0, 'the gate still runs before any read');
+  } finally {
+    delete process.env.OPS_PASSWORD;
+  }
+});
+
+// CE: replacing the admin branch in checkOpsAccess with an ops-only check. The
+// admin password must keep working, because deleting OPS_PASSWORD from the
+// environment is the rollback and it has to leave a reachable page behind.
+test('the admin password still works while OPS_PASSWORD is set', async () => {
+  process.env.OPS_PASSWORD = OPS_PW;
+  try {
+    stubSnapshot(CLEAN());
+    const res = await get({ 'X-Admin-Password': ADMIN_PW });
+    assert.equal(res.status, 200);
+  } finally {
+    delete process.env.OPS_PASSWORD;
+  }
+});
+
+// CE: leaving OPS_PASSWORD unset must be indistinguishable from the route never
+// having had a second credential. This is what makes the rollback a no-code change.
+test('with OPS_PASSWORD unset the route is admin-only again', async () => {
+  delete process.env.OPS_PASSWORD;
+  stubSnapshot(CLEAN());
+  const res = await get({ 'X-Admin-Password': OPS_PW });
+  assert.equal(res.status, 401);
+  assert.equal(calls, 0);
+});
+
+// The load-bearing scoping test — "the ops password opens NOTHING else" — lives in
+// its own file, tests/unit/ops-credential-scope.test.js. It has to: the adminLimiter
+// counts failed responses per IP, this file spends that budget on its own 401s, and a
+// rate-limited 429 is indistinguishable from a real rejection. Asserting a strict 401
+// only works from a process that has not already burned the limit.
+
