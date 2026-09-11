@@ -1540,6 +1540,30 @@ async function atomicDecrementCredit(userId) {
 // on the flag would cut them off the moment they clicked cancel.
 const SUBSCRIPTION_ACTIVE_STATUSES = new Set(['active', 'trialing']);
 
+// Stripe's dunning window. When a renewal charge fails, the subscription goes
+// `past_due` and Stripe retries on a schedule (Smart Retries: ~4 attempts over
+// ~2 weeks by default), emailing the customer each time. Only when the retries
+// are exhausted does it move to `canceled` or `unpaid`.
+//
+// GRACE, NOT ACCESS. This is deliberately NOT folded into
+// SUBSCRIPTION_ACTIVE_STATUSES: `isActive` still means "paid and current", and
+// six consumers depend on that meaning (routing, the landing payload, the
+// success page, the designer's access label). Grace is a second, narrower
+// question — "does this person still have a live billing relationship" — and
+// exactly two places ask it: the access gate, and create-checkout's
+// duplicate guard.
+//
+// REVERSES A PRIOR DEFAULT. tests/unit/subscription-access.test.js formerly
+// pinned "past_due must NOT grant access". Taylor ruled 2026-09-09 to follow
+// the industry standard instead: keep serving during the retry window, show a
+// fix-your-card link, and refuse a second checkout. Cutting a customer off on
+// the first failed retry — often a routine card expiry — while Stripe is still
+// trying to charge them is the harsher, more surprising outcome.
+//
+// `unpaid` is NOT here on purpose: it means the retries are DONE. Adding it
+// would serve someone Stripe has given up on.
+const SUBSCRIPTION_GRACE_STATUSES = new Set(['past_due']);
+
 // Read a user's subscription. Returns null when they have none.
 // Never throws — a subscription read failure must degrade to "no subscription"
 // rather than break the turn, because the credit path is still a valid way in.
@@ -1567,6 +1591,8 @@ async function getSubscription(userId) {
     spendCapUsd: data.spend_cap_usd == null ? null : Number(data.spend_cap_usd),
     // Derived once here so no call site re-implements the status check.
     isActive: SUBSCRIPTION_ACTIVE_STATUSES.has(data.status),
+    // In Stripe's retry window: still owed access, still cannot buy again.
+    inGracePeriod: SUBSCRIPTION_GRACE_STATUSES.has(data.status),
   };
 }
 
@@ -7927,6 +7953,7 @@ module.exports = {
   upsertSubscription,
   getPeriodSpendUsd,
   SUBSCRIPTION_ACTIVE_STATUSES,
+  SUBSCRIPTION_GRACE_STATUSES,
   // Why Summit free-taste entitlement (migration 032)
   getWhySummitEntitlement,
   claimFreeSession,

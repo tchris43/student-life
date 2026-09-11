@@ -1733,17 +1733,79 @@
       const label = document.getElementById('home-sub-label');
       const body = document.getElementById('home-sub-body');
 
-      if (sub && sub.isActive && sub.atCap) {
-        // resetAt is the billing period end. Rendered in the reader's locale;
-        // a raw ISO string here reads as an error to a student.
-        const when = sub.currentPeriodEnd
+      // The Manage link is the ONLY cancel path a learner has, so it is wired
+      // from a helper rather than inlined in one branch — three states need it
+      // and the one that kept getting missed was the state where the customer
+      // most wants it.
+      //
+      // Portal URLs are single-use and short-lived, so the session is minted on
+      // click rather than on render: a link built at page load is often dead by
+      // the time it is clicked.
+      function wireManageLink(linkLabel) {
+        const link = document.getElementById('home-sub-manage');
+        if (!link) return;
+        link.addEventListener('click', async (e) => {
+          e.preventDefault();
+          link.textContent = 'Opening…';
+          const fallback = () => {
+            // Failing silently here would look like a dead link on the one
+            // control standing between a customer and a chargeback. Name the
+            // way out instead.
+            link.textContent = linkLabel;
+            body.insertAdjacentHTML('beforeend',
+              '<br><span style="color:var(--su-mute);">Could not open the billing portal. '
+              + 'Email support@summitproficiency.com to cancel or update your card.</span>');
+          };
+          try {
+            const r = await authedFetch('/api/stripe/billing-portal', { method: 'POST' });
+            const d = await r.json();
+            if (r.ok && d.url) { window.location.href = d.url; return; }
+            fallback();
+          } catch (_) {
+            // A network throw is the MORE likely failure; leaving it silent is
+            // what sends a customer to their bank instead of to support.
+            fallback();
+          }
+        });
+      }
+
+      function periodEndLabel(fallbackText) {
+        // Rendered in the reader's locale; a raw ISO string reads as an error.
+        return sub && sub.currentPeriodEnd
           ? new Date(sub.currentPeriodEnd).toLocaleDateString(undefined,
               { month: 'long', day: 'numeric' })
-          : 'your next billing date';
-        label.textContent = 'Usage limit reached';
-        body.textContent = 'You have reached this month’s usage limit. '
-          + 'Sessions open again on ' + when + '. Anything already in progress is unaffected.';
+          : fallbackText;
+      }
+
+      // PAYMENT FAILED — checked FIRST, ahead of cap and of the normal state.
+      // Taylor ruled 2026-09-09 to follow the industry standard: Stripe retries
+      // a failed renewal for about two weeks and we keep serving throughout, so
+      // this person still has access and does not know anything is wrong. The
+      // only thing that fixes it is them updating a card, so the update link is
+      // the whole point of this branch.
+      if (sub && sub.inGracePeriod) {
+        label.textContent = 'Payment problem';
+        body.innerHTML = 'We could not charge your card, and we are retrying. '
+          + 'You still have full access for now — please update your payment method '
+          + 'to keep it. <a class="su-link" href="#" id="home-sub-manage">Update payment method</a>';
         wrap.classList.remove('hidden');
+        wireManageLink('Update payment method');
+        return;
+      }
+
+      if (sub && sub.isActive && sub.atCap) {
+        // AUDIT: this branch used to return BEFORE rendering a Manage link, so
+        // the subscriber who just hit the wall — who paid $7.99 and is now
+        // locked out for the rest of the month, and is therefore the most likely
+        // person in the product to want out — was the one person with no cancel
+        // button. They email support or dispute the charge instead.
+        label.textContent = 'Usage limit reached';
+        body.innerHTML = 'You have reached this month’s usage limit. '
+          + 'Sessions open again on ' + periodEndLabel('your next billing date')
+          + '. Anything already in progress is unaffected. '
+          + '<a class="su-link" href="#" id="home-sub-manage">Manage subscription</a>';
+        wrap.classList.remove('hidden');
+        wireManageLink('Manage subscription');
         return;
       }
 
@@ -1756,45 +1818,15 @@
         // AUDIT: cancelAtPeriodEnd is shown explicitly. A learner who already
         // cancelled and still sees an unqualified "active" reads it as the
         // cancellation having failed, and cancels again — or disputes the charge.
+        const until = sub.currentPeriodEnd ? periodEndLabel(null) : null;
         label.textContent = sub.cancelAtPeriodEnd ? 'Subscription ending' : 'Full access';
-        const until = sub.currentPeriodEnd
-          ? new Date(sub.currentPeriodEnd).toLocaleDateString(undefined,
-              { month: 'long', day: 'numeric' })
-          : null;
         body.innerHTML = (sub.cancelAtPeriodEnd
           ? ('Your subscription is set to end' + (until ? ' on ' + until : '')
              + '. You keep full access until then.')
           : ('Subscribed at $7.99/month' + (until ? ', renews ' + until : '') + '.'))
           + ' <a class="su-link" href="#" id="home-sub-manage">Manage subscription</a>';
         wrap.classList.remove('hidden');
-
-        // Portal URLs are single-use and short-lived, so the session is minted on
-        // click rather than on render — a link built at page load is often dead by
-        // the time it is clicked.
-        document.getElementById('home-sub-manage').addEventListener('click', async (e) => {
-          e.preventDefault();
-          const link = e.currentTarget;
-          link.textContent = 'Opening…';
-          try {
-            const r = await authedFetch('/api/stripe/billing-portal', { method: 'POST' });
-            const d = await r.json();
-            if (r.ok && d.url) { window.location.href = d.url; return; }
-            // Failing silently here would look like a dead link on the one control
-            // that stands between a customer and a chargeback. Name the fallback.
-            link.textContent = 'Manage subscription';
-            body.insertAdjacentHTML('beforeend',
-              '<br><span style="color:var(--su-mute);">Could not open the billing portal. '
-              + 'Email support@summitproficiency.com to cancel or update your card.</span>');
-          } catch (_) {
-            // Same fallback as the non-OK branch above. A network throw is the
-            // MORE likely failure and leaving it silent is what sends a customer
-            // to their bank instead of to support.
-            link.textContent = 'Manage subscription';
-            body.insertAdjacentHTML('beforeend',
-              '<br><span style="color:var(--su-mute);">Could not open the billing portal. '
-              + 'Email support@summitproficiency.com to cancel or update your card.</span>');
-          }
-        });
+        wireManageLink('Manage subscription');
         return;
       }
 

@@ -93,7 +93,11 @@ async function resolveAccess({ userId, profile, db }) {
     subscription = null;
   }
 
-  if (subscription && subscription.isActive) {
+  // Taylor ruled 2026-09-09: a `past_due` subscriber keeps access while Stripe
+  // retries the charge. The cap still applies to them — grace is about the
+  // BILLING state, not a free pass on spend — so they flow through the same
+  // branch rather than a parallel one that would drift from it.
+  if (subscription && (subscription.isActive || subscription.inGracePeriod)) {
     const capUsd = capForSubscription(subscription);
     const spendUsd = await db.getPeriodSpendUsd(userId, subscription.currentPeriodStart);
 

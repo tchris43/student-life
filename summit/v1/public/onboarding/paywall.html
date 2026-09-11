@@ -107,7 +107,15 @@
         <p class="subtitle" id="hero-subtitle">Full access to Summit &mdash; <strong>$7.99/month</strong>. Cancel anytime; access runs to the end of the period you paid for.</p>
       </div>
 
-    <!-- Redeem-code card — always shown, alongside subscribe. Codes are the ONLY
+    <!-- Subscribe — the HEADLINE path, and first in DOM order (Taylor ruled
+         2026-09-11). Most visitors arriving here have no beta code, so leading
+         with the code input made their first control one they cannot use. -->
+    <div class="su-panel pw-card hidden" id="stripe-card">
+      <button class="su-btn pw-btn" id="add-payment-btn">Subscribe &mdash; $7.99/month</button>
+      <div class="pw-error" id="stripe-error"></div>
+    </div>
+
+    <!-- Redeem-code card — the SECOND path, below subscribe. Codes are the ONLY
          path to continue using Summit during private beta. Reynolds-forwarded
          profs get codes via Reynolds. Pilot participants get them via Taylor.
          Option E (2026-05-21): hard gate with codes; email submit is signal
@@ -126,13 +134,6 @@
       <div style="font-size:2em; color:var(--su-held); margin-bottom:8px;">✓</div>
       <div style="font-size:1.1em; margin-bottom:12px;" id="redeem-success-msg">Code redeemed!</div>
       <a href="/onboarding/dashboard.html" style="color:var(--su-held); text-decoration:underline; font-weight:500;">Continue using Summit →</a>
-    </div>
-
-    <!-- Stripe Checkout — SHOWN only with ?stripe=1 query param (testing only
-         while LLC is pending and live mode isn't active). -->
-    <div class="su-panel pw-card hidden" id="stripe-card">
-      <button class="su-btn pw-btn" id="add-payment-btn">Subscribe &mdash; $7.99/month</button>
-      <div class="pw-error" id="stripe-error"></div>
     </div>
 
     <p class="pw-fine">

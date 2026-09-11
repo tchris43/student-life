@@ -167,3 +167,72 @@ test('a cancelled subscription still reaches the portal', async () => {
   assert.equal(res.status, 200);
   assert.equal(seen[0], ATTACKER_CUSTOMER);
 });
+
+// ---------------------------------------------------------------
+// create-checkout's duplicate guard (Taylor ruled 2026-09-11).
+//
+// A `past_due` customer sees a payment problem, and the obvious thing to try is
+// buying again. Without the grace check in the guard that opens a SECOND
+// subscription while Stripe is still retrying the first, and bills them twice
+// for the same access — with the local mirror (keyed on user_id) keeping only
+// the newer row, so the first subscription bills forever with nothing in Summit
+// pointing at it. The portal is where a card gets fixed; checkout is not.
+//
+// Counter-example: fails if `|| existingSub.inGracePeriod` is removed from the
+// guard at server.js, or if db.getSubscription stops deriving the flag.
+// ---------------------------------------------------------------
+
+function installCheckoutMocks(subscription) {
+  const created = [];
+  db.getSubscription = async () => subscription;
+  server.__setMockStripeClient({
+    checkout: {
+      sessions: {
+        create: async (args) => {
+          created.push(args);
+          return { url: 'https://checkout.stripe.test/session' };
+        },
+      },
+    },
+  });
+  return created;
+}
+
+function postCheckout(userId) {
+  return fetch(`${baseUrl}/api/stripe/create-checkout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Test-User-Id': userId },
+    body: JSON.stringify({}),
+  });
+}
+
+test('a past_due customer cannot open a SECOND subscription', async () => {
+  process.env.STRIPE_PRICE_SUBSCRIPTION = 'price_test_123';
+  const created = installCheckoutMocks({
+    stripeCustomerId: ATTACKER_CUSTOMER,
+    status: 'past_due',
+    isActive: false,
+    inGracePeriod: true,
+  });
+
+  const res = await postCheckout(ATTACKER_USER);
+
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error, 'already_subscribed');
+  assert.equal(created.length, 0, 'no second checkout session may be created while Stripe retries');
+});
+
+test('a fully cancelled customer CAN subscribe again', async () => {
+  process.env.STRIPE_PRICE_SUBSCRIPTION = 'price_test_123';
+  const created = installCheckoutMocks({
+    stripeCustomerId: ATTACKER_CUSTOMER,
+    status: 'canceled',
+    isActive: false,
+    inGracePeriod: false,
+  });
+
+  const res = await postCheckout(ATTACKER_USER);
+
+  assert.equal(res.status, 200);
+  assert.equal(created.length, 1, 'a lapsed customer must be able to come back');
+});

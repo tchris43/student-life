@@ -35,6 +35,9 @@ const activeSub = (over = {}) => ({
   currentPeriodStart: '2026-09-01T00:00:00.000Z',
   currentPeriodEnd: '2026-10-01T00:00:00.000Z',
   cancelAtPeriodEnd: false,
+  // Mirrors db.getSubscription's derived flag. Default false: an `active`
+  // subscription is not in Stripe's retry window.
+  inGracePeriod: false,
   spendCapUsd: null,
   ...over,
 });
@@ -128,10 +131,44 @@ test('no subscription and no credits → 402-shaped no_access', async () => {
   assert.equal(r.reason, 'no_access');
 });
 
-// past_due must NOT grant access, and must be distinguishable from
-// never-subscribed so the 402 can be worded correctly.
-test('past_due subscription is denied, and says so distinctly', async () => {
-  const db = fakeDb({ subscription: activeSub({ status: 'past_due', isActive: false }) });
+// REVERSED 2026-09-11. This file used to pin "past_due must NOT grant access".
+// Taylor ruled the industry standard instead: when a renewal charge fails Stripe
+// retries for about two weeks, and we keep serving throughout while asking the
+// customer to fix their card. Cutting someone off on the first failed retry —
+// usually a routine card expiry — while Stripe is still trying to charge them is
+// the harsher and more surprising outcome, and it is not what any comparable
+// subscription product does.
+//
+// Counter-example: fails if `inGracePeriod` is dropped from the access condition
+// in lib/subscription-access.js, or if db.getSubscription stops deriving it.
+test('past_due keeps access while Stripe is still retrying the charge', async () => {
+  const db = fakeDb({
+    subscription: activeSub({ status: 'past_due', isActive: false, inGracePeriod: true }),
+    spend: 0,
+  });
+  const r = await resolveAccess({ userId: 'u1', profile: { isBypass: false, creditBalance: 0 }, db });
+  assert.equal(r.allowed, true, 'Stripe has not given up on the charge yet');
+  assert.equal(r.mode, 'subscription');
+});
+
+// The cap is about SPEND, not about billing state — grace is not a free pass.
+// Counter-example: fails if the grace branch skips the cap check.
+test('past_due is still subject to the spend cap', async () => {
+  const db = fakeDb({
+    subscription: activeSub({ status: 'past_due', isActive: false, inGracePeriod: true }),
+    spend: 999,
+  });
+  const r = await resolveAccess({ userId: 'u1', profile: { isBypass: false, creditBalance: 0 }, db });
+  assert.equal(r.allowed, false, 'grace covers the billing state, not the spend ceiling');
+});
+
+// `unpaid` means the retries are DONE — Stripe has stopped trying. Serving it
+// would mean serving someone the payment processor has given up on.
+// Counter-example: fails if 'unpaid' is ever added to SUBSCRIPTION_GRACE_STATUSES.
+test('unpaid does NOT get grace — the retries are exhausted', async () => {
+  const db = fakeDb({
+    subscription: activeSub({ status: 'unpaid', isActive: false, inGracePeriod: false }),
+  });
   const r = await resolveAccess({ userId: 'u1', profile: { isBypass: false, creditBalance: 0 }, db });
   assert.equal(r.allowed, false);
   assert.equal(r.reason, 'subscription_inactive');

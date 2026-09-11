@@ -7495,6 +7495,8 @@ app.get('/api/me/credits', async (req, res) => {
       subscription = {
         status: sub.status,
         isActive: sub.isActive,
+        // Drives the dashboard's fix-your-card warning (2026-09-09).
+        inGracePeriod: sub.inGracePeriod,
         // What the learner is shown as their reset date.
         currentPeriodEnd: sub.currentPeriodEnd,
         cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
@@ -11744,7 +11746,12 @@ app.post('/api/stripe/create-checkout', async (req, res) => {
     // subscription would bill forever with nothing in Summit pointing at it.
     try {
       const existingSub = await db.getSubscription(req.user_id);
-      if (existingSub && existingSub.isActive) {
+      // inGracePeriod is checked alongside isActive deliberately. A `past_due`
+      // customer sees a payment problem and the obvious thing to try is buying
+      // again — which, without this, opens a SECOND subscription while Stripe is
+      // still retrying the first, and bills them twice. The portal is where they
+      // fix a card, not checkout.
+      if (existingSub && (existingSub.isActive || existingSub.inGracePeriod)) {
         return res.status(409).json({ error: 'already_subscribed' });
       }
     } catch (e) {
