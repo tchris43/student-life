@@ -11890,8 +11890,14 @@ app.post('/api/stripe/create-checkout', async (req, res) => {
     // Resolve canonical public URL for redirect destinations. Prefer explicit
     // PUBLIC_URL env var (set in Render); fall back to inferring from request
     // headers (works locally + for unforeseen deploys).
-    const publicUrl = process.env.PUBLIC_URL
-      || `${req.protocol}://${req.get('host')}`;
+    // AUDIT: trailing slash stripped. PUBLIC_URL is set with one in Render,
+    // which rendered the portal's "Return to Summit" link as
+    // https://.../onboarding/dashboard.html with a DOUBLED slash. It still
+    // resolved, so nothing errored -- it just looked broken to a paying
+    // customer. Normalising here means a stray slash in the env var cannot
+    // reintroduce it.
+    const publicUrl = String(process.env.PUBLIC_URL
+      || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
 
     const session = await stripe.checkout.sessions.create({
       // migration 099: recurring. Was 'payment' (one-time credit pack).
@@ -11949,8 +11955,14 @@ app.post('/api/stripe/billing-portal', async (req, res) => {
       return res.status(404).json({ error: 'no_subscription' });
     }
 
-    const publicUrl = process.env.PUBLIC_URL
-      || `${req.protocol}://${req.get('host')}`;
+    // AUDIT: trailing slash stripped. PUBLIC_URL is set with one in Render,
+    // which rendered the portal's "Return to Summit" link as
+    // https://.../onboarding/dashboard.html with a DOUBLED slash. It still
+    // resolved, so nothing errored -- it just looked broken to a paying
+    // customer. Normalising here means a stray slash in the env var cannot
+    // reintroduce it.
+    const publicUrl = String(process.env.PUBLIC_URL
+      || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
 
     const portal = await stripe.billingPortal.sessions.create({
       customer: sub.stripeCustomerId,

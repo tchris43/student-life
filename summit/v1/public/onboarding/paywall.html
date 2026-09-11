@@ -122,7 +122,7 @@
          only (no auto-grant). -->
     <div class="su-panel pw-card" id="redeem-card">
       <label for="redeem-code">Have a beta access code?</label>
-      <input class="su-input" type="text" id="redeem-code" placeholder="ACCESS-CODE-2026" autocapitalize="characters" autocomplete="off" spellcheck="false">
+      <input class="su-input" type="text" id="redeem-code" autocapitalize="characters" autocomplete="off" spellcheck="false">
       <button class="su-btn pw-btn" id="redeem-btn">Redeem code</button>
       <div class="pw-error" id="redeem-error"></div>
     </div>
@@ -223,6 +223,10 @@
           redeemSuccessMsg.textContent = 'Code redeemed!';
         }
         document.getElementById('redeem-card').classList.add('hidden');
+        // Hide Subscribe too. This line was not needed while Subscribe lived
+        // behind ?stripe=1; once both paid paths render together, leaving it up
+        // sells $7.99/month to someone who just redeemed free access.
+        document.getElementById('stripe-card').classList.add('hidden');
         redeemSuccess.classList.remove('hidden');
       } catch (err) {
         redeemError.textContent = 'Network error. Please check your connection.';

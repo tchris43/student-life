@@ -142,7 +142,13 @@ test('redeem-code form: bypass code → shows bypass-activated message', async (
   await expect(page.locator('#redeem-success')).toBeVisible({ timeout: 2000 });
   await expect(page.locator('#redeem-success-msg')).toContainText('Bypass activated');
 
-  // Cards hidden after a successful redeem
+  // Cards hidden after a successful redeem -- INCLUDING Subscribe.
+  //
+  // COUNTER-EXAMPLE: dropping the stripe-card hide from the redeem handler
+  // turns this red. It was not needed while Subscribe sat behind ?stripe=1;
+  // once both paid paths render together, leaving it up sells $7.99/month to
+  // someone who just redeemed free access.
+  await expect(page.locator('#stripe-card')).toBeHidden();
   await expect(page.locator('#redeem-card')).toBeHidden();
 
   // Continue-to-Summit link IS present (redeem = ONLY path with continue).
