@@ -102,3 +102,69 @@ test('throws on a non-numeric period rather than producing Invalid Date', () => 
   };
   assert.throws(() => extractSubscriptionPeriod(sub), /no resolvable billing period/);
 });
+
+// =====================================================================
+// CONTRACT — is this subscription scheduled to end?
+//
+// REPRODUCED LIVE 2026-09-11. Taylor cancelled through the customer portal;
+// Stripe said "Cancels Oct 11", Summit kept saying "renews October 11", and the
+// banner never changed. The webhook ARRIVED and we returned 200 — we simply read
+// the wrong field. Event evt_1UEbtpCWpxKsT23EGHHkVe0y carried:
+//
+//     "cancel_at": 1791750187, "cancel_at_period_end": false
+//
+// API version 2026-04-22.dahlia expresses a scheduled cancellation as the
+// TIMESTAMP and leaves the legacy boolean off — the same shape of change as the
+// period fields moving onto the subscription item, which this file already
+// covers. The SDK still types the boolean, so nothing failed to compile.
+//
+// COUNTER-EXAMPLE (proven by running it): reverting extractCancelAtPeriodEnd to
+// `sub.cancel_at_period_end === true` turns the first case below red.
+// =====================================================================
+
+const { extractCancelAtPeriodEnd } = require('../../server.js');
+
+// The exact payload shape from the live event. This is the case that shipped
+// broken, so it is the case stated first.
+test('cancel_at set with the legacy boolean false still means ENDING', () => {
+  assert.equal(
+    extractCancelAtPeriodEnd({ cancel_at: 1791750187, cancel_at_period_end: false }),
+    true,
+    'a scheduled cancellation must be recorded even when the boolean is off',
+  );
+});
+
+// Kept so a future API version that moves the answer BACK to the boolean does
+// not silently stop working.
+test('the legacy boolean alone still means ENDING', () => {
+  assert.equal(
+    extractCancelAtPeriodEnd({ cancel_at: null, cancel_at_period_end: true }),
+    true,
+  );
+});
+
+// The negative case. Without this the helper could return true unconditionally
+// and every other test here would still pass.
+test('an ongoing subscription is NOT ending', () => {
+  assert.equal(
+    extractCancelAtPeriodEnd({ cancel_at: null, cancel_at_period_end: false }),
+    false,
+    'a healthy subscriber must never be told their subscription is ending',
+  );
+});
+
+// Stripe sends 0 and null for "not scheduled"; neither may read as a timestamp.
+test('cancel_at of 0, null or undefined is not a cancellation', () => {
+  for (const at of [0, null, undefined, '']) {
+    assert.equal(
+      extractCancelAtPeriodEnd({ cancel_at: at, cancel_at_period_end: false }),
+      false,
+      `cancel_at=${JSON.stringify(at)} must not read as scheduled`,
+    );
+  }
+});
+
+test('a missing subscription object does not throw', () => {
+  assert.equal(extractCancelAtPeriodEnd(null), false);
+  assert.equal(extractCancelAtPeriodEnd(undefined), false);
+});

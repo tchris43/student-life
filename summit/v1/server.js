@@ -11969,6 +11969,47 @@ app.post('/api/stripe/billing-portal', async (req, res) => {
   }
 });
 
+// Is this subscription scheduled to end? (2026-09-11)
+//
+// ⚠ THE ANSWER IS NOT `cancel_at_period_end`. Read the AUDIT below before
+// "simplifying" this back to the boolean.
+//
+// WHAT WENT WRONG. Taylor cancelled three test subscriptions through the
+// customer portal and Summit never noticed — the dashboard kept saying "renews
+// October 11" while Stripe said "Cancels Oct 11", and the banner never changed.
+// The webhook arrived (evt_1UEbtpCWpxKsT23EGHHkVe0y, 2026-09-11 21:22:22Z,
+// source "Customer portal"), we returned 200, and we wrote false. The payload:
+//
+//     "cancel_at": 1791750187,          <- Oct 11, the real answer
+//     "cancel_at_period_end": false,    <- what we were reading
+//     "canceled_at": 1789161740,
+//
+// stripe@22.1.1 pins API version 2026-04-22.dahlia, which expresses a scheduled
+// cancellation as the `cancel_at` TIMESTAMP and leaves the legacy boolean off.
+// This is the SAME class of change as the period fields moving onto the
+// subscription item — same API version, same file, and it cost the same kind of
+// silent wrong answer. The SDK still TYPES cancel_at_period_end as a boolean,
+// so nothing failed to compile and no test went red.
+//
+// WHY IT MATTERED. This is the only thing that tells a paying customer their
+// cancellation worked. A customer who cancels, is still told "renews <date>",
+// and keeps seeing a charge does not cancel again — they call their bank. The
+// chargeback costs the disputed amount plus a fee and counts against the
+// account's dispute rate.
+//
+// Both rungs are kept: the boolean first, so a future API version that moves it
+// back keeps working, then the timestamp.
+function extractCancelAtPeriodEnd(sub) {
+  if (!sub) return false;
+  if (sub.cancel_at_period_end === true) return true;
+  // A positive cancel_at means a cancellation is SCHEDULED. It is not
+  // necessarily the period end (Stripe allows an arbitrary future date), but
+  // "this subscription is ending" is exactly what the column and the banner
+  // mean, so either shape is the same answer to the learner.
+  const at = Number(sub.cancel_at);
+  return Number.isFinite(at) && at > 0;
+}
+
 // Extract a subscription's billing period (migration 099).
 //
 // ⚠ THE PERIOD LIVES ON THE SUBSCRIPTION ITEM, NOT THE SUBSCRIPTION.
@@ -12083,7 +12124,7 @@ app.post('/api/stripe/webhook', async (req, res) => {
             stripeSubscriptionId: sub.id,
             status: sub.status,
             ...extractSubscriptionPeriod(sub),
-            cancelAtPeriodEnd: sub.cancel_at_period_end === true,
+            cancelAtPeriodEnd: extractCancelAtPeriodEnd(sub),
           });
           // AUDIT: allow-list logging — ids and status only. Never the customer
           // email or the raw event body.
@@ -12197,11 +12238,11 @@ app.post('/api/stripe/webhook', async (req, res) => {
           stripeSubscriptionId: sub.id,
           status,
           ...extractSubscriptionPeriod(sub),
-          cancelAtPeriodEnd: sub.cancel_at_period_end === true,
+          cancelAtPeriodEnd: extractCancelAtPeriodEnd(sub),
         });
 
         await db.recordStripeEventIfNew(event.id);
-        console.log(`[stripe/webhook] subscription_${event.type.split('.').pop()} user_id=${owner.userId} sub=${sub.id} status=${status} cancel_at_period_end=${sub.cancel_at_period_end === true} event_id=${event.id}`);
+        console.log(`[stripe/webhook] subscription_${event.type.split('.').pop()} user_id=${owner.userId} sub=${sub.id} status=${status} cancel_at_period_end=${extractCancelAtPeriodEnd(sub)} event_id=${event.id}`);
         return res.status(200).json({ received: true });
       }
 
@@ -12411,6 +12452,7 @@ module.exports = {
   // paying customer with no access. Tested directly because no browser or
   // integration test reaches this code path.
   extractSubscriptionPeriod,
+  extractCancelAtPeriodEnd,
   // Exported for unit tests. normalizeTesterName is what stands between a
   // learner-supplied string and a professor's roster; buildProberDeps is where the
   // name was silently dropped (testerName: null) while the UI collected it correctly
