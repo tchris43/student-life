@@ -31,10 +31,22 @@ const net = require('net');
 const PORT_WAS_PINNED = !!process.env.PORT;
 let PORT = process.env.PORT || 3000;
 let SERVER_URL = `http://localhost:${PORT}`;
-const READY_TIMEOUT_MS = 15000;
+// AUDIT: 15s was not enough for a COLD start. The first `node server.js` in a
+// freshly-created worktree pays for an uncached node_modules walk (Windows +
+// on-access AV scanning), and that regularly runs past 15s — the server then
+// comes up healthy a second later, but the gate has already exited 2 and
+// close-worktree.ps1 reports "deploy gate FAILED", which reads as a code fault
+// and sends you hunting a bug that does not exist.
+// Origin: Taylor 2026-09-11 — close-worktree.ps1 on prof-report-dedupe failed
+// exactly this way; re-running the same gate untouched passed all 226 tests.
+// The timeout only bounds a HANG: a server that crashes is now detected by its
+// exit, not by waiting this out, so a generous value costs nothing on failure.
+const READY_TIMEOUT_MS = Number(process.env.GATE_READY_TIMEOUT_MS) || 90000;
 const POLL_INTERVAL_MS = 250;
 
 let serverProc = null;
+// null while the child is alive; its exit code (or signal) once it is not.
+let serverExit = null;
 
 function killServer() {
   if (!serverProc || serverProc.killed) return;
@@ -69,12 +81,23 @@ function probeOnce(timeoutMs) {
   });
 }
 
+// Two distinct failures wear one message otherwise: the server DIED (bad code,
+// bad env, port stolen) and the server is merely SLOW. Waiting out the full
+// timeout on a dead child is pure delay, and reporting "did not become ready"
+// for a crash hides the exit code that names the cause. serverExit is set by the
+// child's 'exit' handler in main().
 async function waitForReady(deadline) {
   while (Date.now() < deadline) {
+    if (serverExit !== null) {
+      throw new Error(`server process exited with code ${serverExit} before it was ready`);
+    }
     if (await probeOnce(1000)) return;
     await new Promise((r) => setTimeout(r, POLL_INTERVAL_MS));
   }
-  throw new Error('server did not become ready within ' + READY_TIMEOUT_MS + 'ms');
+  throw new Error(
+    'server did not become ready within ' + READY_TIMEOUT_MS + 'ms, and the process is still alive '
+    + '(raise GATE_READY_TIMEOUT_MS if this is a slow cold start)'
+  );
 }
 
 // Ask the OS for an unused port by binding :0 and reading back what it gave us.
@@ -168,7 +191,8 @@ async function main() {
   let serverLog = '';
   serverProc.stdout.on('data', (d) => { serverLog += d.toString(); });
   serverProc.stderr.on('data', (d) => { serverLog += d.toString(); });
-  serverProc.on('exit', (code) => {
+  serverProc.on('exit', (code, signal) => {
+    serverExit = code !== null ? code : `signal ${signal}`;
     if (code !== null && code !== 0) {
       console.error(`Server exited unexpectedly with code ${code}.`);
       console.error('--- server log ---');
