@@ -79,7 +79,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | # | Failure mode | What the professor experiences | Silent? | Coverage | RANK |
 |---|---|---|---|---|---|
 | P1 | Their own preview counts as a student session | "I see one started — that was me" | Loud | ✅ `probe-completion-strip.test.js`; ruling #14 | **A** |
-| P2 | One student's repeat attempts weight the class mean N× | A concept looks class-wide on one person | **Silent** | ◐ ruling #14 written; `shapeProfReport` dedupe still open | **A** |
+| ~~P2~~ | ~~One student's repeat attempts weight the class mean N×~~ | — | **Silent** | ✅ **DONE** — `_latestPerStudent` (`cd8696e`) + 6 dedupe tests in `probe-v2-prof-report.test.js`; ruling #14 applied | **A** |
 | P3 | A concept scored on 2 of 30 tops the gap map | Chases a problem the class doesn't have | **Silent** | ✅ `class-gap-map-ordering.spec.js`; ruling #14 | **B** |
 | P4 | Principles render as `P1..P9` with no names | Unreadable report | Loud | ✅ `probe-report-rows.test.js`, `report-outcomes.spec.js` | **A** |
 | P5 | Misconception payload widens past label-only | Privacy boundary crossed | **Silent** | ✅ `class-misconceptions.spec.js`, `misconception-cards.test.js` — gate is min-2-students | **A** |
@@ -154,7 +154,7 @@ becomes work where the row is `◐` or `⬜`.** That subset is the real list:
 | S1 | Closed tab stays unscored | Design decision, then code |
 | S6 | Scorer degrades silently, no assertion | Assert on `score->'_degraded'` — **still open.** NOT the same as oracle S-6 (score meaningfulness), which IS now pinned by `score-meaningfulness.test.js`. Two different things with confusingly similar names |
 | S9 | No stopping rule for success | Prompt work — Drive tier |
-| P2 | `shapeProfReport` dedupe still open | Apply ruling #14 |
+| ~~P2~~ | ~~`shapeProfReport` dedupe still open~~ | ✅ **DONE** — shipped in `cd8696e`, ruling #14 applied |
 | ~~M5~~ | ~~Nothing joins spend to subscription price~~ | ✅ **DONE** — migration 100 + `spend-cap-attribution-contract.test.js` |
 | A3 | No sweep asserting every `/api/admin/*` is gated | One contract test over the route table |
 | ~~C1~~ | ~~`consent_research` read in 3 modules, asserted in none~~ | ✅ **DONE** — `consent-boundary-contract.test.js`, 10 contracts |
@@ -295,7 +295,7 @@ Flagged by the session that built the register, after this re-audit conflated th
 | **S1** Closed tab stays unscored | Oracle **T-4** still `violated`. The boot sweep is the only thing that reaches it. | Ruling, then code |
 | **S6** Scorer degrades silently | Half-closed. The marker is written and pinned; **nothing reads it**. | A read — query, alert, or operator surface |
 | **S9** No stopping rule for success | Unchanged. | Prompt work — Drive |
-| **P2** `shapeProfReport` dedupe | No dedupe assertion in any prof-report test. | Ruling #14, then code |
+| ~~**P2**~~ `shapeProfReport` dedupe | **Row was stale.** Shipped in `cd8696e`: `_latestPerStudent` collapses a student's attempts before the roster, the mean denominator, and the misconception cohort gate. 6 dedupe tests; counter-example run 2026-09-09 (bypass the collapse → 6 fail). | ✅ Closed |
 | **A3** Admin route sweep | Nothing enumerates the route table. | → worktree `register-gap-tests` |
 | **C3** Deletion-list drift | Nothing. | → worktree `register-gap-tests` |
 | **X1** Agent-check drift | Awaiting a ruling, not code. Recurred 3×. | Ruling |
