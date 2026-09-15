@@ -291,8 +291,15 @@ and until 2026-08-28 the lease had no way to be re-taken.
   otherwise. Without that gate a local `node server.js` would re-score real learners
   against production Supabase with real Anthropic calls, because `.env` in this repo
   points at production.
+- If **a session was re-scored well before the 15-minute mark**: expected when its
+  lease stamp is NULL — all three Scorer attempts had already failed, so the learner
+  was sitting on "results taking longer than expected" and is swept ON SIGHT at any
+  age (Taylor's ruling 2026-09-15). Everything else waits the full 15. Note the age
+  figure is useless for these rows: with no stamp, `minutesStuck` measures the whole
+  session's age, not quiet time.
 - If **the sweep logs `complete (0 re-fired)` while the ops page shows stuck
-  sessions**: three filters, in order. (1) `minutesStuck < 15`. (2) the session used
+  sessions**: three filters, in order. (1) `minutesStuck < 15` and the row HAS a lease
+  stamp. (2) the session used
   its `MAX_RECOVERY_ATTEMPTS` budget already — the sweep SHARES the `/result`
   recovery's ledger on purpose, so a tab that polled twice leaves the sweep nothing.
   (3) `getProbeResult` no longer reports `probe_v2_scoring`. Also note the sweep reads

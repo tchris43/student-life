@@ -297,7 +297,7 @@ Flagged by the session that built the register, after this re-audit conflated th
 | **L11** SSE death mid-answer | Unchanged. | Dry-run |
 | **L12** Anthropic outage user path | Unchanged. | Dry-run |
 | **L13** Supabase outage | Unchanged. | Dry-run |
-| ~~**S1**~~ Closed tab stays unscored | **Closed 2026-09-15.** Unawaited sweep in `server.js` — boot + every 5 min, production only — re-fires scoring for sessions quiet 15 min (Taylor's ruling), reusing the `/result` recovery path and its `MAX_RECOVERY_ATTEMPTS` ceiling. 13 tests in `probe-stranded-scoring-sweep.test.js`; five counter-examples run. Oracle **T-4** now `held`. | ✅ Closed |
+| ~~**S1**~~ Closed tab stays unscored | **Closed 2026-09-15.** Unawaited sweep in `server.js` — boot + every 5 min, production only — re-fires scoring for sessions quiet 15 min (Taylor's ruling), reusing the `/result` recovery path and its `MAX_RECOVERY_ATTEMPTS` ceiling. A session whose Scorer already failed (null lease stamp) is swept on sight instead, matching the `/result` poll. 15 tests in `probe-stranded-scoring-sweep.test.js`; six counter-examples run. Oracle **T-4** now `held`. | ✅ Closed |
 | **S6** Scorer degrades silently | Half-closed. The marker is written and pinned; **nothing reads it**. | A read — query, alert, or operator surface |
 | **S9** No stopping rule for success | Unchanged. | Prompt work — Drive |
 | ~~**P2**~~ `shapeProfReport` dedupe | **Row was stale.** Shipped in `cd8696e`: `_latestPerStudent` collapses a student's attempts before the roster, the mean denominator, and the misconception cohort gate. 6 dedupe tests; counter-example run 2026-09-09 (bypass the collapse → 6 fail). | ✅ Closed |

@@ -21,6 +21,7 @@
 //   drop the pre-fire `getResult` phase check   → case 5 red
 //   claim the slot BEFORE the re-read           → case 6 red
 //   drop the oldest-first sort                  → case 7 red
+//   drop the `noLeaseStamp ||` on-sight clause  → case 4 red
 //
 // Run: node --test tests/unit/probe-stranded-scoring-sweep.test.js
 
@@ -52,7 +53,7 @@ function makeWorld(sessions, opts = {}) {
     deps: {
       listStranded: async () => (opts.strandedError
         ? { error: true }
-        : { thresholdMinutes: 10, count: sessions.length, rows: sessions.map((s) => ({ sessionId: s.sessionId, minutesStuck: s.minutesStuck })) }),
+        : { thresholdMinutes: 10, count: sessions.length, rows: sessions.map((s) => ({ sessionId: s.sessionId, minutesStuck: s.minutesStuck, noLeaseStamp: !!s.noLeaseStamp })) }),
       getResult: async (sessionId) => {
         const s = sessions.find((x) => x.sessionId === sessionId);
         if (!s) return null;
@@ -114,6 +115,34 @@ test('a learner still mid-thought with the tab backgrounded is left alone', asyn
 
   assert.equal(out.candidates, 0);
   assert.equal(w.fired.length, 0, 'nothing under the threshold was touched');
+});
+
+test('a learner whose Scorer already failed is re-scored on sight, at any age', async () => {
+  // Taylor's ruling 2026-09-15. No lease stamp = all three Scorer attempts burned =
+  // the learner is looking at "results taking longer than expected" right now. They
+  // are not mid-thought, so the 15 minutes does not apply to them — and this matches
+  // what the /result poll already does for the same rows.
+  const w = makeWorld([strandedSession(1, { minutesStuck: 2, noLeaseStamp: true })]);
+  const out = await sweepStrandedScorings(w.deps);
+
+  assert.equal(out.fired, 1, 'swept despite being far under the 15-minute bar');
+});
+
+test('on-sight does not become a loop — the spend ceiling still binds', async () => {
+  // The floor under the ruling. Without the shared ledger, "sweep a null stamp on
+  // sight" plus "a failed Scorer nulls the stamp" is a closed circuit.
+  const session = strandedSession(1, { minutesStuck: 2, noLeaseStamp: true, scorerThrows: true });
+  const deps = makeWorld([session]).deps;
+
+  let now = Date.now();
+  let totalFires = 0;
+  for (let pass = 0; pass < 6; pass += 1) {
+    session.phase = PHASE_SCORING;
+    totalFires += (await sweepStrandedScorings({ ...deps, now: () => now })).fired;
+    now += STALE_SCORING_MS + 1000;
+  }
+
+  assert.equal(totalFires, MAX_RECOVERY_ATTEMPTS);
 });
 
 test('the threshold is exactly the ruled 15 minutes, and the bar is inclusive', async () => {

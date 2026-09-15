@@ -1142,6 +1142,31 @@ async function sweepStrandedScorings(deps = {}) {
   }
 
   const minMinutes = STRANDED_SCORING_SWEEP_MS / 60000;
+  // TWO POPULATIONS, TWO CLOCKS — Taylor's ruling 2026-09-15, the follow-up to the
+  // 15-minute one.
+  //
+  // A row with NO LEASE STAMP is a session whose Scorer already burned all three
+  // attempts (markResultsDelayed NULLs the stamp) or whose claim was cleared without
+  // the phase moving. That learner is looking at "your results are taking longer than
+  // expected" RIGHT NOW — they are by definition not mid-thought with the tab
+  // backgrounded, which is the only thing the 15 minutes protects. They are swept ON
+  // SIGHT, at any age, which is also exactly what the /result poll already does for
+  // the same rows (_scoringClaimIsDead treats a null stamp as dead immediately). One
+  // behaviour across both triggers rather than two clocks.
+  //
+  // Everyone else waits the ruled 15 minutes.
+  //
+  // WHY THE AGE NUMBER CANNOT BE USED FOR THE NO-STAMP CASE: minutesStuck is
+  // minutesSince(probe_scoring_started_at || created_at) (db.js readStrandedScorings),
+  // so with no stamp it measures the age of the whole SESSION, not the quiet time. It
+  // would have made a three-hour session whose Scorer failed a minute ago look like
+  // three hours of silence, and a five-minute session whose Scorer failed instantly
+  // wait another ten for no reason. Neither number means what the ruling is about.
+  //
+  // The spend floor under this is unchanged: _claimRecoverySlot still enforces
+  // MAX_RECOVERY_ATTEMPTS and the STALE_SCORING_MS minimum spacing, so "on sight"
+  // cannot become a loop.
+  //
   // OLDEST FIRST. The ops read hands this list back in created_at DESC order
   // (db.js readStrandedScorings), which is the wrong end for a rescue: the sessions
   // that motivated this fix had been stranded 23, 75 and 81 days, and newest-first
@@ -1152,8 +1177,8 @@ async function sweepStrandedScorings(deps = {}) {
   // sweep can reach them — that case needs a query in db.js (out of scope here), not
   // a bigger sort. The ops page shows the same 50, so the count is visible there.
   const candidates = stranded.rows
-    .filter((r) => Number.isFinite(r.minutesStuck) && r.minutesStuck >= minMinutes)
-    .sort((a, b) => b.minutesStuck - a.minutesStuck);
+    .filter((r) => r.noLeaseStamp || (Number.isFinite(r.minutesStuck) && r.minutesStuck >= minMinutes))
+    .sort((a, b) => (b.minutesStuck || 0) - (a.minutesStuck || 0));
 
   let fired = 0;
   let skipped = 0;
