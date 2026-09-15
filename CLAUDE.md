@@ -46,6 +46,50 @@ When sending a shared-todo, file note, or any message to Scott (via the `shared-
 
 ---
 
+## One board, and read ALL of it before planning (Origin: Taylor 2026-09-15)
+
+Several Claude sessions plan Summit work at once — a pilot track, a billing track, a
+decompose track — plus Momentum's own validation work, career-fair prep, and ~283 Canvas
+assignments. **They all land in the same Momentum day, and none of them can see the
+others unless it looks.**
+
+**Momentum is the single board. There is no second one.** Full API reference:
+`~/.claude/momentum-api.md`.
+
+**THE RULE: before scheduling or estimating ANY Summit work, read the whole schedule for
+the affected days and sum EVERY row, not just your own.**
+
+```
+GET https://momentum-tchris.fly.dev/api/ext/schedule
+```
+
+Filtering `placements` down to the titles you posted yourself is the failure this rule
+exists to stop. It produces capacity numbers that are confidently wrong — on 2026-09-15 a
+plan was built around "8.5h of remaining capacity" on days already carrying 14.5h and
+11.5h, because the session only ever grepped for its own rows. Every hour was counted two
+or three times.
+
+**How to read it honestly:**
+- A day's real ceiling is its BLOCK capacity (`blocks` where `kind:"job"` — 13h/week
+  total), not the sum of what is already placed. Placements overflow blocks silently.
+- Everything on the day competes, whatever its source. Canvas coursework, another agent's
+  Stripe row, and your pilot row all consume the same Taylor.
+- **Tag new Summit rows `Summit:` at the front of the title**, so the next session can
+  tell product work from coursework at a glance. Forward-only — rows written before
+  2026-09-15 are untagged and there is no delete endpoint to fix them retroactively.
+
+**What this does NOT license.** It is not permission to re-plan another session's rows.
+If a day is oversubscribed, say so and surface the conflict — do not silently move or
+drop work whose context lives in another session.
+
+⚠ **`POST /api/ext/work` has been returning 500 since ~2026-09-15** (auth, validation and
+the markdown parser all still work; `POST /api/ext/tasks` still works, and was used as the
+fallback). Until it is fixed, `mode:"replace"` is especially dangerous: it deletes the
+whole list BEFORE adding, with no transaction, so a failed add leaves the board empty.
+That happened. Prefer `append`, or pin via `/api/ext/tasks`.
+
+---
+
 ## Surface every question as a brief report to a manager (Origin: Taylor 2026-09-11)
 
 *(Lives here rather than in `../CLAUDE.md` for the same reason the ceremony rule does —
