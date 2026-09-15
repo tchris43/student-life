@@ -74,6 +74,28 @@
     }
     .pw-note { color: var(--su-held); font-size: 15px; padding: var(--su-2) 0; }
 
+    /* The included-list. Markers are an em dash in mute ink rather than discs or
+       checkmarks: the dash reads as a plain list, and a stack of glyphs reads as
+       a marketing page. Gaps are on the 4px scale. */
+    .pw-includes {
+      list-style: none;
+      margin: var(--su-3) 0 0;
+      padding: 0;
+    }
+    .pw-includes li {
+      position: relative;
+      padding-left: var(--su-5);
+      margin-top: var(--su-2);
+      line-height: 1.5;
+    }
+    .pw-includes li:first-child { margin-top: 0; }
+    .pw-includes li::before {
+      content: "—";
+      position: absolute;
+      left: 0;
+      color: var(--su-mute);
+    }
+
     /* THE ONLY .hidden RULE ON THIS PAGE -- keep it that way. There were two
        (this one, and a non-!important duplicate ten lines down), and the
        !important copy silently won. Every gate state here -- #redeem-card,
@@ -112,13 +134,28 @@
            end-of-body script fills from public/lib/pricing.js. -->
       <div class="su-pagehead" style="padding-left:0; padding-right:0;">
         <h1 id="hero-title">Keep learning with Summit</h1>
-        <p class="subtitle" id="hero-subtitle">Full access to Summit &mdash; <strong data-su-price></strong>. Cancel anytime; access runs to the end of the period you paid for.</p>
+        <p class="subtitle" id="hero-subtitle">Full access to Summit &mdash; <strong data-su-price></strong>.</p>
       </div>
 
     <!-- Subscribe — the HEADLINE path, and first in DOM order (Taylor ruled
          2026-09-11). Most visitors arriving here have no beta code, so leading
          with the code input made their first control one they cannot use. -->
     <div class="su-panel pw-card hidden" id="stripe-card">
+
+      <!-- WHAT THE SUBSCRIPTION INCLUDES. Taylor's words, 2026-09-15 — a
+           subscription card with no contents is the most avoidable reason a
+           student closes this tab. Every line is a PROMISE: it is not edited,
+           extended or "tightened" without his ruling, and a claim Summit does
+           not already keep does not go here.
+           No icons, no checkmark glyphs — the list is the content, and a column
+           of decorative marks is one of the generated-look tells. -->
+      <span class="su-label">What you get</span>
+      <ul class="pw-includes" id="includes-list">
+        <li>A personal AI tutor that works through the gaps your probe found.</li>
+        <li>Learning projects that build a course curriculum around what you are studying.</li>
+        <li>Cancel anytime &mdash; access runs to the end of the period you paid for.</li>
+      </ul>
+
       <button class="su-btn pw-btn" id="add-payment-btn"></button>
       <div class="pw-error" id="stripe-error"></div>
     </div>

@@ -79,6 +79,19 @@ test('paywall default view shows BOTH subscribe and redeem-code', async ({ page 
   await expect(page.locator('#add-payment-btn')).toContainText('Subscribe');
   await expect(page.locator('#add-payment-btn')).toContainText('$7.99/month');
 
+  // WHAT THE SUBSCRIPTION INCLUDES — a promise, so it is pinned.
+  // A price with no contents is the most avoidable reason a student closes this
+  // tab (Taylor, 2026-09-11: "we need to make it so that it actually shows them
+  // what is included"). The assertions name the SUBSTANCE of each line, not its
+  // exact wording, so a copy edit does not go red but a deletion does.
+  //
+  // COUNTER-EXAMPLE: removing the #includes-list element turns this red.
+  const includes = page.locator('#includes-list li');
+  await expect(includes).toHaveCount(3);
+  await expect(includes.nth(0)).toContainText('tutor');
+  await expect(includes.nth(1)).toContainText('projects');
+  await expect(includes.nth(2)).toContainText('Cancel anytime');
+
   // Redeem-code — LOAD-BEARING: the only path for code-holding profs/pilots.
   await expect(page.locator('#redeem-card')).toBeVisible();
   await expect(page.locator('#redeem-code')).toBeVisible();
