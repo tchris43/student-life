@@ -122,6 +122,64 @@ test('the decompose turn runs on Opus 5 at medium effort', async () => {
   assert.equal(calls[0].options.effort, undefined, 'effort must live inside output_config');
 });
 
+// ---------------------------------------------------------------------------
+// THE TWO SILENCE FIXES (2026-09-15) — why the carve stopped being killed mid-flight
+// ---------------------------------------------------------------------------
+// Measured cause, not a guess. decompose_diag on real production runs showed max_gap_ms
+// reaching 166,681 on a carve that then COMPLETED, against a 180,000ms idle watchdog —
+// so the watchdog was hanging up on live calls, and every retry we paid for was our own.
+// Two independent sources of that silence, both documented API defaults:
+//
+//   1. On Opus 5, thinking.display defaults to 'omitted' (it was 'summarized' on Opus
+//      4.6). Thinking runs and bills identically; the blocks just arrive empty, so a
+//      long reasoning pass is indistinguishable from a dead stream.
+//   2. Tool inputs are BUFFERED server-side by default. This carve puts ~15,000 output
+//      tokens inside one tool input, so the buffer window is the silence.
+//
+// These two tests are what stop either from being quietly dropped in a cleanup pass —
+// neither has a visible symptom until carves start timing out again weeks later.
+
+// CE: remove `thinking` from the call site, or change display to 'omitted'. Asserting
+// the DISPLAY rather than merely that thinking exists is the point: thinking is already
+// on by default on Opus 5, so a test that only checked `thinking !== undefined` would
+// pass while the stream went right back to looking dead.
+test('the carve asks for summarized thinking, not the silent default', async () => {
+  const calls = [];
+  const { deps } = makeDeps({ calls });
+  await runProjectDecompose({ projectId: 'p1', userId: 'u1', deps, logger: silent });
+  assert.deepEqual(calls[0].options.thinking, { type: 'adaptive', display: 'summarized' });
+});
+
+// CE: drop eager_input_streaming from the tool definition. It is a field on the TOOL,
+// not on options — asserting it in the wrong place is how this silently stops applying.
+test('the carve streams its tool input instead of waiting for the whole buffer', async () => {
+  const calls = [];
+  const { deps } = makeDeps({ calls });
+  await runProjectDecompose({ projectId: 'p1', userId: 'u1', deps, logger: silent });
+  assert.equal(calls[0].tool.eager_input_streaming, true,
+    'eager_input_streaming belongs on the tool object, not on options');
+});
+
+// CE: remove the `stop_reason === 'max_tokens'` line from extractToolInput. This is the
+// guard eager streaming made necessary: with buffering, a truncated call arrived as a
+// MISSING tool block and was caught by the shape check. Without buffering, the SDK's
+// tolerant parser can return a real object that is simply missing half the carve — and
+// a partial principle hierarchy can be SCHEMA-VALID, because the units it kept are
+// well-formed and the ones it lost are just absent. Nothing downstream can tell a short
+// source from a cut-off one, so it has to be rejected here.
+test('a truncated carve is refused, even though it arrives as a well-formed object', async () => {
+  const { deps, stored } = makeDeps({});
+  // The shape eager streaming makes possible and buffering never did: stop_reason says
+  // the model was cut off, and the tool block is present with a VALID payload anyway.
+  deps.callModelWithTool = async () => ({
+    stop_reason: 'max_tokens',
+    content: [{ type: 'tool_use', name: 'decompose_source', input: GOOD_PAYLOAD }],
+  });
+  const r = await runProjectDecompose({ projectId: 'p1', userId: 'u1', deps, logger: silent });
+  assert.equal(r.reason, 'truncated', 'a max_tokens stop is truncation, whatever arrived with it');
+  assert.deepEqual(stored, {}, 'and nothing is stored');
+});
+
 // CE: fails if anyone drops `stream: true` while max_tokens stays high, or raises
 // max_tokens on a non-streaming call. The Anthropic SDK throws client-side — before
 // any network request — when a NON-streaming call projects past its 10-minute default

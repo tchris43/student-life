@@ -699,11 +699,27 @@ function reapStaleRunning({ projectId, row, derived, deps, logger = console }) {
 // is always a loud caller-side failure here, never a silent empty carve.
 function extractToolInput(message, toolName) {
   if (!message || !Array.isArray(message.content)) return null;
-  // AUDIT: a max_tokens stop lands here as a MISSING tool block, not a partial one —
-  // Anthropic does not emit a truncated tool_use. Checking stop_reason as well keeps
-  // the log honest about WHY the block is absent (truncation vs. the model declining).
+  // AUDIT: THIS GUARD CHANGED WHEN eager_input_streaming WENT ON (2026-09-15), and the
+  // old comment here was the reason to read it twice. It used to say: "a max_tokens
+  // stop lands here as a MISSING tool block, not a partial one — Anthropic does not
+  // emit a truncated tool_use." That was true while the API buffered and validated the
+  // whole tool input before sending it.
+  //
+  // With eager input streaming on, it is NO LONGER TRUE. The API stops coercing and
+  // validating, and the SDK's tolerant parser can hand back a SILENTLY TRUNCATED object
+  // instead of raising — an input that is a real object, passes `typeof === 'object'`,
+  // and is missing half the carve. The old check would have waved that straight through
+  // to the schema validator as if it were a complete payload.
+  //
+  // So stop_reason is now load-bearing rather than just good logging: a carve that hit
+  // the cap is rejected HERE, by the one signal that distinguishes "the model finished"
+  // from "we stopped reading". A truncated carve must never reach the validator, because
+  // a partial hierarchy can be schema-valid — the units it contains are well-formed, the
+  // ones it lost are simply absent, and nothing downstream can tell the difference
+  // between a short source and a cut-off one.
   const block = message.content.find((c) => c && c.type === 'tool_use' && c.name === toolName);
   if (!block || !block.input || typeof block.input !== 'object') return null;
+  if (message.stop_reason === 'max_tokens') return null;
   return block.input;
 }
 
@@ -1165,6 +1181,20 @@ async function runOneTurn({
         name: DECOMPOSE_SOURCE_TOOL_NAME,
         description: DECOMPOSE_SOURCE_TOOL_DESCRIPTION,
         input_schema: deps.DECOMPOSE_SOURCE_TOOL_SCHEMA,
+        // AUDIT: eager_input_streaming is why this call stops going silent for
+        // minutes at a time (2026-09-15). Without it the API BUFFERS the whole tool
+        // input server-side and delivers it in one burst at the end. This carve puts
+        // ~15,000 output tokens inside a single tool input, so the buffer window IS
+        // the silence: measured decompose_diag showed max_gap_ms of 166,681 on a run
+        // that then completed fine, against a 180,000 idle watchdog. Every retry we
+        // were paying for was us hanging up on a live call.
+        //
+        // ⚠ THE COST: with this on, the API no longer coerces or validates the tool
+        // input, so a truncated stream can yield an INCOMPLETE object rather than a
+        // missing block. extractToolInput's guard was rewritten for that — read the
+        // AUDIT there before changing either one; they are one mechanism in two
+        // places. Not a beta feature and no beta header: it is a field on the tool.
+        eager_input_streaming: true,
       },
       {
         tool_choice: { type: 'tool', name: DECOMPOSE_SOURCE_TOOL_NAME },
@@ -1204,6 +1234,18 @@ async function runOneTurn({
         // token_usage WHERE endpoint='decompose-runner'.
         model: 'claude-opus-5',
         output_config: { effort: 'medium' },
+        // AUDIT: display:'summarized' is the OTHER half of the silence (2026-09-15).
+        // On Opus 5 `thinking.display` defaults to 'omitted' — a silent change from
+        // Opus 4.6, where it was 'summarized'. Thinking still runs and is still
+        // billed identically; the blocks just arrive with empty text, so a long
+        // reasoning pass looks exactly like a dead stream to the idle watchdog.
+        // This is also what the memory note `project_summit_decomposer_opus5` read as
+        // "the SDK is dropping output_config": it is not, output_config is correct
+        // here and always was. The empty thinking block is the documented default.
+        //
+        // Costs nothing: display controls VISIBILITY only, never whether thinking
+        // happens or what it is billed at.
+        thinking: { type: 'adaptive', display: 'summarized' },
         // NO PROMPT CACHE on this call site (2026-08-14). A carve runs once per
         // project and the next one is minutes or hours away, so the ephemeral cache
         // (5-minute TTL) is never read — measured 10,534 cache_creation / 0
