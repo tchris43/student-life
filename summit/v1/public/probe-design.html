@@ -240,10 +240,31 @@
     // simply does not appear when it finds fewer than two of them.
     //
     // Typing still works. This is the fast path, not the only one.
+    // GAP-FINDER ONLY FOR THE FALL PILOT (Taylor, 2026-09-15). The other two doors are
+    // COMMENTED OUT, NOT DELETED — the same call made for Pre-Test in professor.html on
+    // 2026-08-17, and for the same reason: the server branches, agent_pretest.md, and the
+    // one already-published Pre-Test material all still work, and deleting them would put
+    // that material and the mode:null default path at risk for no gain.
+    //
+    // WHY THE PROMPT IS UNTOUCHED, which is the part worth not re-deriving. Scott's
+    // Intake is ALREADY precondition-bound: agent_probe_intake.md:46-48 offers a dress
+    // rehearsal "only when the professor can name the assessment it mirrors" and a deep
+    // read "when the professor has a mandate", while the map is "offered for any
+    // material". The PROMPT was never the unconditional part — THIS ARRAY was, because
+    // the door is always the first decision so these render on turn one before any
+    // material exists. Cutting the array makes the client match what the prompt already
+    // intends; it does not contradict it.
+    //
+    // RESIDUAL RISK, accepted knowingly: a professor who volunteers "they have a midterm
+    // Thursday" can still satisfy the Pre-Test precondition and be offered it in prose,
+    // and typing still works. Closing that needs a prompt edit, which is the four-step
+    // process and is not a three-days-before-a-pilot change.
+    //
+    // TO RESTORE: uncomment. Nothing else changes.
     const DOORS = [
       ['map of the class', 'A map of the class', 'A fast, wide scan. One touch per principle, most load-bearing first.'],
-      ['dress rehearsal', 'A dress rehearsal', 'Runs as close to your real assessment as the material allows.'],
-      ['deep read', 'A deep read on one thing', 'Sits on one principle and climbs it until the ceiling shows.'],
+      // ['dress rehearsal', 'A dress rehearsal', 'Runs as close to your real assessment as the material allows.'],
+      // ['deep read', 'A deep read on one thing', 'Sits on one principle and climbs it until the ceiling shows.'],
     ];
     // DETERMINISTIC, not sniffed. The first version read Scott's prose looking for the
     // three option names and showed buttons when it found at least two — which made a
