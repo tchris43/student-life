@@ -136,12 +136,20 @@
     <div id="state-pending">
       <div class="success-hero">
         <div class="icon pending"><span class="spinner"></span></div>
-        <h1>Activating your credits</h1>
+        <!-- Heading is state-NEUTRAL. "Activating your credits" was written
+             when a credit pack was the only thing sold; migration 099 made a
+             subscription the only thing sold, and it grants no credits at all,
+             so every subscriber was told a false thing about their purchase
+             while they waited. -->
+        <h1>Confirming your payment</h1>
         <p class="subtitle">Your payment was received. Stripe is confirming with our server (usually a few seconds)…</p>
       </div>
       <div class="card">
         <span class="cta disabled">Start a session →</span>
-        <div class="balance-display">Current balance: <strong id="pending-balance">…</strong></div>
+        <!-- Hidden for a subscriber the moment the first poll says so: a
+             subscription grants zero credits, so this line reads "Current
+             balance: 0" to someone whose card was charged seconds ago. -->
+        <div class="balance-display" id="pending-balance-line">Current balance: <strong id="pending-balance">…</strong></div>
       </div>
     </div>
 
@@ -149,8 +157,13 @@
     <div id="state-ready" class="hidden">
       <div class="success-hero">
         <div class="icon ready">✓</div>
-        <h1>Credits ready</h1>
-        <p class="subtitle"><strong id="ready-balance">…</strong> credits in your account.</p>
+        <!-- Title and the sentence's TAIL are both driven from the poll, because
+             a subscription and a credit pack are different purchases and the
+             credit wording is a lie about the first. The subscriber branch used
+             to set #ready-balance to "Full access" and leave the tail alone,
+             which rendered "Full access credits in your account." -->
+        <h1 id="ready-title">Purchase complete</h1>
+        <p class="subtitle"><strong id="ready-balance">…</strong><span id="ready-balance-tail"> credits in your account.</span></p>
       </div>
       <div class="card">
         <a href="/" class="cta">Start a session →</a>
@@ -162,7 +175,12 @@
       <div class="success-hero">
         <div class="icon pending">⏱</div>
         <h1>Still processing</h1>
-        <p class="subtitle">Stripe is taking longer than usual to confirm. Your credits will land shortly — refresh if you don't see them on your next session.</p>
+        <!-- State-NEUTRAL for the same reason the pending heading is. This state
+             is where a subscriber with a slow webhook lands, and NOTHING writes
+             to it — so unlike the ready state it cannot be corrected after the
+             fact. "Your credits will land shortly" was a promise of something a
+             subscription never grants. -->
+        <p class="subtitle">Stripe is taking longer than usual to confirm. Your access will be active shortly — refresh if you don't see it on your next session.</p>
       </div>
       <div class="card">
         <a href="/" class="cta">Continue to Summit →</a>
@@ -208,6 +226,9 @@
     const $timeout = document.getElementById('state-timeout');
     const $pendingBalance = document.getElementById('pending-balance');
     const $readyBalance = document.getElementById('ready-balance');
+    const $readyTitle = document.getElementById('ready-title');
+    const $readyBalanceTail = document.getElementById('ready-balance-tail');
+    const $pendingBalanceLine = document.getElementById('pending-balance-line');
 
     function showState(name) {
       $pending.classList.toggle('hidden', name !== 'pending');
@@ -230,6 +251,9 @@
         const credits = await fetchCredits();
         if (credits) {
           $pendingBalance.textContent = credits.creditBalance;
+          if (credits.subscription && credits.subscription.isActive) {
+            $pendingBalanceLine.classList.add('hidden');
+          }
           // Migration 099: a SUBSCRIPTION grants no credits, so the old
           // balance-based check could never go READY for a subscriber — they
           // would watch the spinner for the full 15s and land in the "still
@@ -241,8 +265,11 @@
           // redemption)
           if (subActive || credits.creditBalance > 0 || credits.isBypass) {
             if (subActive) {
+              $readyTitle.textContent = 'You are subscribed';
               $readyBalance.textContent = 'Full access';
+              $readyBalanceTail.textContent = ' is active on your account.';
             } else {
+              $readyTitle.textContent = 'Credits ready';
               $readyBalance.textContent = credits.isBypass
                 ? '∞ (bypass)'
                 : credits.creditBalance;

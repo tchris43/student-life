@@ -16,6 +16,11 @@
        courses/projects/sessions sections + the Driver.js tour were removed; all
        the load/modal/rename/delete machinery below is preserved. -->
   <link rel="stylesheet" href="/summit-ui.css">
+
+  <!-- The displayed price, from ONE place — see public/lib/pricing.js. The
+       subscription strip builds two sentences that name the price; both read
+       it from here rather than spelling it out. -->
+  <script src="/lib/pricing.js"></script>
   <script src="/probe-join.js"></script>
   <style>
     html, body { height: 100%; }
@@ -1730,6 +1735,14 @@
       if (!data || data.isBypass) return;   // internal accounts see nothing
 
       const sub = data.subscription;
+      // AUDIT: GUARDED. /lib/pricing.js is a separate asset, and this function
+      // has no try/catch around its render — an unguarded
+      // window.SummitPricing.label() would throw and the strip would never
+      // render AT ALL. The strip carries "Manage subscription", which the
+      // comments below name as the only cancel path a learner has and the thing
+      // that keeps paywall.html's "Cancel anytime" promise. A missing price is
+      // cosmetic; a missing cancel link is a chargeback.
+      const priceLabel = window.SummitPricing ? window.SummitPricing.label() : '';
       const label = document.getElementById('home-sub-label');
       const body = document.getElementById('home-sub-body');
 
@@ -1795,7 +1808,7 @@
 
       if (sub && sub.isActive && sub.atCap) {
         // AUDIT: this branch used to return BEFORE rendering a Manage link, so
-        // the subscriber who just hit the wall — who paid $7.99 and is now
+        // the subscriber who just hit the wall — who paid for the month and is now
         // locked out for the rest of the month, and is therefore the most likely
         // person in the product to want out — was the one person with no cancel
         // button. They email support or dispute the charge instead.
@@ -1823,7 +1836,8 @@
         body.innerHTML = (sub.cancelAtPeriodEnd
           ? ('Your subscription is set to end' + (until ? ' on ' + until : '')
              + '. You keep full access until then.')
-          : ('Subscribed at $7.99/month' + (until ? ', renews ' + until : '') + '.'))
+          : ('Subscribed' + (priceLabel ? ' at ' + priceLabel : '')
+             + (until ? ', renews ' + until : '') + '.'))
           + ' <a class="su-link" href="#" id="home-sub-manage">Manage subscription</a>';
         wrap.classList.remove('hidden');
         wireManageLink('Manage subscription');
@@ -1831,7 +1845,8 @@
       }
 
       label.textContent = 'Full access';
-      body.innerHTML = 'Unlimited sessions for $7.99/month. '
+      body.innerHTML = 'Unlimited sessions'
+        + (priceLabel ? ' for ' + priceLabel : '') + '. '
         + '<a class="su-link" href="/onboarding/paywall.html">See what’s included</a>';
       wrap.classList.remove('hidden');
     }

@@ -11,6 +11,10 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script src="/lib/marked.min.js"></script>
   <script src="/lib/code-composer.js"></script>
+  <!-- The displayed price, from ONE place — see public/lib/pricing.js. This
+       report is the highest-traffic route into the paywall, so its price line
+       is the one most likely to drift out of sync with the paywall's own. -->
+  <script src="/lib/pricing.js"></script>
   <script src="/probe-progress.js"></script>
   <!-- buildConceptRows: the report card's per-concept rows, built from principle_gaps
        (data) and only enriched by the prose. Pure + unit-tested
@@ -1716,7 +1720,7 @@
            (per Scott's #8: never inside the diagnostic or report body).
            CHANGED 2026-09-09: this was an email-capture form posting to
            /api/interest for a MANUAL grant, written while codes were the only way
-           in. The $7.99/mo subscription is now self-serve, so the highest-traffic
+           in. The subscription is now self-serve, so the highest-traffic
            report in the product was routing buyers into a waiting list.
            Links to paywall.html rather than calling create-checkout here: that
            page already handles the signed-out visitor, shows the price and the
@@ -1724,7 +1728,7 @@
            second checkout call site would be a second thing to keep correct. -->
       <div id="emailCta" style="display:none; margin-top:24px; border-top:1px solid #e5e5e5; padding-top:20px;">
         <div style="font-weight:600; margin-bottom:6px;">Want to close these gaps?</div>
-        <div class="file-hint" style="margin-bottom:10px;">Full access to Summit is $7.99/month. Cancel anytime.</div>
+        <div class="file-hint" style="margin-bottom:10px;">Full access to Summit is <span data-su-price></span>. Cancel anytime.</div>
         <a class="btn" id="subscribeCtaBtn" href="/onboarding/paywall.html"
            style="display:inline-block; text-decoration:none;">Continue with Summit →</a>
         <div class="file-hint" style="margin-top:8px;">Have a beta access code? You can redeem it there too.</div>
