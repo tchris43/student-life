@@ -34,6 +34,9 @@ const { PROBE_DECOMPOSE_TOOL } = require('./probe-decompose-tool.js');
 const { validateProbeCarve } = require('./probe-carve-validate.js');
 const probeRecarve = require('./probe-recarve.js');
 const { isFlagOn } = require('./feature-flags.js');
+// The SAME resolved idle window the project carve uses. Imported rather than re-parsed
+// so DECOMPOSE_IDLE_TIMEOUT_MS tunes both paths at once — see the export's AUDIT.
+const { MODEL_STREAM_IDLE_TIMEOUT_MS } = require('./decompose-runner.js');
 
 const PROMPT_FILE = 'agent_probe_decomposer.md';
 // The same sentinel the probe-mode Prober variants use: a placeholder file exists so
@@ -136,6 +139,18 @@ async function runProbeCarve(sourceMaterial, deps = {}) {
       // open_question and a seed per node where there used to be one seeds array — so
       // the old 16k cap is not enough headroom. max_tokens is a CAP, not a spend: a
       // carve that finishes early costs the same either way.
+      // AUDIT: display:'summarized' (2026-09-15). On Opus 5 thinking.display defaults
+      // to 'omitted' — changed silently from Opus 4.6, where it was 'summarized'.
+      // Thinking still runs and bills identically; the blocks arrive EMPTY, so a long
+      // reasoning pass is indistinguishable from a dead stream. Costs nothing: display
+      // controls visibility only.
+      thinking: { type: 'adaptive', display: 'summarized' },
+      // AUDIT: THIS PATH HAD NO WATCHDOG AT ALL until 2026-09-15 — the project carve
+      // has had one since 2026-09-04 and this one was simply never given it. A stalled
+      // probe carve therefore hung on the SDK's own timeout instead of aborting and
+      // being retried, and left no stall forensics behind. The probe path is the one
+      // the fall pilot runs on, so it was the less-instrumented of the two.
+      idleTimeoutMs: MODEL_STREAM_IDLE_TIMEOUT_MS,
       max_tokens: 32000,
       endpoint: 'probe_decompose',
     },
@@ -198,6 +213,18 @@ async function runScopedRecarve(sourceMaterial, carve, flag, deps = {}) {
       // stream:true for the same load-bearing reason as the full carve above — the
       // SDK hard-caps NON-streaming calls and throws client-side before the request.
       stream: true,
+      // AUDIT: display:'summarized' (2026-09-15). On Opus 5 thinking.display defaults
+      // to 'omitted' — changed silently from Opus 4.6, where it was 'summarized'.
+      // Thinking still runs and bills identically; the blocks arrive EMPTY, so a long
+      // reasoning pass is indistinguishable from a dead stream. Costs nothing: display
+      // controls visibility only.
+      thinking: { type: 'adaptive', display: 'summarized' },
+      // AUDIT: THIS PATH HAD NO WATCHDOG AT ALL until 2026-09-15 — the project carve
+      // has had one since 2026-09-04 and this one was simply never given it. A stalled
+      // probe carve therefore hung on the SDK's own timeout instead of aborting and
+      // being retried, and left no stall forensics behind. The probe path is the one
+      // the fall pilot runs on, so it was the less-instrumented of the two.
+      idleTimeoutMs: MODEL_STREAM_IDLE_TIMEOUT_MS,
       max_tokens: 12000,
       endpoint: 'probe_recarve',
     },

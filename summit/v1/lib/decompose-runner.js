@@ -1574,6 +1574,12 @@ module.exports = {
   // NOT become the way anything in production runs a turn.
   runOneTurn,
   extractToolInput,      // exported for unit tests
+  // THE ONE IDLE WINDOW (2026-09-15). Exported so lib/probe-carve.js reads this exact
+  // resolved number instead of parsing DECOMPOSE_IDLE_TIMEOUT_MS a second time. Two
+  // watchdogs that can drift apart is the bug this export exists to prevent: the env
+  // var would be tuned once, one path would pick it up, and the other would keep an
+  // old hardcoded window with nothing reporting the difference.
+  MODEL_STREAM_IDLE_TIMEOUT_MS,
   // #263 — the gate's vocabulary. deriveDecomposeState is the ONE place a raw status
   // row becomes the state the frontend renders; server.js and the tests both use it
   // rather than re-deriving, so a bucket ruling can only be changed in one place.

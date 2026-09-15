@@ -93,7 +93,22 @@ node.required = Array.from(new Set([...(node.required || []), 'seed', 'open_ques
 // anyway.
 delete node.properties.tension;
 
+// AUDIT: eager_input_streaming (2026-09-15) — the same fix made on the project carve,
+// for the same measured reason. Without it the API BUFFERS the entire tool input
+// server-side and delivers it in one burst at the end, so a carve that puts thousands
+// of output tokens inside one tool input is silent for that whole window by
+// construction. It is a field on the TOOL, not an option, and it is not a beta.
+//
+// SAFE HERE WITHOUT A GUARD CHANGE, unlike the project carve. Eager streaming means the
+// API stops coercing and validating the input, so a truncated stream can yield an
+// incomplete object rather than a missing block — but both probe-carve call sites
+// already check `stop_reason === 'max_tokens'` BEFORE they read the tool block, so a
+// cut-off carve is refused before anything looks at its contents. Keep that ordering.
+//
+// assertSharedSchemaUntouched compares DECOMPOSE_SOURCE_TOOL_SCHEMA, not this object,
+// so adding a sibling key to input_schema does not trip it.
 const PROBE_DECOMPOSE_TOOL = {
+  eager_input_streaming: true,
   name: DECOMPOSE_SOURCE_TOOL_NAME,
   description:
     "Decompose the professor's source material into the diagnostic ground truth for "

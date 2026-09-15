@@ -165,3 +165,57 @@ test('the probe tool requires a seed on every node and forbids tension', () => {
   assert.equal('tension' in node.properties, false);
   assert.ok(PROBE_DECOMPOSE_TOOL.input_schema.required.includes('depth_target'));
 });
+
+// ---------------------------------------------------------------------------
+// THE STALL FIXES ON THE PILOT'S OWN PATH (2026-09-15)
+// ---------------------------------------------------------------------------
+// The project carve got three fixes for measured stalls; this path — the one the fall
+// pilot actually runs on — had none of them, and had drifted further than anyone
+// noticed. decompose_diag on the project side showed max_gap_ms reaching 166,681 on a
+// carve that then COMPLETED, against a 180,000ms watchdog. Two documented API defaults
+// produce that silence, and this path had a third problem the project path did not.
+//
+// These tests exist because none of the three has a visible symptom until carves start
+// failing again weeks later, and because this path is the pilot's.
+
+// CE: drop `thinking` from either call site, or set display to 'omitted'. Asserting the
+// DISPLAY rather than merely that thinking is configured is the point — thinking is
+// already on by default on Opus 5, so a looser check would pass while the stream went
+// right back to looking dead to a watchdog.
+test('the carve asks for summarized thinking, not the silent Opus 5 default', async () => {
+  const m = fakeModel(GOOD());
+  await probeCarve.runProbeCarve('source', { callModelWithTool: m.fn, prompt: 'SYS' });
+  assert.deepEqual(m.seen.opts.thinking, { type: 'adaptive', display: 'summarized' });
+});
+
+// CE: remove eager_input_streaming from PROBE_DECOMPOSE_TOOL. It belongs on the TOOL
+// object, not on opts — putting it in the wrong place is how it silently stops applying
+// while still appearing in the diff.
+test('the carve streams its tool input instead of waiting for the whole buffer', async () => {
+  const m = fakeModel(GOOD());
+  await probeCarve.runProbeCarve('source', { callModelWithTool: m.fn, prompt: 'SYS' });
+  assert.equal(m.seen.tool.eager_input_streaming, true,
+    'eager_input_streaming belongs on the tool, not on options');
+});
+
+// CE: remove idleTimeoutMs. THIS PATH HAD NO WATCHDOG AT ALL before 2026-09-15 — a
+// stalled probe carve hung on the SDK's own timeout rather than aborting, and left no
+// stall forensics. Asserting it is a positive number rather than a literal keeps the
+// test honest when DECOMPOSE_IDLE_TIMEOUT_MS is tuned in the environment.
+test('a stalled probe carve is aborted rather than left hanging', async () => {
+  const m = fakeModel(GOOD());
+  await probeCarve.runProbeCarve('source', { callModelWithTool: m.fn, prompt: 'SYS' });
+  assert.ok(Number.isFinite(m.seen.opts.idleTimeoutMs) && m.seen.opts.idleTimeoutMs > 0,
+    `probe carve must pass an idle watchdog, got ${m.seen.opts.idleTimeoutMs}`);
+});
+
+// CE: re-parse DECOMPOSE_IDLE_TIMEOUT_MS locally in probe-carve instead of importing the
+// resolved value. Two watchdogs that can drift apart is the failure this pins: the env
+// var gets tuned once, one path picks it up, the other keeps an older window, and
+// nothing anywhere reports the difference.
+test('both carves share ONE idle window, not two that can drift', async () => {
+  const { MODEL_STREAM_IDLE_TIMEOUT_MS } = require('../../lib/decompose-runner.js');
+  const m = fakeModel(GOOD());
+  await probeCarve.runProbeCarve('source', { callModelWithTool: m.fn, prompt: 'SYS' });
+  assert.equal(m.seen.opts.idleTimeoutMs, MODEL_STREAM_IDLE_TIMEOUT_MS);
+});
