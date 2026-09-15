@@ -62,7 +62,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 
 | # | Failure mode | What the learner experiences | Silent? | Coverage | RANK |
 |---|---|---|---|---|---|
-| S1 | Session finishes, tab closes, never gets scored | Finished and got nothing back | **Silent** | ◐ **named as a known gap 2026-09-08** in `oracle-gaps.test.js` (oracles T-4) — recovery fires only on a `/result` poll. Fix pattern already exists: the stranded-decompose boot sweep | **A** |
+| S1 | Session finishes, tab closes, never gets scored | Finished and got nothing back | **Silent** | ✅ **closed 2026-09-15** — sweep in `server.js` (boot + 5-min timer, production only) re-fires scoring for sessions quiet 15 min, independent of the learner. Oracle T-4 `held`, `probe-stranded-scoring-sweep.test.js` | **A** |
 | S2 | Close detector arms too early | Session ends mid-lesson | Loud | ✅ `close-detector.test.js`, `close-net-gate.test.js`; rulings #8–11 | **A** |
 | S3 | Close detector never arms on a variant with no progress marker | Session never closes itself | Silent | ✅ `close-net-gate.test.js`; ruling #10 | **B** |
 | S4 | Failed turns inflate the exchange count, scoring a thin session | Gets a score built on two real answers | **Silent** | ✅ `probe-v2-db.test.js`, `probe-v2-failed-turn.test.js`; ruling #15 | **B** |
@@ -297,7 +297,7 @@ Flagged by the session that built the register, after this re-audit conflated th
 | **L11** SSE death mid-answer | Unchanged. | Dry-run |
 | **L12** Anthropic outage user path | Unchanged. | Dry-run |
 | **L13** Supabase outage | Unchanged. | Dry-run |
-| **S1** Closed tab stays unscored | Oracle **T-4** still `violated`. The boot sweep is the only thing that reaches it. | Ruling, then code |
+| ~~**S1**~~ Closed tab stays unscored | **Closed 2026-09-15.** Unawaited sweep in `server.js` — boot + every 5 min, production only — re-fires scoring for sessions quiet 15 min (Taylor's ruling), reusing the `/result` recovery path and its `MAX_RECOVERY_ATTEMPTS` ceiling. 13 tests in `probe-stranded-scoring-sweep.test.js`; five counter-examples run. Oracle **T-4** now `held`. | ✅ Closed |
 | **S6** Scorer degrades silently | Half-closed. The marker is written and pinned; **nothing reads it**. | A read — query, alert, or operator surface |
 | **S9** No stopping rule for success | Unchanged. | Prompt work — Drive |
 | ~~**P2**~~ `shapeProfReport` dedupe | **Row was stale.** Shipped in `cd8696e`: `_latestPerStudent` collapses a student's attempts before the roster, the mean denominator, and the misconception cohort gate. 6 dedupe tests; counter-example run 2026-09-09 (bypass the collapse → 6 fail). | ✅ Closed |

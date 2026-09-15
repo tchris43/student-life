@@ -145,10 +145,13 @@ Anything streamed to the learner is persisted before the turn is acknowledged �
 otherwise a refresh during the closing problem strands it. — `held`,
 `close-response-persist.test.js`
 
-⚠ **T-4 · A finished session is always scored, whether or not the learner comes back.**
-Recovery currently fires only when the learner polls `/result`. A closed tab stays
-unscored — the learner finishes and receives nothing, and nothing anywhere reports it.
-— `violated`, register row **S1**
+**T-4 · A finished session is always scored, whether or not the learner comes back.**
+Recovery used to fire only when the learner polled `/result`, so a closed tab stayed
+unscored and nothing anywhere reported it. Closed 2026-09-15 by an unawaited boot
+sweep at boot plus a 5-minute re-sweep over sessions quiet for 15 minutes (Taylor's
+ruling), sharing the `/result` recovery's own spend ceiling. Armed on Render only —
+off a production host the sweep deliberately does not run. — `held`,
+`probe-stranded-scoring-sweep.test.js`
 
 ---
 
@@ -224,10 +227,11 @@ rows: **S-6** (nothing checks that a score is meaningful), **D-5** (identical in
 different carve), **P-6** (the cap sees 22% of spend), **T-4** (a closed tab stays
 unscored), and **C-2** (a second surface deciding consent for itself).
 
-**Three of the five are now closed** — S-6 pinned by `score-meaningfulness.test.js`,
+**Four of the five are now closed** — S-6 pinned by `score-meaningfulness.test.js`,
 P-6 fixed by migration 100 and pinned by `spend-cap-attribution-contract.test.js`, and
-C-2 fixed by Taylor's ruling #39 on 2026-09-08. **D-5 and T-4 remain**, and both are
-named out loud in `tests/unit/oracle-gaps.test.js` so every run reports them.
+C-2 fixed by Taylor's ruling #39 on 2026-09-08, and T-4 fixed 2026-09-15 by the
+stranded-scoring boot sweep. **D-5 alone remains**, still named out loud in
+`tests/unit/oracle-gaps.test.js` so every run reports it.
 
 **C-5 came back clean.** It was the one candidate for a promise the code does not keep,
 and checking it found the reverse: the system already does what a learner would assume,

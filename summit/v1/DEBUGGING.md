@@ -277,10 +277,33 @@ and until 2026-08-28 the lease had no way to be re-taken.
 - If **you are wondering why /finish will not re-score it**: it 409s. `/finish` and
   `/transfer` both require `phase === 'probe_v2_active'`. **The ONLY live path back in
   is the learner polling `GET /api/probe/v2/:id/result`**, which re-fires
-  `runScoringTrigger` when `_scoringClaimIsDead(scoringStartedAt)`. Nothing else
-  recovers a stranded scan — there is no boot sweep for scoring the way
-  `sweepStrandedDecomposes` exists for decomposes. A student who closes the tab and
-  never returns stays unscored, and their row is missing from the class gap map.
+  `runScoringTrigger` when `_scoringClaimIsDead(scoringStartedAt)`. The OTHER path in,
+  since 2026-09-15, is the boot sweep — see the next entry.
+- If **a session sat unscored for hours and then got scored right after a deploy**:
+  that is `sweepStrandedScorings` (`lib/probe-v2.js`), fired unawaited from the boot
+  block in `server.js` and again every 5 minutes. It re-fires scoring for any session
+  quiet **15 minutes** (Taylor's ruling 2026-09-15) and is what reaches a learner who
+  closed the tab and never polled. Log lines: `[boot] stranded-scoring sweep complete
+  (...)` and one `[sweep] stranded scoring session <id>` per re-fire; longest-stranded
+  session first.
+- If **the sweep never runs at all on a laptop**: by design. It is armed only when
+  `NODE_ENV=production` or `RENDER=true`, and logs `stranded-scoring sweep SKIPPED`
+  otherwise. Without that gate a local `node server.js` would re-score real learners
+  against production Supabase with real Anthropic calls, because `.env` in this repo
+  points at production.
+- If **the sweep logs `complete (0 re-fired)` while the ops page shows stuck
+  sessions**: three filters, in order. (1) `minutesStuck < 15`. (2) the session used
+  its `MAX_RECOVERY_ATTEMPTS` budget already — the sweep SHARES the `/result`
+  recovery's ledger on purpose, so a tab that polled twice leaves the sweep nothing.
+  (3) `getProbeResult` no longer reports `probe_v2_scoring`. Also note the sweep reads
+  its candidate list from `db.getOpsSnapshot().stranded`, which is capped at 50 rows
+  and pre-filtered at `OPS_STRANDED_MINUTES` (10) — **if that constant is ever raised
+  above 15 the sweep silently narrows to it**, and `assertSweepThresholdAboveOps`
+  warns at boot when it happens.
+- If **a swept score reads like the published prompt when the learner was on drafts**:
+  expected. `buildProbeScoringDeps` reads the draft opt-in off a request cookie, and
+  the sweep has no request, so it passes `{ headers: {} }` → published prompt. This is
+  the only behavioural difference between a swept score and a polled one.
 - If **the Scorer is being called over and over for one session**: the recovery budget
   is not doing its job. `_claimRecoverySlot` caps it at `MAX_RECOVERY_ATTEMPTS` (2) per
   session per PROCESS, spaced by `STALE_SCORING_MS` (5 min). The cap is in-process

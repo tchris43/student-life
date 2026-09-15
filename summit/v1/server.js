@@ -12511,6 +12511,75 @@ if (require.main === module) {
           .finally(() => { decomposeSweepRunning = false; });
       }, 5 * 60 * 1000);
       if (decomposeSweepTimer.unref) decomposeSweepTimer.unref();
+      // Boot-time STRANDED-SCORING sweep (oracles T-4 / register S1, 2026-09-15).
+      // The learner-independent trigger the stranded-scoring recovery never had:
+      // the recovery in lib/probe-v2.js fires only when the learner polls /result,
+      // so a learner who finished a scan and CLOSED THE TAB was never scored and
+      // nothing anywhere reported it. This is the same unawaited-boot-sweep shape
+      // as the stranded-decompose sweep directly above.
+      //
+      // BOOT **AND** A TIMER, the decompose sweep's full shape. Boot-only was the
+      // first draft and it was wrong: a closed tab is created DURING uptime, so a
+      // learner who walks away at 10am with no deploy until midnight would wait all
+      // day — and the oracle this closes says "always scored", not "scored by the
+      // next restart". The re-sweep is what makes that sentence true.
+      //
+      // PRODUCTION ONLY. `.env` in this repo points at PRODUCTION Supabase (see
+      // tests/tools/loadtest/start-server.sh), so without this gate `node server.js`
+      // on a laptop would re-score up to SWEEP_MAX_PER_RUN real learners with real
+      // Anthropic calls and write them real reports. The decompose sweep beside this
+      // one carries the same exposure but only flips a status column; this one
+      // spends money and produces a learner-facing artifact, so it fails CLOSED off
+      // Render. Same signal assertNoBackdoorsInProduction uses.
+      //
+      // UNAWAITED and sequential inside: it re-fires up to SWEEP_MAX_PER_RUN full
+      // Scorer chains one at a time, which can take minutes, and nothing about boot
+      // should wait on it.
+      //
+      // draftsOptedIn is FALSE here — buildProbeScoringDeps normally reads the
+      // opt-in cookie off the request, and a sweep has no request. A swept session
+      // is therefore scored with the PUBLISHED scorer prompt even if the learner's
+      // browser was opted into drafts. That is the conservative direction (a real
+      // learner's report is never built from an unreviewed draft), and it is the
+      // only behavioural difference between a swept score and a polled one.
+      const scoringSweepIsLive =
+        process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
+      const runScoringSweep = () => probeV2.sweepStrandedScorings({
+        listStranded: async () => {
+          const snap = await db.getOpsSnapshot();
+          return snap && snap.stranded;
+        },
+        getResult: db.getProbeResult,
+        opsThresholdMinutes: db.OPS_STRANDED_MINUTES,
+        retriggerScoring: (sessionId, userId) => probeV2.runScoringTrigger(
+          buildProbeScoringDeps({ headers: {} }),
+          { sessionId, userId, endId: require('crypto').randomUUID() },
+        ),
+      });
+      if (!scoringSweepIsLive) {
+        console.log('[boot] stranded-scoring sweep SKIPPED (not production — set RENDER=true or NODE_ENV=production to arm it)');
+      } else {
+        runScoringSweep()
+          .then((r) => console.log(`[boot] stranded-scoring sweep complete (${r.fired} re-fired, ${r.skipped} skipped, ${r.candidates} over 15m)`))
+          .catch((err) => console.error('[boot] stranded-scoring sweep failed:', err.message));
+        // Every 5 min, matching the decompose re-sweep beside it. Overlap-guarded,
+        // because one run awaits its Scorer chains sequentially and can easily
+        // outlive the interval; stacking a second run would double the spend the
+        // per-session ceiling is there to bound. .unref() so it never holds the
+        // process open.
+        let scoringSweepRunning = false;
+        const scoringSweepTimer = setInterval(() => {
+          if (scoringSweepRunning) return;
+          scoringSweepRunning = true;
+          runScoringSweep()
+            // Silent on a no-op run BY DESIGN — this fires every 5 min forever. A
+            // re-fire still shouts, from inside the sweep.
+            .then((r) => { if (r.fired > 0) console.log(`[sweep] stranded-scoring re-sweep re-fired ${r.fired}`); })
+            .catch((err) => console.error('[sweep] stranded-scoring re-sweep failed:', err.message))
+            .finally(() => { scoringSweepRunning = false; });
+        }, 5 * 60 * 1000);
+        if (scoringSweepTimer.unref) scoringSweepTimer.unref();
+      }
       // Rehydrate the dev-draft cache from prompt_drafts (migration 035) so drafts
       // survive this restart. Fail-safe: on error the cache stays empty → live.
       rehydrateDraftCache()
