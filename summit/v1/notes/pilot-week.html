@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pilot Week</title>
+<style>
+  :root {
+    --bg:#FFFFFF; --bg-alt:#FAFCFF; --bg-sunk:#EFF5FF;
+    --rule:#1A1A3E; --hair:#D9E2F0; --line:#7D8FA8;
+    --ink:#0F1B2D; --mid:#4A5568; --mute:#68758A;
+    --accent:#2A2A52; --on-accent:#FFFFFF;
+    --gap:#8E2A20; --gap-fill:#A32E24; --gap-wash:#F7E6E3;
+    --shaky:#7A5410; --shaky-fill:#D19412; --shaky-wash:#FAF0DA;
+    --held:#0A5E45; --held-fill:#08825E; --held-wash:#E0F0EA;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+    --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  }
+  @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
+    --bg:#0D1420; --bg-alt:#121B29; --bg-sunk:#17222F;
+    --rule:#C9D4E6; --hair:#24344A; --line:#56698A;
+    --ink:#E8EEF7; --mid:#AEBCD0; --mute:#8B9AB3;
+    --accent:#C3C8E8; --on-accent:#0D1420;
+    --gap:#F0A398; --gap-fill:#C4483C; --gap-wash:#351916;
+    --shaky:#E5BE6B; --shaky-fill:#B37D14; --shaky-wash:#322715;
+    --held:#6FCFAC; --held-fill:#0A9B70; --held-wash:#122C24;
+  }}
+  :root[data-theme="dark"]{
+    --bg:#0D1420; --bg-alt:#121B29; --bg-sunk:#17222F;
+    --rule:#C9D4E6; --hair:#24344A; --line:#56698A;
+    --ink:#E8EEF7; --mid:#AEBCD0; --mute:#8B9AB3;
+    --accent:#C3C8E8; --on-accent:#0D1420;
+    --gap:#F0A398; --gap-fill:#C4483C; --gap-wash:#351916;
+    --shaky:#E5BE6B; --shaky-fill:#B37D14; --shaky-wash:#322715;
+    --held:#6FCFAC; --held-fill:#0A9B70; --held-wash:#122C24;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5}
+
+  .band{background:var(--accent);color:var(--on-accent);padding:22px 26px 18px;border-bottom:3px solid var(--rule)}
+  .band h1{font-family:var(--serif);font-size:30px;font-weight:600;margin:0 0 4px;letter-spacing:-.01em}
+  .band p{margin:0;font-size:14px;opacity:.85;max-width:64ch}
+  .band .stamp{font-family:var(--mono);font-size:11.5px;letter-spacing:.07em;text-transform:uppercase;opacity:.7;margin:0 0 9px}
+
+  main{padding:0 26px 60px;max-width:1240px}
+
+  .counters{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));border:1px solid var(--line);border-top:none;margin-bottom:34px}
+  .counter{padding:13px 16px;border-right:1px solid var(--hair);background:var(--bg-alt)}
+  .counter:last-child{border-right:none}
+  .counter b{display:block;font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:25px;font-weight:700;line-height:1.1}
+  .counter span{display:block;font-size:11.5px;color:var(--mute);letter-spacing:.04em;text-transform:uppercase;margin-top:3px}
+  .counter.hot b{color:var(--gap)}
+  .counter.good b{color:var(--held)}
+
+  h2{font-family:var(--serif);font-size:20px;font-weight:600;margin:0 0 3px;padding-top:24px;border-top:2px solid var(--rule)}
+  .lede{margin:0 0 16px;color:var(--mid);font-size:14px;max-width:72ch}
+
+  .week{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:0;border:1px solid var(--line);margin-bottom:34px}
+  .day{border-right:1px solid var(--hair);display:flex;flex-direction:column;min-width:0}
+  .day:last-child{border-right:none}
+  .day.today{background:var(--bg-alt)}
+  .day.pilot{box-shadow:inset 0 -4px 0 var(--held-fill)}
+  .dayhead{padding:11px 13px 9px;border-bottom:1px solid var(--hair);background:var(--bg-sunk)}
+  .dayhead .dn{font-weight:700;font-size:14px}
+  .dayhead .dd{font-family:var(--mono);font-size:11.5px;color:var(--mute);margin-left:5px}
+  .load{display:flex;align-items:baseline;gap:6px;margin-top:5px;font-family:var(--mono);font-size:12px;font-variant-numeric:tabular-nums}
+  .load .over{color:var(--gap);font-weight:700}
+  .load .ok{color:var(--held);font-weight:700}
+  .bar{height:7px;background:var(--bg);border:1px solid var(--hair);margin-top:6px;position:relative;overflow:hidden}
+  .bar > i{display:block;height:100%}
+  .bar > i.fit{background:var(--held-fill)}
+  .bar > i.spill{background:var(--gap-fill)}
+
+  ul{list-style:none;margin:0;padding:9px 13px 14px;flex:1}
+  li{padding:6px 0;border-bottom:1px solid var(--hair);font-size:13.5px;display:flex;gap:7px;align-items:flex-start}
+  li:last-child{border-bottom:none}
+  li .h{font-family:var(--mono);font-size:11.5px;color:var(--mute);flex:0 0 auto;padding-top:2px}
+  li.done .t{color:var(--mute);text-decoration:line-through}
+  li.anchor .t{font-weight:700}
+  .tag{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:1px 5px;border:1px solid currentColor;margin-left:4px;white-space:nowrap}
+  .tag.done{color:var(--held);background:var(--held-wash)}
+  .tag.run{color:var(--shaky);background:var(--shaky-wash)}
+  .tag.you{color:var(--gap);background:var(--gap-wash)}
+
+  .flags{border:1px solid var(--line);margin-bottom:34px}
+  .flag{display:flex;gap:13px;padding:13px 16px;border-bottom:1px solid var(--hair);align-items:flex-start}
+  .flag:last-child{border-bottom:none}
+  .flag .marker{font-family:var(--mono);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;flex:0 0 5.5rem;padding-top:2px}
+  .flag.hot .marker{color:var(--gap)}
+  .flag.warn .marker{color:var(--shaky)}
+  .flag p{margin:0;font-size:14px;max-width:80ch}
+  .flag b{font-weight:700}
+
+  footer{border-top:2px solid var(--rule);padding-top:15px;font-size:13px;color:var(--mute);max-width:80ch}
+  code{font-family:var(--mono);font-size:.88em;background:var(--bg-sunk);padding:1px 4px}
+</style>
+</head>
+<body>
+
+<div class="band">
+  <p class="stamp">Tue 15 Sep, evening · deployed 889eab6</p>
+  <h1>Pilot week</h1>
+  <p>Summit work only, against job-block hours. Coursework, career-fair prep and Momentum's own track share these days but are not shown — they are why the blocks are tighter than they look.</p>
+</div>
+
+<main>
+  <div class="counters">
+    <div class="counter hot"><b>3</b><span>days to readiness</span></div>
+    <div class="counter"><b>10h</b><span>job hours left</span></div>
+    <div class="counter hot"><b>13h</b><span>Summit scheduled</span></div>
+    <div class="counter good"><b>5</b><span>already shipped</span></div>
+    <div class="counter"><b>4</b><span>worktrees running</span></div>
+  </div>
+
+  <h2>This week — to Friday the 18th</h2>
+  <p class="lede">Green underline marks the readiness day. The bar under each day shows Summit work against that day's job block; red is the part that does not fit.</p>
+
+  <div class="week">
+    <div class="day today">
+      <div class="dayhead">
+        <span class="dn">Tue</span><span class="dd">15 Sep</span>
+        <div class="load"><span class="over">6h</span><span>of 2h block</span></div>
+        <div class="bar"><i class="fit" style="width:33%"></i><i class="spill" style="width:67%"></i></div>
+      </div>
+      <ul>
+        <li class="done"><span class="h">0.5</span><span class="t">Ship the ops password<span class="tag done">live</span></span></li>
+        <li class="done"><span class="h">0.5</span><span class="t">Hide the extra probe doors<span class="tag done">live</span></span></li>
+        <li><span class="h">1.5</span><span class="t">Closed-tab scoring sweep<span class="tag run">worktree</span></span></li>
+        <li><span class="h">1.0</span><span class="t">Paywall polish</span></li>
+        <li><span class="h">2.0</span><span class="t">Post-purchase screen</span></li>
+        <li><span class="h">0.5</span><span class="t">Fix PUBLIC_URL doubled slash</span></li>
+      </ul>
+    </div>
+
+    <div class="day">
+      <div class="dayhead">
+        <span class="dn">Wed</span><span class="dd">16 Sep</span>
+        <div class="load"><span class="over">5.5h</span><span>of 3h block</span></div>
+        <div class="bar"><i class="fit" style="width:55%"></i><i class="spill" style="width:45%"></i></div>
+      </div>
+      <ul>
+        <li class="anchor"><span class="h">2.0</span><span class="t">DRESS REHEARSAL — Scott, you, your wife<span class="tag you">18:00</span></span></li>
+        <li><span class="h">1.5</span><span class="t">Finish Stripe live setup + real charge</span></li>
+        <li><span class="h">1.0</span><span class="t">Land upload-hardening<span class="tag run">worktree</span></span></li>
+        <li><span class="h">1.0</span><span class="t">Show retry progress during a carve</span></li>
+      </ul>
+    </div>
+
+    <div class="day">
+      <div class="dayhead">
+        <span class="dn">Thu</span><span class="dd">17 Sep</span>
+        <div class="load"><span class="ok">2h</span><span>of 2h block</span></div>
+        <div class="bar"><i class="fit" style="width:100%"></i></div>
+      </div>
+      <ul>
+        <li class="anchor"><span class="h">1.5</span><span class="t">Fix what the rehearsal surfaced</span></li>
+        <li><span class="h">0.5</span><span class="t">Tell CES SOC the feedback box is coming</span></li>
+      </ul>
+    </div>
+
+    <div class="day pilot">
+      <div class="dayhead">
+        <span class="dn">Fri</span><span class="dd">18 Sep</span>
+        <div class="load"><span class="ok">2.5h</span><span>of 3h block</span></div>
+        <div class="bar"><i class="fit" style="width:83%"></i></div>
+      </div>
+      <ul>
+        <li><span class="h">1.5</span><span class="t">Alerts when anything breaks<span class="tag run">worktree</span></span></li>
+        <li class="anchor"><span class="h">1.0</span><span class="t">Freeze, then tell Reynolds it is ready</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <h2>What has to go right</h2>
+  <div class="flags">
+    <div class="flag hot">
+      <span class="marker">Tomorrow</span>
+      <p><b>The rehearsal is the one thing that cannot be redone cheaply.</b> Three people, same hour, real material. Your wife is the only naive user — watch her, do not help her. You and Scott take the two deviations: close the tab mid-scan and reopen the link; finish and close without waiting for the report. Watch <code>/ops.html</code> throughout. <b>Log, do not fix.</b></p>
+    </div>
+    <div class="flag warn">
+      <span class="marker">Wed risk</span>
+      <p><b>Do not swap production payment env vars on rehearsal night.</b> Both are on Wednesday. If something breaks you will not know which change caused it. Move the Stripe smoke-test to Thursday or do it before the rehearsal, not during.</p>
+    </div>
+    <div class="flag warn">
+      <span class="marker">Overflow</span>
+      <p>Tuesday and Wednesday are scheduled at roughly double their job blocks. The billing rows — paywall polish, post-purchase screen, PUBLIC_URL — are another session's track, and none of them is on the pilot's critical path. If the week gets tight, that is what moves.</p>
+    </div>
+  </div>
+
+  <h2>After readiness</h2>
+  <p class="lede">Deliberately parked until the pilot is out the door. Nothing here blocks Friday.</p>
+  <div class="week">
+    <div class="day">
+      <div class="dayhead"><span class="dn">Mon</span><span class="dd">21 Sep</span>
+        <div class="load"><span class="over">4h</span><span>of 3h block</span></div>
+        <div class="bar"><i class="fit" style="width:75%"></i><i class="spill" style="width:25%"></i></div>
+      </div>
+      <ul>
+        <li><span class="h">1.5</span><span class="t">In-product feedback button</span></li>
+        <li><span class="h">1.0</span><span class="t">Failure dry-runs</span></li>
+        <li><span class="h">0.5</span><span class="t">Batched message to Scott</span></li>
+        <li><span class="h">1.0</span><span class="t">Land upload-hardening <em>(duplicate row)</em></span></li>
+      </ul>
+    </div>
+    <div class="day">
+      <div class="dayhead"><span class="dn">Tue</span><span class="dd">22 Sep</span>
+        <div class="load"><span class="ok">2h</span><span>of 2h block</span></div>
+        <div class="bar"><i class="fit" style="width:100%"></i></div>
+      </div>
+      <ul>
+        <li><span class="h">1.0</span><span class="t">Curriculum-designer carve watchdog<span class="tag run">worktree</span></span></li>
+        <li><span class="h">1.0</span><span class="t">Cache a successful carve by source hash</span></li>
+      </ul>
+    </div>
+    <div class="day">
+      <div class="dayhead"><span class="dn">Wed</span><span class="dd">23 Sep</span>
+        <div class="load"><span class="ok">3h</span><span>of 3h block</span></div>
+        <div class="bar"><i class="fit" style="width:100%"></i></div>
+      </div>
+      <ul>
+        <li><span class="h">1.5</span><span class="t">Deterministic seam for the flaky carve</span></li>
+        <li><span class="h">1.5</span><span class="t">Staging environment</span></li>
+      </ul>
+    </div>
+    <div class="day">
+      <div class="dayhead"><span class="dn">Thu–Fri</span><span class="dd">24–25 Sep</span>
+        <div class="load"><span class="ok">1.5h</span><span>of 5h blocks</span></div>
+        <div class="bar"><i class="fit" style="width:30%"></i></div>
+      </div>
+      <ul>
+        <li><span class="h">1.0</span><span class="t">Gate prompt edits on replay evidence</span></li>
+        <li><span class="h">0.5</span><span class="t">Rule the boot-time drift check</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <footer>
+    <p><b>Where the numbers come from.</b> Job blocks are Mon 18:00–21:00, Tue 15:00–17:00, Wed 18:00–21:00, Thu 15:00–17:00, Fri 14:00–17:00 — 13h a week, read from Momentum. Hours are ballpark, and the compressible ones are mostly your ruling time rather than build time, so they tend to run short. What does not compress: the rehearsal, whatever it surfaces, and anything waiting on a 300-second carve.</p>
+    <p><b>Known bookkeeping errors.</b> "Land upload-hardening" is duplicated on Wed and Mon — Momentum has no delete endpoint, and <code>POST /api/ext/work</code> has been returning 500 since roughly 15 Sep, so the list was rebuilt as pinned tasks. Remove the duplicate by hand.</p>
+  </footer>
+</main>
+</body>
+</html>
