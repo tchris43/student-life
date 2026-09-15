@@ -57,33 +57,27 @@ test('the same source carved twice produces the same carve',
   });
 
 // ---------------------------------------------------------------------------
-// GAP 2 — oracles T-4 · risk register S1
+// GAP 2 — CLOSED 2026-09-15. Moved out, per this file's own rule.
 //
-// THE PROPERTY: a finished session is always scored, whether or not the learner comes
-// back to look.
+// oracles T-4 · risk register S1 — the stranded-scoring recovery fired only from a
+// GET /result poll, so it depended on the learner coming back. A learner who
+// finished a scan and closed the tab was never scored, received nothing, and
+// nothing anywhere reported it. The recovery was never the problem; the TRIGGER
+// was. It now also runs as an unawaited boot sweep (server.js), the same shape as
+// the stranded-decompose sweep beside it, over sessions quiet for 15 minutes —
+// Taylor's ruling 2026-09-15, not a default.
 //
-// WHAT HAPPENS INSTEAD: the stranded-scoring recovery in lib/probe-v2.js fires only
-// when the learner polls /result. A learner who finishes and closes the tab is never
-// scored, receives nothing, and nothing anywhere reports that it happened. The
-// recovery is real and works — it is the TRIGGER that is wrong, because it depends on
-// the person the recovery exists to help coming back on their own.
+// The test that guards it now lives beside the code, in
+// tests/unit/probe-stranded-scoring-sweep.test.js — eleven behavioral assertions
+// driving the real sweep: the abandoned session, the mid-thought learner left
+// alone, the reopened tab, the shared spend ceiling, the per-run cap, and the
+// fail-soft paths. Counter-examples proven by injecting three separate bugs and
+// watching a named case go red for each.
 //
-// WHY IT IS SILENT AND EXPENSIVE: from the outside the session looks complete. There
-// is no error, no failed row, no alert. The only signal is a learner who did the work
-// and got nothing — and they have no reason to tell us.
-//
-// TO UN-SKIP: the recovery needs a trigger that does not depend on the learner —
-// a sweep at boot or on a timer, the way the stranded-decompose sweep already works
-// (server.js logs `[boot] stranded-decompose sweep complete` on every start). That
-// existing sweep is the pattern; scoring simply never got one.
-// ---------------------------------------------------------------------------
-test('a session that finished is scored even if the learner never returns',
-  { skip: 'KNOWN GAP (oracles T-4, register S1) — recovery fires only on a /result poll, so a closed tab stays unscored and nothing reports it. Needs a learner-independent trigger, like the stranded-decompose boot sweep.' },
-  () => {
-    assert.fail('placeholder — see the comment block above');
-  });
+// NOTE FOR THE RECORD: the block that sat here was an `assert.fail` placeholder,
+// not a written property, so nothing was carried across unchanged — the real
+// assertions were written when the gap closed.
 
-// ---------------------------------------------------------------------------
 // GAP 3 — CLOSED 2026-09-08. Moved out, per this file's own rule.
 //
 // oracles C-2/C-1 · risk register C1 — the fluency drill decided consent for itself,

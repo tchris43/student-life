@@ -1061,6 +1061,173 @@ async function handleProbeV2Result(req, res, deps) {
   }
 }
 
+// ============================================================
+// STRANDED-SCORING SWEEP — the trigger that does not need the learner
+// (oracles T-4 · risk register S1, 2026-09-15)
+// ============================================================
+//
+// IN ONE LINE: a learner who finishes a scan and closes the tab still gets scored.
+//
+// WHY IT EXISTS. The recovery above is real and works, but its TRIGGER is the
+// learner's own /result poll — it depends on the person the recovery exists to help
+// coming back on their own. A closed tab never polls, so the session sits in
+// 'probe_v2_scoring' forever: no error, no failed row, no alert, and a student who
+// did the work and got nothing has no reason to tell us. On 2026-09-09 three
+// sessions had been sitting there for 23, 75 and 81 days.
+//
+// THE SHAPE IS BORROWED, deliberately. server.js already runs an unawaited
+// stranded-decompose sweep at boot for exactly this class of problem (a job whose
+// only rescuer was a request that never comes). This is the same move pointed at
+// scoring, which simply never got one.
+//
+// HOW LONG A SESSION MAY SIT QUIET BEFORE THIS ACTS — 15 minutes, RULED by Taylor
+// 2026-09-15, not a default. The two ways to be wrong are not symmetric:
+//   * too short re-scores a learner who is mid-thought with the tab backgrounded.
+//     The floor under that is STALE_SCORING_MS (5 min), which is itself sized for a
+//     full 3-attempt Scorer chain (~3.5 min) — so anything under ~5 would re-fire
+//     HEALTHY runs.
+//   * too long delivers a report after the learner has stopped caring.
+// 15 also sits ABOVE db.OPS_STRANDED_MINUTES (10), so the ops page gets to show a
+// stuck session as a problem before this sweep quietly eats it. That ordering is
+// asserted at call time — see assertSweepThresholdAboveOps.
+const STRANDED_SCORING_SWEEP_MS = 15 * 60 * 1000;
+
+// How many sessions one sweep run will re-fire. Each re-fire is a full Scorer chain
+// (up to 3 Sonnet calls) plus enrichment, so an unbounded sweep over a bad morning
+// is a spend event, not a cleanup. A backlog larger than this is drained by the
+// NEXT run — which is the correct behaviour, because a backlog that large is itself
+// the thing an operator should be looking at.
+const SWEEP_MAX_PER_RUN = 10;
+
+// Guard on the ordering this sweep's threshold assumes. Not cosmetic: if the ops
+// page's threshold is ever raised past the sweep's, the sweep silently narrows to
+// whatever the ops read still returns and stops being a 15-minute sweep at all,
+// with nothing anywhere saying so.
+// AUDIT: warns rather than throws. A boot-time throw here would take the whole
+// server down over a monitoring-threshold mismatch, which is a far worse outcome
+// than a sweep that fires slightly late.
+function assertSweepThresholdAboveOps(opsMinutes) {
+  if (typeof opsMinutes !== 'number') return;
+  if (opsMinutes * 60000 > STRANDED_SCORING_SWEEP_MS) {
+    console.warn(`[probe-v2] stranded-scoring sweep threshold (${STRANDED_SCORING_SWEEP_MS / 60000}m) is now BELOW the ops page threshold (${opsMinutes}m) — the sweep can only see what the ops read returns, so it is effectively running at ${opsMinutes}m. Raise one or the other deliberately.`);
+  }
+}
+
+// sweepStrandedScorings — find sessions that entered scoring and never came out,
+// and re-fire scoring for each. Fired UNAWAITED from boot (server.js).
+//
+// deps:
+//   listStranded()                     → { rows: [{ sessionId, minutesStuck }], ... }
+//                                        db.getOpsSnapshot().stranded
+//   getResult(sessionId)               → { userId, phase, ... }  db.getProbeResult
+//   retriggerScoring(sessionId, uid)   → Promise  same path as the /result recovery
+//   opsThresholdMinutes?               → number   db.OPS_STRANDED_MINUTES, for the guard
+//   now?                               → () => ms test seam
+//
+// Returns { candidates, fired, skipped } so a caller (and the test) can see what it
+// did without reading logs.
+async function sweepStrandedScorings(deps = {}) {
+  const { listStranded, getResult, retriggerScoring, opsThresholdMinutes, now = Date.now } = deps;
+  if (!listStranded || !getResult || !retriggerScoring) {
+    throw new Error('sweepStrandedScorings requires listStranded, getResult and retriggerScoring');
+  }
+  assertSweepThresholdAboveOps(opsThresholdMinutes);
+
+  const stranded = await listStranded();
+  // The ops read fails SOFT into { error: true } rather than throwing, so an
+  // unhappy table degrades this sweep to a no-op instead of turning boot into a
+  // crash loop. Same posture as every other consumer of that read.
+  if (!stranded || stranded.error || !Array.isArray(stranded.rows)) {
+    return { candidates: 0, fired: 0, skipped: 0 };
+  }
+
+  const minMinutes = STRANDED_SCORING_SWEEP_MS / 60000;
+  // TWO POPULATIONS, TWO CLOCKS — Taylor's ruling 2026-09-15, the follow-up to the
+  // 15-minute one.
+  //
+  // A row with NO LEASE STAMP is a session whose Scorer already burned all three
+  // attempts (markResultsDelayed NULLs the stamp) or whose claim was cleared without
+  // the phase moving. That learner is looking at "your results are taking longer than
+  // expected" RIGHT NOW — they are by definition not mid-thought with the tab
+  // backgrounded, which is the only thing the 15 minutes protects. They are swept ON
+  // SIGHT, at any age, which is also exactly what the /result poll already does for
+  // the same rows (_scoringClaimIsDead treats a null stamp as dead immediately). One
+  // behaviour across both triggers rather than two clocks.
+  //
+  // Everyone else waits the ruled 15 minutes.
+  //
+  // WHY THE AGE NUMBER CANNOT BE USED FOR THE NO-STAMP CASE: minutesStuck is
+  // minutesSince(probe_scoring_started_at || created_at) (db.js readStrandedScorings),
+  // so with no stamp it measures the age of the whole SESSION, not the quiet time. It
+  // would have made a three-hour session whose Scorer failed a minute ago look like
+  // three hours of silence, and a five-minute session whose Scorer failed instantly
+  // wait another ten for no reason. Neither number means what the ruling is about.
+  //
+  // The spend floor under this is unchanged: _claimRecoverySlot still enforces
+  // MAX_RECOVERY_ATTEMPTS and the STALE_SCORING_MS minimum spacing, so "on sight"
+  // cannot become a loop.
+  //
+  // OLDEST FIRST. The ops read hands this list back in created_at DESC order
+  // (db.js readStrandedScorings), which is the wrong end for a rescue: the sessions
+  // that motivated this fix had been stranded 23, 75 and 81 days, and newest-first
+  // puts them behind every fresh strand and under SWEEP_MAX_PER_RUN.
+  // AUDIT: that same read is capped at 50 rows, ordered by created_at DESC, and this
+  // sort cannot see past the cap. If more than 50 sessions ever sit in
+  // probe_v2_scoring at once, the OLDEST fall off the end of the read entirely and no
+  // sweep can reach them — that case needs a query in db.js (out of scope here), not
+  // a bigger sort. The ops page shows the same 50, so the count is visible there.
+  const candidates = stranded.rows
+    .filter((r) => r.noLeaseStamp || (Number.isFinite(r.minutesStuck) && r.minutesStuck >= minMinutes))
+    .sort((a, b) => (b.minutesStuck || 0) - (a.minutesStuck || 0));
+
+  let fired = 0;
+  let skipped = 0;
+  for (const row of candidates) {
+    if (fired >= SWEEP_MAX_PER_RUN) { skipped += 1; continue; }
+
+    // Re-read the row BEFORE spending anything. The ops snapshot is a point-in-time
+    // list and a learner can reopen their tab between that read and this line — in
+    // which case their own poll has already revived the claim and the phase has
+    // moved. Firing anyway would be harmless (atomic_begin_scoring admits one
+    // claimant) but would burn a recovery slot the live path may still need, which
+    // is exactly why this runs AHEAD of _claimRecoverySlot rather than after it.
+    let result = null;
+    try {
+      result = await getResult(row.sessionId);
+    } catch (err) {
+      console.error(`[sweep] stranded-scoring read failed session=${row.sessionId}:`, err && err.message);
+      skipped += 1;
+      continue;
+    }
+    if (!result || result.phase !== PHASES.SCORING || !result.userId) { skipped += 1; continue; }
+
+    // THE CEILING IS THE SAME LEDGER THE POLL USES, on purpose. MAX_RECOVERY_ATTEMPTS
+    // exists because a NULLed lease stamp reads as dead, so a deterministically-
+    // failing Scorer would re-fire forever — this sweep is a SECOND mouth on that
+    // same faucet, and giving it its own budget would double the spend the ceiling
+    // was written to bound. Do not widen it, and do not give the sweep a private one.
+    if (!_claimRecoverySlot(row.sessionId, now())) { skipped += 1; continue; }
+
+    console.warn(`[sweep] stranded scoring session ${row.sessionId} (${row.minutesStuck}m, no learner polling) — re-firing`);
+    try {
+      // AWAITED, and sequential — the opposite of the /result recovery, which must
+      // not block a poll. Nothing is waiting on this loop, and a scoring chain is
+      // several Sonnet calls: firing ten at once would stampede the API and the
+      // per-session spend ceiling at the same moment. One at a time is slower and
+      // is the right shape for a background drain.
+      await retriggerScoring(row.sessionId, result.userId);
+      fired += 1;
+    } catch (err) {
+      // A failed re-score must never stop the sweep — the next session in the list
+      // is a different learner with a different problem.
+      console.error(`[sweep] stranded re-score failed session=${row.sessionId}:`, err && err.message);
+      fired += 1;   // counted as fired: the attempt was made and the slot is spent
+    }
+  }
+
+  return { candidates: candidates.length, fired, skipped };
+}
+
 // Any session whose phase is in this set routes to handleProbeV2Chat from
 // /api/chat (mirrors probe-chat.js PROBE_PHASES). Non-active phases 409 inside.
 const PROBE_V2_PHASES = new Set(Object.values(PHASES));
@@ -2664,6 +2831,9 @@ module.exports = {
   handleProbeV2Result,
   STALE_SCORING_MS,
   MAX_RECOVERY_ATTEMPTS,
+  sweepStrandedScorings,
+  STRANDED_SCORING_SWEEP_MS,
+  SWEEP_MAX_PER_RUN,
   _scoringClaimIsDead,
   _claimRecoverySlot,
   _resetRecoveryLedger,
