@@ -663,7 +663,33 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
     }
   } finally {
     // Runs on normal completion AND on a mid-stream throw.
-    recordStreamUsage();
+    //
+    // EXCEPT ON AN IDLE ABORT (Taylor ruled 2026-09-15). An abort lands after
+    // message_start — so usageModel and inputTokens are set and the guard inside
+    // recordStreamUsage passes — but before message_delta, which is the only frame
+    // carrying output_tokens. The row would therefore be written with
+    // output_tokens: 0, and the most expensive call in the system would appear in
+    // the cost table as a completed cheap one. That is the same shape the AUDIT at
+    // the message_delta branch above says was already fixed once.
+    //
+    // The choice was between a WRONG row and NO row, and no row wins because a
+    // missing row is FINDABLE — count decompose attempts against token_usage rows —
+    // while a zero-output row is indistinguishable from a cheap success. It also
+    // makes this path wrong in the SAME direction as the headless carve, which
+    // writes nothing on its own aborts, so the one fix closes both.
+    //
+    // AUDIT: this LOSES REAL MONEY from the cost table. Anthropic bills the tokens
+    // generated before the abort, and they now accrue outside subscription_period_spend()
+    // on this path as well. That gap is pre-existing on the headless side and parked
+    // as paywall-adjacent in notes/specs/decompose_dense_source_timeout_spec.md; this
+    // makes the two halves consistent rather than closing either. Do NOT "fix" it here
+    // by restoring the write — the fix is a real usage capture on the abort path, for
+    // both carve routes at once.
+    //
+    // Scoped to the idle abort ONLY. Any other mid-stream throw still records, because
+    // Anthropic bills what it already generated and a broken design turn is exactly the
+    // one worth costing.
+    if (!idleFired) recordStreamUsage();
     // The margin report. Emitted for an armed stream that SURVIVED, because the only
     // honest evidence for moving DECOMPOSE_IDLE_TIMEOUT_MS is how close a run that
     // WORKED came to the window — a failure tells you the window was too small, never

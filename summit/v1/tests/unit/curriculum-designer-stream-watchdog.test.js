@@ -259,6 +259,110 @@ test('a stalled run does not log a margin report claiming headroom', async () =>
 });
 
 // ---------------------------------------------------------------------------
+// COST ATTRIBUTION ON A STALL (Taylor ruled 2026-09-15)
+// ---------------------------------------------------------------------------
+// An idle abort arrives after message_start (usageModel + input_tokens set) and before
+// message_delta (the only frame carrying output_tokens), so a cost row written on that
+// path says output_tokens: 0 — the most expensive call in the system reading as a
+// completed cheap one. Ruled: write NO row, matching the headless carve, because a
+// missing row is findable (attempts vs rows) and a zero-output row is not.
+//
+// The module object is monkey-patched rather than mocked through a loader because
+// curriculum-designer.js looks `recordTokenUsage` up off the module at CALL time
+// (`tokenUsage.recordTokenUsage(...)`), so the patch is what production actually calls.
+
+test('an idle abort writes NO token_usage row', async () => {
+  const tokenUsage = require('../../token-usage.js');
+  const real = tokenUsage.recordTokenUsage;
+  const rows = [];
+  tokenUsage.recordTokenUsage = (row) => { rows.push(row); };
+  try {
+    const stalled = makeStream({ events: CARVE_EVENTS.slice(0, 3), gapMs: 5, stallAfter: true });
+    await assert.rejects(
+      streamWithToolDetection(
+        stalled, makeRes(), TOOL_NAME,
+        { endpoint: 'architect-decompose', sessionId: null, startedAt: Date.now() },
+        { idleTimeoutMs: 60 },
+      ),
+      StreamIdleTimeoutError,
+    );
+    assert.equal(rows.length, 0, 'a stalled carve must record nothing rather than record zero output');
+  } finally {
+    tokenUsage.recordTokenUsage = real;
+  }
+
+  // COUNTER-EXAMPLE, RUN 2026-09-15: change `if (!idleFired) recordStreamUsage()` back
+  // to a bare `recordStreamUsage()` and this goes red with one row whose outputTokens is
+  // 0 and whose inputTokens is 5 — i.e. a real-looking, nearly-free row for a call that
+  // burned a full Opus generation. Verified, then restored.
+});
+
+test('a healthy turn still records its real cost', async () => {
+  // THE DIRECTION IS THE LOAD-BEARING HALF. Suppressing on an abort must not turn into
+  // suppressing generally — migration 066 exists because this helper recorded NOTHING
+  // and the Architect was absent from the cost table entirely.
+  const tokenUsage = require('../../token-usage.js');
+  const real = tokenUsage.recordTokenUsage;
+  const rows = [];
+  tokenUsage.recordTokenUsage = (row) => { rows.push(row); };
+  try {
+    await streamWithToolDetection(
+      makeStream({ events: CARVE_EVENTS, gapMs: 5 }), makeRes(), TOOL_NAME,
+      { endpoint: 'architect-decompose', sessionId: null, startedAt: Date.now() },
+      { idleTimeoutMs: 60 },
+    );
+    assert.equal(rows.length, 1, 'a completed carve must still be costed');
+    assert.equal(rows[0].endpoint, 'architect-decompose');
+    assert.equal(rows[0].inputTokens, 5);
+    assert.equal(rows[0].outputTokens, 7, 'the real output count, read off message_delta');
+  } finally {
+    tokenUsage.recordTokenUsage = real;
+  }
+});
+
+test('a mid-stream throw that is NOT a stall still records', async () => {
+  // Anthropic bills what it already generated, and a design turn that broke for some
+  // other reason is exactly the one worth costing. Only the idle abort is exempt.
+  const tokenUsage = require('../../token-usage.js');
+  const real = tokenUsage.recordTokenUsage;
+  const rows = [];
+  tokenUsage.recordTokenUsage = (row) => { rows.push(row); };
+  try {
+    // A stream that yields message_start and then ERRORS, which surfaces out of
+    // reader.read() as a rejection rather than as silence.
+    const boom = new Error('connection reset');
+    let aborted = false;
+    const readable = new ReadableStream({
+      async start(ctrl) {
+        ctrl.enqueue(new TextEncoder().encode(`${JSON.stringify(CARVE_EVENTS[0])}\n`));
+        await new Promise((r) => setTimeout(r, 5));
+        ctrl.error(boom);
+      },
+    });
+    const stream = {
+      controller: { abort() { aborted = true; } },
+      toReadableStream: () => readable,
+    };
+    await assert.rejects(
+      streamWithToolDetection(
+        stream, makeRes(), TOOL_NAME,
+        { endpoint: 'architect-decompose', sessionId: null, startedAt: Date.now() },
+        { idleTimeoutMs: 2000 },
+      ),
+      /connection reset/,
+    );
+    assert.equal(aborted, false, 'a stream that errored on its own needs no abort');
+    assert.equal(rows.length, 1, 'a non-stall failure must still be costed');
+  } finally {
+    tokenUsage.recordTokenUsage = real;
+  }
+
+  // COUNTER-EXAMPLE: guard the cost write on something broader than idleFired — e.g.
+  // wrapping it in the same `if (idleMs)` the stats line uses — and this goes red,
+  // silently un-costing every broken design turn on the armed path.
+});
+
+// ---------------------------------------------------------------------------
 // ONE NUMBER, TWO CALL SITES
 // ---------------------------------------------------------------------------
 // This is the half of the fix that is not about timers at all. The brief for this work
