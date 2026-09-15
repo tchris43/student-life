@@ -8,6 +8,12 @@
   <link rel="stylesheet" href="/theme.css">
   <link rel="stylesheet" href="/summit-ui.css">
 
+  <!-- The displayed price, from ONE place. See public/lib/pricing.js for what
+       this does and does not guarantee — it collapses the display, it does not
+       read the live Stripe price. Loaded blocking in <head> so the end-of-body
+       script can fill the price before the first paint. -->
+  <script src="/lib/pricing.js"></script>
+
   <!-- Supabase JS client (v2) + authedFetch helper — mirrors index.html.
        Required so /api/stripe/create-checkout receives the Authorization
        header. Without this, the server-side auth middleware leaves
@@ -100,18 +106,20 @@
 
     <div class="pw-body">
 
-      <!-- Hero copy is set dynamically below based on ?stripe=1 query param.
-           Both paid paths show together: subscribe, then redeem-code. -->
+      <!-- Hero copy is STATIC. It used to be set from JS based on ?stripe=1;
+           that param has been inert since 2026-09-09 and both paid paths show
+           together, so the only dynamic part left is the price, which the
+           end-of-body script fills from public/lib/pricing.js. -->
       <div class="su-pagehead" style="padding-left:0; padding-right:0;">
         <h1 id="hero-title">Keep learning with Summit</h1>
-        <p class="subtitle" id="hero-subtitle">Full access to Summit &mdash; <strong>$7.99/month</strong>. Cancel anytime; access runs to the end of the period you paid for.</p>
+        <p class="subtitle" id="hero-subtitle">Full access to Summit &mdash; <strong data-su-price></strong>. Cancel anytime; access runs to the end of the period you paid for.</p>
       </div>
 
     <!-- Subscribe — the HEADLINE path, and first in DOM order (Taylor ruled
          2026-09-11). Most visitors arriving here have no beta code, so leading
          with the code input made their first control one they cannot use. -->
     <div class="su-panel pw-card hidden" id="stripe-card">
-      <button class="su-btn pw-btn" id="add-payment-btn">Subscribe &mdash; $7.99/month</button>
+      <button class="su-btn pw-btn" id="add-payment-btn"></button>
       <div class="pw-error" id="stripe-error"></div>
     </div>
 
@@ -168,9 +176,30 @@
     // ?stripe=1 no longer does anything. Old links still land here correctly;
     // the param is simply ignored.
     document.getElementById('stripe-card').classList.remove('hidden');
-    document.getElementById('hero-title').textContent = 'Keep learning with Summit';
-    document.getElementById('hero-subtitle').innerHTML =
-      'Full access to Summit &mdash; <strong>$7.99/month</strong>. Cancel anytime; access runs to the end of the period you paid for.';
+
+    // Fill every [data-su-price] before the page is painted. This runs at the
+    // end of <body>, so the nodes exist and nothing has been drawn yet.
+    //
+    // The two lines that used to sit here — setting hero-title and
+    // hero-subtitle to strings IDENTICAL to the markup above — are gone. They
+    // were left over from when ?stripe=1 swapped the copy; that param has been
+    // inert since 2026-09-09, so they rewrote the hero with itself and carried
+    // a second copy of the price while doing it.
+    //
+    // AUDIT: GUARDED, and the guard is load-bearing. /lib/pricing.js is a
+    // separate asset. Unguarded, a deploy that drops it (or any error inside it)
+    // throws on the FIRST statement of this script block — which is also where
+    // the redeem-code button is wired, thirty lines down. One cosmetic file
+    // would take BOTH paid paths dead, silently, on the page where a student
+    // decides to pay. Degrade to a price-less Subscribe button instead: it still
+    // says what pressing it does, and the price is restated at Stripe checkout.
+    const pricing = window.SummitPricing;
+    if (pricing) pricing.apply();
+
+    // Built once and reused by the three reset paths below. Before this, the
+    // label was spelled out at four call sites and an edit had to find all four.
+    const SUBSCRIBE_LABEL = pricing ? 'Subscribe — ' + pricing.label() : 'Subscribe';
+    document.getElementById('add-payment-btn').textContent = SUBSCRIBE_LABEL;
 
     // ============================================================
     // Redeem-code submission (default view) — Option E
@@ -225,7 +254,7 @@
         document.getElementById('redeem-card').classList.add('hidden');
         // Hide Subscribe too. This line was not needed while Subscribe lived
         // behind ?stripe=1; once both paid paths render together, leaving it up
-        // sells $7.99/month to someone who just redeemed free access.
+        // sells a subscription to someone who just redeemed free access.
         document.getElementById('stripe-card').classList.add('hidden');
         redeemSuccess.classList.remove('hidden');
       } catch (err) {
@@ -269,7 +298,7 @@
             stripeError.textContent = data.error || 'Something went wrong. Please try again.';
           }
           stripeBtn.disabled = false;
-          stripeBtn.textContent = 'Subscribe — $7.99/month';
+          stripeBtn.textContent = SUBSCRIBE_LABEL;
           return;
         }
         const data = await res.json();
@@ -278,12 +307,12 @@
         } else {
           stripeError.textContent = 'Unexpected response. Please refresh and try again.';
           stripeBtn.disabled = false;
-          stripeBtn.textContent = 'Subscribe — $7.99/month';
+          stripeBtn.textContent = SUBSCRIBE_LABEL;
         }
       } catch (err) {
         stripeError.textContent = 'Network error. Please check your connection and try again.';
         stripeBtn.disabled = false;
-        stripeBtn.textContent = 'Subscribe — $7.99/month';
+        stripeBtn.textContent = SUBSCRIBE_LABEL;
       }
     });
   </script>
