@@ -737,6 +737,20 @@ const ACCOUNT_RETAINED_TABLES = {
   // is an account of what REMAINS, not of what someone remembered to write down.
   empty_turn_diagnostics:  'session FK is SET NULL, so the row outlives the session; holds model telemetry, no learner text',
   canonical_nodes:         'course-level shared curriculum, not personal data; cascades only if it was templated off a deleted project',
+  // Migration 102. One global row, no user column, so there is nothing here to
+  // delete PER USER even in principle, and no learner text of any kind. It can
+  // hold a session id inside its `seen` array while that session is stuck.
+  //
+  // AUDIT: that id is USUALLY pruned on its own — deleting the account removes the
+  // session, the session stops appearing in getOpsSnapshot, and lib/ops-alerts.js
+  // drops any key a readable snapshot no longer contains. Two cases where it is
+  // not: while the alerter has no call site in server.js at all (true as of
+  // 2026-09-15), and for as long as the `sessions` read is erroring, because keys
+  // from an unreadable section are deliberately carried forward. So this is an
+  // id that can OUTLIVE the account, not one that is guaranteed gone. Stated that
+  // way on purpose — a deletion claim that is true only on the happy path is the
+  // kind of thing Summit has told BYU it does not make.
+  ops_alert_watermark:     'operator alert bookkeeping — one global row, no user column, no learner text; can still hold a stuck session id AFTER that account is deleted (it is dropped on the alerter next reading a healthy snapshot, which is not guaranteed to happen)',
 };
 
 /**
@@ -7847,11 +7861,51 @@ async function getOpsSnapshot() {
   };
 }
 
+// -----------------------------------------------------------------------------
+// Ops ALERT watermark (migration 102) — what has already been emailed about.
+//
+// These two are the only persistence lib/ops-alerts.js needs. They live here
+// rather than in that module so it stays a pure, injectable policy object with
+// no Supabase import of its own.
+//
+// AUDIT: readOpsAlertWatermark returns `null` for BOTH "no row yet" and "the
+// read failed", and those mean opposite things to the alerter — the first seeds
+// silently, the second must not be mistaken for it. So a failed read THROWS and
+// a missing row returns null. Do not collapse the two.
+// -----------------------------------------------------------------------------
+
+async function readOpsAlertWatermark() {
+  const client = getClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from('ops_alert_watermark')
+    .select('state')
+    .eq('id', 1)
+    .maybeSingle();
+  if (error) throw new Error(`readOpsAlertWatermark: ${error.message}`);
+  // No row = never initialised. The alerter turns this into a silent seed rather
+  // than an email containing every problem the database has ever had.
+  return data ? data.state : null;
+}
+
+async function writeOpsAlertWatermark(state) {
+  const client = getClient();
+  if (!client) return false;
+  const { error } = await client
+    .from('ops_alert_watermark')
+    .upsert({ id: 1, state, updated_at: new Date().toISOString() }, { onConflict: 'id' });
+  if (error) throw new Error(`writeOpsAlertWatermark: ${error.message}`);
+  return true;
+}
+
 module.exports = {
   isEnabled,
   // Ops snapshot (2026-09-09) — the five reads behind /api/admin/ops.
   getOpsSnapshot,
   OPS_STRANDED_MINUTES,
+  // Ops alert watermark (migration 102) — lib/ops-alerts.js only.
+  readOpsAlertWatermark,
+  writeOpsAlertWatermark,
   // Dev-prompt drafts (migration 035)
   getAllDrafts,
   upsertDraft,
