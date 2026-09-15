@@ -444,6 +444,26 @@ function persistDesignExchange(deps, { sessionId, messages, fullResponse, system
 }
 
 // -----------------------------------------------------------------------------
+// StreamIdleTimeoutError — the design turn's stream went quiet and we gave up.
+// -----------------------------------------------------------------------------
+// A named class, not a bare Error, for one reason: an aborted stream on this path is
+// indistinguishable from a clean end-of-stream (see the AUDIT in
+// streamWithToolDetection), so the only thing that can tell a caller "this was a
+// stall, not a short answer" is the throw itself. Carries the runner's abort
+// diagnostics — streamedMs and event count — so a stall here is as readable in the
+// logs as one on the headless path.
+class StreamIdleTimeoutError extends Error {
+  constructor({ idleMs, streamedMs, events, maxGapMs }) {
+    super(`stream idle >${idleMs}ms after ${streamedMs}ms / ${events} events`);
+    this.name = 'StreamIdleTimeoutError';
+    this.idleMs = idleMs;
+    this.streamedMs = streamedMs;
+    this.events = events;
+    this.maxGapMs = maxGapMs;
+  }
+}
+
+// -----------------------------------------------------------------------------
 // streamWithToolDetection — consume the Anthropic SDK stream, forward text as
 // 'token' SSE, accumulate the named tool_use input. Copied from probe-chat.js's
 // proven version (SDK Stream → toReadableStream()/getReader(); each reader chunk
@@ -455,10 +475,95 @@ function persistDesignExchange(deps, { sessionId, messages, fullResponse, system
 // entirely absent from the cost table, so the most expensive design turns read
 // as free. Omitting usageMeta preserves the old (silent) behavior for callers
 // that haven't been wired, so this is additive.
-async function streamWithToolDetection(anthropicStream, res, expectedToolName, usageMeta = null) {
+//
+// options.idleTimeoutMs (2026-09-15, shared-todo #361 residue): OPT-IN idle watchdog.
+// See StreamIdleTimeoutError below for why this path needs its own timer and why the
+// abort alone is not enough.
+async function streamWithToolDetection(anthropicStream, res, expectedToolName, usageMeta = null, options = {}) {
   const readable = anthropicStream.toReadableStream();
   const reader = readable.getReader();
   const decoder = new TextDecoder();
+
+  // ── THE IDLE WATCHDOG ──────────────────────────────────────────────────────
+  // Same job, same configured value, DIFFERENT mechanism from the headless carve.
+  // decompose-runner.js gets its watchdog for free from callModelWithTool, which
+  // consumes an SDK MessageStream and hangs the timer on its `streamEvent` emitter
+  // (server.js ~L1761). This path does not have that emitter: callModel returns the
+  // `Stream` from messages.create({stream:true}), which is drained through
+  // toReadableStream()/getReader(). So the timer has to sit on reader.read().
+  //
+  // AUDIT: DIFFERENT MECHANISM, IDENTICAL FRAME SET — which is what makes reusing the
+  // runner's number correct rather than merely convenient. Verified against the SDK
+  // 2026-09-15: `messages.create({stream:true})` returns `Stream.fromSSEResponse`
+  // (internal/parse.js:18), whose iterator DROPS `ping` events
+  // (`if (sse.event === 'ping') continue`, core/streaming.js) and yields only
+  // message_*/content_block_* frames. MessageStream — the runner's path — iterates that
+  // SAME iterator and emits `streamEvent` per yielded frame (lib/MessageStream.js:153,
+  // :367), so `streamEvent` never fires for a ping either. Neither watchdog is re-armed
+  // by pings; both are re-armed by exactly the frames this reader loop sees.
+  //
+  // The consequence to hold onto: the measured 117,496ms silence on the successful
+  // Isaiah 53 carve (2026-09-11) was a gap in CONTENT frames, so it transfers to this
+  // path one-for-one and the 180s window means the same thing here as there. If this
+  // path ever aborts a carve the runner would have survived, pings are NOT the
+  // explanation — look instead at where each timer starts (the runner arms before the
+  // request is sent; this one arms only after `callModel` has resolved its headers).
+  //
+  // AUDIT: THE ABORT DOES NOT THROW BY ITSELF — this is the trap, and it is why the
+  // timer rejects explicitly. On abort, fromSSEResponse's iterator catches the abort
+  // error and `return`s WITHOUT throwing (core/streaming.js: "If the user calls
+  // stream.controller.abort(), we should exit without throwing"), so toReadableStream's
+  // pull() sees {done:true} and closes cleanly. A watchdog that only aborted would hand
+  // the caller a normal-looking end-of-stream carrying a half-accumulated tool input —
+  // classified downstream as an empty/elicit turn, blaming the model for a stall the
+  // watchdog caused. Naming the failure is the load-bearing half.
+  const idleMs = Number.isFinite(options.idleTimeoutMs) && options.idleTimeoutMs > 0
+    ? options.idleTimeoutMs
+    : null;
+  const streamStartedMs = Date.now();
+  let lastChunkMs = streamStartedMs;
+  let chunkCount = 0;
+  // The longest silence this call survived. Tracked on every armed call, not only on an
+  // abort, for the same reason the runner tracks it: a green run is otherwise silent
+  // about how close it came to the limit, so the window stays guesswork forever.
+  let maxGapMs = 0;
+  // Set by the watchdog before it rejects. Read only by the margin report below, which
+  // is otherwise WRONG on exactly the run that matters — see the AUDIT there.
+  let idleFired = false;
+
+  // Wraps ONE reader.read() in the timer. Re-armed per read rather than once per
+  // stream on purpose — an overall deadline would kill a healthy long generation,
+  // which is the bug this whole line of work exists to undo.
+  const readNextChunk = () => {
+    if (!idleMs) return reader.read();
+    return new Promise((resolve, reject) => {
+      const watchdog = setTimeout(() => {
+        idleFired = true;
+        const streamedMs = lastChunkMs - streamStartedMs;
+        console.error(
+          `[curriculum-designer] stream idle >${idleMs}ms endpoint=${(usageMeta && usageMeta.endpoint) || expectedToolName}`
+          + ` after ${streamedMs}ms / ${chunkCount} events (max_gap=${maxGapMs}ms) — aborting`,
+        );
+        // Cancel the underlying request so an abandoned Opus turn is not left
+        // generating (and billing) behind a caller that has already given up.
+        // Both are attempted: controller.abort() is the SDK's own handle, and
+        // reader.cancel() drives iter.return(), whose finally aborts as well.
+        try { if (anthropicStream.controller) anthropicStream.controller.abort(); } catch (_) { /* already settled */ }
+        try {
+          const cancelled = reader.cancel();
+          if (cancelled && typeof cancelled.catch === 'function') cancelled.catch(() => {});
+        } catch (_) { /* already released */ }
+        reject(new StreamIdleTimeoutError({ idleMs, streamedMs, events: chunkCount, maxGapMs }));
+      }, idleMs);
+      // Never hold the process open on a watchdog — same posture as every other
+      // timer in this codebase.
+      if (typeof watchdog.unref === 'function') watchdog.unref();
+      reader.read().then(
+        (r) => { clearTimeout(watchdog); resolve(r); },
+        (e) => { clearTimeout(watchdog); reject(e); },
+      );
+    });
+  };
 
   let fullResponse = '';
   let toolDetected = false;
@@ -498,8 +603,18 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
 
   try {
     while (true) {
-    const { done, value } = await reader.read();
+    const { done, value } = await readNextChunk();
     if (done) break;
+    // Liveness is stamped on EVERY chunk, before any parsing — a frame we cannot
+    // parse still proves the stream is alive, and treating it as silence would abort
+    // a working call over a decoding problem.
+    if (idleMs) {
+      const nowMs = Date.now();
+      const gap = nowMs - lastChunkMs;
+      if (gap > maxGapMs) maxGapMs = gap;
+      lastChunkMs = nowMs;
+      chunkCount += 1;
+    }
     const chunk = decoder.decode(value, { stream: true });
 
     let evt;
@@ -549,6 +664,30 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
   } finally {
     // Runs on normal completion AND on a mid-stream throw.
     recordStreamUsage();
+    // The margin report. Emitted for an armed stream that SURVIVED, because the only
+    // honest evidence for moving DECOMPOSE_IDLE_TIMEOUT_MS is how close a run that
+    // WORKED came to the window — a failure tells you the window was too small, never
+    // that it was big enough.
+    //
+    // AUDIT: SUPPRESSED ON AN ABORT, and that is not tidiness. maxGapMs only advances
+    // when a chunk ARRIVES (see the stamp in the read loop), so the silence that killed
+    // the stream is never measured into it — on an abort this line would print a
+    // max_gap BY CONSTRUCTION below idle_budget and read as comfortable headroom on the
+    // one run that blew straight through the window. That is the same misread that cost
+    // 19 Opus attempts on #361, and it is worse than printing nothing. The abort has its
+    // own line, in the watchdog, carrying the numbers that are true there.
+    //
+    // Render's logs roll off, so this is a weaker record than the runner's
+    // decompose_diag.stream. Accepted rather than widened into db.js: the brief asked
+    // for the runner's abort diagnostics (streamed-ms and event count), which the
+    // watchdog's own log carries, and the Curriculum Designer ships dark.
+    if (idleMs && !idleFired) {
+      console.log(
+        `[curriculum-designer] stream stats endpoint=${(usageMeta && usageMeta.endpoint) || expectedToolName}`
+        + ` max_gap=${maxGapMs}ms idle_budget=${idleMs}ms events=${chunkCount}`
+        + ` streamed=${lastChunkMs - streamStartedMs}ms`,
+      );
+    }
   }
 
   return {
@@ -1357,6 +1496,32 @@ async function handleDesignChat(req, res, deps) {
       endpoint: decomposeMode ? 'architect-decompose' : 'architect',
       sessionId,
       startedAt: turnStartMs,
+    }, {
+      // ARM THE WATCHDOG ON THE CARVE ONLY, and read the runner's already-resolved
+      // value rather than a second number of our own. Two timers that can drift
+      // apart is the bug this exists to prevent: DECOMPOSE_IDLE_TIMEOUT_MS, its
+      // 30s-600s clamp and its loud fallback all live in decompose-runner.js and are
+      // resolved once at ITS module load, so this cannot disagree with the headless
+      // carve about how long a silent Opus deserves.
+      //
+      // AUDIT: required LAZILY on purpose. decompose-runner.js requires THIS module
+      // at its top (for RECONCILE_INSTRUCTION), so a top-level require here closes a
+      // cycle — and Node resolves a cycle by handing the second requirer a partial
+      // exports object. Whichever module loaded first would get `undefined` for the
+      // name it destructured, silently: the runner would lose the reconcile
+      // instruction, or this would arm no watchdog, with nothing thrown either way.
+      // By the time a design turn runs, both modules are fully loaded and this is a
+      // require-cache lookup.
+      //
+      // AUDIT: scoped to decomposeMode, so the intake and propose turns are
+      // byte-identical. Deliberate rather than cautious — the 180s default is sized
+      // by carve evidence (a measured 117s legitimate silence on a forced-tool Opus-5
+      // turn), and that rationale does not transfer to a short conversational turn.
+      // Those turns are still unbounded against a stall; that is pre-existing and its
+      // own question, not this one.
+      ...(decomposeMode
+        ? { idleTimeoutMs: require('./decompose-runner.js').MODEL_STREAM_IDLE_TIMEOUT_MS }
+        : {}),
     });
 
     if (decomposeMode) {
@@ -1602,6 +1767,20 @@ async function handleDesignChat(req, res, deps) {
             endpoint: 'architect-recommit',
             sessionId,
             startedAt: Date.now(),
+          }, {
+            // ARMED TOO (intent-check 2026-09-15). This looked like it sat outside the
+            // brief's scope and does not: it is the same forced-tool shape as the carve,
+            // and a stall here is the WORSE of the two. Everything around it is built for
+            // a throw — the catch below turns one into `recommit_failed` — but a hang
+            // never throws, so the handler would park forever with the professor's SSE
+            // open and the project stuck at design_architect with master_gameplan NULL.
+            // That is the exact silent strand the #255 re-commit guard exists to close,
+            // re-opened at double the cost.
+            //
+            // Same constant, for the same reason as the carve: one number, one clamp,
+            // one place to tune it. It is generous for a 32k propose turn rather than
+            // right-sized, and generous-but-bounded beats unbounded.
+            idleTimeoutMs: require('./decompose-runner.js').MODEL_STREAM_IDLE_TIMEOUT_MS,
           });
           // Keep the FIRST turn's prose: that is what the learner actually saw and what
           // persistDesignExchange writes to the transcript. Adopt only the tool call from
@@ -1851,7 +2030,21 @@ async function handleDesignChat(req, res, deps) {
       });
     }
   } catch (err) {
-    console.error(`[curriculum-designer] handler failed session=${sessionId}:`, err.message);
+    // A STALL GETS ITS OWN LOG LINE, not the generic one. Both end the same way for the
+    // professor (an 'error' SSE and a retry), but in the logs "the model went quiet for
+    // three minutes and we cut it off" and "something threw" are different
+    // investigations, and the first one is the expensive one to misread as the second.
+    // The SSE payload is deliberately unchanged: the client's error copy is not in this
+    // change's surface, and an unknown reason string would render as nothing at all.
+    if (err instanceof StreamIdleTimeoutError) {
+      console.error(
+        `[curriculum-designer] design turn ABORTED on stream stall session=${sessionId} `
+        + `idle_budget=${err.idleMs}ms streamed=${err.streamedMs}ms events=${err.events} `
+        + `max_gap=${err.maxGapMs}ms`,
+      );
+    } else {
+      console.error(`[curriculum-designer] handler failed session=${sessionId}:`, err.message);
+    }
     try { writeSse(res, { type: 'error', error: 'handler_failed' }); } catch (e) { /* closed */ }
   } finally {
     try { writeSse(res, { type: 'done' }); res.end(); } catch (e) { /* closed */ }
@@ -1865,6 +2058,9 @@ module.exports = {
   INTAKE_COMPLETE_TOOL_NAME,
   PROPOSE_CURRICULUM_TOOL_NAME,
   classifyDesignTurn, // exported for unit tests
+  streamWithToolDetection, // exported for unit tests (the idle watchdog, 2026-09-15)
+  StreamIdleTimeoutError,  // exported for unit tests — and it is the only signal a
+                           // stall leaves, since an aborted SDK stream ends cleanly
   isApprovalHeaderTurn, // exported for unit tests (#255 re-commit guard, 2026-08-07)
   legalUnitsForRepair, // exported for unit tests (repair legal-set projection, 2026-08-05)
   buildDesignContextBlock, // exported for unit tests (source-presence signal, 2026-07-22)
