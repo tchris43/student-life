@@ -885,6 +885,89 @@ async function extractText(buffer, filename) {
 // be rejected. Raising this floor starts rejecting real one-page PDFs.
 const MIN_PDF_TEXT_LENGTH = 200;
 
+// The binary-content floor for the readable-text leg. Everything in
+// READABLE_TEXT_EXTENSIONS is read with buffer.toString('utf-8') and has NO
+// parser to reject foreign bytes, so before this an .exe renamed .txt became
+// non-empty "source material", passed this guard, and was carved at full Opus
+// cost — with the failure then reported as though the professor's document were
+// the problem. (.pdf/.docx/.pptx never had the hole: their parsers refuse a
+// foreign container outright. See tests/unit/upload-hardening-l6.test.js, which
+// characterized this before it was closed.)
+//
+// WHAT COUNTS AS NON-TEXT, AND WHY IT IS NOT JUST U+FFFD. A lossy utf-8 decode
+// leaves U+FFFD, and the obvious check is "too many of those". That check MISSES
+// A REAL .exe: a PE header is ~75% NUL bytes, and NUL is perfectly valid utf-8,
+// so a measured DOS stub scores 11% on replacement characters alone and sails
+// straight through. Measured while building this — the fixture in
+// tests/unit/binary-upload-guard.test.js is that exact header. So the numerator
+// is U+FFFD PLUS NUL and the other C0 control characters, excluding tab,
+// newline and carriage return. Real documents contain none of those, so
+// widening it this way adds no false-positive risk; the same header scores 92%.
+//
+// WHAT DOES AND DOES NOT SIT SAFELY UNDER THE FLOOR — measured, not assumed:
+//   .exe / binary                     92%   refused
+//   UTF-16LE text (ASCII content)     50%   REFUSED — see the AUDIT below
+//   Windows-1252 accented exam         4%   accepted
+//   clean UTF-8                        0%   accepted
+//
+// AUDIT — UTF-16 IS THE KNOWN FALSE REFUSAL, AND IT IS NOT HYPOTHETICAL. A
+// UTF-16LE file with ASCII content is ~50% NUL bytes, so it trips this guard.
+// That is what SSMS writes for .sql by default, what Notepad's "Unicode" option
+// writes for .txt, and what Excel's "Unicode Text" export writes. Such a file is
+// genuinely unreadable as utf-8 and the refusal message does tell the professor
+// to re-save as UTF-8 — so this is a correct refusal, not a crash — but it is a
+// real document being turned away, which is the expensive failure per Taylor's
+// ruling. THE FIX IF IT BITES: sniff the BOM (FF FE / FE FF) in extractTextRaw's
+// readable-text leg and decode as 'utf16le' instead, which converts the refusal
+// into a successful upload. Not done here: it is a change to what extraction
+// ACCEPTS, not to this guard, and it wants its own decision.
+//
+// AUDIT — WHICH WAY THIS THRESHOLD SHOULD ERR, AND WHY. 0.20 sits far above real
+// accented text and far below binary ON PURPOSE. A false refusal blocks a real
+// professor's upload, which is the expensive failure; what the guard prevents is
+// one wasted carve and a misleading error. LOWER THIS AND YOU START REFUSING
+// REAL EXAMS. Taylor ruled the floor 2026-09-09.
+const BINARY_NON_TEXT_RATIO = 0.20;
+
+// Is one character 'non-text'? U+FFFD (an unmappable byte), NUL, or a C0
+// control other than tab / newline / carriage return.
+//
+// AUDIT - WHY THIS IS ARITHMETIC AND NOT A REGEX. The natural way to write this
+// is a character class, and it was written that way first. Two problems, both
+// silent: (a) a literal U+FFFD in the class survives only while every tool
+// touching this file agrees it is UTF-8, and one save as CP1252 turns it into
+// mojibake and switches HALF THIS GUARD OFF with no error and no failing test;
+// (b) the escapes for the control characters kept getting round-tripped back
+// into real control bytes by ordinary tooling while this was being written,
+// which is the same failure wearing a different hat. Comparing code points
+// cannot be mangled by an encoding change, so it is the version that survives.
+// A module-level /g regex would also have carried a mutable lastIndex, which is
+// a third silent trap for anyone who later reaches for .test() instead of
+// .match(). None of those exist here.
+function isNonTextCharCode(code) {
+  if (code === 0xFFFD) return true;          // unmappable byte from a lossy decode
+  if (code === 9 || code === 10 || code === 13) return false; // tab, newline, CR
+  return code < 32;                          // NUL and the rest of C0
+}
+
+// Below this many characters the ratio is noise — one bad byte in a 3-char file
+// is 33% — and the standing rule that a legitimately tiny .txt is valid still
+// holds. [ASSUMED] 32 is a plumbing default, not a measured value.
+const MIN_BINARY_SAMPLE = 32;
+
+// looksLikeBinary — does this decoded string carry more non-text characters than
+// any real document would? PURE. Readable-text leg only; the caller scopes it.
+function looksLikeBinary(trimmed) {
+  if (trimmed.length < MIN_BINARY_SAMPLE) return false;
+  let nonText = 0;
+  for (let i = 0; i < trimmed.length; i += 1) {
+    if (isNonTextCharCode(trimmed.charCodeAt(i))) nonText += 1;
+  }
+  // STRICTLY greater, not >=, and the boundary test pins it: exactly at the
+  // floor is ACCEPTED. That direction is the err-toward-accepting ruling.
+  return nonText / trimmed.length > BINARY_NON_TEXT_RATIO;
+}
+
 // Classify an extraction result as unusable. Returns a user-facing reason
 // string, or null when the text is fine.
 //
@@ -916,6 +999,21 @@ function unusableSourceReason(text, filename) {
         `Export or OCR it to a text-based file, then re-upload.`;
     }
     return `${name} contained no readable text.`;
+  }
+
+  // The binary check runs AFTER the empty/scan check on purpose, so an empty
+  // file keeps its own wording rather than being told it looks like a program.
+  // Scoped to the readable-text leg: those extensions are the only ones with no
+  // parser between the wire and the string.
+  if (READABLE_TEXT_EXTENSIONS.includes(ext) && looksLikeBinary(trimmed)) {
+    const name = filename || 'That file';
+    // The likeliest reader of this sentence is a professor with an encoding
+    // problem, not someone renaming an .exe — so it names the encoding fix
+    // first and the wrong-file case second.
+    return `${name} does not look like text — most of it could not be read as ` +
+      `characters. If it is a real document with accents or special characters, ` +
+      `re-save it as UTF-8 and upload it again. If it is a program, image, or ` +
+      `archive that was renamed, send the original document instead.`;
   }
   return null;
 }
