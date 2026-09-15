@@ -11867,6 +11867,52 @@ async function notifyEmailSignup({ email, notes, source }) {
   }
 }
 
+// Fire-and-forget EMAIL for an ops alert, via the same Resend REST path as
+// notifyEmailSignup above. Called only by lib/ops-alerts.js, which decides WHAT
+// is worth sending and has already stripped the payload to ids, statuses, error
+// class names, counts and minutes (no learner content — see that file's header).
+//
+// - RESEND_API_KEY + OPS_ALERT_EMAIL both set = alerts armed; either unset = no-op.
+//   Deliberately a SEPARATE address from SIGNUP_ALERT_EMAIL: a signup is good news
+//   read whenever, an ops alert is someone stuck right now, and they should be
+//   filterable apart.
+// - Sent as PLAIN TEXT, never HTML. Nothing here is user-typed, but the signup
+//   path made the same choice and there is no reason for markup in an alert.
+// - THROWS on a bad response, unlike notifyEmailSignup which only logs. The
+//   caller needs to know: lib/ops-alerts.js leaves its watermark unadvanced on a
+//   failed send so the next run retries, and it can only do that if it is told.
+async function sendOpsAlertEmail({ subject, text }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  const to = process.env.OPS_ALERT_EMAIL;
+  if (!apiKey || !to) return false; // alerts disabled when either is unset
+  const from = process.env.SIGNUP_ALERT_FROM || 'Summit <onboarding@resend.dev>';
+
+  // AUDIT: 5s timeout, matching the signup path. A hung Resend must not pile up
+  // pending requests on an interval that fires every minute.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({ from, to: [to], subject, text }),
+      signal: controller.signal,
+    });
+    if (!res.ok) {
+      let detail = '';
+      try {
+        detail = (await res.text()).slice(0, 300).replace(/\s+/g, ' ').trim();
+      } catch (_) {
+        // Body already consumed or connection died — status alone still logs.
+      }
+      throw new Error(`Resend HTTP ${res.status}${detail ? ` body=${detail}` : ''}`);
+    }
+    return true;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 app.post('/api/interest', async (req, res) => {
   try {
     const { email, source, notes, declined } = req.body || {};
@@ -12579,6 +12625,28 @@ if (require.main === module) {
             .finally(() => { scoringSweepRunning = false; });
         }, 5 * 60 * 1000);
         if (scoringSweepTimer.unref) scoringSweepTimer.unref();
+      }
+      // Ops alerting (lib/ops-alerts.js, migration 102). The ops page answers "is
+      // anything wrong right now" only when someone looks at it; during a live class
+      // nobody does. This re-reads the SAME db.getOpsSnapshot() the page and the
+      // sweeps above read, and emails when something NEW appears.
+      //
+      // Armed by OPS_ALERT_EMAIL + RESEND_API_KEY rather than by NODE_ENV, unlike
+      // the scoring sweep above: this one only ever SENDS, so an unset address is
+      // already a complete no-op and there is nothing to guard against in dev.
+      //
+      // Fail-silent by contract — startOpsAlerts never throws or rejects into this
+      // boot path, and the ops page remains the source of truth.
+      if (process.env.OPS_ALERT_EMAIL && process.env.RESEND_API_KEY) {
+        require('./lib/ops-alerts.js').startOpsAlerts({
+          getOpsSnapshot: () => db.getOpsSnapshot(),
+          readAlertWatermark: () => db.readOpsAlertWatermark(),
+          writeAlertWatermark: (state) => db.writeOpsAlertWatermark(state),
+          sendAlertEmail: ({ subject, text }) => sendOpsAlertEmail({ subject, text }),
+        });
+        console.log('[boot] ops alerting armed (stranded scorings, hung/failed carves, generation failures)');
+      } else {
+        console.log('[boot] ops alerting OFF (set OPS_ALERT_EMAIL + RESEND_API_KEY to arm it)');
       }
       // Rehydrate the dev-draft cache from prompt_drafts (migration 035) so drafts
       // survive this restart. Fail-safe: on error the cache stays empty → live.
