@@ -728,3 +728,135 @@ test('CONTRACT #350: a real-spend synthetic eval still writes to the DB, flagged
     db.recordTokenUsage = originalRecord;
   }
 });
+
+// ---------------------------------------------------------------------------
+// The third door: a test file run as a PLAIN SCRIPT.
+// ---------------------------------------------------------------------------
+// #350 closed two doors into the production cost table and named this one open
+// in its own AUDIT: NODE_TEST_CONTEXT "is NOT set when a test file is run as a
+// plain script". `node summit/v1/tests/unit/foo.test.js` still executes every
+// test in the file -- node's test API works outside the runner -- but neither
+// harness signal fires, so the row routes to the DB as learner traffic.
+//
+// This is not hypothetical. 216 stub rows (10 in / 20 out, latency 1ms) landed
+// in production token_usage as is_test=false between 2026-09-03 and 2026-09-08,
+// across decompose_source, synthesis and decompose-runner, in 18 bursts of 12 --
+// the signature of one test file run 18 times by hand while the decompose
+// streaming work was being debugged. #350's fix had already shipped on 09-01;
+// every one of those runs went around it through this door.
+//
+// The signal is the ENTRY POINT, not an env var, because an env var is the thing
+// a hand-run has no opportunity to set. A file under a `tests/` directory is
+// never production's entry point: Render starts summit/v1/server.js.
+//
+// Counter-example: delete the entryPointIsATestFile() clause from isTestHarness()
+// in token-usage.js -> this test fails, because the row reaches the DB.
+test('CONTRACT: a test file run as a plain script never writes to production token_usage', () => {
+  const originalIsEnabled = db.isEnabled;
+  const originalRecord = db.recordTokenUsage;
+  const originalMock = process.env.TEST_MOCK_ANTHROPIC;
+  const originalHarness = process.env.SUMMIT_TEST_HARNESS;
+  const originalNodeTest = process.env.NODE_TEST_CONTEXT;
+  const rowsHandedToDb = [];
+
+  db.isEnabled = () => true;
+  db.recordTokenUsage = (row) => { rowsHandedToDb.push(row); return true; };
+
+  // Reproduce a hand-run exactly: mock mode off (the streaming test clears it),
+  // and NEITHER harness signal present, because nothing set them.
+  delete process.env.TEST_MOCK_ANTHROPIC;
+  delete process.env.SUMMIT_TEST_HARNESS;
+  delete process.env.NODE_TEST_CONTEXT;
+
+  const csvPath = tokenUsage._csvPath;
+  const snapshot = fs.existsSync(csvPath) ? fs.readFileSync(csvPath, 'utf-8') : null;
+
+  try {
+    assert.ok(
+      tokenUsage.isTestHarness(),
+      'a file under tests/ as the entry point must read as the test harness'
+    );
+    tokenUsage.recordTokenUsage({
+      sessionId: null,
+      endpoint: 'decompose-runner',
+      model: 'claude-haiku-4-5',
+      inputTokens: 10,
+      outputTokens: 20,
+    });
+    assert.strictEqual(
+      rowsHandedToDb.length, 0,
+      'a hand-run test row must NOT reach the production cost table'
+    );
+  } finally {
+    if (originalMock === undefined) delete process.env.TEST_MOCK_ANTHROPIC;
+    else process.env.TEST_MOCK_ANTHROPIC = originalMock;
+    if (originalHarness === undefined) delete process.env.SUMMIT_TEST_HARNESS;
+    else process.env.SUMMIT_TEST_HARNESS = originalHarness;
+    if (originalNodeTest === undefined) delete process.env.NODE_TEST_CONTEXT;
+    else process.env.NODE_TEST_CONTEXT = originalNodeTest;
+    db.isEnabled = originalIsEnabled;
+    db.recordTokenUsage = originalRecord;
+    if (snapshot !== null) fs.writeFileSync(csvPath, snapshot, 'utf-8');
+    else if (fs.existsSync(csvPath)) fs.unlinkSync(csvPath);
+  }
+});
+
+// The counter-invariant, and the reason the signal is scoped to `tests/` rather
+// than to "is there a .test.js anywhere in argv": PRODUCTION must keep recording.
+// server.js is the entry point on Render, and a row from it has to reach the DB
+// or real learner spend silently stops being billed -- the #350 AUDIT's own worry
+// about NODE_ENV, pointed at this signal instead.
+//
+// Counter-example: widen entryPointIsATestFile() to match any path containing
+// 'test' -> a deploy from a checkout under any such directory stops recording.
+test('CONTRACT: a production entry point still records to the DB', () => {
+  const originalIsEnabled = db.isEnabled;
+  const originalRecord = db.recordTokenUsage;
+  const originalMock = process.env.TEST_MOCK_ANTHROPIC;
+  const originalHarness = process.env.SUMMIT_TEST_HARNESS;
+  const originalNodeTest = process.env.NODE_TEST_CONTEXT;
+  const rowsHandedToDb = [];
+
+  db.isEnabled = () => true;
+  db.recordTokenUsage = (row) => { rowsHandedToDb.push(row); return true; };
+  delete process.env.TEST_MOCK_ANTHROPIC;
+  delete process.env.SUMMIT_TEST_HARNESS;
+  delete process.env.NODE_TEST_CONTEXT;
+
+  try {
+    assert.strictEqual(
+      tokenUsage._entryPointIsATestFile('/opt/render/project/src/summit/v1/server.js'),
+      false,
+      "Render's entry point must never read as a test file"
+    );
+    assert.strictEqual(
+      tokenUsage._entryPointIsATestFile('C:\\Users\\taych\\projects\\student-life\\summit\\v1\\server.js'),
+      false,
+      'a Windows production path must not read as a test file either'
+    );
+    assert.strictEqual(
+      tokenUsage._entryPointIsATestFile('/app/summit/v1/tests/unit/call-model-with-tool-streaming.test.js'),
+      true,
+      'a file under tests/ must read as a test file'
+    );
+    assert.strictEqual(
+      tokenUsage._entryPointIsATestFile('C:\\repo\\summit\\v1\\tests\\unit\\foo.test.js'),
+      true,
+      'and so must the Windows-separator form -- this is where it is actually run'
+    );
+    assert.strictEqual(
+      tokenUsage._entryPointIsATestFile('/app/summit/v1/lib/latest-tests-report.js'),
+      false,
+      "a path merely CONTAINING 'tests' is not under a tests/ directory"
+    );
+  } finally {
+    if (originalMock === undefined) delete process.env.TEST_MOCK_ANTHROPIC;
+    else process.env.TEST_MOCK_ANTHROPIC = originalMock;
+    if (originalHarness === undefined) delete process.env.SUMMIT_TEST_HARNESS;
+    else process.env.SUMMIT_TEST_HARNESS = originalHarness;
+    if (originalNodeTest === undefined) delete process.env.NODE_TEST_CONTEXT;
+    else process.env.NODE_TEST_CONTEXT = originalNodeTest;
+    db.isEnabled = originalIsEnabled;
+    db.recordTokenUsage = originalRecord;
+  }
+});

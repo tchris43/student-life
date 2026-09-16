@@ -42,13 +42,19 @@ const PRICES = JSON.parse(
   fs.readFileSync(path.join(__dirname, '..', 'model-prices.json'), 'utf-8')
 );
 
-// AUDIT: token_usage.model carries BOTH bare ids ('claude-haiku-4-5') and dated
-// ones ('claude-haiku-4-5-20251001'), but model-prices.json only keys the bare
-// form. token-usage.js:calcCost does an EXACT match then falls through to
-// _fallback_model (opus-4-6, $15/$75) -- so every dated-Haiku row is currently
-// priced as Opus 4.6, ~15x too high, wherever calcCost is read. This script
-// prices it correctly by longest-prefix match and reports the delta, so the
-// discrepancy stays visible instead of being silently reconciled away here.
+// token_usage.model carries BOTH bare ids ('claude-haiku-4-5') and dated ones
+// ('claude-haiku-4-5-20251001'), while model-prices.json keys only the bare form.
+// This resolves the dated form by longest-prefix match.
+//
+// HISTORY, because this comment used to say the opposite and misled a later read
+// (2026-09-16): when this script was written, token-usage.js:calcCost did an EXACT
+// match and fell through to _fallback_model (opus-4-6, $15/$75), pricing every
+// dated-Haiku row ~15x too high, and this script existed partly to report that
+// delta. That was FIXED on 2026-09-01 in 08dacd4 -- calcCost now resolves dated
+// ids through ratesForModel()'s own longest-prefix rung, and the two functions
+// use the same resolution order deliberately. There is no live discrepancy to
+// report any more. KEEP THE TWO IN SYNC: if either changes its resolution order,
+// this script and the dashboard start disagreeing about the same row.
 function ratesFor(model) {
   if (PRICES.models[model]) return PRICES.models[model];
   const prefix = Object.keys(PRICES.models)

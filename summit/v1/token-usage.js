@@ -74,9 +74,52 @@ function isSyntheticTraffic() {
 //     tests/run-unit.js, and is the one to set for any future runner.
 // AUDIT: this must NOT key off NODE_ENV — Render does not set it, so a
 // mis-set NODE_ENV=test in production would silently stop recording real spend.
+//
+// THE THIRD DOOR (2026-09-16). #350's own AUDIT names this gap: NODE_TEST_CONTEXT
+// "is NOT set when a test file is run as a plain script". `node tests/unit/foo.test.js`
+// still runs every test in the file -- node's test API works outside the runner --
+// but no runner set SUMMIT_TEST_HARNESS and no child process set NODE_TEST_CONTEXT,
+// so the row routed to production as learner traffic.
+//
+// It kept happening after #350 shipped: 216 stub rows (10 in / 20 out, latency 1ms)
+// landed in production token_usage as is_test=false between 2026-09-03 and
+// 2026-09-08, across decompose_source / synthesis / decompose-runner, in 18 bursts
+// of 12 -- one test file hand-run 18 times while the decompose streaming work was
+// being debugged.
+//
+// The signal has to be the ENTRY POINT rather than an env var, because an env var
+// is precisely what a hand-run has no opportunity to set. A file under a `tests/`
+// directory is never production's entry point: Render starts summit/v1/server.js.
+//
+// AUDIT: this must stay anchored to a `tests/` PATH SEGMENT, never a substring.
+// Matching any path containing 'test' would make a deploy from a checkout under
+// such a directory stop recording real spend -- the same failure #350's NODE_ENV
+// AUDIT warns about, through a new door. Both separators are handled because the
+// hand-runs that caused this are on Windows.
+function entryPointIsATestFile(entry) {
+  // AN EXPLICIT DECLARATION BEATS THE HEURISTIC. Summit's real-spend eval
+  // harnesses LIVE under tests/ -- tests/eval_fluency_card_judge.js and
+  // tests/backtest_close_detector.js both make real, billed Anthropic calls and
+  // both set SUMMIT_SYNTHETIC_TRAFFIC=1. Without this line the path signal would
+  // classify them as spending nothing and route their rows nowhere, which is the
+  // failure #350 called out by name: only mock mode and the test harness spend
+  // nothing, and only those two may write nowhere. The env var is an operator
+  // stating what this run does; the path is a guess about it. The statement wins.
+  //
+  // Counter-example: drop this clause -> the #350 real-spend contract test fails,
+  // and every eval's true bill silently stops being recorded.
+  if (process.env.SUMMIT_SYNTHETIC_TRAFFIC === '1') return false;
+  const raw = entry !== undefined
+    ? entry
+    : ((require.main && require.main.filename) || process.argv[1] || '');
+  if (typeof raw !== 'string' || raw === '') return false;
+  return /(^|[\\/])tests[\\/]/.test(raw);
+}
+
 function isTestHarness() {
   return (
     process.env.SUMMIT_TEST_HARNESS === '1' ||
+    entryPointIsATestFile() ||
     // AUDIT: non-empty, not merely `typeof === 'string'`. A declared-but-blank
     // NODE_TEST_CONTEXT='' would otherwise read as "under test" and silently stop
     // recording REAL learner spend — the same failure this fix exists to prevent,
@@ -804,6 +847,7 @@ module.exports = {
   recordFromResponse,
   isSyntheticTraffic,
   isTestHarness,
+  _entryPointIsATestFile: entryPointIsATestFile,
   calcCost,
   loadPrices,
   readAllUsage,
