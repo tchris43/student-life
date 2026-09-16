@@ -11415,7 +11415,14 @@ app.get('/api/probe/v2/material/:materialId/status', async (req, res) => {
     // Live decompose telemetry (present only while this process is running the job)
     // — lets the prof UI show "pass N" + elapsed and restart its word cycle on retry.
     const prog = decomposeProgress.get(materialId);
-    if (prog) { out.attempt = prog.attempt; out.elapsedMs = Date.now() - prog.startedAt; }
+    if (prog) {
+      out.attempt = prog.attempt;
+      out.elapsedMs = Date.now() - prog.startedAt;
+      // maxAttempts rides along so the prof UI can say "attempt 2 of 3" without
+      // hardcoding a retry count that lives here. The client renders the pair or
+      // nothing; it never invents the denominator.
+      out.maxAttempts = DECOMPOSER_MAX_ATTEMPTS;
+    }
     return res.status(200).json(out);
   } catch (err) {
     console.error('[probe-v2/material-status] failed:', err.message);

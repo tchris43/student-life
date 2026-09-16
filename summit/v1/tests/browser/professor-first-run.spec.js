@@ -245,8 +245,13 @@ test.describe('professor first run — a probe that is still building', () => {
     await expect(page.locator('#prof-firstrun'),
       'the explainer must survive the wait it was written for').toBeVisible();
     await expect(page.locator('#home-title')).toHaveText('Building your first probe');
-    // Not "Start with one lecture" -- he already did.
-    await expect(page.locator('#home-lead')).toContainText('couple of minutes');
+    // Not "Start with one lecture" -- he already did. The duration was "a couple of
+    // minutes" until 2026-09-16, when it was corrected to the measured one: the
+    // median real carve is 304s, so a professor promised two minutes was being set
+    // up to read the page as broken at minute three. The number now lives in
+    // TYPICAL_CARVE_WORDS and tests/unit/decompose-elapsed-copy.test.js keeps every
+    // sentence that quotes it in step.
+    await expect(page.locator('#home-lead')).toContainText('about five minutes');
     await expect(page.locator('body'),
       'nothing may promise a student link for a probe that does not exist yet')
       .not.toContainText('Each probe carries its own student link');

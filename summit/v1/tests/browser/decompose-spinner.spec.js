@@ -37,6 +37,12 @@
 //  11. With more than one carve the notice names its material; with one it does
 //      not, because the single-probe copy is not ambiguous and pays nothing.
 //  12. A pinned notice outranks a sibling's pass-N progress message.
+//  13. (2026-09-16) The wait has a CLOCK on it. An honest carve takes 4-5 minutes
+//      on one attempt -- 279s measured on a 7.7k-character source, median 304s
+//      across the real carves in token_usage -- and for all of it the professor
+//      saw a rotating spinner with no way to tell working from wedged. Elapsed
+//      time and an attempt number are things we know; a percentage over a
+//      one-shot model call is not, so there is none.
 //
 // TEST SEAM: the page reads window.__DZ_POLL_OVERRIDE at watch start, so the
 // six-minute threshold is reachable in seconds. The production defaults (3s /
@@ -85,7 +91,13 @@ function mat(materialId, title, ageMs = 0) {
  * threshold on the first poll and erase the fast phase these tests measure.
  */
 async function stub(page, { mats = [mat('m0', TITLE_A)], slowAfterMs = SLOW_AFTER_MS } = {}) {
-  const box = { mats, polls: {}, times: {}, listFetches: 0, listDown: false, attempt: null };
+  const box = {
+    mats, polls: {}, times: {}, listFetches: 0, listDown: false,
+    attempt: null,
+    // The retry denominator the real route sends alongside `attempt`, so the box
+    // can say "attempt 2 of 3" without the page inventing the 3.
+    maxAttempts: 3,
+  };
   mats.forEach((m) => { box.polls[m.materialId] = 0; box.times[m.materialId] = []; });
 
   await page.addInitScript(([fastMs, slowMs, after]) => {
@@ -128,7 +140,7 @@ async function stub(page, { mats = [mat('m0', TITLE_A)], slowAfterMs = SLOW_AFTE
     box.polls[id] = (box.polls[id] || 0) + 1;
     (box.times[id] = box.times[id] || []).push(Date.now());
     const body = { status: m ? m.status : 'decomposing' };
-    if (box.attempt !== null) body.attempt = box.attempt;
+    if (box.attempt !== null) { body.attempt = box.attempt; body.maxAttempts = box.maxAttempts; }
     return r.fulfill({ json: body });
   });
   await page.route('**/api/courses**', (r) => r.fulfill({ json: { courses: [] } }));
@@ -372,4 +384,160 @@ test('a failure message never talks over a reload that itself failed', async ({ 
   await expect(page.locator('#probe-state')).toContainText('Could not reach the server', { timeout: 15_000 });
   await page.waitForTimeout(500);
   await expect(page.locator('#probe-state')).toContainText('Could not reach the server');
+});
+
+
+// ---------------------------------------------------------------------------
+// THE CLOCK (2026-09-16). Silence is what makes a four-minute wait read as a
+// broken page. These pin the two true things the box can say -- how long it has
+// been, and which attempt it is on -- and the one thing it must not: a number
+// that looks like completion.
+// ---------------------------------------------------------------------------
+
+const USUAL = 'usually about five minutes';
+
+test.describe('how long have I been waiting', () => {
+  test('the elapsed clock is on screen during a carve, and it ticks', async ({ page }) => {
+    // Threshold far off: this is the ORDINARY wait, not the long-wait notice.
+    await stub(page, { slowAfterMs: 60_000 });
+    await openWatching(page);
+
+    // COUNTER-EXAMPLE (proven by injection): delete the startDzClock() call in
+    // watchDecomposing and this goes red -- #dzElapsed stays empty, :empty
+    // collapses it, and the professor is back to a bare spinner.
+    const clock = page.locator('#dzElapsed');
+    await expect(clock).toBeVisible({ timeout: 5_000 });
+    await expect(clock).toContainText(USUAL);
+    await expect(clock).toContainText(/\d+:\d\d elapsed/);
+
+    // It is a CLOCK, not a stamp printed once. Two seconds of wall time must move it.
+    const first = await clock.textContent();
+    await page.waitForTimeout(2200);
+    expect(await clock.textContent()).not.toBe(first);
+  });
+
+  test('past the usual five minutes it says so, and keeps counting', async ({ page }) => {
+    // A carve that started six minutes ago. The page dates the wait from the
+    // material, so this is what a professor who refreshes at minute six sees.
+    await stub(page, { mats: [mat('m0', TITLE_A, 360_000)], slowAfterMs: 60_000 });
+    await openWatching(page);
+
+    // COUNTER-EXAMPLE (proven by injection): make renderDzElapsed always append
+    // the 'usually ...' suffix and this goes red -- the box would claim a wait
+    // already half over again is still the normal one.
+    const clock = page.locator('#dzElapsed');
+    await expect(clock).toContainText('longer than the usual about five minutes', { timeout: 5_000 });
+    await expect(clock).toContainText('still working');
+    await expect(clock).toContainText(/^6:/);
+  });
+
+  test('a second attempt is visible even while the long-wait notice is pinned', async ({ page }) => {
+    // This is the gap the clock line closes. #dzMsg deliberately refuses to show
+    // pass-N over a pinned notice (spec 12 above), so before there was a second
+    // line a retry during a long wait was completely invisible -- the professor
+    // had no way to learn his carve had restarted.
+    const box = await stub(page);
+    box.attempt = 1;
+    await openWatching(page);
+    await expect(page.locator('#dzMsg')).toContainText(NOTICE, { timeout: 15_000 });
+
+    box.attempt = 2;
+    // COUNTER-EXAMPLE (proven by injection): drop the attempt clause from
+    // renderDzElapsed and this goes red while #dzMsg stays -- correctly -- pinned.
+    await expect(page.locator('#dzElapsed')).toContainText('attempt 2 of 3', { timeout: 15_000 });
+    await expect(page.locator('#dzMsg')).toContainText(NOTICE);
+  });
+
+  test('the first attempt is not announced as an attempt', async ({ page }) => {
+    // The negative case for the one above. "Attempt 1 of 3" invents a worry on
+    // the path that is working exactly as intended.
+    const box = await stub(page, { slowAfterMs: 60_000 });
+    box.attempt = 1;
+    await openWatching(page);
+    await expect(page.locator('#dzElapsed')).toContainText(USUAL, { timeout: 5_000 });
+    await page.waitForTimeout(FAST * 4);
+    await expect(page.locator('#dzElapsed')).not.toContainText('attempt');
+  });
+
+  test('the clock stops and clears when the probe lands', async ({ page }) => {
+    // A ticking interval that outlives its box is a leak, and a stale '4:10
+    // elapsed' left in the DOM is worse -- it is what the next probe's box would
+    // open on before the first repaint.
+    const box = await stub(page, { slowAfterMs: 60_000 });
+    await openWatching(page);
+    await expect(page.locator('#dzElapsed')).toBeVisible({ timeout: 5_000 });
+
+    // Record every WRITE to the line, not its final value. Checking the text after
+    // the fact is green on the broken build: the interval survives, but with the
+    // watch gone renderDzElapsed writes '' anyway, so the leak repairs its own
+    // evidence within a second. The same instrument the pinned-notice spec uses,
+    // for the same reason.
+    await page.evaluate(() => {
+      window.__elapsedWrites = 0;
+      const el = document.getElementById('dzElapsed');
+      const desc = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+      Object.defineProperty(el, 'textContent', {
+        configurable: true,
+        get() { return desc.get.call(this); },
+        set(v) { window.__elapsedWrites += 1; desc.set.call(this, v); },
+      });
+    });
+
+    box.mats[0].status = 'published';
+    await expect(page.locator('#decomposing')).toBeHidden({ timeout: 15_000 });
+    await expect(page.locator('#dzElapsed')).toBeHidden();
+    expect(await page.evaluate(() => document.getElementById('dzElapsed').textContent)).toBe('');
+
+    // COUNTER-EXAMPLE (proven by injection): delete the stopDzClock() call from
+    // stopDz and this goes red -- the interval keeps firing once a second over a
+    // page with no carve on it.
+    const after = await page.evaluate(() => window.__elapsedWrites);
+    await page.waitForTimeout(2500);
+    expect(await page.evaluate(() => window.__elapsedWrites)).toBe(after);
+  });
+
+  test('the clock never runs backwards when the older probe lands first', async ({ page }) => {
+    // #decomposing is one box and its clock belongs to the OLDEST carve. Without a
+    // high-water mark, that carve finishing drops the readout from 5:0x to 0:0x --
+    // and a clock that restarts itself is exactly the "something just broke"
+    // reading this whole indicator exists to remove.
+    const box = await stub(page, {
+      mats: [mat('m0', TITLE_A, 300_000), mat('m1', TITLE_B, 0)],
+      slowAfterMs: 60_000,
+    });
+    await openWatching(page, ['m0', 'm1']);
+
+    const clock = page.locator('#dzElapsed');
+    await expect(clock).toContainText(/^5:/, { timeout: 5_000 });
+
+    box.mats[0].status = 'published';   // the five-minute carve lands; the fresh one keeps going
+    await page.waitForTimeout(2500);   // longer than the 1s clock tick, so a repaint has happened
+
+    // COUNTER-EXAMPLE (proven by injection): drop the Math.max(raw, dzElapsedFloor)
+    // clamp in renderDzElapsed and this goes red -- the line reads 0:0x.
+    await expect(page.locator('#decomposing')).toBeVisible();
+    const mins = Number((await clock.textContent()).match(/^(\d+):/)[1]);
+    expect(mins).toBeGreaterThanOrEqual(5);
+  });
+
+  test('the clock is reachable on a phone-height viewport', async ({ page }) => {
+    // A layout claim needs a real browser at a short viewport (CLAUDE.md). The
+    // indicator sits above the material list on the probes view; at 390x620 the
+    // whole box has to be on screen without scrolling, because a professor who
+    // cannot see the clock is in exactly the silence this work removes.
+    await page.setViewportSize({ width: 390, height: 620 });
+    await stub(page, { slowAfterMs: 60_000 });
+    await openWatching(page);
+
+    const clock = page.locator('#dzElapsed');
+    await expect(clock).toBeVisible({ timeout: 5_000 });
+    const box = await clock.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box.y + box.height).toBeLessThanOrEqual(620);
+    // ...and it does not push the page sideways.
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    );
+    expect(overflow).toBeLessThanOrEqual(0);
+  });
 });
