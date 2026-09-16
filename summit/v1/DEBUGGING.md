@@ -123,6 +123,31 @@ authors its own.
   `OPEN_QUESTION_REQUIRED` on before Scott's Decomposer prompt publishes. His
   prompt cannot emit a field it has never been told about. Turn the flag back off;
   the field is ACCEPTED with the flag off and only REQUIRED with it on.
+- If **a professor says the carve "hung" or "did nothing"**: check the clock before
+  checking the carve. A single honest attempt takes 4-5 minutes -- median 304s across
+  the real professor-path carves in `token_usage` (`endpoint='probe_decompose'`), and
+  a 7,713-character source was measured at 279s on ONE attempt with no retry. The
+  `#decomposing` box on `public/professor.html` now shows `M:SS elapsed`, the usual
+  duration, and (from pass 2) `attempt N of 3`; if that line is blank while a carve is
+  running, `startDzClock()` is not being reached from `watchDecomposing` and the
+  professor is back to a bare spinner. `tests/browser/decompose-spinner.spec.js`
+  ("how long have I been waiting") pins it.
+- If **the elapsed clock and the "taking longer than usual" notice disagree**: they
+  read the SAME `watching.get(id).startedAt`, which the status poll corrects from the
+  server's `elapsedMs` whenever the job is running in this process. A disagreement
+  means one of the two went back to the local `startedAt` const -- see the "ONE clock,
+  read live" comment in `watchDecomposing`.
+- If **the elapsed clock reads high** (a professor swears the carve started a minute
+  after the number says): both known causes over-count, never under-count. Without the
+  server's `elapsedMs` the clock dates from the material row, so upload + OCR time is
+  billed to the carve; and `elapsedMs` spans the whole JOB, so a carve on pass 2 shows
+  the total, not the current attempt. Both are documented in the AUDIT block beside the
+  `elapsedMs` absorb in `watchDecomposing`.
+- If **`attempt N of 3` never appears on a retrying carve**: the denominator comes
+  from `maxAttempts` on `GET /api/probe/v2/material/:id/status`, which is only present
+  while the job is running IN THIS PROCESS (`decomposeProgress` is an in-memory Map).
+  After a restart the material is stranded, not retrying, and the stale-decompose
+  sweep is what ends it.
 - If **a carve keeps failing `model_timeout` on a source that is not especially
   large**: it is a STREAM STALL, not a size or budget problem, and neither raising a
   "timeout budget" nor chunking will touch it. There is no call ceiling on this path --

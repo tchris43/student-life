@@ -305,6 +305,13 @@
       animation: dzsweep 1.7s cubic-bezier(.4,.05,.35,1) infinite;
     }
     @keyframes dzsweep { 0% { left: -45%; } 100% { left: 100%; } }
+    /* Mono + tabular so a ticking clock does not jiggle the line under it. Empty
+       until a watch arms, and :empty collapses it so the box is unchanged before
+       then. */
+    .dz-elapsed { font-family: var(--su-mono); font-variant-numeric: tabular-nums;
+                  font-size: 12.5px; letter-spacing: 0.2px; color: var(--su-mid, #6a6a62);
+                  margin: -6px 0 9px; }
+    .dz-elapsed:empty { display: none; }
     .dz-note { font-size: 12.5px; line-height: 1.5; color: #9a9a92; margin-top: 2px; max-width: 64ch; }
     @media (prefers-reduced-motion: reduce) {
       .dz-bar::before { animation: none; left: 0; width: 100%; opacity: .45; }
@@ -452,7 +459,12 @@
             <div class="dz-count" id="dzCount"></div>
             <div class="dz-msg" id="dzMsg">Building your understanding check</div>
             <div class="dz-bar" aria-hidden="true"></div>
-            <div class="dz-note">This can take a few minutes for a large file. You can leave this page open — it’ll appear below when it’s ready. If it didn’t finish, you’ll be able to try again.</div>
+            <!-- ELAPSED IS THE ONLY HONEST PROGRESS THIS BOX CAN GIVE. The carve is
+                 one long model call with no intermediate signal, so a percentage bar
+                 would have to be invented; a clock and an attempt number are things
+                 we actually know. Empty (and zero-height) until a watch arms. -->
+            <div class="dz-elapsed" id="dzElapsed"></div>
+            <div class="dz-note">Building a probe usually takes about five minutes — a long reading can take longer. You can leave this page open — it’ll appear below when it’s ready. If it didn’t finish, you’ll be able to try again.</div>
           </div>
           <div id="probe-state"></div>
           <div id="materials"></div>
@@ -479,8 +491,8 @@
                rather than a fixed quiz. You get back a map of which ideas the
                class is shaky on, and no grades.</p>
             <p style="margin-top:10px;">Three steps: upload a lecture, publish it,
-               send your students the link. The first probe takes a couple of
-               minutes to build.</p>
+               send your students the link. Building the first probe takes about
+               five minutes.</p>
           </div>
         </div>
       </div>
@@ -1161,7 +1173,7 @@
         : 'Your probes';
       $('home-lead').textContent = first
         ? (building
-          ? 'This takes a couple of minutes. It will appear below when it is ready — you can leave this page open.'
+          ? 'This usually takes about five minutes. It will appear below when it is ready — you can leave this page open.'
           : 'Upload something you are about to teach. Summit turns it into a ten-minute check and tells you which ideas your class is shaky on before you walk in.')
         : 'Each probe carries its own student link and its own class report.';
       $('prof-firstrun').hidden = !first;
@@ -1278,7 +1290,12 @@
       $('decomposing').style.display = 'block';
       $('dzMsg').textContent = text;
     }
-    function stopDz() { if (dzTimer) clearInterval(dzTimer); dzTimer = null; dzPinned = false; $('decomposing').style.display = 'none'; renderDzCount(); }
+    function stopDz() {
+      if (dzTimer) clearInterval(dzTimer); dzTimer = null; dzPinned = false;
+      $('decomposing').style.display = 'none';
+      stopDzClock();
+      renderDzCount();
+    }
 
     // #decomposing is ONE box, but a professor can have several materials carving at
     // once -- loadMaterials arms a watch per decomposing row. So the first material
@@ -1334,8 +1351,11 @@
 
     const DZ_LONG_WAIT_MSG = 'This is taking longer than usual — still working.';
 
-    // id → title. A Map rather than a Set because the box has to be able to say
-    // WHOSE wait it is describing (see dzLabel).
+    // id → { title, startedAt, attempt, maxAttempts }. A Map rather than a Set
+    // because the box has to say WHOSE wait it is describing (see dzLabel) and,
+    // since 2026-09-16, HOW LONG that wait has been (see renderDzElapsed).
+    // `startedAt` is epoch ms and is the material's own clock, not the watch's --
+    // see the note in watchDecomposing about refreshing mid-carve.
     const watching = new Map();
 
     // One box, possibly several carves. With a single material the copy stays
@@ -1345,7 +1365,8 @@
     // unclear. Read live, not at watch-arm time: the count changes underneath.
     function dzLabel(materialId) {
       if (watching.size < 2) return '';
-      const title = watching.get(materialId);
+      const w = watching.get(materialId);
+      const title = w && w.title;
       return title ? title + ' — ' : '';
     }
 
@@ -1366,9 +1387,88 @@
       el.textContent = watching.size >= 2 ? 'Building ' + watching.size + ' probes' : '';
     }
 
+    // HOW LONG THIS USUALLY TAKES — derived, not invented (2026-09-16).
+    // Median of the real professor-path carves recorded in token_usage
+    // (endpoint='probe_decompose', model claude-opus-5): 45s, 284s, 304s, 311s,
+    // 661s → median 304s ≈ five minutes. The cluster is 284–311s because the carve
+    // emits ~20k output tokens and that is simply what 20k tokens cost. It is a
+    // one-shot model call, so there is no sub-step to report and no percentage
+    // that would not be a guess. Re-derive this number if the decomposer's model
+    // or output size changes; do not round it to something friendlier.
+    const TYPICAL_CARVE_MS = 300000;
+    const TYPICAL_CARVE_WORDS = 'about five minutes';
+
+    /** m:ss, floor. 0 → '0:00'. Never negative (a skewed clock reads as 0:00). */
+    function fmtElapsed(ms) {
+      const total = Math.max(0, Math.floor(ms / 1000));
+      const mins = Math.floor(total / 60);
+      const secs = total % 60;
+      return mins + ':' + (secs < 10 ? '0' : '') + secs;
+    }
+
+    /**
+     * The one true thing this box can say. Reads the OLDEST watch, because with
+     * several carves in flight the professor's real question is "how long has this
+     * been going", and the longest-running one is the answer that matters; #dzCount
+     * already tells him there is more than one.
+     *
+     * Past the typical duration the clock keeps counting and the suffix changes to
+     * say so. It does NOT stop, and it does NOT start estimating a new finish time
+     * — an estimate that has already been wrong once has no claim to a second.
+     */
+    function renderDzElapsed() {
+      const el = $('dzElapsed');
+      if (!el) return;
+      if (!watching.size) { el.textContent = ''; return; }
+      let oldest = null;
+      watching.forEach((w) => { if (!oldest || w.startedAt < oldest.startedAt) oldest = w; });
+      // NEVER RUNS BACKWARDS. With two carves in flight the readout belongs to the
+      // older one, so the moment that one lands the raw number would drop -- 5:40
+      // to 0:50 -- and a clock that restarts itself is precisely the "something
+      // just broke" signal this whole indicator exists to remove. The box is one
+      // box; its clock measures how long the box has been up, and that only ever
+      // increases. Reset in stopDzClock, when the box actually closes.
+      const raw = Date.now() - oldest.startedAt;
+      const ms = Math.max(raw, dzElapsedFloor);
+      dzElapsedFloor = ms;
+      let line = fmtElapsed(ms) + ' elapsed';
+      line += (ms >= TYPICAL_CARVE_MS)
+        ? ' · longer than the usual ' + TYPICAL_CARVE_WORDS + ', still working'
+        : ' · usually ' + TYPICAL_CARVE_WORDS;
+      // Attempt rides in the SAME line rather than stealing #dzMsg, which is how a
+      // retry stays visible even while the long-wait notice is pinned — the pinned
+      // notice outranks the pass-N message by design (see the !dzPinned guard), and
+      // before this the professor simply never learned a second pass had started.
+      // Shown only from pass 2: "attempt 1 of 3" would invent a worry.
+      if (oldest.attempt > 1 && oldest.maxAttempts) {
+        line += ' · attempt ' + oldest.attempt + ' of ' + oldest.maxAttempts;
+      }
+      el.textContent = line;
+    }
+
+    // One interval for the whole box, armed by the first watch and cleared by
+    // stopDz. A per-watch interval would tick N times a second for N carves and
+    // outlive its watch on the finish path.
+    let dzClock = null;
+    // The high-water mark behind the never-runs-backwards rule above. Lives beside
+    // the interval because the two have exactly the same lifetime.
+    let dzElapsedFloor = 0;
+    function startDzClock() {
+      renderDzElapsed();
+      if (dzClock) return;
+      dzClock = setInterval(renderDzElapsed, 1000);
+    }
+    function stopDzClock() {
+      if (dzClock) clearInterval(dzClock);
+      dzClock = null;
+      dzElapsedFloor = 0;
+      const el = $('dzElapsed');
+      if (el) el.textContent = '';
+    }
+
     function watchDecomposing(materialId, material) {
       if (watching.has(materialId)) return;
-      watching.set(materialId, (material && material.title) || '');
+      watching.set(materialId, { title: (material && material.title) || '', startedAt: Date.now(), attempt: 1, maxAttempts: 0 });
       renderDzCount();
       dzEnsureVisible();
       const cfg = dzPollCfg();
@@ -1381,6 +1481,11 @@
       // unparseable, which is the old behaviour and never worse than it.
       const created = material && material.createdAt ? Date.parse(material.createdAt) : NaN;
       const startedAt = Number.isNaN(created) ? Date.now() : created;
+      // The SAME clock drives the elapsed readout, so the number on screen and the
+      // number the long-wait notice fires on can never disagree. Set after the
+      // watching.set above because that one has to happen before dzEnsureVisible.
+      watching.get(materialId).startedAt = startedAt;
+      startDzClock();
       let lastAttempt = 0;
       let announced = false;
       let timer = null;
@@ -1389,6 +1494,32 @@
         try {
           const res = await authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/status');
           const j = await res.json().catch(() => ({}));
+          // Server-side telemetry beats the client's own clock when it is there:
+          // elapsedMs is measured in the process actually running the carve, so it
+          // is immune to a wrong browser clock and to a createdAt that predates the
+          // job by however long the upload took. Absent (a restarted process, a
+          // material carving on another instance) -> the material-dated clock above
+          // stands, which is the behaviour before this line existed.
+          //
+          // AUDIT: two honest inaccuracies live here, both erring toward a LARGER
+          // number, which is the safe direction for a "still working" message.
+          // (1) Without elapsedMs the clock counts from the material row's
+          // creation, so upload and OCR time are billed to the carve -- a scanned
+          // PDF can read a minute or two high. (2) elapsedMs itself spans the whole
+          // JOB, not the current attempt, so a carve on pass 2 can pass the usual
+          // five minutes while its current attempt is a minute in and on schedule.
+          // The "attempt N of 3" clause is what explains that to the professor; if
+          // per-attempt elapsed is ever wanted, it has to be reset in
+          // runDecomposeJob's loop (server.js), not papered over here.
+          const w = watching.get(materialId);
+          if (w && typeof j.elapsedMs === 'number' && j.elapsedMs >= 0) {
+            w.startedAt = Date.now() - j.elapsedMs;
+          }
+          if (w && typeof j.attempt === 'number') {
+            w.attempt = j.attempt;
+            if (typeof j.maxAttempts === 'number') w.maxAttempts = j.maxAttempts;
+            renderDzElapsed();
+          }
           if (typeof j.attempt === 'number') {
             // A pinned notice WINS. Without this guard a second material's new pass
             // clears the pin, the announcing watch re-pins on its next tick, and the
@@ -1419,7 +1550,15 @@
             return;
           }
         } catch (e) { /* transient — keep polling */ }
-        if (Date.now() - startedAt >= cfg.slowAfterMs) {
+        // ONE clock, read live. The elapsed readout and this notice must not be
+        // able to disagree -- a box reading "3:10 elapsed" beside "this is taking
+        // longer than usual" is the kind of small incoherence that makes a
+        // professor distrust the whole indicator. The live entry is what the server
+        // may have corrected (see the elapsedMs absorb above); the const is the
+        // material-dated fallback for the moment the entry is already gone.
+        const liveW = watching.get(materialId);
+        const clockFrom = liveW ? liveW.startedAt : startedAt;
+        if (Date.now() - clockFrom >= cfg.slowAfterMs) {
           // Re-pin, not just pin once: a later 'pass N' startDz above restarts the
           // rotation, which would silently bury the notice.
           if (!announced || !dzPinned) dzHold(dzLabel(materialId) + DZ_LONG_WAIT_MSG);
