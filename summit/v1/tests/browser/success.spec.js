@@ -99,6 +99,8 @@ test('success page transitions to ready when credit_balance > 0', async ({ page 
 // =====================================================
 // Test 3: bypass user → ready state with ∞ display
 // =====================================================
+// The ∞ assertion alone is what let the sentence bug below survive: it reads
+// the <strong> and never the sentence the <strong> sits inside.
 
 test('success page shows infinity for bypass user', async ({ page }) => {
   await page.route('**/api/me/credits', async (route) => {
@@ -114,6 +116,96 @@ test('success page shows infinity for bypass user', async ({ page }) => {
 
   await expect(page.locator('#state-ready')).toBeVisible({ timeout: 5000 });
   await expect(page.locator('#ready-balance')).toContainText('∞');
+});
+
+// =====================================================
+// Test 3b: BYPASS → the whole sentence, not just the number
+// =====================================================
+// Same defect class as test 6, one branch over. The ready state's sentence is
+// built from two nodes — #ready-balance and #ready-balance-tail — and the tail
+// carries the credit-pack wording as its markup default. The subscriber branch
+// rewrites BOTH; the bypass branch rewrote only the first, so an account on
+// grant_bypass read "∞ (bypass) credits in your account." — a bypass grant is
+// not credits, and the account holds zero of them.
+//
+// This is the assertion test 3 was missing: it reads the SENTENCE. A bypass
+// account is Taylor's, Scott's, a Reynolds-forwarded prof's or a pilot
+// participant's, so this is the wording those accounts see.
+//
+// COUNTER-EXAMPLE: deleting the $readyBalanceTail assignment from the isBypass
+// branch in success.html restores "∞ (bypass) credits in your account." and
+// turns this red.
+
+test('success page never tells a BYPASS account it has "credits"', async ({ page }) => {
+  await page.route('**/api/me/credits', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        creditBalance: 0,      // LOAD-BEARING: a bypass grant adds no credits
+        isBypass: true,
+        subscription: null,    // and carries no subscription either
+      }),
+    });
+  });
+
+  await seedSession(page);
+  await page.goto('/onboarding/success.html');
+
+  await expect(page.locator('#state-ready')).toBeVisible({ timeout: 5000 });
+
+  // The whole sentence, not just the strong — the bug lives in the TAIL.
+  const subtitle = page.locator('#state-ready .subtitle');
+  await expect(subtitle).not.toContainText('credits');
+  // Pinned to the BYPASS tail specifically, not a substring the subscriber tail
+  // also satisfies. A loose assertion here would prove only "some branch wrote
+  // a tail" and would stay green if the bypass branch fell through to the
+  // subscriber wording.
+  await expect(subtitle).toContainText('unlimited access is active on your account.');
+
+  const cta = page.locator('#state-ready .cta');
+  await expect(cta).toBeVisible();
+});
+
+// =====================================================
+// Test 3c: BYPASS OUTRANKS A CREDIT BALANCE
+// =====================================================
+// The fix replaced the ternary `isBypass ? '∞ (bypass)' : creditBalance` with
+// an `else if (isBypass)` placed BEFORE the credit branch. That reordering is
+// what preserves the old precedence, and success.html carries an AUDIT comment
+// asserting it — but every other bypass case in this file uses creditBalance 0,
+// so nothing actually held the ordering down.
+//
+// Why it matters: an account that bought credits and was LATER comped would,
+// if the branches were reordered, be told "3 credits in your account." while
+// actually holding unlimited access — understating what it can do.
+//
+// COUNTER-EXAMPLE: moving the `else if (credits.isBypass)` branch BELOW the
+// credit branch in success.html turns this red while leaving tests 3 and 3b
+// green.
+
+test('success page lets BYPASS win over a non-zero credit balance', async ({ page }) => {
+  await page.route('**/api/me/credits', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        creditBalance: 3,     // LOAD-BEARING: non-zero, and must NOT be shown
+        isBypass: true,
+        subscription: null,
+      }),
+    });
+  });
+
+  await seedSession(page);
+  await page.goto('/onboarding/success.html');
+
+  await expect(page.locator('#state-ready')).toBeVisible({ timeout: 5000 });
+
+  const subtitle = page.locator('#state-ready .subtitle');
+  await expect(subtitle).toContainText('∞');
+  await expect(subtitle).not.toContainText('credits');
+  await expect(subtitle).not.toContainText('3');
 });
 
 // =====================================================

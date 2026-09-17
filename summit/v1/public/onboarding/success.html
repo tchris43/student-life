@@ -158,10 +158,19 @@
       <div class="success-hero">
         <div class="icon ready">✓</div>
         <!-- Title and the sentence's TAIL are both driven from the poll, because
-             a subscription and a credit pack are different purchases and the
-             credit wording is a lie about the first. The subscriber branch used
-             to set #ready-balance to "Full access" and leave the tail alone,
-             which rendered "Full access credits in your account." -->
+             a subscription, a bypass grant and a credit pack are three different
+             things and the credit wording is a lie about the first two.
+
+             This bit EVERY branch in turn. The subscriber branch set
+             #ready-balance to "Full access" and left the tail alone, rendering
+             "Full access credits in your account."; the bypass branch then did
+             the same thing and rendered "∞ (bypass) credits in your account."
+             to an account holding zero credits.
+
+             AUDIT: the tail's text here is a DEFAULT THAT NO BRANCH RELIES ON —
+             all three write it explicitly. Keep it that way. A branch that stays
+             silent about the tail inherits whichever wording this markup happens
+             to carry, and the markup can only carry one of the three. -->
         <h1 id="ready-title">Purchase complete</h1>
         <p class="subtitle"><strong id="ready-balance">…</strong><span id="ready-balance-tail"> credits in your account.</span></p>
       </div>
@@ -268,11 +277,28 @@
               $readyTitle.textContent = 'You are subscribed';
               $readyBalance.textContent = 'Full access';
               $readyBalanceTail.textContent = ' is active on your account.';
+            } else if (credits.isBypass) {
+              // A bypass grant is not a credit pack and not a subscription, so
+              // BOTH sets of wording are false about it. The tail is rewritten
+              // here for the same reason the subscriber branch rewrites it:
+              // leaving the markup default rendered "∞ (bypass) credits in
+              // your account." to an account holding zero credits.
+              //
+              // AUDIT: bypass is checked BEFORE the credit branch, preserving
+              // the original ternary's precedence — an account that is both on
+              // bypass and carrying a balance still reads as unlimited, which
+              // is what its access actually is.
+              $readyTitle.textContent = 'Full access';
+              $readyBalance.textContent = '∞ (bypass)';
+              $readyBalanceTail.textContent = ' — unlimited access is active on your account.';
             } else {
               $readyTitle.textContent = 'Credits ready';
-              $readyBalance.textContent = credits.isBypass
-                ? '∞ (bypass)'
-                : credits.creditBalance;
+              $readyBalance.textContent = credits.creditBalance;
+              // Set EXPLICITLY rather than relying on the markup default. The
+              // default is what made the two bugs above possible: a branch that
+              // says nothing about the tail inherits whichever wording the HTML
+              // happens to carry, and the HTML can only carry one.
+              $readyBalanceTail.textContent = ' credits in your account.';
             }
             showState('ready');
             return;
