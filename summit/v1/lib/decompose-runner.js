@@ -454,16 +454,6 @@ function createRunDiag({
       flush(extra);
       return snapshot();
     },
-    // MAKES A REUSED CARVE VISIBLE (migration 103). A cache hit produces a finished
-    // carve with NO model call, and therefore no token_usage row — which is precisely
-    // the signature migration 101's prose assigns to "the call never completed". Two
-    // opposite situations with the same fingerprint is the ambiguity that whole column
-    // exists to remove, so a reused carve says so on its own row. Rides the terminal
-    // 'ready' write like every other diag field; nothing routes on it.
-    cacheHit(sourceHash) {
-      state.cache_hit = true;
-      state.cache_source_hash = sourceHash || null;
-    },
     // ANSWERS QUESTION 1. Recorded whether or not the failure is about to be shown.
     attemptFailed(reason) {
       state.last_attempt_reason = reason || null;
@@ -753,22 +743,31 @@ const STATUS_WRITE_SKIP = new Set([
 // -----------------------------------------------------------------------------
 // sourceHashOf — THE one definition of "these are the same bytes".
 // -----------------------------------------------------------------------------
-// Two different questions read this digest and they must never disagree:
+// Two different questions read this digest, in two different files, and they must never
+// disagree:
 //
-//   1. #273 — "is this DIFFERENT material, so the attempt budget resets?"
-//   2. migration 103 — "have we ALREADY carved this, so skip the model call?"
+//   1. #273, right here — "is this DIFFERENT material, so the attempt budget resets?"
+//   2. migration 103, in server.js's runDecomposeJob — "have we ALREADY carved this
+//      professor's upload, so skip the model call?"
 //
-// They would otherwise be two `crypto.createHash('sha256')` expressions in two places,
-// and the day one of them started trimming or normalising first, a project would get a
-// fresh attempt budget for material the cache considered identical (or worse, the
-// reverse). One function so that drift is impossible rather than unlikely.
+// ⚠ THE CACHE IS ON THE PROBE CARVE ONLY, NOT ON THIS FILE'S PROJECT CARVE. Taylor ruled
+// 2026-09-16, and the reason is about the INPUTS rather than the mechanism: a probe carve
+// depends on the uploaded material and nothing else, so the material alone is a complete
+// key. A project carve also varies with the project's scope description and the learner's
+// gap map, none of which is in this digest — so a cache keyed on it here would serve one
+// project's carve to a differently-scoped project. This function is shared; the reuse
+// decision is not.
+//
+// They would otherwise be two `crypto.createHash('sha256')` expressions in two files, and
+// the day one of them started trimming or normalising first, a project would get a fresh
+// attempt budget for material the cache considered identical (or worse, the reverse). One
+// function so that drift is impossible rather than unlikely.
 //
 // ⚠ HASHES THE EXTRACTED TEXT, NOT THE UPLOADED FILE. That is the correct boundary in
 // both directions: two different PDFs that extract to the same text SHOULD share a
 // carve, and the same PDF extracted differently after an extractor change must NOT.
-// The text is taken exactly as db.getProjectSourceText assembles it — filename headers
-// included, no trimming, no case folding — because that string is what planChunks
-// splits and what the model is handed.
+// The text is taken exactly as the caller assembled it — filename headers included, no
+// trimming, no case folding — because that string is what the model is handed.
 function sourceHashOf(sourceText) {
   if (typeof sourceText !== 'string' || sourceText.length === 0) return null;
   return crypto.createHash('sha256').update(sourceText).digest('hex');
@@ -910,79 +909,6 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console, dia
       return { ran: false, reason: 'no_source' };
     }
 
-    // ---- Already carved THESE BYTES, for THIS owner? (migration 103) ----------
-    // The carve is ~$0.30–$1.00 and ~255 seconds. Re-uploading a byte-identical file
-    // today pays all of it again: the scheduled path CLEARS the stored carve whenever
-    // the source "changes", and "changed" is decided by the upload event rather than by
-    // the bytes. So the already-carved check above cannot see this case — by the time
-    // we get here the previous answer has been deleted from the project.
-    //
-    // PLACED BEFORE THE ATTEMPT INCREMENT ON PURPOSE. Everything above that write is a
-    // cheap precondition that must not cost the project an attempt, and serving a
-    // stored answer is cheaper than all of it. It is also placed before the prompt load:
-    // a reused carve needs no prompt, so a project whose material is already carved is
-    // not held hostage to a prompt file being present.
-    //
-    // ⚠ THE OWNER IS PART OF THE KEY, NOT A FILTER. Serving one professor a carve of
-    // another professor's upload would be silent and undetectable downstream — far
-    // worse than no cache at all. db.getDecomposeCacheEntry takes userId and sourceHash
-    // together and cannot be called with only the hash.
-    //
-    // Fail-soft in every direction: no helper on the db double, no table, a read error,
-    // a malformed row — all of them fall through to a normal carve, which is exactly
-    // today's behavior.
-    const sourceHash = sourceHashOf(sourceText);
-    if (sourceHash && typeof deps.db.getDecomposeCacheEntry === 'function') {
-      d.phase('cache');
-      let cached = null;
-      try {
-        cached = await deps.db.getDecomposeCacheEntry(userId, sourceHash);
-      } catch (e) {
-        // getDecomposeCacheEntry does not throw by contract (db.js); this is the guard
-        // for a future one that does. A cache read must never fail a carve.
-        logger.error(`[decompose-runner] cache read threw project=${projectId}:`, e && e.message);
-        cached = null;
-      }
-      if (cached) {
-        try {
-          await deps.db.setProjectDecomposeOutput(projectId, {
-            prose: cached.prose,
-            decomposition: cached.decomposition,
-            links: Array.isArray(cached.links) ? cached.links : [],
-          });
-        } catch (e) {
-          // The reuse failed to land. Treated as the same 'store_failed' a computed
-          // carve reports, NOT as a cache miss that falls through to the model: the
-          // write that just failed is the same write a fresh carve would end with, so
-          // spending $1 to retry it would fail identically at four times the cost.
-          logger.error(`[decompose-runner] cache-hit store failed project=${projectId}:`, e && e.message);
-          return { ran: false, reason: 'store_failed' };
-        }
-        // MAKE IT VISIBLE — no model call means no token_usage row, and a carve that
-        // looks free is a carve that quietly corrupts cost analysis. Both records are
-        // fire-and-forget: the learner already has their carve.
-        d.cacheHit(sourceHash);
-        if (typeof deps.db.recordDecomposeCacheHit === 'function') {
-          try {
-            await deps.db.recordDecomposeCacheHit(cached.id, cached.hitCount);
-          } catch (e) {
-            logger.error(`[decompose-runner] cache hit-count write failed project=${projectId}:`, e && e.message);
-          }
-        }
-        logger.log(
-          `[decompose-runner] REUSED a stored carve project=${projectId} `
-          + `units=${cached.decomposition.length} hash=${sourceHash.slice(0, 12)} `
-          + `— no model call, no attempt spent (migration 103)`,
-        );
-        return {
-          ran: true,
-          cached: true,
-          units: cached.decomposition.length,
-          chunks: 0,        // nothing was chunked; a computed carve reports >= 1
-        };
-      }
-    }
-
     const basePrompt = loadDesignPrompt('agent_master_decomposer.md');
     // AUDIT: the PUBLISHED prompt, never a dev draft. A draft is resolved from the
     //        caller's browser cookie in server.js and there is no browser here. This
@@ -1113,34 +1039,6 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console, dia
     } catch (e) {
       logger.error(`[decompose-runner] store failed project=${projectId}:`, e.message);
       return { ran: false, reason: 'store_failed' };
-    }
-
-    // ---- Remember it, so the next identical upload is free (migration 103) ----
-    // AFTER the project store, never before: the cache must only ever hold carves that
-    // actually landed. Storing first would let a failed project write leave a cached
-    // answer for a carve nobody ever saw.
-    //
-    // Fail-soft and not awaited for correctness — the carve is already complete and
-    // stored by this point, and a cache-write failure must cost the next upload money,
-    // never cost this learner their carve. It IS awaited so the unit tests can observe
-    // it without a timing race.
-    if (sourceHash && typeof deps.db.putDecomposeCacheEntry === 'function') {
-      try {
-        await deps.db.putDecomposeCacheEntry(userId, sourceHash, {
-          prose: finalProse,
-          decomposition: triagedUnits,
-          links: Array.isArray(finalLinks) ? finalLinks : [],
-          // AUDIT: the handle for a future bulk invalidation. The cache key is the
-          // source hash ALONE, so a Decomposer PROMPT edit does not invalidate anything
-          // — a project whose material is already carved keeps serving the old prompt's
-          // carve until someone clears the row. Deliberate (a prompt-coupled key drops
-          // the whole cache on every edit), and this column is what makes the clear
-          // targetable when it is wanted.
-          carvedBy: 'decompose-runner',
-        });
-      } catch (e) {
-        logger.error(`[decompose-runner] cache write threw project=${projectId}:`, e && e.message);
-      }
     }
 
     logger.log(
@@ -1632,7 +1530,7 @@ function scheduleProjectDecompose({ projectId, userId, deps, logger = console, d
       // moved by an error nobody sees — so an empty read grants nothing. A project with
       // genuinely no source has nothing to carve anyway.
       if (budgetSourceText) {
-        // ONE definition of "the same bytes", shared with the carve cache — see
+        // ONE definition of "the same bytes", shared with the probe carve's cache — see
         // sourceHashOf. Inlined here before migration 103; a second spelling of the
         // digest is how the budget reset and the cache would silently disagree.
         const budgetSourceHash = sourceHashOf(budgetSourceText);
@@ -1712,9 +1610,10 @@ module.exports = {
   // NOT become the way anything in production runs a turn.
   runOneTurn,
   extractToolInput,      // exported for unit tests
-  // Migration 103 / #273 — the ONE definition of "the same source bytes", shared by the
-  // attempt-budget reset and the carve cache. Exported so a test can pin that they
-  // agree, and so a future caller hashes through this rather than spelling it again.
+  // Migration 103 / #273 — the ONE definition of "the same source bytes", shared by this
+  // file's attempt-budget reset and, in server.js, the PROBE carve's cache. Exported so a
+  // test can pin that they agree, and so a future caller hashes through this rather than
+  // spelling the digest again. It does NOT mean this file's carve is cached; it is not.
   sourceHashOf,
   // THE ONE IDLE WINDOW (2026-09-15). Exported so lib/probe-carve.js reads this exact
   // resolved number instead of parsing DECOMPOSE_IDLE_TIMEOUT_MS a second time. Two
