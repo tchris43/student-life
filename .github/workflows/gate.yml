@@ -1,0 +1,112 @@
+# Summit deploy gate, run on GitHub's machine instead of only on Taylor's.
+#
+# WHY THIS EXISTS (2026-09-16)
+#   .githooks/pre-push already runs `npm test` before every push, and per
+#   CLAUDE.md that hook is never bypassed. But a hook is a property of ONE
+#   CLONE: it only exists where `git config core.hooksPath .githooks` was run.
+#   Scott pushes prompt edits from his own machine, and a fresh worktree or a
+#   re-clone starts with no hook at all. In both cases a red suite reaches
+#   `main` — which Render auto-deploys — with nothing having run.
+#   This workflow is the copy of the gate that no local setup can skip.
+#
+# IT MIRRORS THE HOOK EXACTLY — `npm test`, nothing more.
+#   `npm run lint` and `npm run typecheck` exist and are deliberately NOT here.
+#   Adding them would make CI stricter than the hook, so a push that passed
+#   locally could still go red remotely, and there would be two different
+#   answers to "is this branch shippable". If they should gate, they should
+#   gate in tests/run-gate.js, where both callers pick them up at once.
+#
+# NO SECRETS, ON PURPOSE.
+#   tests/run-gate.js boots the server with TEST_MOCK_ANTHROPIC=1 and blanks
+#   SUPABASE_URL / SUPABASE_SERVICE_KEY itself, so the whole gate runs against
+#   mocks. Nothing here needs an API key, and nothing here should ever be given
+#   one: a CI run that can reach the real Anthropic API or the production
+#   database is a CI run that can spend money and mutate learner data.
+#
+# NODE_ENV IS LEFT UNSET, AND THAT IS LOAD-BEARING.
+#   server.js:assertNoBackdoorsInProduction() refuses to boot when
+#   TEST_MOCK_ANTHROPIC=1 and (NODE_ENV=production || RENDER=true). The gate
+#   sets that flag on every run, so setting NODE_ENV=production here would kill
+#   the server at startup and read as "the gate is broken".
+
+name: deploy gate
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+# A second push to the same branch makes the first run's answer worthless.
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    defaults:
+      run:
+        working-directory: summit/v1
+
+    steps:
+      - uses: actions/checkout@v4
+
+      # Node 24 to match the dev machine. tests/run-unit.js exists because
+      # `node --test <dir>` does not walk directories reliably on 24 — pinning
+      # the major keeps that workaround matched to the runtime it was written for.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: summit/v1/package-lock.json
+
+      - run: npm ci
+
+      # Keyed on the resolved Playwright version, not the caret range: a patch
+      # bump ships new browser builds, and a stale cache here surfaces as specs
+      # failing for reasons that have nothing to do with the diff.
+      - name: Resolve Playwright version
+        id: pw
+        run: echo "version=$(node -p "require('@playwright/test/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        id: pw-cache
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+
+      # Chromium only — playwright.config.js runs no other project. --with-deps
+      # still runs on a cache hit because the cache holds the browser build, not
+      # the apt libraries it links against.
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the gate
+        env:
+          # The browser tier normally decides for itself whether to run, by
+          # diffing against @{upstream}. A CI checkout is a detached HEAD with
+          # no upstream, so that check returns "unknown" and the tier fails
+          # open — it would run here by accident rather than by decision.
+          # Pin it on: this is the one place the slow tier is not paid for out
+          # of someone's push latency, so there is no reason to ever skip it.
+          GATE_BROWSER: '1'
+          # Four cores on a hosted runner, and the tier's flakiness is load-
+          # induced (see the PW_WORKERS note in tests/run-gate.js). Two matches
+          # what the local gate pins.
+          PW_WORKERS: '2'
+        run: npm test
+
+      # Playwright writes a trace/screenshot per failure. Without this they die
+      # with the runner and a CI-only failure has to be reproduced blind.
+      - name: Upload Playwright artifacts
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            summit/v1/playwright-report/
+            summit/v1/test-results/
+          retention-days: 7
+          if-no-files-found: ignore
