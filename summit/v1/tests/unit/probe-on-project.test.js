@@ -287,7 +287,18 @@ test('POST /probe: learner project → 202, mints with project_id, links opt-in,
   db.setProbePayload = async () => {};
   const published = deferred();
   let publishedId = null;
-  db.publishProbeMaterial = async (mid) => { publishedId = mid; published.resolve(); };
+  // SCOPED TO THIS TEST'S OWN MATERIAL, and that is load-bearing rather than tidy.
+  // runDecomposeJob is fired UNAWAITED, so a previous test's background job can still be
+  // in flight when this one installs its spy — and it then resolves this test's deferred
+  // with that job's material id ('m-retry'). The bleed has always been possible; adding
+  // an await inside runDecomposeJob (the probe carve cache, 2026-09-16) shifted the
+  // interleaving enough to make it land here every run. Filtering to 'm-new' IS the
+  // assertion this test means: THIS material gets published.
+  db.publishProbeMaterial = async (mid) => {
+    if (mid !== 'm-new') return;
+    publishedId = mid;
+    published.resolve();
+  };
 
   const res = await post('/api/projects/p1/probe', { headers: AUTH });
   assert.equal(res.status, 202);
@@ -317,7 +328,10 @@ test('POST /probe: professor template → 202, decomposes but does NOT auto-publ
   const readied = deferred();
   db.setProbePayload = async () => { readied.resolve(); };
   let publishCalled = false;
-  db.publishProbeMaterial = async () => { publishCalled = true; };
+  // Same scoping as the learner-project test above, for the same reason: an earlier
+  // unawaited job publishing a DIFFERENT material must not make this test believe the
+  // template auto-published. The claim here is specifically about 'm-tpl'.
+  db.publishProbeMaterial = async (mid) => { if (mid === 'm-tpl') publishCalled = true; };
 
   const res = await post('/api/projects/p2/probe', { headers: AUTH });
   assert.equal(res.status, 202);

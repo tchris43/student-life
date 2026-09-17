@@ -367,17 +367,30 @@ test('the PROJECT carve is not cached, even with the helpers in reach', async ()
       putProbeCarveCacheEntry: (...a) => cache.putProbeCarveCacheEntry(...a),
       recordProbeCarveCacheHit: (...a) => cache.recordProbeCarveCacheHit(...a),
     },
-    async callModelWithTool() {
-      modelCalls.push(1);
+    // RECORD THE TOOL NAME, not just "a call happened". The runner makes more than one
+    // model call per decompose — the carve, then leaf-triage — and triage sits behind a
+    // flag, so a bare count is 2 in an env with no .env and 4 with one. That is how this
+    // test passed in a worktree (no .env) and failed in the main checkout (real .env).
+    // Counting carves specifically is the claim being made anyway.
+    async callModelWithTool(_sys, _msgs, tool) {
+      modelCalls.push(tool && tool.name);
       return { stop_reason: 'tool_use', content: [{ type: 'tool_use', name: 'decompose_source', input: GOOD }] };
     },
   });
 
-  const r1 = await runProjectDecompose({ projectId: 'p1', userId: 'prof-a', deps: makeDeps(), logger: silent });
+  // A PROJECT ID UNIQUE TO THIS FILE, and that is load-bearing rather than tidy.
+  // decompose-runner keeps a module-level `_inFlight` Set keyed by projectId, and
+  // node --test runs every unit file in ONE process — five other files already use
+  // 'p1'. With a shared id the second call here returns `already_in_flight`, the model
+  // is never called twice, and this test fails for a reason that has nothing to do with
+  // caching. It passed alone and failed in the full run, which is exactly that shape.
+  const PROJECT = 'p1-probe-carve-cache-isolation';
+  const r1 = await runProjectDecompose({ projectId: PROJECT, userId: 'prof-a', deps: makeDeps(), logger: silent });
   assert.equal(r1.ran, true);
-  const r2 = await runProjectDecompose({ projectId: 'p1', userId: 'prof-a', deps: makeDeps(), logger: silent });
+  const r2 = await runProjectDecompose({ projectId: PROJECT, userId: 'prof-a', deps: makeDeps(), logger: silent });
 
-  assert.equal(modelCalls.length, 2, 'the project carve pays every time — by design');
+  const carves = modelCalls.filter((n) => n === 'decompose_source').length;
+  assert.equal(carves, 2, 'the project carve pays every time — by design');
   assert.equal(r2.cached, undefined, 'and never reports a reuse');
   assert.equal(cache.calls.get.length, 0, 'it must not even consult the cache');
   assert.equal(cache.rows.size, 0, 'and must not populate it');
