@@ -707,6 +707,19 @@ const ACCOUNT_USER_SCOPED_DELETES = [
   // If local revenue reporting is ever wanted, the fix is to write a grant-style
   // row at subscription time — not to retain this one.
   ['subscriptions', 'user_id'],
+  // DELETED, not retained (migration 103). The probe carve cache is DERIVED USER
+  // CONTENT: a decomposition generated from the material this person uploaded. It reads
+  // like infrastructure because of the word "cache", and that is exactly the trap — the
+  // two deletes above take the ORIGINAL upload with it (`projects` cascades
+  // probe_materials, and standalone materials are deleted by owner), so leaving this
+  // behind would keep a machine-written rendering of a deleted person's material, keyed
+  // to their user id, forever.
+  //
+  // It has no FK to auth.users on purpose (migration 103), so no cascade would ever
+  // reach it and nothing but this row would notice. Deleting costs only money: the
+  // next upload of the same material by a different account pays for its own carve,
+  // which is already the behavior across users.
+  ['probe_carve_cache', 'user_id'],
   ['profiles', 'user_id'],              // consent flags, cohort, balance — last
 ];
 
@@ -3188,6 +3201,133 @@ async function getProjectDecomposeStatus(projectId) {
     // the row after a failure.
     diag: data.decompose_diag || null,
   };
+}
+
+// ----- probe carve CACHE (migration 103) -----
+//
+// Reuse of a probe carve we already paid for. A carve is ~$1 and ~255 seconds on Opus 5,
+// and re-uploading the same material buys nothing. These three helpers are the whole
+// storage surface; the decision of WHEN to consult them lives in server.js's
+// runDecomposeJob, which is the only caller.
+//
+// ⚠ THIS IS THE PROBE PATH ONLY. The PROJECT carve (lib/decompose-runner.js) is
+// deliberately not cached — it varies with the project's scope description and the
+// learner's gap map, neither of which is in this key. See migration 103.
+//
+// ⚠ ALL THREE ARE FAIL-SOFT AND NEVER THROW. Different discipline from the decompose
+// reads above (#187), and deliberately so. Those reads gate a learner's session, so
+// "couldn't read" must be distinguishable from "absent". The cache gates nothing: a
+// read that fails, a table that does not exist yet, a database that is not configured
+// — all of them mean MISS, and a miss is just today's behavior. The failure direction
+// is "pay for the carve again", never "serve the wrong carve" and never "fail the
+// carve". This is also what lets the migration deploy in either order.
+
+// getProbeCarveCacheEntry — have WE (this user) carved this exact material before?
+//
+// ⚠ BOTH halves of the key are passed to the query, always. user_id is part of the
+// identity, not a filter layered on afterwards, because the expensive bug here is
+// serving one professor the carve of another professor's upload — silently, with
+// nothing downstream able to tell, and with the second professor's students then
+// probed on it. A missing userId returns null rather than broadening the search.
+async function getProbeCarveCacheEntry(userId, sourceHash) {
+  const client = getClient();
+  if (!client || !userId || !sourceHash) return null;
+  try {
+    const { data, error } = await client
+      .from('probe_carve_cache')
+      .select('id, payload, carved_by, hit_count')
+      .eq('user_id', userId)
+      .eq('source_hash', sourceHash)
+      .maybeSingle();
+    if (error) {
+      // 42P01 = table absent (migration 103 not applied). Logged at the same level as
+      // any other read failure because both mean the same thing here: no reuse today.
+      console.error(`[db] getProbeCarveCacheEntry read failed user=${userId}:`, error.message);
+      return null;
+    }
+    if (!data) return null;
+    // A row that cannot satisfy setProbePayload's contract is treated as ABSENT rather
+    // than served. Serving it would turn a cache hit into a failed persist, i.e. a dead
+    // material caused by the optimization. The payload must be a non-array object — the
+    // validated carve shape — and nothing else.
+    if (!data.payload || typeof data.payload !== 'object' || Array.isArray(data.payload)) return null;
+    return {
+      id: data.id,
+      payload: data.payload,
+      carvedBy: data.carved_by || null,
+      hitCount: data.hit_count || 0,
+    };
+  } catch (e) {
+    console.error(`[db] getProbeCarveCacheEntry threw user=${userId}:`, e && e.message);
+    return null;
+  }
+}
+
+// putProbeCarveCacheEntry — remember a carve we just paid for.
+//
+// Upsert on (user_id, source_hash): a second successful carve of the same material (two
+// uploads racing, or a row written before a schema change) REPLACES the stored carve
+// rather than erroring. Returns { stored: bool } and never throws — a cache write that
+// fails must not turn a successful, already-persisted carve into a failure.
+async function putProbeCarveCacheEntry(userId, sourceHash, { payload, carvedBy } = {}) {
+  const client = getClient();
+  if (!client || !userId || !sourceHash) return { stored: false };
+  // Never store a carve that could not be served back. Same guard as the read, applied
+  // at the other end, so a malformed row cannot enter the table in the first place.
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { stored: false };
+  try {
+    const { error } = await client
+      .from('probe_carve_cache')
+      .upsert({
+        user_id: userId,
+        source_hash: sourceHash,
+        payload,
+        carved_by: carvedBy || null,
+        // An upsert REPLACES the row, so the reuse counters must be restated or they
+        // would silently keep a previous row's totals against a different carve.
+        hit_count: 0,
+        last_hit_at: null,
+      }, { onConflict: 'user_id,source_hash' });
+    if (error) {
+      console.error(`[db] putProbeCarveCacheEntry failed user=${userId}:`, error.message);
+      return { stored: false };
+    }
+    return { stored: true };
+  } catch (e) {
+    console.error(`[db] putProbeCarveCacheEntry threw user=${userId}:`, e && e.message);
+    return { stored: false };
+  }
+}
+
+// recordProbeCarveCacheHit — make the reuse VISIBLE.
+//
+// A reused carve writes no token_usage row, because no model call happens. Without
+// this, cost analysis sees a carve that cost nothing and concludes carves got cheaper.
+// Fire-and-forget: the hit has already been served by the time this runs, and a failed
+// counter update must not undo it.
+//
+// AUDIT: read-then-write, not an atomic increment — supabase-js has no raw-expression
+// update, and the alternative is an RPC for a metering counter. Two uploads reusing the
+// same row in the same instant can therefore lose one increment. hit_count is a
+// cost-analysis signal, not an accounting number; a rare undercount is acceptable and
+// an RPC for it is not worth the surface.
+async function recordProbeCarveCacheHit(entryId, previousHitCount = 0) {
+  const client = getClient();
+  if (!client || !entryId) return { recorded: false };
+  try {
+    const { error } = await client
+      .from('probe_carve_cache')
+      .update({ hit_count: (previousHitCount || 0) + 1, last_hit_at: new Date().toISOString() })
+      .eq('id', entryId);
+    if (error) {
+      console.error(`[db] recordProbeCarveCacheHit failed entry=${entryId}:`, error.message);
+      return { recorded: false };
+    }
+    return { recorded: true };
+  } catch (e) {
+    console.error(`[db] recordProbeCarveCacheHit threw entry=${entryId}:`, e && e.message);
+    return { recorded: false };
+  }
 }
 
 // ----- map-reduce decompose progress (migration 062) -----
@@ -8063,6 +8203,9 @@ module.exports = {
   setProjectDecomposeOutput,
   setProjectDecomposeStatus,   // migration 075 / #263
   getProjectDecomposeStatus,   // migration 075 / #263
+  getProbeCarveCacheEntry,     // migration 103 — probe carve reuse
+  putProbeCarveCacheEntry,     // migration 103
+  recordProbeCarveCacheHit,    // migration 103
   getDecomposeProgress,
   setDecomposeChunk,
   clearDecomposeProgress,

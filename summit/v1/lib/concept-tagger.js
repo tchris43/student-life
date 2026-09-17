@@ -263,6 +263,20 @@ function applyTags(payload, tagsByPrinciple) {
   return tagged;
 }
 
+// hasConceptTags — does this payload already carry tags?
+//
+// WHY IT EXISTS (migration 103). The probe carve cache stores the payload as persisted,
+// tags included, and a cache hit therefore skips tagAndApply — it would only pay for a
+// second opinion on tags the row already has. But tagAndApply SWALLOWS its failures and
+// returns 0, so a first carve whose tagging call fell over is stored untagged; skipping
+// unconditionally would make that one-time degradation permanent for that material, on
+// every future upload of it. The caller asks this first and re-runs tagging when the
+// answer is no.
+function hasConceptTags(payload) {
+  return readPrincipleHierarchy(payload)
+    .some((p) => Array.isArray(p.concepts) && p.concepts.length > 0);
+}
+
 // The whole step, as the carve path calls it. NEVER THROWS — see the header.
 // Returns the number of principles tagged, for the log line.
 async function tagAndApply(payload, callModelWithTool, options = {}) {
@@ -277,5 +291,6 @@ async function tagAndApply(payload, callModelWithTool, options = {}) {
 
 module.exports = {
   tagPrinciples, applyTags, tagAndApply,
+  hasConceptTags,   // migration 103 — the probe carve cache asks before skipping a tagging run
   TAG_TOOL, SYSTEM_PROMPT, MAX_CONCEPTS_PER_PRINCIPLE, MAX_PRINCIPLES,
 };

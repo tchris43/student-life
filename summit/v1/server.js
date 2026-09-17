@@ -10733,6 +10733,12 @@ const STRANDED_DECOMPOSE_CUTOFF_MS = 20 * 60 * 1000;
 // job itself, so there's nothing to report after a restart anyway.
 const decomposeProgress = new Map();
 
+// Who wrote a probe_carve_cache row (migration 103). Checked on the way OUT as well as
+// stamped on the way in: only a Probe Decomposer payload may ever be served from that
+// table, so a future second writer with a different carve shape cannot be handed to a
+// professor by accident. A stored row whose carved_by is anything else is ignored.
+const PROBE_CARVE_CACHE_WRITER = 'probe-carve';
+
 async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {}) {
   // autoPublish: skip the explicit prof-review gate and publish on a good
   // decompose. Used by LEARNER project probes (plan §2.1, D2) — there's no
@@ -10763,8 +10769,94 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
   let payload = null;
   let lastErr = null;
   const startedAt = Date.now();
+
+  // ==== HAVE WE ALREADY CARVED THIS MATERIAL FOR THIS OWNER? (migration 103) ====
+  //
+  // A carve is ~$1 and ~255 seconds on Opus 5, and the professor watches all four
+  // minutes of it on a screen he cannot interrupt. Uploading the same material twice
+  // — after a hiccup, after a config change, after deleting the material and starting
+  // over — pays the whole cost again for an answer we already computed. Nothing about
+  // the upload is remembered across material rows, so nothing before this could see it.
+  //
+  // WHY THE KEY IS THE MATERIAL AND NOTHING ELSE. runProbeCarve's inputs are the prompt,
+  // the source text, and a `classFraming` block that no route has ever passed (see the
+  // call below). Probe config — mode, scan size, course — does not reach the carve; it
+  // shapes the Prober afterwards. So the extracted source text is a COMPLETE key here,
+  // which is exactly what it is NOT on the project carve (that one also varies with the
+  // project's scope description and the learner's gap map, and is deliberately uncached).
+  //
+  // ⚠ THREE CONDITIONS TURN THE CACHE OFF, and each one is an input the key cannot see:
+  //   1. A DEV-DRAFT prompt. ⚠ NOTHING PASSES `draftProbeDecomposer` TODAY — every route
+  //      passes `draftsOptedIn`, which reaches the LEGACY carve's prompt only, so a probe
+  //      carve currently always runs the published prompt. This clause is therefore inert
+  //      and is here for the day drafts are wired into this carve: draft and published
+  //      prompts are live AT THE SAME TIME, alternating per browser, so a draft carve
+  //      stored here would be served to a production upload of the same material and vice
+  //      versa. If that wiring lands under a different opt name, THIS CLAUSE WILL NOT FIRE
+  //      and must be updated with it.
+  //   2. A classFraming block. Inert today; the day the Intake's notes are wired in, the
+  //      carve starts depending on something this hash does not cover, and the cache must
+  //      turn itself OFF rather than serve a framing-blind carve.
+  //   3. The legacy carve being the one that will run. Only Probe Decomposer payloads go
+  //      in this table, and `carved_by` is re-checked on the way OUT, so a future second
+  //      writer with a different payload shape cannot be served here by accident.
+  //
+  // ⚠ THE OWNER IS PART OF THE KEY, NOT A FILTER. Serving one professor a carve of
+  // another professor's upload would be silent, undetectable downstream, and would put
+  // his students on a diagnostic built from material he never uploaded.
+  // db.getProbeCarveCacheEntry takes both halves together and cannot be called with only
+  // the hash.
+  //
+  // Fail-soft in every direction: no helper on the db double, no table, a read error, a
+  // malformed row — all of them fall through to a normal carve, which is today's behavior.
+  const probeCarveIsTheCarve = opts.probeDesignSession !== false && !!io.probeCarve;
+  const cacheable = probeCarveIsTheCarve
+    && !opts.draftProbeDecomposer
+    && !opts.classFraming
+    && typeof sourceMaterial === 'string'
+    && typeof io.db.getProbeCarveCacheEntry === 'function';
+  // ONE definition of "the same bytes" — the same function #273's attempt-budget reset
+  // hashes with (lib/decompose-runner.js). Two spellings of the digest is how the two
+  // questions would silently disagree about what "identical material" means.
+  const sourceHash = cacheable ? decomposeRunner.sourceHashOf(sourceMaterial) : null;
+  // Set only by the PROBE carve, and never by a cache hit: re-storing a served row would
+  // upsert its reuse counters back to zero and erase the only record that it was reused.
+  let payloadFromProbeCarve = false;
+  let servedFromCache = false;
+  if (sourceHash) {
+    let hit = null;
+    try {
+      hit = await io.db.getProbeCarveCacheEntry(ownerUserId, sourceHash);
+    } catch (e) {
+      // getProbeCarveCacheEntry does not throw by contract (db.js); this is the guard for
+      // a future one that does. A cache read must never fail a carve.
+      console.error(`[probe-v2/configure] carve cache read threw material=${materialId}:`, e && e.message);
+      hit = null;
+    }
+    if (hit && hit.carvedBy === PROBE_CARVE_CACHE_WRITER) {
+      payload = hit.payload;
+      servedFromCache = true;
+      console.log(
+        `[probe-v2/configure] REUSED a stored carve material=${materialId} `
+        + `hash=${sourceHash.slice(0, 12)} — no model call, no attempt spent (migration 103)`,
+      );
+      // MAKE IT VISIBLE — no model call means no token_usage row, and a carve that looks
+      // free is a carve that quietly corrupts cost analysis. Awaited only so a test can
+      // observe it without a timing race; a failure here is logged and ignored.
+      if (typeof io.db.recordProbeCarveCacheHit === 'function') {
+        try {
+          await io.db.recordProbeCarveCacheHit(hit.id, hit.hitCount);
+        } catch (e) {
+          console.error(`[probe-v2/configure] carve cache hit-count write failed material=${materialId}:`, e && e.message);
+        }
+      }
+    }
+  }
   try {
-    for (let attempt = 1; attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
+    // `!payload` is what makes a cache hit skip the carve ENTIRELY — no attempt, no
+    // progress row, no model call. It is a loop condition rather than a wrapping `if`
+    // so the retry body below is untouched by this.
+    for (let attempt = 1; !payload && attempt <= DECOMPOSER_MAX_ATTEMPTS; attempt += 1) {
       decomposeProgress.set(materialId, { attempt, startedAt });
       try {
         // #344 item 2: Scott's Probe Decomposer, on the shared decompose_source
@@ -10790,7 +10882,10 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
             // dead material -- caught by the fallback tests, not by code review.
             logger: console,
           });
-        if (probeAttempt.ok) { payload = probeAttempt.payload; break; }
+        // payloadFromProbeCarve gates the cache WRITE below: only a Probe Decomposer
+        // payload may ever be stored, so the legacy fallback's different shape cannot
+        // end up being served back as one.
+        if (probeAttempt.ok) { payload = probeAttempt.payload; payloadFromProbeCarve = true; break; }
         if (probeAttempt.reason !== 'disabled' && probeAttempt.reason !== 'not_a_probe') {
           console.warn(`[probe-v2/configure] probe carve declined (${probeAttempt.reason}) material=${materialId} -- falling back to the legacy carve`);
         }
@@ -10854,6 +10949,15 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
     // cannot throw (tagAndApply swallows everything). A tagging failure must never
     // cost a learner their carve — an untagged carve behaves exactly as every carve
     // did before this shipped, degrading to the material-keyed lookup.
+    //
+    // STILL RUNS ON A CACHE HIT (migration 103), deliberately, and it costs nothing.
+    // A first draft of the cache skipped it — the stored row is written after this, so it
+    // already carries whatever tags it got — and that was removed as inert complexity: the
+    // tagger reads `principle_hierarchy` (lib/concept-tagger.js readPrincipleHierarchy),
+    // which is the LEGACY carve's shape, and a Probe Decomposer payload carries
+    // `decomposition` instead. So tagPrinciples early-returns {} with NO model call on
+    // every payload this cache can hold, and skipping it would have bought nothing while
+    // making a served carve follow a different path from a fresh one.
     const taggedCount = await io.conceptTagger.tagAndApply(payload, callModelWithTool);
     if (taggedCount > 0) {
       console.log(`[probe-v2/configure] concept-tagged ${taggedCount} principles material=${materialId}`);
@@ -10862,11 +10966,13 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
     // Stop at 'ready' — the prof reviews the decomposition and publishes explicitly
     // (spec A9). A write that throws AFTER a good decompose lands as 'failed' so the
     // status poll terminates instead of stranding at 'decomposing'.
+    let persisted = false;
     try {
       await io.db.setProbePayload(materialId, ownerUserId, payload, configPatch);   // → 'ready'
       if (autoPublish) {
         await io.db.publishProbeMaterial(materialId, ownerUserId);       // 'ready' → 'published' (learner: no review gate)
       }
+      persisted = true;
     } catch (err) {
       console.error(`[probe-v2/configure] persist failed material=${materialId}:`, err && err.message);
       // PHASE.PERSIST, not REQUEST: a carve that succeeded and was then lost is a
@@ -10882,6 +10988,31 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
         meta: { materialId, carveSucceeded: true },
       });
       await io.db.markProbeMaterialFailed(materialId, ownerUserId);
+    }
+
+    // ---- Remember it, so the next upload of this material is free (migration 103) ----
+    // AFTER the persist and OUTSIDE its try, for two separate reasons:
+    //   * the cache must only ever hold carves that actually landed — storing first would
+    //     leave a cached answer for a carve the professor never received;
+    //   * a throw from inside that try is answered by markProbeMaterialFailed, so a cache
+    //     write in there could fail a material that had already persisted fine.
+    // Stores the payload as persisted, tags included, which is why a hit can skip the
+    // tagging call above.
+    if (persisted && payloadFromProbeCarve && sourceHash
+        && typeof io.db.putProbeCarveCacheEntry === 'function') {
+      try {
+        await io.db.putProbeCarveCacheEntry(ownerUserId, sourceHash, {
+          payload,
+          // AUDIT: the handle for a future bulk invalidation, and the shape guard on read.
+          // The key is the source hash ALONE, so an edit to the PUBLISHED Probe Decomposer
+          // prompt does not invalidate anything — material already carved keeps serving the
+          // old prompt's carve until someone clears the row. Deliberate (a prompt-coupled
+          // key drops the whole cache on every edit); this column makes the clear targetable.
+          carvedBy: PROBE_CARVE_CACHE_WRITER,
+        });
+      } catch (e) {
+        console.error(`[probe-v2/configure] carve cache write threw material=${materialId}:`, e && e.message);
+      }
     }
   } finally {
     decomposeProgress.delete(materialId);

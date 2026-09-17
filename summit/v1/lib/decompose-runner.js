@@ -740,6 +740,39 @@ const STATUS_WRITE_SKIP = new Set([
   'flag_off', 'already_in_flight',
 ]);
 
+// -----------------------------------------------------------------------------
+// sourceHashOf — THE one definition of "these are the same bytes".
+// -----------------------------------------------------------------------------
+// Two different questions read this digest, in two different files, and they must never
+// disagree:
+//
+//   1. #273, right here — "is this DIFFERENT material, so the attempt budget resets?"
+//   2. migration 103, in server.js's runDecomposeJob — "have we ALREADY carved this
+//      professor's upload, so skip the model call?"
+//
+// ⚠ THE CACHE IS ON THE PROBE CARVE ONLY, NOT ON THIS FILE'S PROJECT CARVE. Taylor ruled
+// 2026-09-16, and the reason is about the INPUTS rather than the mechanism: a probe carve
+// depends on the uploaded material and nothing else, so the material alone is a complete
+// key. A project carve also varies with the project's scope description and the learner's
+// gap map, none of which is in this digest — so a cache keyed on it here would serve one
+// project's carve to a differently-scoped project. This function is shared; the reuse
+// decision is not.
+//
+// They would otherwise be two `crypto.createHash('sha256')` expressions in two files, and
+// the day one of them started trimming or normalising first, a project would get a fresh
+// attempt budget for material the cache considered identical (or worse, the reverse). One
+// function so that drift is impossible rather than unlikely.
+//
+// ⚠ HASHES THE EXTRACTED TEXT, NOT THE UPLOADED FILE. That is the correct boundary in
+// both directions: two different PDFs that extract to the same text SHOULD share a
+// carve, and the same PDF extracted differently after an extractor change must NOT.
+// The text is taken exactly as the caller assembled it — filename headers included, no
+// trimming, no case folding — because that string is what the model is handed.
+function sourceHashOf(sourceText) {
+  if (typeof sourceText !== 'string' || sourceText.length === 0) return null;
+  return crypto.createHash('sha256').update(sourceText).digest('hex');
+}
+
 // writeStatus — fire-and-forget status write. Never throws, never blocks the carve.
 // Tolerates a deps.db without the method so existing test doubles keep working.
 async function writeStatus(deps, projectId, payload, logger) {
@@ -1497,7 +1530,10 @@ function scheduleProjectDecompose({ projectId, userId, deps, logger = console, d
       // moved by an error nobody sees — so an empty read grants nothing. A project with
       // genuinely no source has nothing to carve anyway.
       if (budgetSourceText) {
-        const budgetSourceHash = crypto.createHash('sha256').update(budgetSourceText).digest('hex');
+        // ONE definition of "the same bytes", shared with the probe carve's cache — see
+        // sourceHashOf. Inlined here before migration 103; a second spelling of the
+        // digest is how the budget reset and the cache would silently disagree.
+        const budgetSourceHash = sourceHashOf(budgetSourceText);
         // `project` was read at the top of this handler for the designed-project guard.
         // NULL (every project predating migration 079) compares unequal to any real hash,
         // so the first upload after deploy grants exactly one reset and the column starts
@@ -1574,6 +1610,11 @@ module.exports = {
   // NOT become the way anything in production runs a turn.
   runOneTurn,
   extractToolInput,      // exported for unit tests
+  // Migration 103 / #273 — the ONE definition of "the same source bytes", shared by this
+  // file's attempt-budget reset and, in server.js, the PROBE carve's cache. Exported so a
+  // test can pin that they agree, and so a future caller hashes through this rather than
+  // spelling the digest again. It does NOT mean this file's carve is cached; it is not.
+  sourceHashOf,
   // THE ONE IDLE WINDOW (2026-09-15). Exported so lib/probe-carve.js reads this exact
   // resolved number instead of parsing DECOMPOSE_IDLE_TIMEOUT_MS a second time. Two
   // watchdogs that can drift apart is the bug this export exists to prevent: the env
