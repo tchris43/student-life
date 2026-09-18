@@ -591,12 +591,16 @@
           <select id="pProbeMode">
             <option value="">Choose one…</option>
             <option value="gapfinder">Quick scope — a fast read on where they're solid and where they're thin</option>
-            <!-- Pre-Test HIDDEN, not removed (Taylor 2026-08-17). Nothing new can be
-                 created in that mode, but the server branch, agent_pretest.md, and the
-                 one already-published Pre-Test material all still work. Deleting the
-                 branch would break that material and put the mode:null default path —
-                 which 22 of 28 materials ride — at risk for no gain.
-                 <option value="pretest">Full practice test …</option> -->
+            <!-- Pre-Test is BEHIND A FLAG, not commented out (Taylor 2026-08-17, moved
+                 to PRE_TEST_DOOR_ENABLED on 2026-09-17). There is deliberately no
+                 pretest option element here: like Lecture Mode, it is CREATED in JS
+                 only when the server lists it, so with the flag off there is no stray
+                 option in the DOM to un-hide by accident and this select is byte-
+                 identical to what shipped.
+                 The flag gates CREATION ONLY. The server branch, agent_pretest.md and
+                 the one already-published Pre-Test material keep running whatever it
+                 says — as does the mode:null default path 22 of 28 materials ride.
+                 See lib/door-flags.js. -->
 
           </select>
         </label>
@@ -1191,6 +1195,22 @@
         if (res.status === 401) { clearHomeHeading(); setProbeState('Please sign in to see your probes.', true); return; }
         if (!res.ok) { clearHomeHeading(); setProbeState('Could not load your probes (error ' + res.status + ').', true); return; }
         const { materials, availableModes } = await res.json();
+        // Pre-Test (flag PRE_TEST_DOOR_ENABLED, 2026-09-17). Same mechanism as Lecture
+        // Mode below and for the same reason. Appended FIRST so it sits directly under
+        // Quick scope, which is the order a professor was offered them in before it was
+        // hidden. The server is the only thing that can put it in availableModes, so a
+        // page that cannot reach the server never grows this option.
+        if (Array.isArray(availableModes) && availableModes.includes('pretest')
+            && $('pProbeMode') && !$('pProbeMode').querySelector('option[value="pretest"]')) {
+          const opt = document.createElement('option');
+          opt.value = 'pretest';
+          // THE ORIGINAL STRING, recovered from cfea30a — not rewritten. main only kept
+          // an elided version in the comment ('Full practice test …'), so reconstructing
+          // it from memory would have quietly put Claude-authored copy on a Scott surface
+          // the day the flag flips. This is the wording that actually shipped.
+          opt.textContent = 'Full practice test — closer to the real thing, they show their work';
+          $('pProbeMode').appendChild(opt);
+        }
         // Lecture Mode (2026-08-17). The option is CREATED here rather than sitting
         // hidden in the markup, so with the flag off there is no stray <option> in the
         // DOM at all — nothing to un-hide by accident, and the page is byte-identical

@@ -240,11 +240,12 @@
     // simply does not appear when it finds fewer than two of them.
     //
     // Typing still works. This is the fast path, not the only one.
-    // GAP-FINDER ONLY FOR THE FALL PILOT (Taylor, 2026-09-15). The other two doors are
-    // COMMENTED OUT, NOT DELETED — the same call made for Pre-Test in professor.html on
-    // 2026-08-17, and for the same reason: the server branches, agent_pretest.md, and the
-    // one already-published Pre-Test material all still work, and deleting them would put
-    // that material and the mode:null default path at risk for no gain.
+    // GAP-FINDER ONLY FOR THE FALL PILOT (Taylor, 2026-09-15; moved behind a flag
+    // 2026-09-17). The other two doors are LIVE CODE now, gated, where they used to be
+    // commented out. The suppression is the same and the restore is an env var rather
+    // than an edit and a deploy. Nothing about already-published Pre-Test material
+    // changes: the server branches, agent_pretest.md and the one published material
+    // ride the runtime path, which these flags never touch.
     //
     // WHY THE PROMPT IS UNTOUCHED, which is the part worth not re-deriving. Scott's
     // Intake is ALREADY precondition-bound: agent_probe_intake.md:46-48 offers a dress
@@ -252,7 +253,7 @@
     // read "when the professor has a mandate", while the map is "offered for any
     // material". The PROMPT was never the unconditional part — THIS ARRAY was, because
     // the door is always the first decision so these render on turn one before any
-    // material exists. Cutting the array makes the client match what the prompt already
+    // material exists. Gating the array makes the client match what the prompt already
     // intends; it does not contradict it.
     //
     // RESIDUAL RISK, accepted knowingly: a professor who volunteers "they have a midterm
@@ -260,12 +261,44 @@
     // and typing still works. Closing that needs a prompt edit, which is the four-step
     // process and is not a three-days-before-a-pilot change.
     //
-    // TO RESTORE: uncomment. Nothing else changes.
-    const DOORS = [
-      ['map of the class', 'A map of the class', 'A fast, wide scan. One touch per principle, most load-bearing first.'],
-      // ['dress rehearsal', 'A dress rehearsal', 'Runs as close to your real assessment as the material allows.'],
-      // ['deep read', 'A deep read on one thing', 'Sits on one principle and climbs it until the ceiling shows.'],
+    // ---- DOOR GATE START ----
+    // Everything between these markers is EXTRACTED VERBATIM AND EXECUTED by
+    // tests/unit/probe-design-doors.test.js. It is the shipped source that gets tested,
+    // not a copy — so the test cannot pass while the page disagrees with it. Keep this
+    // block self-contained: no DOM, no fetch, no reference to anything outside it.
+    //
+    // `flag` is null for a door that is always live. Any other door appears ONLY when
+    // the server has said that flag is on.
+    //
+    // `phrase` is Scott's Intake wording for the mode. It is NOT what the button sends —
+    // the button has always sent the LABEL, and changing that would hand his prompt a
+    // string it has never seen. It is here because the prompt and the test both name the
+    // door by this phrase, and a door with no stable identifier is a door nothing can
+    // assert against.
+    const ALL_DOORS = [
+      { flag: null, phrase: 'map of the class', label: 'A map of the class', detail: 'A fast, wide scan. One touch per principle, most load-bearing first.' },
+      { flag: 'preTest', phrase: 'dress rehearsal', label: 'A dress rehearsal', detail: 'Runs as close to your real assessment as the material allows.' },
+      { flag: 'deepConcept', phrase: 'deep read', label: 'A deep read on one thing', detail: 'Sits on one principle and climbs it until the ceiling shows.' },
     ];
+    // OFF IS THE DEFAULT AND THE FALLBACK. This starts empty and only a server response
+    // can add to it, so an old cached page, a failed payload fetch, and a server that has
+    // never heard of these flags all land on exactly one door — byte-for-byte today's
+    // behavior. A flag can only ever ADD a door here; it can never take the map away.
+    let doorFlags = {};
+    // Strict === true, not truthiness. The server sends booleans (lib/door-flags.js), and
+    // anything else arriving here — a string "false", a 0, a stray object — means the
+    // contract broke, and the safe reading of a broken contract is off.
+    function setDoorFlags(incoming) {
+      if (!incoming || typeof incoming !== 'object') return;
+      doorFlags = {
+        preTest: incoming.preTest === true,
+        deepConcept: incoming.deepConcept === true,
+      };
+    }
+    function liveDoors() {
+      return ALL_DOORS.filter(function (d) { return d.flag === null || doorFlags[d.flag] === true; });
+    }
+    // ---- DOOR GATE END ----
     // DETERMINISTIC, not sniffed. The first version read Scott's prose looking for the
     // three option names and showed buttons when it found at least two — which made a
     // professor's ability to click depend on wording that is Scott's to change. One
@@ -307,8 +340,11 @@
     function offerChoices() {
       if (doorsShown) return;
       doorsShown = true;
-      renderChoiceButtons(DOORS.map(function (d) {
-        return { label: d[1], detail: d[2], send: d[1] };
+      // SENDS THE LABEL, unchanged. The old array sent d[1] — the label — and its d[0]
+      // was dead text. Sending `phrase` instead would look tidier and would quietly feed
+      // Scott's Intake a different string than it has received all pilot.
+      renderChoiceButtons(liveDoors().map(function (d) {
+        return { label: d.label, detail: d.detail, send: d.label };
       }));
     }
 
@@ -512,6 +548,11 @@
         const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(MATERIAL_ID) + '/payload');
         if (res.ok) {
           const body = await res.json();
+          // THE DOORS, from the server. Absent field -> setDoorFlags is never called ->
+          // doorFlags stays {} -> one door. That is the same outcome as this whole try
+          // block throwing, which is deliberate: there is no path through boot() where a
+          // missing or broken answer opens a door.
+          setDoorFlags(body.doorFlags);
           $('matTitle').textContent = body.title || '';
           if (body.status === 'published') {
             add('sys', 'This probe is already published, so it cannot be redesigned. Its link is already with your class.');
