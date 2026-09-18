@@ -105,6 +105,37 @@
     .act-publish:hover { background: #b94d41; }
     .act:disabled { opacity: 0.5; cursor: default; }
 
+    /* ============================================================
+       CARVE STATE — what this screen says while there is no payload yet.
+       ============================================================
+       Before 2026-09-17 every payload-less status collapsed into one sentence,
+       "This material hasn't finished decomposing yet." For `decomposing` that was
+       thin; for `failed` it was FALSE — it told a professor to keep waiting on a
+       carve that had already given up, on a screen with no way to learn otherwise.
+       Upload now BLOCKS the session until the carve succeeds, so that silence is
+       what he is stuck inside.
+
+       Deliberately NOT using .su-badge.gap for the failure: gap/shaky/held is the
+       LEARNER-state vocabulary (how well a student holds a concept), and a build
+       that died is not a learner state. Borrowing the band would put a word in the
+       professor's eye that means something else everywhere else in the product.
+       The SENTENCE carries the meaning, so colour is never the only channel here. */
+    .carve { margin-top: 12px; }
+    .carve-head { font-size: 15px; font-weight: 600; color: #2a2a2a; }
+    .carve-head.bad { color: var(--su-gap, #8E2A20); }
+    .carve-link { margin-top: 8px; }
+    .carve-line { font-size: 14px; line-height: 1.55; color: var(--su-mid, #4A5568); margin-top: 8px; }
+    /* The clock + attempt readout. tabular-nums is what actually stops the digits
+       reflowing every tick -- mono alone does not guarantee it. Matches the same
+       readout on professor.html (.dz-elapsed). */
+    .carve-clock { font-family: var(--su-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace); font-variant-numeric: tabular-nums; font-size: 13px; color: var(--su-mute, #68758A); margin-top: 8px; }
+    /* --su-live is the system's one warm colour and means exactly "the model is
+       working right now" — a thinking dot, which is what this is. Not on anything
+       pressable, and it says nothing about how a learner is doing. */
+    .carve-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--su-live, #D4A745); margin-right: 8px; vertical-align: 1px; animation: carve-pulse 1.4s ease-in-out infinite; }
+    @keyframes carve-pulse { 50% { opacity: 0.25; } }
+    @media (prefers-reduced-motion: reduce) { .carve-dot { animation: none; } }
+
     @media (max-width: 600px) {
       .card { padding: 22px 18px 20px; }
     }
@@ -136,6 +167,10 @@
       <a class="backlink" id="backlink" href="/class-gap-map.html">▸ See the class understanding map</a>
       <a class="backlink" id="sourceLink" href="/sample-source.pdf" target="_blank" rel="noopener" style="display:none">▸ View the original material (PDF)</a>
       <div id="state"></div>
+      <!-- Filled ONLY when there is no payload to show (carving / failed / parked
+           on OCR review). aria-live so a screen reader hears the carve land or die
+           rather than having to re-read the card. -->
+      <div class="carve" id="carve" aria-live="polite" hidden></div>
     </div>
 
     <!-- ORDER IS THE ROUTING: the two cards the professor actually rules on come
@@ -415,6 +450,240 @@
       seedEl.appendChild(btn); seedEl.appendChild(box);
     }
 
+    // ============================================================
+    // CARVE STATE — the screen a professor is stuck on while there is no payload.
+    // ============================================================
+    // NOTHING HERE NEEDED A SERVER CHANGE. GET …/material/:id/status already ships
+    // `status` plus, while the carving process is alive, `attempt`, `maxAttempts`
+    // and `elapsedMs` (server.js:11538) — it was built for professor.html's
+    // indicator on 2026-09-16. This screen simply never asked. The whole defect was
+    // a missing render, not a missing signal.
+    //
+    // WHY THIS SCREEN AND NOT professor.html: professor.html only shows the
+    // indicator for a carve IT armed a watch for, on the probes list. A professor
+    // who bookmarked the review URL, refreshed it, or clicked "Review
+    // decomposition" before the carve landed arrives HERE, where the only copy was
+    // a sentence that is wrong half the time it appears.
+
+    // POLL CADENCE — mirrors DZ_POLL in professor.html (3s, slowing to 10s once the
+    // wait passes six minutes).
+    //
+    // AUDIT: DUPLICATED, not shared. professor.html is owned by another worktree
+    // today and there is no shared client module both pages already load, so
+    // extracting it would mean editing a file this task must not touch. The two
+    // copies can drift; professor.html is the origin and wins on any disagreement.
+    // Flagged for Taylor — a shared public/carve-wait.js is the real fix.
+    const CARVE_POLL = { fastMs: 3000, slowMs: 10000, slowAfterMs: 360000 };
+    // Same derivation as professor.html's: median of the real professor-path carves
+    // in token_usage (endpoint='probe_decompose') is 304s. Re-derive it there first.
+    const TYPICAL_CARVE_MS = 300000;
+    const TYPICAL_CARVE_WORDS = 'about five minutes';
+    // Test seam, matching professor.html's __DZ_POLL_OVERRIDE: read at START, so the
+    // production defaults above stay the real path and the override only rescales.
+    function carvePollCfg() { return Object.assign({}, CARVE_POLL, window.__CARVE_POLL_OVERRIDE || {}); }
+
+    /** m:ss, floor. Never negative — a skewed clock reads 0:00, not a minus sign. */
+    function fmtElapsed(ms) {
+      const total = Math.max(0, Math.floor(ms / 1000));
+      return Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0');
+    }
+
+    function carveEl() { const el = $('carve'); el.textContent = ''; el.hidden = false; return el; }
+    function carveLine(parent, text, cls) {
+      const d = document.createElement('div'); d.className = cls || 'carve-line'; d.textContent = text;
+      parent.appendChild(d); return d;
+    }
+    function carveLink(parent, label, href) {
+      const a = document.createElement('a'); a.className = 'backlink'; a.href = href; a.textContent = label;
+      a.classList.add('carve-link'); parent.appendChild(a); return a;
+    }
+
+    // TERMINAL. No poll — a failed carve does not un-fail itself, and a spinner over
+    // a dead job is the exact lie this whole change exists to stop.
+    //
+    // THE COPY DOES NOT NAME A CAUSE, deliberately. `failed` is not only a carve
+    // that exhausted its retry ceiling: sweepStrandedDecomposes (db.js) flips any
+    // over-age `decomposing` row to `failed` at BOOT, and since Render auto-deploys
+    // main that is an ordinary way for a carve to die mid-flight. The /status route
+    // ships no `reason`, so this screen cannot tell the two apart — and "it tried
+    // several times" would be a confident statement of something that never
+    // happened. "It stopped before it finished" is true of both.
+    //
+    // It points at professor.html rather than offering its own retry button: "Try
+    // again" there DELETES the material and reopens the upload modal prefilled,
+    // because the source file is not stored server-side and has to be re-attached.
+    // A button here could do the delete but could not finish the job, which would
+    // strand him worse than the sentence did.
+    function renderCarveFailed(materialId) {
+      const el = carveEl();
+      carveLine(el, 'Summit could not finish building this probe.', 'carve-head bad');
+      carveLine(el, 'It stopped before it finished. Nothing was kept, and no students have seen anything. Open your materials and use “Try again” on this probe — you’ll be asked to re-attach the source file, because Summit does not keep a copy of it.');
+      carveLink(el, '▸ Go to my materials', '/professor.html#probes');
+    }
+
+    // Parked on OCR review (migration 090): a scanned upload waits for the professor
+    // to check the extracted text BEFORE it carves. This is not a failure and it is
+    // not "still working" — it is waiting on HIM, and the old copy said neither.
+    function renderCarveAwaitingText(materialId) {
+      const el = carveEl();
+      carveLine(el, 'This one is waiting on you.', 'carve-head');
+      carveLine(el, 'Summit had to read this file with OCR, so it wants you to check the text before it builds anything from it. Nothing is carving right now.');
+      carveLink(el, '▸ Check the text', '/probe-text-review.html?material=' + encodeURIComponent(materialId));
+    }
+
+    /**
+     * LIVE. Polls …/status and keeps a clock on the wait.
+     *
+     * IT NEVER GIVES UP, matching Taylor's 2026-08-25 fork-A ruling on the
+     * professor.html indicator: past six minutes this is a copy change plus a slower
+     * cadence, never a terminal state. A map-reduce carve on a large source can
+     * legitimately run longer, and a spinner that silently vanishes is the defect.
+     *
+     * AUDIT: the clock is honest in one direction only. `elapsedMs` from the server
+     * spans the whole JOB, not the current attempt, so a carve on pass 2 can pass the
+     * usual five minutes while its current attempt is a minute in and fine. The
+     * "attempt N of M" clause is what explains that. Without elapsedMs (a restarted
+     * process, or the job running on another instance) it counts from page load,
+     * which UNDER-states the wait — the one place this reads low.
+     */
+    function renderCarveRunning(materialId) {
+      const el = carveEl();
+      carveLine(el, 'Summit is building this probe now.', 'carve-head');
+      const body = carveLine(el, 'It reads your material and works out the concepts, their dependencies, and the problems that test them. You can close this tab — the build keeps going on the server, and this page will show it when it lands.');
+      const clock = carveLine(el, '', 'carve-clock');
+      // ARIA-HIDDEN ON PURPOSE. #carve is an aria-live region so a screen-reader
+      // user hears the carve LAND or DIE without re-reading the card. This line
+      // repaints every second, and inside a live region that means the whole
+      // elapsed string is re-announced once a second for five straight minutes --
+      // which drowns the two announcements that matter. The head and body lines
+      // above still announce on every real state change.
+      clock.setAttribute('aria-hidden', 'true');
+      const dot = document.createElement('span'); dot.className = 'carve-dot';
+
+      const cfg = carvePollCfg();
+      // DATE THE WAIT FROM THE MATERIAL, NOT FROM PAGE LOAD.
+      //
+      // professor.html:1478 already names this bug and fixed it there: a clock
+      // started at page load means a professor who refreshes at minute nine sees
+      // "0:00 elapsed" and pushes his own six-minute long-wait notice out by another
+      // six minutes -- deferring the one message that explains the wait for exactly
+      // as long as he keeps asking for it. Refreshing a stuck-looking screen is the
+      // FIRST thing he does, so this is not a rare path.
+      //
+      // /payload does not return createdAt (it ships payload/status/designable/title,
+      // server.js:11659), and that file belongs to another worktree today. The
+      // owner-scoped list endpoint DOES carry createdAt and professor.html already
+      // reads it from there, so the stamp is fetched from the list rather than
+      // proposing a server change. One extra GET, on the carve path only -- a
+      // material that is already built never reaches this function.
+      let startedAt = Date.now();
+      // Deliberately not awaited: the clock must start NOW, not after a round trip.
+      // The stamp only ever moves startedAt EARLIER, and paint()'s floorMs keeps the
+      // reading monotonic, so a late correction cannot make the clock jump backwards.
+      window.authedFetch('/api/probe/v2/materials')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => {
+          const row = j && (j.materials || []).find((m) => m.materialId === materialId);
+          const created = row && row.createdAt ? Date.parse(row.createdAt) : NaN;
+          // AUDIT: this bills upload + OCR time to the carve, so a scanned PDF reads
+          // a minute or two HIGH. That is the safe direction for a "still working"
+          // message and it matches professor.html. The server's elapsedMs, when the
+          // job is live in this process, supersedes it on the very next poll.
+          if (!Number.isNaN(created) && created < startedAt) startedAt = created;
+        })
+        .catch(() => { /* the page-load clock stands, which is the old behaviour */ });
+      let attempt = 0;
+      let maxAttempts = 0;
+      // NEVER RUNS BACKWARDS. The server's elapsedMs can correct the clock and a
+      // correction that SHRINKS it reads as "something just restarted" — which is
+      // the precise fear this indicator exists to remove. Same rule as
+      // professor.html's dzElapsedFloor.
+      let floorMs = 0;
+      let announced = false;
+
+      function paint() {
+        const ms = Math.max(Date.now() - startedAt, floorMs);
+        floorMs = ms;
+        let line = fmtElapsed(ms) + ' elapsed';
+        line += (ms >= TYPICAL_CARVE_MS)
+          ? ' · longer than the usual ' + TYPICAL_CARVE_WORDS + ', still working'
+          : ' · usually ' + TYPICAL_CARVE_WORDS;
+        // Shown only from pass 2. "attempt 1 of 3" would invent a worry on a carve
+        // that is going fine — the same rule professor.html's readout follows.
+        if (attempt > 1 && maxAttempts) line += ' · attempt ' + attempt + ' of ' + maxAttempts;
+        clock.textContent = '';
+        clock.appendChild(dot);
+        clock.appendChild(document.createTextNode(line));
+        if (ms >= cfg.slowAfterMs && !announced) {
+          announced = true;
+          body.textContent = 'This is taking longer than usual — still working. Long or scanned sources take more passes. You can close this tab; the build keeps going on the server.';
+        }
+      }
+      paint();
+      const tick = setInterval(paint, 1000);
+
+      let timer = null;
+      const stop = () => { clearInterval(tick); if (timer) clearTimeout(timer); timer = null; };
+      const poll = async () => {
+        try {
+          const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/status');
+          // THE MATERIAL CAN VANISH UNDER THIS POLL. "Try again" on professor.html
+          // DELETEs the material before reopening the upload modal, so a professor
+          // with this screen open in a second tab (exactly what he does when a demo
+          // looks stuck) leaves a poll running against a row that no longer exists.
+          // The status route 404s, `j.status` is undefined, no terminal branch
+          // matches -- and without this the page spins "building this probe now"
+          // forever over nothing. 401 is the same shape after a session expires.
+          if (res.status === 404) { stop(); renderCarveGone(); return; }
+          if (res.status === 401) { stop(); $('carve').hidden = true; setState('Please sign in to view this.', true); return; }
+          const j = await res.json().catch(() => ({}));
+          // Server telemetry beats our own clock when it is there: it is measured in
+          // the process actually running the carve, so it survives a wrong browser
+          // clock and a page opened long after the upload.
+          if (typeof j.elapsedMs === 'number' && j.elapsedMs >= 0) startedAt = Date.now() - j.elapsedMs;
+          if (typeof j.attempt === 'number') {
+            attempt = j.attempt;
+            if (typeof j.maxAttempts === 'number') maxAttempts = j.maxAttempts;
+          }
+          if (j.status === 'ready' || j.status === 'published') {
+            // Reload rather than fetch-and-render: the publish bar, the seed editor
+            // and window.__EDITABLE_MATERIAL_ID are all wired up in boot(), and
+            // re-running that path by hand here is how the two drift apart.
+            stop(); window.location.reload(); return;
+          }
+          if (j.status === 'failed') { stop(); renderCarveFailed(materialId); return; }
+          if (j.status === 'awaiting_text') { stop(); renderCarveAwaitingText(materialId); return; }
+          paint();
+        } catch (e) { /* transient — keep polling */ }
+        const waited = Math.max(Date.now() - startedAt, floorMs);
+        timer = setTimeout(poll, waited >= cfg.slowAfterMs ? cfg.slowMs : cfg.fastMs);
+      };
+      timer = setTimeout(poll, cfg.fastMs);
+    }
+
+    // The row is gone -- deleted from another tab, or never ours. Terminal, and it
+    // says so plainly rather than leaving a spinner over nothing.
+    function renderCarveGone() {
+      const el = carveEl();
+      carveLine(el, 'This probe is no longer here.', 'carve-head');
+      carveLine(el, 'It was deleted, or it was never yours. If you just used “Try again” on it, the new one is building under your materials.');
+      carveLink(el, '▸ Go to my materials', '/professor.html#probes');
+    }
+
+    /** Routes a payload-less material to the one thing its status actually means. */
+    function renderCarveState(materialId, status) {
+      setState('', false);
+      if (status === 'failed') return renderCarveFailed(materialId);
+      if (status === 'awaiting_text') return renderCarveAwaitingText(materialId);
+      if (status === 'decomposing') return renderCarveRunning(materialId);
+      // 'ready'/'published' with no payload is not a state the server should produce.
+      // Say so plainly rather than spinning forever on a carve that is not running.
+      const el = carveEl();
+      carveLine(el, 'There is nothing to show for this material yet.', 'carve-head');
+      carveLine(el, 'It is not building right now. Open your materials to see where it stands.');
+      carveLink(el, '▸ Go to my materials', '/professor.html#probes');
+    }
+
     (async function boot() {
       const params = new URLSearchParams(window.location.search);
       const materialId = params.get('materialId');
@@ -436,7 +705,10 @@
           if (!res.ok) { setState('Could not load (error ' + res.status + ').', true); return; }
           const body = await res.json();
           payload = body.payload;
-          if (!payload) { setState('This material hasn’t finished decomposing yet.', false); return; }
+          // No payload is not one condition, it is four, and they want four
+          // different things from the professor. The single sentence that used to
+          // live here told a FAILED carve to keep waiting.
+          if (!payload) { renderCarveState(materialId, body.status); return; }
           setState('', false);
           // Blocker #4. 'ready' is the only editable state: 'published' means the
           // link is in a syllabus and learners may be mid-scan, and anything else
