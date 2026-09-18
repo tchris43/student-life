@@ -288,9 +288,15 @@
               // the original ternary's precedence — an account that is both on
               // bypass and carrying a balance still reads as unlimited, which
               // is what its access actually is.
+              // "bypass" is the INTERNAL name for the grant (grant_bypass in
+              // SQL). Taylor ruled 2026-09-18 that it never appears in
+              // learner-facing copy: the people who see this branch are comped
+              // professors and pilot participants, i.e. exactly the audience
+              // that should not be reading plumbing. Which grant it is stays
+              // visible in the database, where debugging actually happens.
               $readyTitle.textContent = 'Full access';
-              $readyBalance.textContent = '∞ (bypass)';
-              $readyBalanceTail.textContent = ' — unlimited access is active on your account.';
+              $readyBalance.textContent = 'Unlimited access';
+              $readyBalanceTail.textContent = ' is active on your account.';
             } else {
               $readyTitle.textContent = 'Credits ready';
               $readyBalance.textContent = credits.creditBalance;

@@ -12,7 +12,7 @@
 //   2. When /api/me/credits returns balance > 0 → transitions to READY state
 //      (enabled CTA + balance shown)
 //   3. When /api/me/credits returns isBypass=true → transitions to READY
-//      (CTA enabled, balance shows "∞ (bypass)")
+//      (CTA enabled, balance shows "Unlimited access")
 //   4. When /api/me/credits keeps returning balance=0 → transitions to
 //      TIMEOUT state after 15s with CTA enabled (graceful degradation)
 //   5. Page never gets stuck in PENDING — guarantees user can always proceed
@@ -97,12 +97,21 @@ test('success page transitions to ready when credit_balance > 0', async ({ page 
 });
 
 // =====================================================
-// Test 3: bypass user → ready state with ∞ display
+// Test 3: bypass user → ready state, in learner-facing words
 // =====================================================
-// The ∞ assertion alone is what let the sentence bug below survive: it reads
-// the <strong> and never the sentence the <strong> sits inside.
+// Reading the <strong> alone is what let the sentence bug below survive: it
+// never sees the sentence the <strong> sits inside. Kept anyway, because it is
+// the only test pinning WHICH word this branch puts in the balance slot.
+//
+// Taylor ruled 2026-09-18 that "bypass" — the internal name of the grant —
+// never reaches learner-facing copy. This branch is read by comped professors
+// and pilot participants, so the assertion is both halves: the right words are
+// there, and the plumbing word is not.
+//
+// COUNTER-EXAMPLE: restoring `$readyBalance.textContent = '∞ (bypass)'` in the
+// isBypass branch turns this red on both assertions.
 
-test('success page shows infinity for bypass user', async ({ page }) => {
+test('success page shows unlimited access, not plumbing, for a bypass user', async ({ page }) => {
   await page.route('**/api/me/credits', async (route) => {
     await route.fulfill({
       status: 200,
@@ -115,7 +124,8 @@ test('success page shows infinity for bypass user', async ({ page }) => {
   await page.goto('/onboarding/success.html');
 
   await expect(page.locator('#state-ready')).toBeVisible({ timeout: 5000 });
-  await expect(page.locator('#ready-balance')).toContainText('∞');
+  await expect(page.locator('#ready-balance')).toHaveText('Unlimited access');
+  await expect(page.locator('#state-ready .subtitle')).not.toContainText('bypass');
 });
 
 // =====================================================
@@ -126,7 +136,9 @@ test('success page shows infinity for bypass user', async ({ page }) => {
 // carries the credit-pack wording as its markup default. The subscriber branch
 // rewrites BOTH; the bypass branch rewrote only the first, so an account on
 // grant_bypass read "∞ (bypass) credits in your account." — a bypass grant is
-// not credits, and the account holds zero of them.
+// not credits, and the account holds zero of them. The wording is now
+// "Unlimited access is active on your account." per Taylor's 2026-09-18 ruling
+// that the internal word "bypass" stays out of learner-facing copy.
 //
 // This is the assertion test 3 was missing: it reads the SENTENCE. A bypass
 // account is Taylor's, Scott's, a Reynolds-forwarded prof's or a pilot
@@ -136,7 +148,7 @@ test('success page shows infinity for bypass user', async ({ page }) => {
 // branch in success.html restores "∞ (bypass) credits in your account." and
 // turns this red.
 
-test('success page never tells a BYPASS account it has "credits"', async ({ page }) => {
+test('success page never tells a BYPASS account it has "credits", or says "bypass"', async ({ page }) => {
   await page.route('**/api/me/credits', async (route) => {
     await route.fulfill({
       status: 200,
@@ -157,11 +169,14 @@ test('success page never tells a BYPASS account it has "credits"', async ({ page
   // The whole sentence, not just the strong — the bug lives in the TAIL.
   const subtitle = page.locator('#state-ready .subtitle');
   await expect(subtitle).not.toContainText('credits');
-  // Pinned to the BYPASS tail specifically, not a substring the subscriber tail
-  // also satisfies. A loose assertion here would prove only "some branch wrote
-  // a tail" and would stay green if the bypass branch fell through to the
-  // subscriber wording.
-  await expect(subtitle).toContainText('unlimited access is active on your account.');
+  await expect(subtitle).not.toContainText('bypass');
+  // Pinned to the WHOLE bypass sentence. The tail alone no longer distinguishes
+  // the branches — since the rewording, bypass and subscriber share the tail
+  // " is active on your account." and differ only in the balance slot
+  // ("Unlimited access" vs "Full access"). Asserting the tail by itself would
+  // stay green if this branch fell through to the subscriber wording, which is
+  // exactly the looseness the 3b/test-6 defect class is about.
+  await expect(subtitle).toHaveText('Unlimited access is active on your account.');
 
   const cta = page.locator('#state-ready .cta');
   await expect(cta).toBeVisible();
@@ -203,7 +218,7 @@ test('success page lets BYPASS win over a non-zero credit balance', async ({ pag
   await expect(page.locator('#state-ready')).toBeVisible({ timeout: 5000 });
 
   const subtitle = page.locator('#state-ready .subtitle');
-  await expect(subtitle).toContainText('∞');
+  await expect(subtitle).toContainText('Unlimited access');
   await expect(subtitle).not.toContainText('credits');
   await expect(subtitle).not.toContainText('3');
 });
