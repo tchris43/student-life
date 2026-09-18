@@ -1,3 +1,4 @@
+// @covers S2 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for the close-detector safety-net (todo #121 W6).
 //
 // The load-bearing boundary here is FALSE-POSITIVE PREVENTION: arming a close

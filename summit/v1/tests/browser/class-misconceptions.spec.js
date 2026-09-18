@@ -1,3 +1,4 @@
+// @covers C4, P5 (seeded from risk_register.md — claim not yet confirmed by a human)
 // THE CLASS'S MISCONCEPTIONS, ON THE GAP MAP (walk 2026-08-26, blocker 7).
 //
 // Taylor, walking the pilot: "It is cool to see these principles, but it would

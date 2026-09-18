@@ -1,3 +1,4 @@
+// @covers L1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Contract tests for two rulings made 2026-08-14 on measurement. Both are silent if
 // they regress: nothing crashes, a learner just gets a worse outcome.
 

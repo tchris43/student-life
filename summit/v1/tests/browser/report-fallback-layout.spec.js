@@ -1,3 +1,4 @@
+// @covers P6 (seeded from risk_register.md — claim not yet confirmed by a human)
 // THE FALLBACK REPORT MUST FIT ON THE SCREEN.
 //
 // Walk 2026-08-26, blocker 5 (re-observed on the 2026-08-27 walk):

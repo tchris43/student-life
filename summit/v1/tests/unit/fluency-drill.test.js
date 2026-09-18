@@ -1,3 +1,4 @@
+// @covers C5 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Tests for the Fluency drill runtime (Spec C — Drill Runtime, TD1+TD2).
 //
 // The module takes INJECTED deps (callModel, db), so the whole runtime is

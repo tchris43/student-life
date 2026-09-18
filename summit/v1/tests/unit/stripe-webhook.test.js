@@ -1,3 +1,4 @@
+// @covers M3 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for the Stripe webhook handler at /api/stripe/webhook.
 //
 // Covers the load-bearing Lightning Watch specs from the 2026-05-21 Stripe Drive:

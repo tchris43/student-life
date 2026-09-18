@@ -1,3 +1,4 @@
+// @covers P4 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for buildConceptRows — the probe report card's data-first row builder.
 //
 // WHY (2026-08-03): the card used to render ONLY when a regex found `**P1 — Name**`

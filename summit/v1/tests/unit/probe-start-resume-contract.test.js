@@ -1,3 +1,4 @@
+// @covers L8 (seeded from risk_register.md — claim not yet confirmed by a human)
 // CONTRACT TEST — POST /api/probe/v2/start's resume-vs-mint branch (2026-08-24).
 //
 // The surface: /start is read by public/probe.html's begin() and by the browser

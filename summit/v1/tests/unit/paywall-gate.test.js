@@ -1,3 +1,4 @@
+// @covers M1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for the Phase 2B paywall gate at /api/chat first turn.
 //
 // Covers specs 1-5 from test_debt.md (2026-05-19 batch). Strategy:

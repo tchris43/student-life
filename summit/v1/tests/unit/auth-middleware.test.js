@@ -1,3 +1,4 @@
+// @covers A1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit test for the auth-middleware test-backdoor production guard.
 //
 // SECURITY BOUNDARY: the SUMMIT_TEST_AUTH + X-Test-User-Id hook in the auth

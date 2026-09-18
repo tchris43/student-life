@@ -1,3 +1,4 @@
+// @covers A1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Contract test for sign-in routing — public/onboarding/signin.html.
 //
 // WHY THIS EXISTS (2026-08-21). routeAfterAuth() decided where you land from

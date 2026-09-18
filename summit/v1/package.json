@@ -15,7 +15,8 @@
     "test:browser": "playwright test",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "ui:gallery": "node scripts/ui-gallery.js"
+    "ui:gallery": "node scripts/ui-gallery.js",
+    "guarantees": "node tests/guarantees/build.js"
   },
   "keywords": [],
   "author": "",
@@ -36,6 +37,8 @@
   },
   "devDependencies": {
     "@playwright/test": "^1.59.1",
+    "@stryker-mutator/core": "^10.0.0",
+    "@stryker-mutator/tap-runner": "^10.0.0",
     "ajv": "^8.20.0",
     "cross-env": "^10.1.0",
     "eslint": "^9.20.0",

@@ -1,3 +1,4 @@
+// @covers A2 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for the /api/chat subsequent-turn ownership re-check.
 //
 // SECURITY BOUNDARY (IDOR): the first-turn paywall gate authenticates NEW

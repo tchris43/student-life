@@ -1,3 +1,4 @@
+// @covers L2 (seeded from risk_register.md — claim not yet confirmed by a human)
 // KNOWN GAPS — the oracle properties that do NOT currently hold (2026-09-08).
 //
 // WHY THIS FILE EXISTS. notes/specs/oracles_v1.md states 24 properties that must stay

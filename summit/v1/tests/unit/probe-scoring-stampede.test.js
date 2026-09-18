@@ -1,3 +1,4 @@
+// @covers S7 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Scoring-stampede harness — the SERVER-side half of the "whole class at once"
 // load row (notes/pilot_hub.md). The Anthropic rate-limit half was answered by
 // arithmetic 2026-08-26 and is closed; this file answers the other half:

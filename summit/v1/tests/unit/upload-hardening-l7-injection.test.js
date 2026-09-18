@@ -1,3 +1,4 @@
+// @covers L7 (seeded from risk_register.md — claim not yet confirmed by a human)
 // CHARACTERIZATION tests for prompt injection via an uploaded file — risk
 // register row L7.
 //

@@ -1,3 +1,4 @@
+// @covers L6 (seeded from risk_register.md — claim not yet confirmed by a human)
 // CHARACTERIZATION tests for the upload boundary — risk register row L6.
 //
 // L6 asks: what happens when an outsider's bytes are not what the filename

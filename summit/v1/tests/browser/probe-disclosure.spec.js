@@ -1,3 +1,4 @@
+// @covers P7 (seeded from risk_register.md — claim not yet confirmed by a human)
 // THE LEARNER IS ACTUALLY TOLD — driven in a real browser.
 //
 // REWRITTEN 2026-08-27, when the notice MOVED. It used to be a banner inside the

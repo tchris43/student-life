@@ -1,3 +1,4 @@
+// @covers M1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for db.js paywall-adjacent functions.
 //
 // Covers specs 10-12 from test_debt.md (2026-05-19 batch). Strategy:

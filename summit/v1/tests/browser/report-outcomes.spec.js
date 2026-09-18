@@ -1,3 +1,4 @@
+// @covers P4 (seeded from risk_register.md — claim not yet confirmed by a human)
 // REPORT OUTCOMES — the report must say what actually happened.
 //
 // Walk 2026-08-26, blockers 3 and 5. Taylor, reading his own finished report:

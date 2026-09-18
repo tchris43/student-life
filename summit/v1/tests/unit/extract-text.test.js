@@ -1,3 +1,4 @@
+// @covers L5 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Regression test for extractText PDF parsing (bug fix 2026-06-16).
 //
 // Bug: pdf-parse was bumped to 2.x, whose module export is a { PDFParse }

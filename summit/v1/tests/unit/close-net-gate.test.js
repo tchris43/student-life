@@ -1,3 +1,4 @@
+// @covers S2, S3 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Contract test for the close-detector NET GATE (#198).
 //
 // THE INVARIANT THIS PINS: the net stands down only when a close ACTUALLY took

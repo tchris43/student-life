@@ -1,3 +1,4 @@
+// @covers L1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Contract test for the #263 decompose GATE vocabulary.
 //
 // Taylor ruled 2026-08-11 that a session waits for a successful background carve. That

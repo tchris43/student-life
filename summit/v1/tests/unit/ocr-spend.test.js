@@ -1,3 +1,4 @@
+// @covers M6 (seeded from risk_register.md — claim not yet confirmed by a human)
 // CONTRACT TEST — what a vision-OCR read costs, and how much of it a professor
 // is allowed to spend.
 //

@@ -1,3 +1,4 @@
+// @covers S8 (seeded from risk_register.md — claim not yet confirmed by a human)
 // =====================================================================
 // rubric-version-contract.test.js — the shared surface #321 moved
 // =====================================================================

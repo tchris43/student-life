@@ -1,3 +1,4 @@
+// @covers A4 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Tests for the terms re-acceptance gate (2026-08-28).
 //
 // THE PRODUCT RULE Taylor ruled on: changing a legal document does NOT by itself

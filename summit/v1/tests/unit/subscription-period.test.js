@@ -1,3 +1,4 @@
+// @covers M3 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Regression test for the Stripe billing-period extraction (migration 099).
 //
 // THE BUG THIS PINS (found by intent-check 2026-09-01, before it ever shipped):

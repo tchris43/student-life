@@ -1,3 +1,4 @@
+// @covers S4 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for the Probe v2 db.js bridge helpers — the thin wrappers that
 // connect runScoringTrigger's injected deps to Supabase (migration 028).
 //

@@ -1,3 +1,4 @@
+// @covers L5 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for lib/ocr.js — page selection + scanned-source OCR.
 //
 // WHY (2026-08-20): Reynolds assigns chapters that are photographs of pages, and

@@ -1,3 +1,4 @@
+// @covers P5 (seeded from risk_register.md — claim not yet confirmed by a human)
 const test = require('node:test');
 const assert = require('node:assert');
 

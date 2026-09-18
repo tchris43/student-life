@@ -1,3 +1,4 @@
+// @covers S4 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for the two traces a FAILED probe turn is supposed to leave, and the
 // one place it must NOT leave one. Closes the two gaps `b4a581a` left open on the
 // "Probe-v2 records nothing on turn failure" row (notes/pilot_hub.md).

@@ -1,3 +1,4 @@
+// @covers M5 (seeded from risk_register.md — claim not yet confirmed by a human)
 // CONTRACT TEST — how the subscription spend cap ATTRIBUTES a cost row (2026-09-08).
 //
 // WHAT THIS PINS. `subscription_period_spend(user, since)` is the one query the

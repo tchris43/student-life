@@ -1,3 +1,4 @@
+// @covers S5 (seeded from risk_register.md — claim not yet confirmed by a human)
 // =====================================================================
 // computed-score.test.js — #321, the score computed from parts
 // =====================================================================

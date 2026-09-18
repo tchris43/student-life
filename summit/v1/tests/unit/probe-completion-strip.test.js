@@ -1,3 +1,4 @@
+// @covers P1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for shapeCompletionCounts — the PURE core of the professor's
 // completion strip. No DB, no server.
 //

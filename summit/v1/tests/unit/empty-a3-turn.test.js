@@ -1,3 +1,4 @@
+// @covers L10 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for isEmptyA3Turn — the #176 abrupt-close guard boundary.
 //
 // The bug (two live sessions 2026-07-22): A3 occasionally returns a turn with 0

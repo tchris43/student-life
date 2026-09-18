@@ -1,3 +1,4 @@
+// @covers L11 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Tests for startSseHeartbeat — the SSE keepalive that runs during Agent 2
 // synthesis (and other long non-streaming server work).
 //

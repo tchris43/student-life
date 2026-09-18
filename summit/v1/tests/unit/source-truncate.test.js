@@ -1,3 +1,4 @@
+// @covers L4 (seeded from risk_register.md — claim not yet confirmed by a human)
 // source-truncate.test.js — boundary-aware source truncation (todo #202 thread).
 //
 // Each test names the counter-example it pins: the code change that would make

@@ -1,3 +1,4 @@
+// @covers A4 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Contract test for the terms-acceptance WRITE surface (migration 095, 2026-08-28).
 //
 // This row is the ONLY record that a user agreed to the Terms of Service and Privacy

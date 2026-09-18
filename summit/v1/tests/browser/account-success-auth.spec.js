@@ -1,3 +1,4 @@
+// @covers A1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Regression tests for the magic-link callback guard on account-success.html.
 //
 // Why this exists (2026-07-25 auth bug):

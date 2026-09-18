@@ -1,3 +1,4 @@
+// @covers L3 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for the LEARNER-RETRY SPEND CEILING on the decompose gate —
 // shared-todo #273 residue (Taylor ruled 2026-08-17).
 //

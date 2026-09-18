@@ -1,3 +1,4 @@
+// @covers C2 (seeded from risk_register.md — claim not yet confirmed by a human)
 // db.js account-level deletion tests (2026-08-28).
 //
 // WHAT THIS PINS: the privacy policy (§8, §9.1) promises a user who asks can have

@@ -1,3 +1,4 @@
+// @covers X3 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Tests for lib/feature-flags.js — the one flag reader (Taylor 2026-08-19).
 //
 // The bug this prevents is SILENT: a flag spelled the "wrong" way reads off, and

@@ -1,3 +1,4 @@
+// @covers P2 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for shapeProfReport — the PURE core of the prof-facing report.
 //
 // REWRITTEN FOR AUTO-REPORT (2026-09-01). The disclosure LADDER is gone: no min

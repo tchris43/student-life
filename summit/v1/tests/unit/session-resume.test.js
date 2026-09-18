@@ -1,3 +1,4 @@
+// @covers L8 (seeded from risk_register.md — claim not yet confirmed by a human)
 // session-resume.test.js — the project page's primary-button resume rule.
 //
 // Origin: 2026-08-03. After finishing lesson 1 of the Interview Prep project, the

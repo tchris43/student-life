@@ -1,3 +1,4 @@
+// @covers L9 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for client-side auto-continue logic.
 // Run: node --test tests/unit/
 //

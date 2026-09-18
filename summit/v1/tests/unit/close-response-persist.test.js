@@ -1,3 +1,4 @@
+// @covers L8 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Contract test — the learner's TRANSFER-PROBLEM answer is persisted to `messages`.
 //
 // WHY THIS EXISTS (2026-08-03). The closing transfer problem is the one unaided

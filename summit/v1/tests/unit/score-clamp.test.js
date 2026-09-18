@@ -1,3 +1,4 @@
+// @covers S5 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Contract test for the A4 scoring surface: an over-long OPTIONAL field must
 // never discard the score.
 //

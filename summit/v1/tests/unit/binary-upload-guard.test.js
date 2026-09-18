@@ -1,3 +1,4 @@
+// @covers L6 (seeded from risk_register.md — claim not yet confirmed by a human)
 // The binary-content guard on the readable-text upload leg (risk register L6).
 //
 // THE BUG THIS CLOSES. `.txt` and the 34 other entries in

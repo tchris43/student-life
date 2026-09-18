@@ -1,3 +1,4 @@
+// @covers P7 (seeded from risk_register.md — claim not yet confirmed by a human)
 // CONTRACT TEST — the learner disclosure notice reaches the learner (2026-08-24).
 //
 // THE BUG THIS PINS. A student took a probe, their professor saw they had completed

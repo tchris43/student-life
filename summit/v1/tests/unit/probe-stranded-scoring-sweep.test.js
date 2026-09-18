@@ -1,3 +1,4 @@
+// @covers S1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // THE PROPERTY (oracles T-4 · risk register S1): a session that finished is scored
 // even if the learner never returns.
 //

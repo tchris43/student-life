@@ -1,3 +1,4 @@
+// @covers L12 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Tests for lib/generation-failures.js — recording the turns that didn't happen (#282).
 //
 // This runs inside catch blocks, on requests that are ALREADY failing, with a

@@ -1,3 +1,4 @@
+// @covers A3 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Regression tests for the scoped DRAFT_PASSWORD credential (checkPromptAccess).
 //
 // Security boundary: a draft-only credential (DRAFT_PASSWORD) may author/read/test

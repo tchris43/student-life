@@ -1,3 +1,4 @@
+// @covers P6 (seeded from risk_register.md — claim not yet confirmed by a human)
 // SCROLL REACHABILITY — the regression net for "I can't scroll the page."
 //
 // Three fixes in a row (the last: b48673b) shipped as "done" while the page was

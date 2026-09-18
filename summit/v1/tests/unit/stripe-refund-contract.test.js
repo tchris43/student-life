@@ -1,3 +1,4 @@
+// @covers M4 (seeded from risk_register.md — claim not yet confirmed by a human)
 // CONTRACT TEST — the proportional-refund invariant on `credit_grants`
 // =====================================================================
 //

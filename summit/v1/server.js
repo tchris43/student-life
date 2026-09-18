@@ -6167,6 +6167,33 @@ app.get('/api/ops', async (req, res) => {
   }
 });
 
+// GET /api/guarantees — the coverage map that `npm run guarantees` builds.
+//
+// Behind checkOpsAccess, the same gate as /api/ops, because it sits on the same
+// page. It is a BUILD-TIME artifact, not live state: it reports whatever the last
+// local run produced, and its builtAt is what the page uses to say so. A missing
+// file is reported as 404 with a message naming the command, NOT as an empty map —
+// an empty map would render as "no concerns", which reads as nothing to worry about.
+app.get('/api/guarantees', (req, res) => {
+  if (!checkOpsAccess(req, res)) return;
+
+  const file = path.join(__dirname, 'reports', 'guarantees.json');
+  fs.readFile(file, 'utf8', (err, raw) => {
+    if (err) {
+      return res.status(404).json({
+        error: 'No coverage map has been built yet. Run `npm run guarantees` from summit/v1.',
+      });
+    }
+    try {
+      // Parsed rather than piped so a truncated or half-written file fails loudly
+      // here instead of rendering as a broken dashboard in the browser.
+      res.json(JSON.parse(raw));
+    } catch {
+      res.status(500).json({ error: 'The coverage map on disk is not valid JSON. Rebuild it.' });
+    }
+  });
+});
+
 app.get('/api/admin/token-usage', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
 

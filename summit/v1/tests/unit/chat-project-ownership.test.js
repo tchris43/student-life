@@ -1,3 +1,4 @@
+// @covers A2 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Unit tests for the /api/chat session-start project-ownership check (node-2 fix).
 //
 // SECURITY BOUNDARY (IDOR / FERPA): a session's projectId scopes the A1/A2

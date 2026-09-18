@@ -1,3 +1,4 @@
+// @covers C1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // CONTRACT TEST — the research-consent boundary (2026-09-08).
 //
 // WHAT THIS PINS, and why it did not exist before. `profiles.consent_research` is

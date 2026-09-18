@@ -1,3 +1,4 @@
+// @covers M2 (seeded from risk_register.md — claim not yet confirmed by a human)
 // CHARACTERIZATION TEST — the Curriculum Designer is free AND ungated, on purpose.
 //
 // This suite does NOT assert a bug is fixed. It pins an ACCEPTED GAP so it

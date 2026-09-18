@@ -1,3 +1,4 @@
+// @covers P3 (seeded from risk_register.md — claim not yet confirmed by a human)
 // THE ORDER OF THE CLASS GAP MAP, AND THE SEARCH BOX (walk 2026-08-26).
 //
 // Two complaints, both from a walk with TWO students. The sample size is the trap:

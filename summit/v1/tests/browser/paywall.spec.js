@@ -1,3 +1,4 @@
+// @covers M1 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Playwright smoke test for the paywall page + Stripe Checkout integration.
 //
 // Why this exists:
