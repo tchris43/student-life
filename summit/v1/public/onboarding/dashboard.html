@@ -404,6 +404,14 @@
 
     /* ---- Create-project wizard (one step per slide) ---- */
     .wizard-slide[hidden] { display: none; }
+    /* The Pre-Test radio ships hidden and is revealed only by the door flag. It needs
+       !important because the label carries an INLINE `display:flex`, and an inline
+       declaration beats any selector — without this, `hidden` is a no-op on that one
+       element and the door stands open while every id and attribute says it is shut.
+       .wizard-slide above gets away with a plain rule only because those sections have
+       no inline display. Scoped to the one id on purpose: making [hidden] work globally
+       is a bigger change than this task owns. */
+    #probe-mode-pretest-label[hidden] { display: none !important; }
     .wizard-slide { min-height: 150px; }
     .wizard-slide .slide-lead { color: #444; font-size: 0.92em; line-height: 1.5; margin: 0 0 18px 0; }
     .wizard-dots { display: flex; gap: 7px; justify-content: center; margin: 0 0 20px 0; }
@@ -665,7 +673,13 @@
                 A fast, wide probe across the whole material — maps where your understanding sits so sessions know where to focus.
               </span>
             </label>
-            <label style="display:flex; gap:10px; align-items:flex-start; font-weight:400; border:1px solid #ddd; border-radius:8px; padding:10px 12px; cursor:pointer;">
+            <!-- PRE-TEST DOOR (Taylor 2026-09-18). Ships HIDDEN and is revealed only when
+                 GET /api/door-flags answers preTest === true. Off is the default AND the
+                 fallback: a missing answer, a failed fetch, a stale cached page, or a
+                 server that has never heard of the flag all leave this exactly as it
+                 ships — no Pre-Test radio. The professor half of the same decision lives
+                 in professor.html / probe-design.html; see lib/door-flags.js. -->
+            <label id="probe-mode-pretest-label" hidden style="display:flex; gap:10px; align-items:flex-start; font-weight:400; border:1px solid #ddd; border-radius:8px; padding:10px 12px; cursor:pointer;">
               <input type="radio" name="probe_mode" value="pretest" style="margin-top:2px; width:16px; height:16px; flex:0 0 auto; cursor:pointer; accent-color:var(--su-accent);">
               <span>
                 <strong style="display:block; margin-bottom:2px;">Full practice test</strong>
@@ -1190,6 +1204,8 @@
       nameError.hidden = true;
       fileNote.hidden = true;
       submitBtn.disabled = false;
+      applyPreTestDoor();  // re-assert the door on every open, whatever reset() did
+      doorFlagsReady.then(applyPreTestDoor);   // and again if the flag answer is still in flight
       syncProbeModeUI();   // reset() unchecked the radios → hide stepper + error
       modal.hidden = false;
       renderWizard();
@@ -1207,6 +1223,62 @@
     // opt-in box is checked; the Gap-Finder stepper only while gapfinder is the
     // picked mode. No default mode (ruling C) — form.reset() leaves both radios
     // unchecked and the quiz-step validation blocks Create until one is picked.
+    // ---- PRETEST DOOR GATE START ----
+    // The learner-side half of PRE_TEST_DOOR_ENABLED (Taylor 2026-09-18). This block is
+    // extracted and RUN verbatim by tests/unit/dashboard-pretest-door.test.js, so it must
+    // stay free of DOM and network references — it is pure state.
+    //
+    // OFF IS THE DEFAULT AND THE FALLBACK. The starting value is closed, and only a
+    // server answer whose preTest field is the boolean `true` opens it. Every other
+    // shape — no answer at all, a failed fetch, null, a string "true", 1, an array —
+    // leaves the door shut. The comparison is `=== true` and never truthiness, because
+    // the expensive direction of a wrong read is a student being offered a mode the
+    // pilot is not ready to run.
+    let dashboardDoorFlags = { preTest: false, deepConcept: false };
+    function setDashboardDoorFlags(incoming) {
+      if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return;
+      dashboardDoorFlags = {
+        preTest: incoming.preTest === true,
+        deepConcept: incoming.deepConcept === true,
+      };
+    }
+    function preTestDoorOpen() { return dashboardDoorFlags.preTest === true; }
+    // ---- PRETEST DOOR GATE END ----
+
+    // The one place the gate touches the page. Called on every wizard open AND when the
+    // flag answer lands, so a slow fetch reveals the door late rather than never.
+    function applyPreTestDoor() {
+      const label = document.getElementById('probe-mode-pretest-label');
+      if (!label) return;
+      const open = preTestDoorOpen();
+      label.hidden = !open;
+      // AUDIT: defensive. A hidden radio should never be the checked one, but if it
+      // somehow is (restored form state, a flag that closed mid-life) leaving it checked
+      // would submit 'pretest' from a door the learner cannot see. Clearing it drops the
+      // form back to "no mode picked", which the quiz-step validation already blocks on.
+      if (!open) {
+        const radio = label.querySelector('input[name="probe_mode"]');
+        if (radio && radio.checked) {
+          radio.checked = false;
+          // Re-sync the rest of the block. Unchecking behind the UI's back leaves the
+          // Gap-Finder stepper reflecting a selection that no longer exists; this drops
+          // the form to the same state form.reset() produces, which the quiz-step
+          // validation already knows how to block on.
+          syncProbeModeUI();
+        }
+      }
+    }
+
+    // ONE tiny additive GET. Never awaited by anything on the critical path: if it is
+    // slow, fails, or 404s on an older server, the door simply stays shut.
+    const doorFlagsReady = (async () => {
+      try {
+        const res = await fetch('/api/door-flags');
+        if (!res.ok) return;
+        setDashboardDoorFlags(await res.json());
+      } catch (e) { /* off is the fallback — intentionally silent */ }
+    })().then(applyPreTestDoor);
+
     const probeOptinEl = document.getElementById('project-probe-optin');
     const probeModeBlock = document.getElementById('probe-mode-block');
     const probeModeError = document.getElementById('probe-mode-error');

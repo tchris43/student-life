@@ -1,4 +1,5 @@
 const { isFlagOn, isFlagOff } = require('./lib/feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
+const { doorFlags, extraProbeModes } = require('./lib/door-flags.js');
 // Load environment variables from .env FIRST — before any require or constant
 // reads process.env. (Bug 2026-07-21: CURRICULUM_DESIGNER_ENABLED was read at
 // module-eval below, but dotenv.config() ran after it, so the .env value was
@@ -139,6 +140,10 @@ const DECOMPOSE_SPLIT_ENABLED = isFlagOn('DECOMPOSE_SPLIT_ENABLED');
 // judgment — silent when wrong — and has NO eval. Per CLAUDE.md that is a ship gate, not
 // an afterthought. Do not flip on a real class until it has one.
 const LECTURE_MODE_ENABLED = isFlagOn('LECTURE_MODE_ENABLED');
+// The two doors that are not ready for the fall pilot (2026-09-17). Read ONCE at boot,
+// like every other flag here, so a door cannot open halfway through a process's life.
+// Both default OFF. See lib/door-flags.js for which flag covers which surface.
+const DOOR_FLAGS = doorFlags();
 // Proposal tool schema for the flag-on propose turn: the master schema MINUS the
 // decomposed_source_material requirement (the prose comes from the decompose turn, not
 // this tool call). Built once; the base require()'d schema object is left untouched.
@@ -2086,6 +2091,25 @@ app.get('/api/health', async (req, res) => {
     db: dbStatus,
     timestamp: new Date().toISOString(),
   });
+});
+
+// GET /api/door-flags — the door flags, as the client-safe boolean shape.
+//
+// WHY A DEDICATED ENDPOINT. probe-design.html gets DOOR_FLAGS free, riding a payload
+// response it already awaits. onboarding/dashboard.html has no such response: nothing it
+// fetches on the project-creation path is a natural carrier, and bolting the field onto
+// /api/projects or /api/me/credits would widen a shared surface with several consumers to
+// deliver two booleans. This is the smaller blast radius.
+//
+// AUDIT: no auth, deliberately. The body is two booleans describing which UI doors the
+// deployment offers — the same information any signed-in learner would read off the page
+// a second later. It carries no user data and grants nothing; the runtime gates that
+// actually matter (mode validation, the paywall) are elsewhere and are NOT this flag.
+//
+// AUDIT: DOOR_FLAGS is read once at boot, so this answer is constant for a process's
+// life. Turning a door off is a redeploy, not a dashboard toggle. See lib/door-flags.js.
+app.get('/api/door-flags', (req, res) => {
+  res.json(DOOR_FLAGS);
 });
 
 // Setup instructions endpoint — returns what's needed to get the API working
@@ -11592,11 +11616,16 @@ app.get('/api/probe/v2/materials', async (req, res) => {
     const materials = await db.listProbeMaterials(req.user_id);
     // Which probe modes this caller may CREATE. The server owns the answer so the UI
     // never renders an option the configure endpoint would 400 (2026-08-17).
-    // 'pretest' is deliberately absent: hidden from the UI, still runs for the one
-    // material that already uses it. 'lecture' appears only while its flag is on, so
-    // with the flag off the professor page looks exactly as it did before (spec A8).
+    // 'pretest' is absent unless PRE_TEST_DOOR_ENABLED is on: hidden from the UI, still
+    // runs for the one material that already uses it. 'lecture' appears only while its
+    // flag is on, so with the flag off the professor page looks exactly as it did before
+    // (spec A8).
     // ADDITIVE: an older cached page ignores this field and behaves as it does today.
     const availableModes = ['gapfinder'];
+    // 'pretest' is no longer unconditionally absent — it returns while
+    // PRE_TEST_DOOR_ENABLED is on (2026-09-17). extraProbeModes() is [] with the flag
+    // off, so this line is a no-op today and the comment above still holds.
+    availableModes.push(...extraProbeModes());
     if (LECTURE_MODE_ENABLED) availableModes.push('lecture');
     return res.status(200).json({ materials, availableModes });
   } catch (err) {
@@ -11780,7 +11809,10 @@ app.get('/api/probe/v2/material/:materialId/payload', async (req, res) => {
       ? probeLegacyView.deriveLegacyProbeView(cfg.payload, { forProber: false })
       : cfg.payload;
     // title so the design screen can name the material without a second fetch.
-    return res.status(200).json({ payload: view, status: cfg.status, reportMode: cfg.reportMode, designable, title: cfg.title });
+    // doorFlags rides this response because the design page already awaits it before the
+    // first turn, so no new round trip and no new failure mode. ADDITIVE: an older cached
+    // page ignores the field, and a page that never receives it shows one door.
+    return res.status(200).json({ payload: view, status: cfg.status, reportMode: cfg.reportMode, designable, title: cfg.title, doorFlags: DOOR_FLAGS });
   } catch (err) {
     console.error('[probe-v2/material-payload] failed:', err.message);
     return res.status(500).json({ error: 'internal' });

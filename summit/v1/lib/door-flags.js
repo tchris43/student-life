@@ -25,16 +25,24 @@
 // DEEP_CONCEPT_DOOR_ENABLED covers one surface:
 //   - probe-design.html the "A deep read on one thing" door
 //
-// ==== THE SURFACE THESE FLAGS DO *NOT* COVER ====
+// ==== THE LEARNER SURFACE, NOW COVERED (Taylor 2026-09-18) ====
 //
-// public/onboarding/dashboard.html has its OWN live `value="pretest"` radio ("Full
-// practice test") on the LEARNER project-creation path. It was never commented out and
-// no flag gates it, so a student can still choose Pre-Test for their own material with
-// PRE_TEST_DOOR_ENABLED off. That is not a regression this module introduced — that door
-// was open before these flags existed, and the 2026-08-17 suppression only ever covered
-// the PROFESSOR path. It is called out here because the phrase "the Pre-Test door" now
-// sounds like it means all of them, and it does not. Closing it is a separate decision
-// (Taylor, 2026-09-17).
+// public/onboarding/dashboard.html has its own `value="pretest"` radio ("Full practice
+// test") on the LEARNER project-creation path. Until 2026-09-18 nothing gated it — the
+// 2026-08-17 suppression only ever covered the PROFESSOR path, so a student could choose
+// Pre-Test with PRE_TEST_DOOR_ENABLED off. Taylor closed that on 2026-09-18, the day the
+// pilot froze: an unready mode should not be reachable by a student either.
+//
+// So PRE_TEST_DOOR_ENABLED now covers THREE surfaces, not two:
+//   - professor.html        the "Full practice test" probe mode option
+//   - probe-design.html     the "A dress rehearsal" door
+//   - onboarding/dashboard.html  the learner's "Full practice test" radio
+// All three are one product decision and must not be flippable apart.
+//
+// The learner page has no payload response to ride, so it reads the flags from a
+// dedicated additive `GET /api/door-flags` (server.js, beside /api/health), which returns
+// exactly the doorFlags() shape below. Its radio ships `hidden` in the markup and is
+// revealed only on preTest === true.
 //
 // ==== WHAT OFF DELIBERATELY DOES NOT TOUCH ====
 //
@@ -48,9 +56,9 @@
 // ==== THE CLIENT SIDE OF OFF ====
 //
 // These pages are static HTML, so the flag reaches them as DATA in a server
-// response. Both pages treat a MISSING answer as off — an old cached page, a failed
-// fetch, or a server that has never heard of these flags all render exactly the
-// doors that ship today. Off is the default AND the fallback, so the flag can only
+// response. All three pages treat a MISSING answer as off — an old cached page, a
+// failed fetch, or a server that has never heard of these flags all render exactly
+// the doors that ship today. Off is the default AND the fallback, so the flag can only
 // ever add a door, never silently remove the one real one.
 // =====================================================================
 'use strict';
