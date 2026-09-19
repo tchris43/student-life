@@ -34,6 +34,10 @@ const { planChunks } = require('./source-truncate.js');
 // #285 — the standing leaf keep/reject pass. Inert unless LEAF_TRIAGE_ENABLED=1
 // AND prompts/agent_leaf_triage.md exists (Scott authors it).
 const { triageDecomposition } = require('./leaf-triage.js');
+// 2026-09-19 — deterministic check for the carve reproducing source text word for
+// word. The prompt forbids it twice (agent_decomposer.md:120, :253) and the model
+// does it anyway, so this reads the artifact instead of asking again.
+const { findVerbatimSpans } = require('./verbatim-guard.js');
 const {
   buildDesignContextBlock,
   RECONCILE_INSTRUCTION,
@@ -412,6 +416,9 @@ function createRunDiag({
     // Copied, not shared: the snapshot is handed to a detached write that may serialise
     // it after a later attempt has already pushed onto the live array.
     if (Array.isArray(state.stalls)) snap.stalls = state.stalls.map((s) => ({ ...s }));
+    // Same reason as stalls: the snapshot outlives this tick and must not share a
+    // reference with the live state.
+    if (state.verbatim) snap.verbatim = { ...state.verbatim, sample: state.verbatim.sample.map((x) => ({ ...x })) };
     return snap;
   }
 
@@ -457,6 +464,29 @@ function createRunDiag({
     // ANSWERS QUESTION 1. Recorded whether or not the failure is about to be shown.
     attemptFailed(reason) {
       state.last_attempt_reason = reason || null;
+    },
+    // The carve reproduced source text word for word (2026-09-19). Recorded on the
+    // run's diagnostics so a professor complaint has something to check against,
+    // rather than living only in a log line nobody greps.
+    //
+    // OBSERVED, NOT ENFORCED — same posture as leaf triage's flagged list. Blocking
+    // or retrying on a positive would put an unbounded model loop behind an upload,
+    // which is a worse failure than the one being watched for. Whether this should
+    // ever gate a carve is an open decision.
+    //
+    // Only a summary is stored: the longest few spans, truncated. The full source
+    // text is the learner's own uploaded document and does not belong in a
+    // diagnostics blob that is read for debugging.
+    verbatimFlagged(spans) {
+      if (!Array.isArray(spans) || spans.length === 0) return;
+      state.verbatim = {
+        count: spans.length,
+        longest_words: spans[0].words,
+        sample: spans.slice(0, 3).map((s) => ({
+          words: s.words,
+          text: String(s.text).slice(0, 160),
+        })),
+      };
     },
     // ANSWERS QUESTION 3, added 2026-09-11 (shared-todo #361): WHEN did the stream go
     // quiet? `timings_ms.model` is total time to abort, which is streamed-time PLUS the
@@ -1026,6 +1056,38 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console, dia
       // only fires on a programming error. It must still not cost the carve.
       logger.error(`[decompose-runner] leaf triage threw project=${projectId}:`, e && e.message);
       triagedUnits = finalUnits;
+    }
+
+    // ---- VERBATIM-COPY CHECK — does the carve quote the source? -------------
+    // Taylor, 2026-09-19: the Decomposer sometimes reproduces an exam question out of
+    // the upload word for word instead of decomposing it, and the professor sees their
+    // own exam item come back out of Summit.
+    //
+    // Placed HERE, after triage and before the store, for the same reason triage is:
+    // the finding describes the artifact that is about to be written, so the two
+    // cannot disagree. It is checked against the WHOLE carve — the seeds, the unit
+    // labels and the prose — because a copied exam item can land in any of them.
+    //
+    // FAIL-OPEN BY CONTRACT. findVerbatimSpans never throws and returns [] when it
+    // cannot tell (missing text, a source past its size ceiling), so an unreadable
+    // comparison costs the carve nothing. A guard that can break an upload is worse
+    // than the bug it guards.
+    d.phase('verbatim-check');
+    try {
+      const carveText = JSON.stringify({ units: triagedUnits, links: finalLinks, prose: finalProse });
+      const spans = findVerbatimSpans(sourceText, carveText);
+      if (spans.length) {
+        d.verbatimFlagged(spans);
+        logger.warn(
+          `[verbatim-guard] project=${projectId} carve reproduces ${spans.length} span(s) `
+          + `of the source verbatim; longest ${spans[0].words} words: `
+          + `"${String(spans[0].text).slice(0, 120)}"`,
+        );
+      }
+    } catch (e) {
+      // Belt-and-suspenders: the guard catches its own failures, so this only fires on
+      // a programming error. It must still never cost the carve.
+      logger.error(`[verbatim-guard] threw project=${projectId}:`, e && e.message);
     }
 
     // ---- Store (atomic — prose + decomposition + links in one UPDATE) --------

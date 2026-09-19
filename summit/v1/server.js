@@ -53,6 +53,7 @@ const transferClose = require('./lib/transfer-close.js');
 const transferRead = require('./lib/transfer-read.js');
 const probeOnProject = require('./lib/probe-on-project.js');
 const { decideLanding } = require('./lib/landing.js');
+const { decideMenu, MENU_ITEMS, SETTINGS_ITEMS } = require('./lib/menu.js');
 const legalVersions = require('./lib/legal-versions.js');
 const encodingRecord = require('./lib/encoding-record.js');
 const curriculumDesigner = require('./lib/curriculum-designer.js');
@@ -8042,6 +8043,49 @@ app.get('/api/me/landing', async (req, res) => {
   return res.json({ landing });
 });
 
+// GET /api/me/menu — which account-menu entries this user should be OFFERED.
+// =====================================================================
+// Backs the hamburger on every page. Until 2026-09-19 that menu was static markup
+// copied into each HTML file, so a free account was shown Fluency mode, My projects
+// and the FAQ, clicked one, and bounced off the server's 402. Nothing leaked — the
+// entitlement gates at each handler head did their job — but the menu promised what
+// the product would then refuse.
+//
+// AUDIT: NOT a security boundary. Every page here is reachable by URL and always
+// was; the real gates are the 402s in lib/fluency-drill.js, lib/fluency-cards.js and
+// friends, and they stay. This endpoint only makes the OFFER match the refusal.
+//
+// "Paying" is resolved through subscriptionAccess.resolveAccess, the same function
+// the session gate uses, so the menu cannot drift from what the product will
+// actually allow. `mode` rather than `allowed` on purpose: a subscriber who has hit
+// their spend cap is still a paying customer and still gets the full menu — the cap
+// refuses the next turn, not the account.
+app.get('/api/me/menu', async (req, res) => {
+  if (!req.user_id) {
+    return res.status(401).json({ error: 'sign_in_required' });
+  }
+  // Signed in but no DB: fail CLOSED to the free menu. The alternative hands the
+  // paid menu to everyone during an outage, and that direction is silent.
+  let isPaying = false;
+  let isInstructor = false;
+  if (db.isEnabled()) {
+    try {
+      const profile = await db.getProfile(req.user_id);
+      const access = await subscriptionAccess.resolveAccess({ userId: req.user_id, profile, db });
+      isPaying = access.mode !== 'none';
+      isInstructor = await db.getInstructorRole(req.user_id);
+    } catch (err) {
+      console.error(`[me/menu] resolve failed user=${req.user_id}:`, err.message);
+    }
+  }
+  const decision = decideMenu({ isPaying, isInstructor });
+  return res.json({
+    isPaying,
+    menu: decision.menu.map((id) => MENU_ITEMS[id]).filter(Boolean),
+    settings: decision.settings.map((id) => SETTINGS_ITEMS[id]).filter(Boolean),
+  });
+});
+
 // GET /api/me/role — read the navigational instructor role. { instructor: bool }.
 // Lets settings.html reconcile its localStorage hint against the server (the
 // authoritative value) so a stale or missing hint self-heals on load.
@@ -10230,34 +10274,24 @@ function resolveProberPrompt(mode, load = (agent) => loadActivePromptFor(false, 
 // learner happened to end their scan.
 function makePoseTransfer() {
   if (!isFlagOn('TRANSFER_CLOSE_ENABLED')) return null;
+  const pose = transferClose.buildPoseTransfer({
+    getSessionMeta: (sessionId) => db.getSessionMeta(sessionId),
+    getProbeTransfer: (sessionId) => db.getProbeTransfer(sessionId),
+    getProbePayload: (materialId) => db.getProbePayload(materialId),
+    setProbeTransfer: (sessionId, row) => db.setProbeTransfer(sessionId, row),
+    // The transcript, so the close can tell what the learner has ALREADY been posed
+    // (the 2026-09-19 repeat bug: it closed on a seed they had worked and got wrong,
+    // announced as one they had not seen). getSession returns null on a read error,
+    // which buildPoseTransfer treats as "history unknown" and degrades to the old
+    // behaviour rather than costing the learner their close.
+    getMessages: async (sessionId) => {
+      const session = await db.getSession(sessionId);
+      return session && session.messages ? session.messages : null;
+    },
+  });
   return async (sessionId) => {
     try {
-      const meta = await db.getSessionMeta(sessionId);
-      if (!meta || !meta.materialId) return null;
-      // Idempotent: a double-finish (button + end_probe, or a reload) must re-show
-      // the SAME problem, never pose a second one. Once answered, it returns null
-      // so the caller proceeds to scoring instead of asking again.
-      const existing = await db.getProbeTransfer(sessionId);
-      if (existing && existing.problem) {
-        return existing.learner_answer ? null : { problem: existing.problem };
-      }
-      const row = await db.getProbePayload(meta.materialId);
-      const pick = transferClose.pickClosingProblem(
-        row && row.payload ? row.payload : row,
-        0,
-        meta.materialId,   // an authored coding close wins over the seeds
-      );
-      if (!pick) return null;   // one-seed, no-extension material → score as before
-      const stored = await db.setProbeTransfer(sessionId, {
-        problem: pick.problem,
-        rubric: pick.rubric,
-        answer_key: pick.answer,        // server-side only — never returned to a client
-        source: pick.source,
-        seed_index: pick.seedIndex,
-        posed_at: new Date().toISOString(),
-      });
-      if (!stored) return null;         // column missing → fall through to scoring
-      return { problem: pick.problem };
+      return await pose(sessionId);
     } catch (err) {
       console.error(`[poseTransfer] session=${sessionId} failed:`, err && err.message);
       return null;
@@ -10299,6 +10333,17 @@ function buildProberDeps(req) {
     // system prompt so it stops announcing the map. Never writes, so asking the
     // question cannot pose the problem early.
     ...(isFlagOn('TRANSFER_CLOSE_ENABLED') ? {
+      // AUDIT (2026-09-19): this asks only whether a closing problem EXISTS for the
+      // material, not whether one survives the already-seen filter the poser now
+      // applies, so it can answer TRUE while poseTransfer later returns null — the
+      // Gap-Finder then appends CLOSING_PROBLEM_NOTICE and tells the learner a
+      // closing problem is coming that never arrives.
+      //
+      // ⚠ THE BLAST RADIUS IS WIDER THAN IT LOOKS. The null case is "every seed
+      // excluded AND the opening seed has no extension" — a four-seed material whose
+      // seed 0 happens to carry no extensions hits it too, not just single-seed
+      // materials. Left open deliberately for now: closing it costs a third DB read
+      // (the full transcript) on EVERY turn of every scan. Taylor's call.
       isCloseArmed: async (sessionId) => {
         try {
           const meta = await db.getSessionMeta(sessionId);

@@ -118,9 +118,9 @@
       <div class="menu-wrap">
         <button class="hamburger" id="menu-toggle" aria-label="Menu" aria-haspopup="true" aria-expanded="false">&#9776;</button>
         <div class="menu-dropdown hidden" id="menu-dropdown">
-          <a class="menu-item" href="/fluency.html">Fluency mode</a>
-          <a class="menu-item" href="/faq.html">FAQ</a>
-          <a class="menu-item" href="/settings.html">Settings</a>
+          <a class="menu-item" href="/fluency.html" data-menu-id="fluency">Fluency mode</a>
+          <a class="menu-item" href="/faq.html" data-menu-id="faq">FAQ</a>
+          <a class="menu-item" href="/settings.html" data-menu-id="settings">Settings</a>
         </div>
       </div>
     </div>
@@ -157,6 +157,24 @@
 
     </div>
   </main>
+
+  <!-- Supabase + the menu gate (2026-09-19). This page carried no client at all,
+       which is why it was the one surface still showing a free account the paid
+       menu. AUDIT: same PUBLISHABLE anon key as every other client page; the
+       service-role key never appears in client code. -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script src="/account-menu.js"></script>
+  <script>
+    (function () {
+      var SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
+      var SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+      var faqClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      gateAccountMenu(document.getElementById('menu-dropdown'), async function () {
+        var res = await faqClient.auth.getSession();
+        return res && res.data && res.data.session ? res.data.session.access_token : null;
+      });
+    }());
+  </script>
 
   <script>
     // ---- Hamburger nav menu (same behavior as student.html) ----

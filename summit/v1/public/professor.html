@@ -413,8 +413,8 @@
           <!-- "Probes" is gone from this menu because Probes IS the home screen
                now; a menu entry pointing at the page you are on is noise. -->
           <button class="menu-item" id="nav-courses">Courses</button>
-          <a class="menu-item" href="/faq.html">FAQ</a>
-          <a class="menu-item" href="/settings.html">Settings</a>
+          <a class="menu-item" href="/faq.html" data-menu-id="faq">FAQ</a>
+          <a class="menu-item" href="/settings.html" data-menu-id="settings">Settings</a>
         </div>
       </div>
     </div>
@@ -652,6 +652,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script src="/account-menu.js"></script>
   <script>
     'use strict';
     // AUDIT: Same anon key as the other onboarding pages. Service-role key never
@@ -685,6 +686,17 @@
       } catch (e) { /* server handles unauth via 401 */ }
       return fetch(url, Object.assign({}, opts, { headers }));
     }
+
+    // Menu gating (2026-09-19). Only entries carrying data-menu-id are touched, and
+    // only the ones account-menu.js lists as paid-only — so "Courses", the
+    // instructor's core surface, is never hidden by this.
+    gateAccountMenu(
+      document.getElementById('menu-dropdown'),
+      async () => {
+        const { data } = await client.auth.getSession();
+        return data && data.session ? data.session.access_token : null;
+      },
+    );
 
     function escapeHtml(s) {
       if (s == null) return '';

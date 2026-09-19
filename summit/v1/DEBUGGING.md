@@ -1685,3 +1685,80 @@ the customer id on the caller's OWN `subscriptions` row (never the request body)
 - If **a door appears that should not**: `liveDoors()` in `probe-design.html` is the only thing that decides. Confirm `offerChoices` still maps over `liveDoors()` and not `ALL_DOORS` — `tests/unit/probe-design-doors.test.js` asserts exactly this, so a green suite means the wiring is intact and the server is genuinely sending the flag on.
 - If **Pre-Test is still creatable with `PRE_TEST_DOOR_ENABLED` off**: the flag covers `professor.html` and `probe-design.html` only. `public/onboarding/dashboard.html:669` has its own live `value="pretest"` radio on the LEARNER project-creation path, which no flag gates. That is a separate surface and a separate decision.
 - If **an already-published Pre-Test material stops working**: nothing in `lib/door-flags.js` should be able to do that — the flags gate the UI offer, never the runtime. The server mode validation accepts `pretest` unconditionally on purpose. If someone narrowed those branches, that is the regression.
+
+## Transfer close — the already-seen filter (lib/transfer-close.js — 2026-09-19)
+
+The scan's closing problem is picked from the material's Decomposer seeds. Until now
+it excluded exactly ONE thing: the seed the scan opened with. A scan that worked
+through a second seed mid-session then closed on that same seed, under the line
+"here's a problem you haven't seen" (`public/probe.html` TRANSFER_LEAD,
+`prompts/agent_transfer_close.md`). Nothing recorded which seeds had been posed, so
+"already seen" was not representable. The transcript is now the record.
+
+- If the close poses a problem the learner already worked: check
+  `seenSeedIndexes()` in `lib/transfer-close.js`. It matches primarily on the seed's
+  CODE BLOCK, because a real Gap-Finder session paraphrases the prose and reproduces
+  the snippet character for character (verified against production session
+  probe-v2-82a19a16; the fixture is `tests/fixtures/real-gapfinder-close.json`).
+  A seed with NO code block falls back to prose matching and a heavy paraphrase of
+  one will still read as unseen — that is the known residual.
+- If a seed is wrongly marked seen (learner loses a good close): the code-block bar
+  is `MIN_CODE_CHARS` (20) / `MIN_CODE_LINES` (2). It was 24 and wrongly excluded a
+  real 23-char block. Re-run the real fixture before moving it in either direction.
+- If the close vanished entirely (no transfer step, score renormalized): every seed
+  was excluded and the opening seed had no extension, so `pickClosingProblem`
+  returned null. That is deliberate (Taylor ruled 2026-09-19) — better than grading
+  them twice on a problem they already failed. Confirm in `probe_transfer` (no row).
+- If the Gap-Finder announces a closing problem that never arrives: `isCloseArmed`
+  in `server.js` asks only whether one EXISTS, not whether one survives the seen
+  filter. Known, documented divergence; only reachable on a single-seed material
+  with no extensions.
+- If the close changed after a reload: it should not. The existing-row check in
+  `buildPoseTransfer` sits ABOVE the transcript read on purpose — once posed, the
+  problem is itself in the transcript, so re-picking would drift every time.
+- If transcripts are unreadable: `buildPoseTransfer` catches, logs
+  `[poseTransfer] ... transcript read failed`, and degrades to the pre-2026-09-19
+  behaviour rather than costing the learner a close.
+
+## Verbatim-copy guard for carves (lib/verbatim-guard.js — 2026-09-19)
+
+Deterministic detector for the Decomposer reproducing source text word-for-word.
+Built because the prompt already forbids it twice (`agent_decomposer.md:120`, `:253`)
+and the model does it anyway — more prose is the technique known not to work.
+
+- Wired into `runDecomposeCore` (lib/decompose-runner.js), in a `verbatim-check`
+  phase after leaf triage and before the store. **It OBSERVES, it never blocks** —
+  a positive logs `[verbatim-guard] project=… carve reproduces N span(s)` and writes
+  `diag.verbatim` (count, longest_words, up to 3 truncated samples) onto the run's
+  status row. Whether it should ever gate a carve is still open; putting an unbounded
+  model retry behind an upload is the failure that would be worse than the bug.
+- If a professor reports their exam coming back: query the project's decompose status
+  row for `diag.verbatim` before re-reading the carve by hand.
+- If it flags a clean carve: the threshold is `minWords`, default 8. Raise it, never
+  lower it, without re-running `tests/verify/decompose-no-verbatim-copy.test.js` —
+  over-matching would flag every carve, and behind a retry loop that is an upload
+  that never finishes.
+- If it silently returns [] on a big upload: sources over `MAX_COMPARE_CHARS`
+  (400k) skip the comparison entirely by design.
+
+## Free vs paid account menu (lib/menu.js + /api/me/menu — 2026-09-19)
+
+The hamburger was static markup copied into each page, so a free account saw
+Fluency mode / My projects / FAQ, clicked one, and bounced off the server's 402.
+
+- ⚠ **NOT a security boundary.** Every page is reachable by URL and always was. The
+  real gates are the 402s at each handler head. Never delete an entitlement check
+  because an item is hidden from the menu.
+- If a PAYING user is missing menu entries: `public/account-menu.js` fails CLOSED —
+  no token, network error, or non-OK `/api/me/menu` leaves the gated entries hidden.
+  Check the console for `[account-menu] gating failed`.
+- If a FREE user still sees paid entries: the entry is missing its `data-menu-id`
+  attribute, or the page never calls `gateAccountMenu`. All three menu pages are
+  wired — `onboarding/dashboard.html`, `faq.html`, `professor.html` — and
+  `menu-gating.test.js` fails if one drops the gate. A NEW page with a menu must be
+  added to `PAGES_WITH_MENU` in that test or it is unprotected and silent.
+- The gate works from an ALLOW-LIST (`GATED` in account-menu.js), so an untagged
+  entry is never hidden. That is why the professor's "Courses" link is safe.
+- What counts as paying: `subscriptionAccess.resolveAccess(...).mode !== 'none'` —
+  deliberately `mode`, not `allowed`, so a subscriber who has hit their spend cap
+  keeps the full menu while the cap refuses the next turn.

@@ -55,6 +55,8 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | L11 | SSE stream dies mid-answer (wifi drop) | Half a message, no recovery cue | Loud | ◐ `sse-heartbeat.test.js` | **A** |
 | L12 | Anthropic outage or sustained 429s | Session unusable | Loud | ◐ `generation-failures.test.js` covers recording, not the user path | **A** |
 | L13 | Supabase outage | Unknown — may present as a wrong answer rather than an error | Half-silent | ⬜ nothing found | **A** |
+| L14 | The close re-poses a problem the learner already saw and got wrong, calling it new | Told "here's a problem you haven't seen", hands back the one they just failed | **Silent** | ✅ `repeat-problem.test.js` — 16 contracts, red→green 2026-09-19, incl. the REAL production session that produced the bug (`tests/fixtures/real-gapfinder-close.json`). Matches on the seed's CODE BLOCK, because the agent paraphrases prose and reproduces code exactly. Residual: a seed with NO code is prose-only and a heavy paraphrase still reads as unseen | **A** |
+| L15 | The carve reproduces an exam question from the source verbatim | Handed the assessment item itself; the professor sees their own exam come back out | **Silent** | ✅ `decompose-no-verbatim-copy.test.js` — detector + pipeline wiring, red→green 2026-09-19 (counter-example run). Runs in `runDecomposeCore` before the store; **observes, never blocks** — logs `[verbatim-guard]` and records `diag.verbatim` on the run row | **A** |
 
 ---
 
@@ -98,6 +100,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | M4 | Refund path contradicts the Terms | Chargeback exposure | Loud eventually | ✅ `stripe-refund-contract.test.js`; ruling #18 | **A** |
 | M5 | A subscriber's spend exceeds their cap and nobody finds out | Margin inverts silently; nothing self-limits under a subscription | **Silent** | ✅ **CLOSED 2026-09-08.** Cap is **$10/period** (ruled 2026-09-01, shipped `3f6e338`); `59d7095`/migration 100 made it count session-less spend; `spend-cap-attribution-contract.test.js` now pins the LEFT JOIN and both attribution paths. Re-measured: $0.5188 attributed vs $0.0201 not. See the M5 section below | **A ✅** |
 | M6 | OCR spend unbounded on a scanned upload | Cost spike | Silent | ✅ `ocr-spend.test.js` | **A** |
+| M7 | A free account is shown the paid menu (Fluency, Projects, FAQ) | Clicks into a paid surface and bounces off a 402; nothing leaks, but the menu promised it | Loud to the learner | ✅ `menu-gating.test.js` — decision + `/api/me/menu` + all three menu pages wired (dashboard, faq, professor), red→green 2026-09-19. Includes a structural test that a page cannot silently forget the gate. Residual: proves wiring, not rendering — no browser spec yet | **A** |
 
 ---
 
@@ -109,6 +112,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | A2 | One learner reads another's session or project | Privacy breach | **Silent** | ✅ `chat-ownership.test.js`, `chat-project-ownership.test.js` | **A** |
 | A3 | Admin endpoint reachable without the password check | Full data exposure | **Silent** | ◐ `prompt-draft-auth.test.js`; no sweep asserting every `/api/admin/*` is gated | **A** |
 | A4 | Terms re-acceptance gate bypassed after a legal edit | Unaccepted terms in force | Silent | ✅ `legal-reacceptance.test.js`, `terms-acceptance-write-contract.test.js` | **A** |
+| A5 | Terms gate OVER-fires — a user already current is walled at /legal/accept.html | Cannot get in; reads as a login loop. The converse of A4, fails in the opposite direction | Loud, unrecoverable | ✅ `legal-gate-already-agreed.test.js` — characterization, GREEN 2026-09-19; the 2026-09-18 re-ask was the intended MINIMUM bump (`7bd5f8d`) | **A** |
 
 ---
 

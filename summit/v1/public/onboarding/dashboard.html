@@ -480,10 +480,13 @@
             <button class="hamburger" id="menu-toggle" aria-label="Menu"
                     aria-haspopup="true" aria-expanded="false">&#9776;</button>
             <div class="menu-dropdown hidden" id="menu-dropdown">
-              <button class="menu-item" id="nav-projects">My projects</button>
-              <a class="menu-item" href="/fluency.html">Fluency mode</a>
-              <a class="menu-item" href="/faq.html">FAQ</a>
-              <a class="menu-item" href="/settings.html">Settings</a>
+              <!-- data-menu-id drives /account-menu.js, which hides the entries a
+                   free account is not entitled to. Markup and handlers are left
+                   alone; only `hidden` moves. -->
+              <button class="menu-item" id="nav-projects" data-menu-id="projects">My projects</button>
+              <a class="menu-item" href="/fluency.html" data-menu-id="fluency">Fluency mode</a>
+              <a class="menu-item" href="/faq.html" data-menu-id="faq">FAQ</a>
+              <a class="menu-item" href="/settings.html" data-menu-id="settings">Settings</a>
             </div>
           </div>
         </div>
@@ -801,6 +804,7 @@
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script src="/account-menu.js"></script>
   <script>
     // AUDIT: Same anon key as index.html / other onboarding pages. Server-side
     // service role key never appears in client. RLS + service_role in db.js.
@@ -818,6 +822,16 @@
       } catch (e) { /* server handles unauth via 401 */ }
       return fetch(url, Object.assign({}, opts, { headers }));
     }
+
+    // Free accounts must not be offered the paid entries (2026-09-19). Fails closed:
+    // any error leaves them hidden. See public/account-menu.js.
+    gateAccountMenu(
+      document.getElementById('menu-dropdown'),
+      async () => {
+        const { data } = await client.auth.getSession();
+        return data && data.session ? data.session.access_token : null;
+      },
+    );
 
     function escapeHtml(s) {
       if (s == null) return '';

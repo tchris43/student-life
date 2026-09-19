@@ -1,0 +1,93 @@
+{
+  "_README": [
+    "A REAL Gap-Finder probe session, captured 2026-09-19 from the live Summit database,",
+    "for tests/verify/repeat-problem.test.js. It replaces a synthetic fixture that was",
+    "quietly assuming the answer: it had the agent QUOTING each seed, which is the only",
+    "case the first version of seenSeedIndexes could detect. Real sessions do not look",
+    "like that.",
+    "",
+    "WHAT THIS SESSION SHOWS. The learner was posed seed 1 (the `x = 10 / x = x + 5 /",
+    "x = x * 2` problem) in the middle of the scan and got it wrong three times in a row.",
+    "The scan then CLOSED on seed 1 — probe_transfer.seed_index = 1, source 'seed' — under",
+    "the line 'here's a problem you haven't seen'. That is Taylor's 2026-09-19 bug report,",
+    "reproduced from production rather than imagined.",
+    "",
+    "THE THING THE SYNTHETIC FIXTURE HID: the Gap-Finder PARAPHRASES the seed's prose",
+    "('What's the value of x after all three lines' vs 'What is the value of x after the",
+    "following three lines execute') but reproduces the CODE BLOCK character for",
+    "character. The code is the reliable signal; the prose is not.",
+    "",
+    "PRIVACY: assistant turns ONLY. The learner's own answers are deliberately not stored",
+    "here — this is a real person's session, the matcher only ever reads assistant turns,",
+    "and a test fixture is not a place to keep learner text. The `user` entries below are",
+    "placeholders that preserve the turn structure without the content.",
+    "",
+    "Source: session probe-v2-82a19a16-3c14-46fc-9a7f-9b70be77c9af,",
+    "material 7e11f13c-f764-4536-9d3b-8e0c8d5d19bc (Intro to Python). Truncated after the",
+    "turns that matter; the full scan continued."
+  ],
+  "closedOnSeedIndex": 1,
+  "seeds": [
+    {
+      "problem": "What is the result of each of the following expressions, and why does the third one behave differently from the first two?\n\n```\n2 + 3\n\"2\" + \"3\"\n2 + \"3\"\n```"
+    },
+    {
+      "problem": "What is the value of x after the following three lines execute, and what does this reveal about how Python's = operator works?\n\n```python\nx = 10\nx = x + 5\nx = x * 2\n```"
+    },
+    {
+      "problem": "What does the following code print, and what would you have to change to make the cleaned title actually persist?\n\n```python\ntitle = \"  the pragmatic programmer  \"\ntitle.strip()\nprint(title)\n```"
+    },
+    {
+      "problem": "What does the following program print, and why does the branch for temperature > 20 not execute even though 31 > 20 is true?\n\n```python\ntemperature = 31\n\nif temperature > 30:\n    print(\"Stay indoors.\")\nelif temperature > 20:\n    print(\"Pleasant out.\")\nelse:\n    print(\"Bring a jacket.\")\n```"
+    },
+    {
+      "problem": "What does the following loop print, and what would happen if the line balance = balance - 30 were removed?\n\n```python\nbalance = 100\n\nwhile balance > 0:\n    balance = balance - 30\n    print(f\"Balance: {balance}\")\n```"
+    },
+    {
+      "problem": "Given the following setup, what does each expression evaluate to, and what error would scores[4] raise and why?\n\n```python\nscores = [88, 92, 79, 95]\ncapitals = {\"France\": \"Paris\", \"Japan\": \"Tokyo\", \"Peru\": \"Lima\"}\n```\n\nEvaluate: scores[0], scores[-1], len(scores), capitals[\"Japan\"], \"France\" in capitals, scores[4]"
+    },
+    {
+      "problem": "What does the following code print, and what is wrong with the add function's design?\n\n```python\ndef add(a, b):\n    print(a + b)\n\nresult = add(2, 3)\nprint(result)\n```"
+    },
+    {
+      "problem": "Match each error message to the most likely mistake that caused it, and explain what you would look for to fix each one:\n\n1. SyntaxError\n2. NameError\n3. TypeError\n4. IndexError"
+    }
+  ],
+  "messages": [
+    { "role": "user", "content": "Begin." },
+    {
+      "role": "assistant",
+      "content": "I'll be running a quick diagnostic scan across about 6 areas of Python — this is placement, not a test. Rough is fine; I'm mapping where your understanding sits, not grading you. One question at a time, and we'll move through it at a reasonable pace.\n\nLet's start here:\n\n```python\n2 + 3\n\"2\" + \"3\"\n2 + \"3\"\n```\n\nWhat does each of these produce, and why does the third one behave differently from the first two?"
+    },
+    { "role": "user", "content": "[learner answer omitted — see PRIVACY above]" },
+    {
+      "role": "assistant",
+      "content": "What kind of error does that third one raise, and what does it tell you about how Python handles mixed types?"
+    },
+    { "role": "user", "content": "[learner answer omitted — see PRIVACY above]" },
+    {
+      "role": "assistant",
+      "content": "```python\ntitle = \"  the pragmatic programmer  \"\ntitle.strip()\nprint(title)\n```\n\nWhat does this print, and what would you need to change to make the stripped version stick?"
+    },
+    { "role": "user", "content": "[learner answer omitted — see PRIVACY above]" },
+    {
+      "role": "assistant",
+      "content": "```python\nx = 10\nx = x + 5\nx = x * 2\n```\n\nWhat's the value of `x` after all three lines, and what does the `=` operator actually do here?"
+    },
+    { "role": "user", "content": "[learner answer omitted — see PRIVACY above]" },
+    {
+      "role": "assistant",
+      "content": "What value does x * 2 work out to, given the lines above it?"
+    },
+    { "role": "user", "content": "[learner answer omitted — see PRIVACY above]" },
+    {
+      "role": "assistant",
+      "content": "What number does `x` end up holding after all three lines run?"
+    },
+    { "role": "user", "content": "[learner answer omitted — see PRIVACY above]" },
+    {
+      "role": "assistant",
+      "content": "```python\ntemperature = 31\n\nif temperature > 30:\n    print(\"Stay indoors.\")\nelif temperature > 20:\n    print(\"Pleasant out.\")\nelse:\n    print(\"Bring a jacket.\")\n```\n\nWhat does this print, and why doesn't the `elif` branch run even though 31 > 20 is true?"
+    }
+  ]
+}
