@@ -156,7 +156,19 @@ const ORIGINAL = {
 // below is reachable. Every test in this file is about the routing AFTER the legal
 // gates, so the default mock is a user who is current. The gate has its own
 // coverage in legal-reacceptance.test.js, plus the endpoint test at the bottom.
-const CURRENT_ACCEPTANCE = { terms: '2026-08-28', privacy: '2026-08-28' };
+//
+// DERIVED, not hardcoded (Taylor 2026-09-19). These were literal '2026-08-28'
+// strings, which meant every future MINIMUM bump silently broke this file: the
+// terms rewrite on 2026-09-18 moved the floor past them, so a user this file
+// calls "current" was walled at /legal/accept.html and two routing tests failed
+// for a reason that had nothing to do with routing. Reading CURRENT keeps the
+// mock honest by construction — a bump moves the mock with it.
+//
+// AUDIT: this deliberately does NOT weaken the gate's own coverage. Nothing here
+// asserts the gate fires; that lives in legal-reacceptance.test.js and in the
+// no-acceptance-row endpoint test below, both of which pin real dates on purpose.
+const { CURRENT } = require('../../lib/legal-versions.js');
+const CURRENT_ACCEPTANCE = { terms: CURRENT.terms, privacy: CURRENT.privacy };
 function restoreDb() {
   Object.assign(db, ORIGINAL);
 }

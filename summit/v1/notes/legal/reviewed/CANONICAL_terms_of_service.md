@@ -2,7 +2,7 @@
 
 **Operated by Christensen Harker LLC**
 
-Effective date: **2026-08-28** · Last updated: **2026-08-28**
+Effective date: **2026-09-18** · Last updated: **2026-09-18**
 
 ---
 
@@ -14,7 +14,7 @@ or "User") and **Christensen Harker LLC**, a Utah limited liability company ("Co
 learning platform, together with the associated websites, applications, features, and
 services (collectively, the "Service") available at **summitproficiency.com** (the "Site").
 
-By creating an account, clicking to accept, purchasing credits, or otherwise accessing or
+By creating an account, clicking to accept, subscribing, or otherwise accessing or
 using the Service, you agree to these Terms and to our Privacy Policy, which is
 incorporated by reference. **If you do not agree, do not use the Service.**
 
@@ -36,8 +36,11 @@ provide for the Service to process.
 messages, responses, and productions during a session.
 (f) **"Output"** — content the Service generates, including explanations, questions,
 curricula, probes, drills, scores, and reports.
-(g) **"Credits"** — the units of prepaid access used to run paid sessions and features,
-as described in Section 10.
+(g) **"Subscription"** — the recurring monthly plan that gives you access to paid
+sessions and features, as described in Section 10.
+(h) **"Credits"** — units of prepaid access held by accounts that bought them before
+Summit moved to a Subscription. Credits are no longer sold. Existing balances still run
+paid sessions, as described in Section 10.7.
 
 ## 3. Eligibility and Accounts
 
@@ -190,52 +193,69 @@ permitted;
 (h) misrepresent your identity or affiliation, or use the Service to cheat or violate an
 academic-integrity or exam policy.
 
-## 10. Credits, Payments, Billing, and Refunds
+## 10. Subscription, Payments, Billing, and Refunds
 
-**10.1 Credits.** Access to paid sessions and features is metered in Credits. You purchase
-Credits, and the Service deducts Credits when you run paid sessions or features. We may
-change the number of Credits required for any session or feature, and the price of
-Credits, on a going-forward basis.
+**10.1 Subscription.** Access to paid sessions and features is sold as a recurring monthly
+Subscription at the price shown on our pricing page. Your card is charged when you
+subscribe and again at the start of each billing period until you cancel. We may change
+the price and what a Subscription includes on a going-forward basis.
 
-**10.2 Payment processor.** Payments are processed by Stripe. By purchasing, you authorize
-us and Stripe to charge your selected payment method, and you agree to Stripe's applicable
-terms. We do not store full payment-card numbers.
+**10.2 Payment processor.** Payments are processed by Stripe. By subscribing, you authorize
+us and Stripe to charge your selected payment method on a recurring basis, and you agree to
+Stripe's applicable terms. We do not store full payment-card numbers.
 
-**10.3 Free session.** We may offer a one-time free full session or other promotional
-access to new users. Promotional access may be changed or withdrawn at any time and has no
-cash value.
+**10.3 Free access.** Some parts of the Service are free, and we may offer promotional
+access to new users. Free and promotional access may be changed or withdrawn at any time
+and has no cash value.
 
-**10.4 Automatic credit adjustments.** If a paid session fails due to a technical error on
-our side, we will credit the affected Credits back to your balance. This is your primary
-remedy for a failed or interrupted session.
+**10.4 Monthly usage limit.** A Subscription includes a monthly usage limit on the
+underlying AI model cost your account consumes. It exists so that one account cannot absorb
+an unbounded amount of that cost, and ordinary study use does not come close to it. If you
+reach the limit, any session already under way finishes normally and new sessions become
+available again when your next billing period starts. We may change the limit on a
+going-forward basis.
 
-**10.5 Refunds.** You may request a refund of a Credit purchase within **30** days of
-that purchase by emailing **support@summitproficiency.com** with the email address on
-your account and the date of purchase. We refund the purchase in full to the original
-payment method, **including where you have already consumed some of the Credits** — we do
-not deduct for sessions you have already run. Your remaining Credit balance is set to
-zero when a refund is processed, and you may purchase Credits again at any time. Outside
-that window, purchases are final except where required by law. We may decline refund
-requests that we reasonably believe are abusive or fraudulent — including a repeated
-pattern of purchasing and then refunding after consuming Credits, or a request from an
-account terminated for a material breach of these Terms. How the process runs, including
-timing, is described in our [Refund Policy](/legal/refund-policy.html).
+**10.5 Renewal and cancellation.** Your Subscription renews automatically each billing
+period. You may cancel at any time from the billing portal in your account. **Cancelling
+stops the next charge and your access continues until the end of the period you have
+already paid for.** Cancelling is not a refund; see Section 10.6.
 
-**10.6 No cash value; expiration.** Credits are a limited license to use the Service, are
-not money, are non-transferable, and have no cash value except as required by law. We may
-set reasonable expiration periods for Credits with notice.
+**10.6 Refunds.** You may request a refund of a charge within **30** days of that charge by
+emailing **support@summitproficiency.com** with the email address on your account and the
+date of the charge. Each charge has its own 30-day window. We refund the charge in full to
+the original payment method, **including where you have run sessions during that period** —
+we do not deduct for sessions you have already run. **A refund cancels your Subscription
+and ends your access immediately**, rather than leaving you the remainder of the refunded
+period, and you may subscribe again at any time. Outside that window, charges are final
+except where required by law. We may decline refund requests that we reasonably believe are
+abusive or fraudulent — including a repeated pattern of subscribing and then refunding
+after running sessions, or a request from an account terminated for a material breach of
+these Terms. How the process runs, including timing, is described in our
+[Refund Policy](/legal/refund-policy.html).
 
-**10.7 Promo and redemption codes.** Codes are subject to their stated terms, may be
+**10.7 Legacy Credits.** Accounts that purchased Credits before Summit moved to a
+Subscription keep those balances, and a remaining balance still runs paid sessions. Credits
+are no longer sold. Credits are a limited license to use the Service, are not money, are
+non-transferable, and have no cash value except as required by law. A refund under Section
+10.6 sets any remaining Credit balance to zero.
+
+**10.8 Service failures.** If a session fails due to a technical error on our side, that
+failure does not consume your Subscription period or, for accounts holding legacy Credits,
+the Credits for that session. This is your primary remedy for a failed or interrupted
+session.
+
+**10.9 Promo and redemption codes.** Codes are subject to their stated terms, may be
 limited or revoked for misuse, and may not be resold or combined unless we say so.
 
-**10.8 Taxes.** Prices exclude taxes unless stated. You are responsible for any applicable
+**10.10 Taxes.** Prices exclude taxes unless stated. You are responsible for any applicable
 taxes, and we may collect them where required.
 
-**10.9 Chargebacks.** If you initiate a chargeback or dispute a legitimate charge, we may
-suspend your account and reverse related Credits pending resolution.
+**10.11 Chargebacks.** If you initiate a chargeback or dispute a legitimate charge, we may
+suspend your account and reverse related access pending resolution.
 
-**10.10 Price changes.** We may change prices and plans. Changes apply to purchases made
-after the change takes effect.
+**10.12 Price changes.** We may change prices and plans. A change to the price of a
+recurring Subscription takes effect at your next billing period, and we will tell you
+before it does.
 
 ## 11. Intellectual Property
 
@@ -336,7 +356,7 @@ liability, or if we discontinue the Service.
 
 **15.3 Effect.** On termination, your license to use the Service ends. We may delete your
 content after a reasonable period, subject to law and backups. If we terminate your account
-for a material breach, unused Credits may be forfeited without refund. Sections that by
+for a material breach, any remaining Subscription period and unused Credits may be forfeited without refund. Sections that by
 their nature should survive — including Sections 5–14 and 16–22 — survive termination.
 
 ## 16. Disclaimer of Warranties
@@ -423,7 +443,7 @@ are not a condition of using Summit. **Within 30 days of first accepting these T
 may opt out by emailing support@summitproficiency.com with your name, the email address on
 your account, and a statement that you are opting out of arbitration.** That is the whole
 process — there is no form and no fee, we will confirm it in writing, and opting out has
-no effect whatsoever on your account, your Credits, or anything else about your use of the
+no effect whatsoever on your account, your Subscription, or anything else about your use of the
 Service. If you opt out, disputes between us go to the Utah courts described in Section
 21.6 instead, and Sections 21.3 and 21.4 do not apply to you. If you do not opt out within
 those 30 days, they do.

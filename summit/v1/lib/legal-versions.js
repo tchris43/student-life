@@ -38,14 +38,14 @@
 // 'v10' < 'v9' as a string, and the gate would silently stop firing.
 
 const CURRENT = {
-  terms: '2026-08-28',
+  terms: '2026-09-18',
   privacy: '2026-08-28',
 };
 
 // null = no floor, gate inert for that document. See the note above for why these
 // are set rather than null, and what raising them costs.
 const MINIMUM = {
-  terms: '2026-08-28',
+  terms: '2026-09-18',
   privacy: '2026-08-28',
 };
 
