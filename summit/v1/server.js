@@ -1,3 +1,11 @@
+require('./instrument.js'); // Sentry MUST be the first require — it instruments modules loaded after it.
+// AUDIT: instrument.js hardcodes its DSN and reads NO env, so sitting above dotenv.config() is safe.
+// If the DSN ever moves to process.env.SENTRY_DSN, dotenv must move above this line or it reads undefined.
+
+// The ONE chokepoint deciding which console lines are copied to Sentry. Installed
+// here, second, so it is in place before any other module logs at load time.
+// Learner-authored text and model output never pass it — see lib/ops-log.js.
+require('./lib/ops-log.js').install(require('@sentry/node'));
 const { isFlagOn, isFlagOff } = require('./lib/feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
 const { doorFlags, extraProbeModes } = require('./lib/door-flags.js');
 // Load environment variables from .env FIRST — before any require or constant
@@ -168,9 +176,33 @@ if (MASTER_GAMEPLAN_SCHEMA_NO_PROSE_NO_DECOMP.properties) delete MASTER_GAMEPLAN
 const { DECOMPOSE_SOURCE_TOOL_SCHEMA } = require('./lib/decompose-tool-schema.js');
 const Ajv = require('ajv');
 const Stripe = require('stripe');
+const Sentry = require('@sentry/node'); // already initialised by ./instrument.js at line 1
 
 const app = express();
 const PORT = process.env.PORT || 3000;
+
+// Sentry request counter. Registered before any route so it also sees 404s.
+// AUDIT: tags with the matched ROUTE TEMPLATE (`/api/probe/v2/material/:materialId/reports`),
+// never req.path — a raw path carries session/material/project ids, which would both
+// explode metric cardinality and ship learner-identifying ids to Sentry as tag values.
+// `unmatched` covers anything no route claimed.
+app.use((req, res, next) => {
+  res.on('finish', () => {
+    try {
+      Sentry.metrics.count('http.requests', 1, {
+        attributes: {
+          route: (req.route && req.route.path) || 'unmatched',
+          method: req.method,
+          status: res.statusCode,
+        },
+      });
+    } catch {
+      // AUDIT: telemetry must never break a response. Swallow deliberately.
+    }
+  });
+  next();
+});
+
 
 // AUDIT: Required for rate limiting to work behind reverse proxies (Railway, Render).
 // Without this, all users share one IP (the proxy's) and hit the rate limit together.
@@ -12850,6 +12882,14 @@ app.post('/api/stripe/webhook', async (req, res) => {
     return res.status(500).json({ error: 'processing_error' });
   }
 });
+
+// Sentry Express error handler — MUST come after every route definition and
+// before app.listen, so a throw inside any handler above is reported.
+// AUDIT: this only forwards errors Express actually sees. Summit's handlers
+// mostly try/catch and return a 500 themselves, so those never reach here —
+// they stay console-only until a logger decision is made.
+Sentry.setupExpressErrorHandler(app);
+
 
 // ============================================================
 // START SERVER

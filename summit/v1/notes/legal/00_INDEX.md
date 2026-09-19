@@ -22,6 +22,22 @@ it must end up, and whether Taylor has read it. Start here.
 > the pilot documents ship. **This is the only part still open** — Scott's forwarding
 > landed 2026-08-27.
 
+> ## ⚠ Open compliance item — Sentry contradicts a filed claim
+>
+> Error monitoring (Sentry) is merged and deployed but **SHIPPING DARK** — it is off
+> unless `SENTRY_ENABLED` is set in Render, and it is not set, so nothing reaches Sentry
+> today. The artifacts PDF sent to CES SOC on 2026-09-04 states in §3
+> that there is **no analytics vendor**, and §7 commits us to disclosing a new
+> subprocessor *before* it reaches a BYU course.
+>
+> **Do not set `SENTRY_ENABLED` until the disclosure email to Ben Burk has gone out** —
+> switching it on without that breaks a written commitment to a security reviewer.
+>
+> The email is drafted and **NOT sent**, at
+> `to_send/CESSOC_sentry_subprocessor_disclosure.md`. What Sentry would receive, what the
+> log allowlist blocks, and everything still open are in
+> `14_Sentry_monitoring_subprocessor_note.md`.
+
 **Two facts that govern the whole package:**
 
 1. **No attorney is being engaged** (Taylor ruled 2026-08-27). Every document was
