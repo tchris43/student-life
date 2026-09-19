@@ -1065,30 +1065,56 @@ function hasApiKey() {
 //
 // AUDIT: the SDK DEFAULT is 2, and until 2026-09-19 this client never set the
 // option — so a 429 burst had three total attempts before the learner saw
-// "Too many requests" mid-conversation and lost the turn. 4 buys roughly 7.5s
-// more waiting across two extra attempts, which is cheap against a dead
-// conversation. Do NOT raise this much further: /api/chat is a streaming
-// endpoint with a human watching a cursor, and every retry is silent to them.
+// "Too many requests" mid-conversation and lost the turn.
+//
+// AUDIT: HOW LONG 4 RETRIES ACTUALLY TAKE IS NOT BOUNDED BY US. Against the
+// SDK's own schedule the added wait is ~7.5s. But retryRequest applies a
+// `retry-after` / `retry-after-ms` header VERBATIM — `await sleep(timeoutMillis)`
+// with no clamp (client.js:380-407) — so under real burst load the wait is four
+// times whatever Anthropic asks for, which can be tens of seconds each. The
+// learner sees a dead cursor for all of it: this branch is not heartbeated
+// (startSseHeartbeat has one call site, the A2 synthesis path), and the client
+// has no AbortController on the chat fetch. That exposure is ACCEPTED, not
+// solved — a stalled turn that eventually answers beats a dropped one — but it
+// is the reason not to raise this number without first measuring what
+// Anthropic's retry-after actually says at 50-100 concurrent learners.
 //
 // AUDIT: this covers a 429/529 returned BEFORE the stream opens, which is the
 // shape a rate-limit burst takes. It does NOT cover a connection that dies
 // mid-stream — by then bytes are already on the learner's screen and a retry
 // would restart generation, duplicating text. That gap is real and unhandled.
 //
-// AUDIT: set here at construction, so it reaches the four call sites that use
-// anthropicClient.messages.create directly as well as callModel /
-// callModelWithTool. The Ollama shim below is deliberately NOT given this —
-// it is a local process with no rate limit to back off from.
-const ANTHROPIC_MAX_RETRIES = 4;
+// AUDIT: applied per-request at the /api/chat call site ONLY, never on the
+// client. See ANTHROPIC_CLIENT_OPTIONS below for why a global bump was reverted:
+// every other consumer of anthropicClient either wraps it in its own retry loop
+// (which multiplies) or calls it once per page in a serial loop (which adds up).
+// The chat stream is the one path with no outer loop and a learner mid-sentence.
+const CHAT_STREAM_MAX_RETRIES = 4;
 
 // Hoisted out of the `new Anthropic(...)` call ONLY so a unit test can assert
-// the retry budget reaches the constructor. Asserting it on the constructed
-// client instead would make the test pass or skip depending on whether the
+// what the client is built with, without the assertion depending on whether the
 // machine running it happens to have ANTHROPIC_API_KEY set.
+//
+// AUDIT: this object holds the live API key, so it is NOT exported. The test
+// reads ANTHROPIC_CLIENT_OPTION_KEYS below instead — the key names alone are
+// all it needs to prove maxRetries is absent, and exporting the object itself
+// would put the key on server.js's public module surface where any future
+// config dump or error serializer would print it.
+//
+// AUDIT: maxRetries is deliberately ABSENT here, leaving the SDK default of 2
+// for every caller. It was set to 4 globally for about an hour on 2026-09-19 and
+// reverted: `anthropicClient` is shared, and four of its consumers wrap it in
+// their OWN retry loops (A4 scoring 2x, A2 synthesis 2x, the probe Scorer 3x),
+// so a global bump MULTIPLIES rather than adds -- 3 x 5 = 15 HTTP attempts on the
+// Scorer. Worse, lib/ocr.js calls it once PER PAGE, serially, up to PAGE_CEILING
+// = 50 pages, inside a synchronous upload request: at 4 retries a rate-limited
+// burst could hold a professor's upload open for roughly six extra minutes where
+// it used to fail cleanly. The budget now lives at the ONE call site that needed
+// it (the /api/chat stream) -- see CHAT_STREAM_MAX_RETRIES.
 const ANTHROPIC_CLIENT_OPTIONS = {
   apiKey: process.env.ANTHROPIC_API_KEY,
-  maxRetries: ANTHROPIC_MAX_RETRIES,
 };
+const ANTHROPIC_CLIENT_OPTION_KEYS = Object.keys(ANTHROPIC_CLIENT_OPTIONS);
 
 // Only create the Anthropic client if we have a real API key
 let anthropicClient = null;
@@ -1287,7 +1313,22 @@ async function callModel(systemPrompt, messages, options = {}) {
   // AUDIT: No local-provider branch needed here. anthropicClient is itself the
   // Ollama shim when LLM_PROVIDER=ollama (see its construction above), so this
   // call routes correctly under both providers with no change.
-  return anthropicClient.messages.create(requestBody);
+  //
+  // AUDIT: options.maxRetries is a PER-REQUEST override of the client's retry
+  // budget (SDK default 2), and it is opt-in on purpose. Only /api/chat passes
+  // it. Every other caller of callModel sits inside its own retry loop -- the
+  // probe Scorer retries 3x (lib/probe-v2.js), A2 synthesis 2x
+  // (lib/three-agent.js) -- where raising the inner budget multiplies the total
+  // HTTP attempts rather than adding to them. Do not make this a default.
+  //
+  // AUDIT: the second argument is the SDK's REQUEST-OPTIONS object, not more
+  // request body. Putting maxRetries in requestBody instead would send it to
+  // Anthropic as an unknown body field and change nothing locally -- silent, and
+  // exactly the failure tests/unit/anthropic-retry-budget.test.js pins.
+  const requestOptions = options.maxRetries !== undefined
+    ? { maxRetries: options.maxRetries }
+    : undefined;
+  return anthropicClient.messages.create(requestBody, requestOptions);
 }
 
 // AUDIT: getGameplanTool returns the Anthropic tool-use definition for
@@ -4271,7 +4312,11 @@ app.post('/api/chat', async (req, res) => {
     // the column defines as "never set the parameter" — false, and it hid the
     // one endpoint whose effort had actually been tuned for perceived speed).
     const chatEffort = 'low';
-    let callOptions = { thinking: { type: 'adaptive' }, output_config: { effort: chatEffort }, max_tokens: 8192 };
+    // AUDIT: maxRetries is set HERE and nowhere else. A 429/529 on this path
+    // costs a learner their turn mid-conversation with no outer retry to catch
+    // it -- the error surfaced straight to them as "Too many requests" (see the
+    // handler below). The SDK's own exponential backoff does the waiting.
+    let callOptions = { thinking: { type: 'adaptive' }, output_config: { effort: chatEffort }, max_tokens: 8192, maxRetries: CHAT_STREAM_MAX_RETRIES };
     if (phase === 'intake') {
       callOptions.tools = [getEndIntakeTool()];
     } else if (phase === 'loop') {
@@ -13062,6 +13107,6 @@ module.exports = {
   unusableSourceReason, // exported for unit tests (scanned-PDF / empty-extraction guard)
   __setMockStripeClient, // test-only Stripe client override
   __setMockAnthropicClient, // test-only Anthropic client override
-  ANTHROPIC_MAX_RETRIES, // exported for unit tests (429/5xx retry budget)
-  ANTHROPIC_CLIENT_OPTIONS, // exported for unit tests (proves the budget reaches the constructor)
+  CHAT_STREAM_MAX_RETRIES, // exported for unit tests (429/5xx retry budget on /api/chat)
+  ANTHROPIC_CLIENT_OPTION_KEYS, // exported for unit tests (proves the budget is NOT global; the options object itself holds the API key and stays private)
 };
