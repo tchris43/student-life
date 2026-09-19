@@ -354,11 +354,30 @@ and until 2026-08-28 the lease had no way to be re-taken.
   bug. That column counts SWEEP re-fires only; the `/result` poll path re-fires
   without touching it. Do not use it to answer "how many times was this session
   recovered" — it answers "how much of the sweep's durable budget is left".
-- If **an armed ceiling permanently refuses a session that deserves another try**:
-  nothing resets that counter — not a successful score, not a fresh strand months
-  later — so with the flag on it is a per-session LIFETIME cap on sweep recoveries.
-  That is a known open fork (2026-09-18), not an accident. The manual reset is
-  `UPDATE sessions SET probe_recovery_attempts = 0 WHERE session_id = '...'`.
+- If **an armed ceiling refuses a session that deserves another try**: the counter
+  only counts rescues that did NOT score — a rescue that produced a report resets it
+  to 0 (Taylor's ruling 2026-09-19, `db.resetProbeRecoverySlot`). So a refusal means
+  the sweep has already failed on this session `MAX_RECOVERY_ATTEMPTS` times, which
+  is usually a deterministic problem (an unpublished material, an over-length
+  transcript) rather than bad luck — look at the session before handing it more
+  budget. Manual reset if you decide it deserves one:
+  `UPDATE sessions SET probe_recovery_attempts = 0, probe_recovery_last_at = NULL WHERE session_id = '...'`.
+- If **the counter never goes up even though the sweep keeps firing**: expected when
+  the rescues are succeeding. Only `scored === true` resets it, and only a
+  resolved-but-unscored outcome (`no_payload`, `incomplete`, `already_scoring`,
+  `results_delayed`) or a throw leaves the increment standing.
+- If **you are wondering whether the reset ever actually fires in production**: it
+  fires, and then nothing reads what it wrote. Verified 2026-09-19 — a scored session
+  is in `probe_v2_report`, the sweep only looks at `probe_v2_scoring`, and no path
+  walks a row back (the only `probe_v2_active` writers are a fresh insert and
+  `convertSessionToProbeV2`, guarded on `phase='intake'`). **So the ceiling IS still a
+  lifetime cap for the sessions that matter — the ones whose rescues keep failing.**
+  That exposure is open and needs a different lever; do not read the reset as having
+  closed it.
+- If **a swept session lost a race and still got charged**: known and deliberate in
+  the tight direction. A slot spent on `already_scoring` is never returned even when
+  the other claimant goes on to score, so a refusal does not strictly prove
+  `MAX_RECOVERY_ATTEMPTS` real failures.
 - If **the ceiling is armed and nothing is ever refused**: check for
   `[claimProbeRecoverySlot] ... (is migration 105 applied?)` in the logs. That call
   **fails OPEN** on purpose — a DB error degrades to the in-process ceiling rather

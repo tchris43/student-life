@@ -314,6 +314,7 @@ function makePersistedLedger(clock) {
   const rows = new Map();   // sessionId -> { attempts, lastAt }
   return {
     rows,
+    reset: async (sessionId) => { rows.delete(sessionId); },
     claim: async (sessionId) => {
       const now = clock();
       const prior = rows.get(sessionId) || { attempts: 0, lastAt: null };
@@ -430,4 +431,142 @@ test('the persisted ceiling is per session, not shared across the class', async 
     'the exhausted session was skipped and the other learner was still rescued');
   assert.equal(out.fired, 1);
   assert.equal(out.skipped, 1);
+});
+
+// ---------------------------------------------------------------------------
+// A RESCUE THAT WORKED HANDS ITS SLOT BACK (Taylor's ruling 2026-09-19)
+//
+// The persisted counter as first written only ever climbed, which quietly turned
+// "the ceiling survives a restart" into "two sweep rescues per session, ever". A
+// session that burned both slots on two unrelated transient failures was then
+// permanently unrescuable, with nothing but a log line saying so. Taylor ruled that
+// a successful score returns the slot, so the counter accumulates FAILED rescues.
+//
+// COUNTER-EXAMPLE, injected and run red 2026-09-19, then restored:
+//   delete the `resetPersistentRecoverySlot` call in lib/probe-v2.js
+//       -> 'a rescued session that strands again months later is rescued again' red,
+//          asserting 2 !== 3: the third strand is refused and never scored.
+//
+// HONEST LIMIT, and it is a big one — read it before trusting the green.
+// These cases re-strand the session BY HAND. Production cannot: a scored session is
+// left in probe_v2_report, the sweep only admits probe_v2_scoring, and no path walks
+// a row back (verified 2026-09-19 — the only probe_v2_active writers are a fresh
+// insert and convertSessionToProbeV2, guarded on phase='intake'). So what these pin
+// is the WIRING of the reset, not a behaviour any learner can currently reach, and
+// the lifetime-cap exposure the ruling aimed at is NOT closed by it: the sessions
+// that get locked out are the ones whose rescues fail, and those never reach the
+// reset. Open fork for Taylor.
+// ---------------------------------------------------------------------------
+
+// THE PROPERTY. Rescue, score, strand again later, get rescued again.
+test('a rescued session that strands again months later is rescued again', async () => {
+  const session = strandedSession(1);
+  let now = Date.now();
+  const ledger = makePersistedLedger(() => now);
+  const w = makeWorld([session]);
+  // The real retriggerScoring is runScoringTrigger, which answers { scored: true }.
+  const deps = {
+    ...w.deps,
+    retriggerScoring: async (sessionId, userId) => {
+      w.fired.push({ sessionId, userId });
+      session.phase = PHASE_REPORT;
+      return { scored: true };
+    },
+    claimPersistentRecoverySlot: ledger.claim,
+    resetPersistentRecoverySlot: ledger.reset,
+  };
+
+  // Three separate strands, each far apart, each one successfully rescued. Without
+  // the reset the third is refused outright — the budget is MAX_RECOVERY_ATTEMPTS.
+  for (let strand = 0; strand < 3; strand += 1) {
+    _resetRecoveryLedger();                    // a restart between each, as in life
+    session.phase = PHASE_SCORING;
+    now += 30 * 24 * 60 * 60 * 1000;           // a month later
+    await sweepStrandedScorings({ ...deps, now: () => now });
+  }
+
+  assert.equal(w.fired.length, 3, 'every strand was rescued — a working rescue is not a strike');
+  assert.equal(ledger.rows.has('sess-1'), false, 'the successful rescue left the budget clean');
+});
+
+// THE OTHER DIRECTION, and the one that would turn the ceiling into a faucet.
+// runScoringTrigger resolves happily with scored:false for no_payload, a thin
+// session, already_scoring and results_delayed — the deterministic failures the
+// ceiling exists to bound. None of them may hand the slot back.
+test('a rescue that did NOT score keeps the slot spent', async () => {
+  const session = strandedSession(1);
+  let now = Date.now();
+  const ledger = makePersistedLedger(() => now);
+  const w = makeWorld([session]);
+  const resets = [];
+
+  for (const reason of ['no_payload', 'results_delayed', 'incomplete']) {
+    _resetRecoveryLedger();
+    session.phase = PHASE_SCORING;
+    now += STALE_SCORING_MS + 1000;
+    await sweepStrandedScorings({
+      ...w.deps,
+      retriggerScoring: async () => ({ scored: false, reason }),
+      claimPersistentRecoverySlot: ledger.claim,
+      resetPersistentRecoverySlot: async (id) => { resets.push(id); ledger.rows.delete(id); },
+      now: () => now,
+    });
+  }
+
+  assert.deepEqual(resets, [], 'a resolved-but-unscored trigger is NOT a success');
+  assert.equal(ledger.rows.get('sess-1').attempts, MAX_RECOVERY_ATTEMPTS,
+    'the budget was spent and stayed spent after the cap');
+});
+
+// A throwing re-score is a failure too — the slot stays spent, and the throw must
+// not take the sweep down.
+test('a re-score that throws never resets the slot', async () => {
+  const w = makeWorld([strandedSession(1, { scorerThrows: true })]);
+  const resets = [];
+  const out = await sweepStrandedScorings({
+    ...w.deps,
+    claimPersistentRecoverySlot: async () => true,
+    resetPersistentRecoverySlot: async (id) => { resets.push(id); },
+  });
+
+  assert.deepEqual(resets, [], 'the slot stays spent when the rescue exploded');
+  assert.equal(out.fired, 1, 'and the attempt is still counted as made');
+});
+
+// The reset is part of the same dark surface. Off, the dep is absent and a scored
+// rescue simply does not reach for it.
+test('flag off means no reset dep either, and a scored rescue still works', async () => {
+  const session = strandedSession(1);
+  const w = makeWorld([session]);
+  const out = await sweepStrandedScorings({
+    ...w.deps,
+    retriggerScoring: async (sessionId, userId) => {
+      w.fired.push({ sessionId, userId });
+      session.phase = PHASE_REPORT;
+      return { scored: true };
+    },
+  });
+
+  assert.equal(out.fired, 1);
+  assert.deepEqual(w.fired, [{ sessionId: 'sess-1', userId: 'user-1' }]);
+});
+
+// A reset that explodes must not cost the learner anything — the score already
+// landed by the time it runs.
+test('a reset that throws does not undo a score that already landed', async () => {
+  const session = strandedSession(1);
+  const w = makeWorld([session]);
+  const out = await sweepStrandedScorings({
+    ...w.deps,
+    retriggerScoring: async (sessionId, userId) => {
+      w.fired.push({ sessionId, userId });
+      session.phase = PHASE_REPORT;
+      return { scored: true };
+    },
+    claimPersistentRecoverySlot: async () => true,
+    resetPersistentRecoverySlot: async () => { throw new Error('105 not applied'); },
+  });
+
+  assert.equal(out.fired, 1, 'the sweep finished the run and reported the rescue');
+  assert.equal(session.phase, PHASE_REPORT, 'the learner keeps their report');
 });

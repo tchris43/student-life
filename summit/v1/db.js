@@ -7061,6 +7061,40 @@ async function claimProbeRecoverySlot(sessionId, maxAttempts, spacingMs) {
   }
 }
 
+// Hand back a session's persisted sweep-recovery budget (migration 105).
+//
+// TAYLOR'S RULING 2026-09-19. Without this the durable counter only ever climbs, so
+// the cap was a per-session LIFETIME limit on sweep rescues rather than what it was
+// meant to be. With it, the counter accumulates FAILED rescues only: a rescue that
+// actually produced a report returns its slot, because a budget that did its job is
+// not evidence the session is a money pit.
+//
+// NOT AN RPC, unlike the claim beside it. Setting a counter to zero is idempotent and
+// order-independent — two concurrent resets agree — so there is no read-modify-write
+// to make atomic and no reason to pay for a function call.
+//
+// NEVER THROWS, AND FAILS QUIET. A reset that does not land leaves the counter high,
+// which degrades that one session to the pre-ruling lifetime behaviour. That is the
+// harmless direction: it can only ever refuse a future rescue, never buy an extra one.
+async function resetProbeRecoverySlot(sessionId) {
+  try {
+    const client = getClient();
+    if (!client) return false;
+    const { error } = await client
+      .from('sessions')
+      .update({ probe_recovery_attempts: 0, probe_recovery_last_at: null })
+      .eq('session_id', sessionId);
+    if (error) {
+      console.error(`[resetProbeRecoverySlot] session=${sessionId} failed:`, error.message);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`[resetProbeRecoverySlot] session=${sessionId} threw:`, err && err.message);
+    return false;
+  }
+}
+
 // ── Decomposer / configure-probe write side (migration 028) ───────────
 // Create a new probe material in 'decomposing' status, owned by the prof.
 // material_id is DB-generated (gen_random_uuid default) and returned so the
@@ -8118,6 +8152,7 @@ module.exports = {
   persistProbeCards,
   touchProbeScoringLease,
   claimProbeRecoverySlot,
+  resetProbeRecoverySlot,
   getProbeTranscriptForOwner,
   saveProbeClassFraming,
   setProbeConfig,

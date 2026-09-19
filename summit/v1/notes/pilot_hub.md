@@ -536,7 +536,19 @@ up for a demo on 2026-07-22 and was never contacted.
       `atomic_claim_recovery_slot`, claimed by the sweep IN ADDITION to the in-process
       check so it can only ever refuse more. **Ships DARK** behind
       `STRANDED_SCORING_PERSISTED_CEILING` (default off); off, the dep is absent and
-      the sweep is byte-for-byte its pre-105 self.
+      the sweep is byte-for-byte its pre-105 self. **Taylor ruled 2026-09-19 that a
+      rescue which actually scored hands its slot back**, so the counter accumulates
+      FAILED rescues only — without that it was a per-session lifetime cap, and a
+      session that burned both slots on two transient outages would have been
+      permanently unrescuable.
+
+      **STILL OPEN, and the reset does not close it (verified 2026-09-19).** A scored
+      session ends in `probe_v2_report` and no path returns it to `probe_v2_scoring`,
+      so the reset writes to a row no future sweep will ever consult. The sessions
+      that actually get locked out are the ones whose rescues FAILED, and those never
+      reach the reset by construction. Closing it needs a different lever — time decay
+      on `probe_recovery_last_at`, or distinguishing a transient failure from a
+      deterministic one — and that is a fresh ruling, not a follow-up edit.
 
 - [ ] **Walk the pilot script end to end, fixing nothing.** Log every break, then
       sort into blocks-the-walk / ugly-but-walkable / never-hit-it, and fix only the

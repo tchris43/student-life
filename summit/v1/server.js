@@ -12779,6 +12779,12 @@ if (require.main === module) {
             sessionId, probeV2.MAX_RECOVERY_ATTEMPTS, probeV2.STALE_SCORING_MS,
           )
           : undefined,
+        // Taylor's ruling 2026-09-19: a rescue that actually scored returns its slot,
+        // so the durable counter accumulates FAILED rescues rather than becoming a
+        // lifetime cap. Same flag, so off is still byte-for-byte today.
+        resetPersistentRecoverySlot: persistedCeilingOn
+          ? (sessionId) => db.resetProbeRecoverySlot(sessionId)
+          : undefined,
         listStranded: async () => {
           const snap = await db.getOpsSnapshot();
           return snap && snap.stranded;

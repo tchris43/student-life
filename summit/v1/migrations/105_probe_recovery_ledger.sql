@@ -45,11 +45,32 @@
 --    free, and the poll never had the restart exposure this exists to close). A
 --    session the learner's own tab recovered twice therefore shows 0 here.
 --
---    AUDIT: NOTHING RESETS THIS. Not a successful score, not a fresh strand months
---    later — so with the flag on the cap is a per-session LIFETIME cap on sweep
---    recoveries, which is a stronger claim than "the ceiling survives a restart" and
---    reverses the rationale recorded at lib/probe-v2.js:75. That is a live fork for
---    Taylor (2026-09-18), which is part of why this ships dark.
+--    WHAT RESETS IT: a rescue that actually scored, and nothing else (Taylor's
+--    ruling 2026-09-19, db.resetProbeRecoverySlot). So the number here counts FAILED
+--    sweep rescues, not all of them, and the cap means "two failures and the sweep
+--    stops paying", never "two rescues per session ever". The first draft had no
+--    reset at all, which made it a lifetime cap — a session that burned both slots on
+--    two unrelated transient failures became permanently unrescuable, silently. The
+--    rationale recorded at lib/probe-v2.js:75 (a restart legitimately re-opens the
+--    budget) survives in the form that matters: a session that is still being rescued
+--    successfully never runs out.
+--
+--    HONEST LIMIT, VERIFIED 2026-09-19 — THE RESET IS CORRECT BUT INERT TODAY.
+--    `scored: true` is returned only after persistProbeReports has set
+--    phase='probe_v2_report' (db.js:6124), the sweep only admits phase
+--    'probe_v2_scoring' (lib/probe-v2.js), and nothing walks a row back: the only
+--    writers of 'probe_v2_active' are a fresh INSERT with a new session_id and
+--    convertSessionToProbeV2, guarded .eq('phase','intake') (db.js:6787). So a
+--    session that was successfully rescued can never be a sweep candidate again, and
+--    the row this reset clears is never read by a future claim.
+--
+--    WHICH MEANS THE LIFETIME-CAP EXPOSURE IS STILL OPEN. The sessions that get
+--    permanently locked out are the ones whose rescues FAILED — and those never reach
+--    the reset, by construction. Closing it needs a different lever (time decay on
+--    last_at, or telling a transient failure apart from a deterministic one), and
+--    that is Taylor's call, not something to pick here. Kept anyway: it is the
+--    correct semantics the moment any path returns a scored session to scoring, and
+--    it costs one write on a path that already succeeded.
 --    NOT NULL DEFAULT 0 so every pre-existing session starts with a full budget —
 --    a backfill here would silently strand whoever is mid-recovery at deploy time.
 -- ============================================================
@@ -60,7 +81,7 @@ ALTER TABLE public.sessions
   ADD COLUMN IF NOT EXISTS probe_recovery_last_at timestamptz;
 
 COMMENT ON COLUMN public.sessions.probe_recovery_attempts IS
-  'How many times the stranded-scoring SWEEP has re-fired this session, across restarts. NOT a count of all recoveries — the /result poll path re-fires without touching this, so a session its own learner recovered reads 0. Bounded by MAX_RECOVERY_ATTEMPTS (lib/probe-v2.js). Read only when STRANDED_SCORING_PERSISTED_CEILING is on.';
+  'How many times the stranded-scoring SWEEP has re-fired this session WITHOUT producing a score, across restarts. Reset to 0 by a rescue that scored (Taylor 2026-09-19). NOT a count of all recoveries — the /result poll path re-fires without touching this, so a session its own learner recovered reads 0. Bounded by MAX_RECOVERY_ATTEMPTS (lib/probe-v2.js). Read only when STRANDED_SCORING_PERSISTED_CEILING is on.';
 COMMENT ON COLUMN public.sessions.probe_recovery_last_at IS
   'When the last recovery slot was claimed. Enforces the STALE_SCORING_MS minimum spacing for sessions that never write a lease stamp (no_payload, thin-session).';
 
