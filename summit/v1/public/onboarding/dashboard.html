@@ -1258,7 +1258,14 @@
       // form back to "no mode picked", which the quiz-step validation already blocks on.
       if (!open) {
         const radio = label.querySelector('input[name="probe_mode"]');
-        if (radio && radio.checked) radio.checked = false;
+        if (radio && radio.checked) {
+          radio.checked = false;
+          // Re-sync the rest of the block. Unchecking behind the UI's back leaves the
+          // Gap-Finder stepper reflecting a selection that no longer exists; this drops
+          // the form to the same state form.reset() produces, which the quiz-step
+          // validation already knows how to block on.
+          syncProbeModeUI();
+        }
       }
     }
 
