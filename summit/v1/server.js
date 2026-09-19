@@ -1052,6 +1052,39 @@ function hasApiKey() {
   return process.env.ANTHROPIC_API_KEY && process.env.ANTHROPIC_API_KEY !== 'your-api-key-here';
 }
 
+// How many times the SDK re-sends a request that came back 408/409/429/5xx
+// before the error reaches our code. The SDK's own backoff does the waiting:
+// exponential from 500ms, capped at 8s, 25% jitter, and it obeys a
+// `retry-after` / `retry-after-ms` header over its own schedule when Anthropic
+// sends one (node_modules/@anthropic-ai/sdk/client.js, retryRequest).
+//
+// AUDIT: the SDK DEFAULT is 2, and until 2026-09-19 this client never set the
+// option — so a 429 burst had three total attempts before the learner saw
+// "Too many requests" mid-conversation and lost the turn. 4 buys roughly 7.5s
+// more waiting across two extra attempts, which is cheap against a dead
+// conversation. Do NOT raise this much further: /api/chat is a streaming
+// endpoint with a human watching a cursor, and every retry is silent to them.
+//
+// AUDIT: this covers a 429/529 returned BEFORE the stream opens, which is the
+// shape a rate-limit burst takes. It does NOT cover a connection that dies
+// mid-stream — by then bytes are already on the learner's screen and a retry
+// would restart generation, duplicating text. That gap is real and unhandled.
+//
+// AUDIT: set here at construction, so it reaches the four call sites that use
+// anthropicClient.messages.create directly as well as callModel /
+// callModelWithTool. The Ollama shim below is deliberately NOT given this —
+// it is a local process with no rate limit to back off from.
+const ANTHROPIC_MAX_RETRIES = 4;
+
+// Hoisted out of the `new Anthropic(...)` call ONLY so a unit test can assert
+// the retry budget reaches the constructor. Asserting it on the constructed
+// client instead would make the test pass or skip depending on whether the
+// machine running it happens to have ANTHROPIC_API_KEY set.
+const ANTHROPIC_CLIENT_OPTIONS = {
+  apiKey: process.env.ANTHROPIC_API_KEY,
+  maxRetries: ANTHROPIC_MAX_RETRIES,
+};
+
 // Only create the Anthropic client if we have a real API key
 let anthropicClient = null;
 // AUDIT: The local-provider swap happens HERE, at client construction, so every
@@ -1067,9 +1100,7 @@ let anthropicClient = null;
 if (llmProvider.isOllama()) {
   anthropicClient = llmProvider.ollamaClient();
 } else if (hasApiKey()) {
-  anthropicClient = new Anthropic({
-    apiKey: process.env.ANTHROPIC_API_KEY,
-  });
+  anthropicClient = new Anthropic(ANTHROPIC_CLIENT_OPTIONS);
 }
 
 // Test-only: override the Anthropic client with a mock. Pass null to clear.
@@ -6153,19 +6184,84 @@ app.get('/api/ops', async (req, res) => {
   if (!checkOpsAccess(req, res)) return;
 
   try {
-    const snapshot = await db.getOpsSnapshot();
+    const [snapshot, growth, cleared] = await Promise.all([
+      db.getOpsSnapshot(),
+      db.getGrowthSnapshot().catch((err) => ({ error: true, message: err.message })),
+      db.readOpsDismissals().catch(() => []),
+    ]);
     if (!snapshot) {
       // Distinct from an empty snapshot ON PURPOSE: "the database is not
       // configured" and "nothing is wrong" must never render the same, or a
       // misconfigured host reads as a healthy one.
       return res.status(503).json({ error: 'Database not configured' });
     }
-    res.json(snapshot);
+    // `cleared` is sent rather than applied server-side: the page needs to show
+    // "N cleared" with an undo, which it cannot do if the rows never arrive.
+    res.json({ ...snapshot, growth, cleared });
   } catch (err) {
     console.error('[admin/ops] snapshot failed:', err.message);
     res.status(500).json({ error: 'Failed to read ops snapshot' });
   }
 });
+
+// POST /api/ops/dismiss — clear ops items from view, or put them back.
+//
+// Body: { keys: string[], undo?: boolean }. Keys are the page's own identity
+// strings ('carves:<id>', 'stranded:<session_id>', ...).
+//
+// AUDIT: this NEVER deletes anything. It writes to ops_dismissals (migration
+// 104) only, and the failed carves, stranded sessions and degraded scores stay
+// exactly where they are — they are the post-mortem evidence. It also does not
+// touch ops_alert_watermark, so clearing the page never silences an alert email
+// for the same item. Both of those are the whole design; see the migration.
+app.post('/api/ops/dismiss', express.json(), async (req, res) => {
+  if (!checkOpsAccess(req, res)) return;
+
+  const keys = Array.isArray(req.body && req.body.keys) ? req.body.keys : null;
+  if (!keys || keys.some((k) => typeof k !== 'string')) {
+    return res.status(400).json({ error: 'keys must be an array of strings' });
+  }
+  // Bounded so a malformed client cannot write an unbounded blob into the row.
+  // The snapshot caps at 50 per section across five sections, so 500 is slack.
+  if (keys.length > 500) {
+    return res.status(400).json({ error: 'too many keys in one request' });
+  }
+
+  try {
+    if (req.body.undo) {
+      await db.removeOpsDismissals(keys);
+    } else {
+      // Re-read the snapshot to get the CURRENT live key set. Pruning against a
+      // stale set would silently un-dismiss items that are still on screen.
+      const snapshot = await db.getOpsSnapshot();
+      if (!snapshot) return res.status(503).json({ error: 'Database not configured' });
+      await db.addOpsDismissals(keys, opsSnapshotKeys(snapshot));
+    }
+    res.json({ ok: true, cleared: await db.readOpsDismissals() });
+  } catch (err) {
+    console.error('[ops/dismiss] failed:', err.message);
+    res.status(500).json({ error: 'Could not save that. Nothing was changed.' });
+  }
+});
+
+/**
+ * Every key the ops page can currently show, in the same shape the browser
+ * builds them. Kept next to the route rather than in the page so the prune and
+ * the render cannot drift apart — if these two ever disagree, clearing silently
+ * stops working and the only symptom is a row that will not go away.
+ */
+function opsSnapshotKeys(s) {
+  const keys = [];
+  const push = (section, rows, id) => {
+    if (!rows || rows.error || !Array.isArray(rows.rows)) return;
+    rows.rows.forEach((r) => keys.push(`${section}:${id(r)}`));
+  };
+  push('stranded', s.stranded, (r) => r.sessionId);
+  push('carves', s.carves, (r) => r.id);
+  push('failures', s.failures, (r) => `${r.agent || r.endpoint || 'unknown'}|${r.at}`);
+  push('degraded', s.degraded, (r) => r.sessionId);
+  return keys;
+}
 
 // GET /api/guarantees — the coverage map that `npm run guarantees` builds.
 //
@@ -12905,4 +13001,6 @@ module.exports = {
   unusableSourceReason, // exported for unit tests (scanned-PDF / empty-extraction guard)
   __setMockStripeClient, // test-only Stripe client override
   __setMockAnthropicClient, // test-only Anthropic client override
+  ANTHROPIC_MAX_RETRIES, // exported for unit tests (429/5xx retry budget)
+  ANTHROPIC_CLIENT_OPTIONS, // exported for unit tests (proves the budget reaches the constructor)
 };

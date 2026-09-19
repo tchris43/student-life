@@ -764,6 +764,20 @@ const ACCOUNT_RETAINED_TABLES = {
   // way on purpose — a deletion claim that is true only on the happy path is the
   // kind of thing Summit has told BYU it does not make.
   ops_alert_watermark:     'operator alert bookkeeping — one global row, no user column, no learner text; can still hold a stuck session id AFTER that account is deleted (it is dropped on the alerter next reading a healthy snapshot, which is not guaranteed to happen)',
+  // Migration 104. Same shape and the same honest caveat as the watermark above:
+  // one global row, no user column, no learner text. Keys are 'section:<id>'
+  // strings — session ids and carve ids, nothing authored by a learner.
+  //
+  // AUDIT: the prune is BETTER than the watermark's but still not a guarantee.
+  // addOpsDismissals filters the set against the keys currently live in the
+  // snapshot on EVERY write, so a deleted account's session ids fall out the next
+  // time anyone clears anything. The gap: if nobody ever clicks clear again, the
+  // set is never rewritten and the ids sit there indefinitely. Taylor ruled
+  // retained 2026-09-19 on that basis — the residue is opaque ids with no row
+  // left to join them to — and it is written down rather than rounded up to
+  // "deleted", because a deletion claim that holds only on the happy path is
+  // exactly what Summit told BYU CES SOC it does not make.
+  ops_dismissals:          'operator bookkeeping for what has been cleared from /ops.html — one global row, no user column, no learner text; keys can still hold a session id after that account is deleted (pruned against the live snapshot on the next clear, which is not guaranteed to happen)',
 };
 
 /**
@@ -8038,6 +8052,122 @@ async function writeOpsAlertWatermark(state) {
   return true;
 }
 
+// -----------------------------------------------------------------------------
+// Ops DISMISSALS (migration 104) — what the operator has cleared from view.
+//
+// Deliberately NOT the same store as the alert watermark above. That one is what
+// the alerter has emailed about; this is what a human has handled. Clearing a row
+// on the page must never silence the email for it, including when it recurs
+// during a class — see the migration header for the full reasoning.
+// -----------------------------------------------------------------------------
+
+async function readOpsDismissals() {
+  const client = getClient();
+  if (!client) return [];
+  const { data, error } = await client
+    .from('ops_dismissals')
+    .select('state')
+    .eq('id', 1)
+    .maybeSingle();
+  // AUDIT: a FAILED read returns [] here, unlike readOpsAlertWatermark which
+  // throws. The consequences are opposite: an empty watermark makes the alerter
+  // re-send the world, while an empty dismissal set just shows Taylor a problem
+  // he had already cleared. Showing too much is the safe direction for a page
+  // whose job is to not miss anything, so this one fails OPEN.
+  if (error) return [];
+  return (data && data.state && Array.isArray(data.state.cleared)) ? data.state.cleared : [];
+}
+
+/**
+ * Adds keys to the cleared set, pruning it against the keys currently live in the
+ * snapshot. `liveKeys` is every key the page can presently show.
+ *
+ * AUDIT: the prune is why an item that ages out and later recurs is shown again —
+ * its key is dropped while it is absent. Passing an empty or partial liveKeys
+ * would therefore silently un-dismiss everything, so the caller must pass the
+ * whole snapshot's keys, not just the section being cleared.
+ */
+async function addOpsDismissals(keys, liveKeys) {
+  const client = getClient();
+  if (!client) return false;
+  const existing = await readOpsDismissals();
+  const live = new Set(liveKeys || []);
+  const next = [...new Set([...existing, ...keys])].filter((k) => live.has(k));
+  const { error } = await client
+    .from('ops_dismissals')
+    .upsert({ id: 1, state: { cleared: next }, updated_at: new Date().toISOString() },
+      { onConflict: 'id' });
+  if (error) throw new Error(`addOpsDismissals: ${error.message}`);
+  return true;
+}
+
+/** Undo. `keys` empty means "restore everything". */
+async function removeOpsDismissals(keys) {
+  const client = getClient();
+  if (!client) return false;
+  const existing = await readOpsDismissals();
+  const drop = new Set(keys || []);
+  const next = (keys && keys.length) ? existing.filter((k) => !drop.has(k)) : [];
+  const { error } = await client
+    .from('ops_dismissals')
+    .upsert({ id: 1, state: { cleared: next }, updated_at: new Date().toISOString() },
+      { onConflict: 'id' });
+  if (error) throw new Error(`removeOpsDismissals: ${error.message}`);
+  return true;
+}
+
+// -----------------------------------------------------------------------------
+// Growth counters — the half of the ops page that is not about failure.
+//
+// Every other read on /ops.html answers "what is broken". During pilot week the
+// question "is anyone actually using this" is asked just as often, and answering
+// it currently means opening Supabase. These are counts only: no ids, no names,
+// no learner content.
+//
+// AUDIT: "today" is the SERVER's UTC day, not Taylor's local day. A session at
+// 7pm Mountain lands in tomorrow's bucket. Stated rather than fixed because the
+// number is a pulse, not an accounting figure — but do not build anything that
+// reconciles against it without reading this line first.
+// -----------------------------------------------------------------------------
+
+async function getGrowthSnapshot() {
+  const client = getClient();
+  if (!client) return { error: true };
+
+  const startOfDayUtc = new Date();
+  startOfDayUtc.setUTCHours(0, 0, 0, 0);
+  const since = startOfDayUtc.toISOString();
+
+  // head:true + count:'exact' asks Postgres for the count and NO rows, so none of
+  // this pulls learner content across the wire.
+  const count = async (table, build) => {
+    let q = client.from(table).select('*', { count: 'exact', head: true });
+    if (build) q = build(q);
+    const { count: n, error } = await q;
+    if (error) throw new Error(`${table}: ${error.message}`);
+    return n || 0;
+  };
+
+  try {
+    // paying* counts SUBSCRIPTION ROWS, i.e. conversions ever — a cancelled
+    // subscriber still converted once. activeNow filters on status, so the two
+    // diverge as soon as anyone churns, and that divergence is the useful signal.
+    const [sessionsToday, sessionsTotal, payingToday, payingTotal, activeNow] = await Promise.all([
+      count('sessions', (q) => q.gte('created_at', since)),
+      count('sessions'),
+      count('subscriptions', (q) => q.gte('created_at', since)),
+      count('subscriptions'),
+      count('subscriptions', (q) => q.eq('status', 'active')),
+    ]);
+    return { sessionsToday, sessionsTotal, payingToday, payingTotal, activeNow };
+  } catch (err) {
+    // Same rule as every other section: a failed read must render as broken, not
+    // as zero. A zero here reads as "nobody used it today", which is a lie that
+    // looks exactly like the truth.
+    return { error: true, message: err.message };
+  }
+}
+
 module.exports = {
   isEnabled,
   // Ops snapshot (2026-09-09) — the five reads behind /api/admin/ops.
@@ -8046,6 +8176,12 @@ module.exports = {
   // Ops alert watermark (migration 102) — lib/ops-alerts.js only.
   readOpsAlertWatermark,
   writeOpsAlertWatermark,
+  // Ops dismissals (migration 104) — the /ops.html clear button.
+  readOpsDismissals,
+  addOpsDismissals,
+  removeOpsDismissals,
+  // Growth counters — sessions and conversions, counts only.
+  getGrowthSnapshot,
   // Dev-prompt drafts (migration 035)
   getAllDrafts,
   upsertDraft,

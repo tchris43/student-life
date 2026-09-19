@@ -7,126 +7,97 @@
 <link rel="stylesheet" href="/summit-ui.css">
 <style>
   /* Page-local only. Nothing here redefines an su- class — it composes with them,
-     per the naming rule at the top of summit-ui.css. */
+     per the naming rule at the top of summit-ui.css.
+
+     LAYOUT NOTE (2026-09-18): this page is a tile grid, borrowed in STRUCTURE from
+     the operations dashboards Taylor reads — one idea per tile, the number first
+     and large, the label under it. The palette is NOT borrowed: those dashboards
+     are dark and summit-ui.css has no dark mode, and inventing one for a single
+     page is a system-level decision. Taylor ruled light, 2026-09-18. */
+
   body { margin: 0; background: var(--su-bg); color: var(--su-ink); font-family: var(--su-sans); }
-  main { max-width: 1100px; }
+  main { max-width: 1320px; }
 
-  /* The verdict strip. One line, and it is the whole point of the page: a person
-     should be able to answer "is anything wrong" from the first screenful without
-     reading a single table. */
-  .verdict {
-    padding: var(--su-4) var(--su-5);
-    border-bottom: 1px solid var(--su-hair);
-    display: flex; align-items: baseline; gap: var(--su-3); flex-wrap: wrap;
-  }
-  .verdict-count {
-    font-family: var(--su-mono); font-variant-numeric: tabular-nums;
-    font-size: 34px; font-weight: 700; line-height: 1;
-  }
-  .verdict.clear .verdict-count { color: var(--su-held); }
-  .verdict.trouble .verdict-count { color: var(--su-gap); }
-  .verdict-text { font-size: 15px; color: var(--su-mid); }
-  .verdict-stamp { margin-left: auto; font-size: 12.5px; color: var(--su-mute); font-family: var(--su-mono); }
-
-  .panels { padding: 0 var(--su-5) var(--su-8); }
-  .panel-head {
-    display: flex; align-items: baseline; gap: var(--su-3);
-    padding-top: var(--su-6); margin-bottom: var(--su-3);
-    border-top: 2px solid var(--su-rule);
-  }
-  .panel-head h2 {
-    margin: 0; font-family: var(--su-serif); font-size: 19px; font-weight: 600;
-  }
-  .panel-head .n {
-    font-family: var(--su-mono); font-variant-numeric: tabular-nums;
-    font-size: 15px; font-weight: 700;
-  }
-  .panel-note { margin: 0 0 var(--su-3); font-size: 13.5px; color: var(--su-mute); max-width: 74ch; }
-
-  .num { font-family: var(--su-mono); font-variant-numeric: tabular-nums; }
-  .id  { font-family: var(--su-mono); font-size: 12.5px; color: var(--su-mid); }
-
-  /* Wide rows scroll in their own container — the body never scrolls sideways. */
-  .scroller { overflow-x: auto; }
-  .scroller .su-rows { min-width: 560px; }
-
-  .gate { padding: var(--su-6) var(--su-5); max-width: 30rem; }
-  .broken {
-    border-left: 4px solid var(--su-gap-fill); background: var(--su-gap-wash);
-    padding: var(--su-3) var(--su-4); color: var(--su-gap); font-size: 14px;
-  }
-  [hidden] { display: none !important; }
-
-  /* ---- tabs -------------------------------------------------------------
-     A rule with a thick active segment, not pills. Pills read as chrome; this
-     reads as a filing tab on something that files things. */
-  .tabs {
-    display: flex; gap: var(--su-5);
-    padding: 0 var(--su-5);
-    border-bottom: 2px solid var(--su-rule);
-  }
+  /* ---- tabs: a rule with a thick active segment, not pills ---------------- */
+  .tabs { display: flex; gap: var(--su-5); padding: 0 var(--su-5); border-bottom: 2px solid var(--su-rule); }
   .tab {
     appearance: none; background: none; border: 0; cursor: pointer;
     font-family: var(--su-sans); font-size: 14px; font-weight: 600;
     color: var(--su-mute); padding: var(--su-3) 0;
     margin-bottom: -2px; border-bottom: 2px solid transparent;
-    display: flex; align-items: baseline; gap: var(--su-2);
-    min-height: var(--su-tap);
+    display: flex; align-items: baseline; gap: var(--su-2); min-height: var(--su-tap);
   }
   .tab[aria-selected="true"] { color: var(--su-accent); border-bottom-color: var(--su-accent); }
   .tab:focus-visible { outline: 3px solid var(--su-accent); outline-offset: 2px; }
-  .tab-n {
-    font-family: var(--su-mono); font-variant-numeric: tabular-nums;
-    font-size: 12px; font-weight: 700; color: var(--su-mute);
+  .tab-n { font-family: var(--su-mono); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 700; }
+  .tab-n.bad { color: var(--su-gap); }
+
+  /* ---- the tile grid ----------------------------------------------------- */
+  .grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--su-3); padding: var(--su-5); }
+  .tile {
+    grid-column: span 3; border: 1px solid var(--su-hair); border-radius: var(--su-radius);
+    padding: var(--su-4); display: flex; flex-direction: column; gap: var(--su-1);
+    min-width: 0; background: var(--su-bg);
   }
+  .tile.w4 { grid-column: span 4; }
+  .tile.w6 { grid-column: span 6; }
+  .tile.w12 { grid-column: span 12; }
+  .tile.sunk { background: var(--su-bg-alt); }
+  .tile.alarm { border-color: var(--su-gap-fill); border-width: 2px; background: var(--su-gap-wash); }
 
-  /* ---- the suite strip --------------------------------------------------- */
-  .suite { display: flex; flex-wrap: wrap; gap: var(--su-5); padding-top: var(--su-5); }
-  .suite div { display: flex; flex-direction: column; gap: var(--su-1); }
-  .suite b {
-    font-family: var(--su-mono); font-variant-numeric: tabular-nums;
-    font-size: 26px; font-weight: 700; line-height: 1;
+  /* The number first and large — the whole reason for the tile form. */
+  .stat { font-family: var(--su-mono); font-variant-numeric: tabular-nums; font-size: 40px; font-weight: 700; line-height: 1; }
+  .stat.sm { font-size: 28px; }
+  .stat.held { color: var(--su-held); } .stat.gap { color: var(--su-gap); } .stat.shaky { color: var(--su-shaky); }
+  .cap { font-size: 12px; letter-spacing: .05em; text-transform: uppercase; color: var(--su-mute); }
+  .sub { font-size: 12.5px; color: var(--su-mute); }
+  .pair { display: flex; gap: var(--su-5); flex-wrap: wrap; }
+  .pair > div { display: flex; flex-direction: column; gap: var(--su-1); }
+
+  .tile h2 {
+    margin: 0 0 var(--su-2); font-family: var(--su-serif); font-size: 17px; font-weight: 600;
+    display: flex; align-items: baseline; gap: var(--su-2);
   }
-  .suite span { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--su-mute); }
-  .suite .pass b { color: var(--su-held); }
-  .suite .fail b { color: var(--su-gap); }
-  .suite .pend b { color: var(--su-shaky); }
+  .tile h2 .n { font-family: var(--su-mono); font-variant-numeric: tabular-nums; font-size: 14px; font-weight: 700; color: var(--su-mute); }
+  .tile .note { margin: 0 0 var(--su-3); font-size: 12.5px; color: var(--su-mute); }
+  .scroller { overflow-x: auto; max-height: 340px; overflow-y: auto; }
+  .id { font-family: var(--su-mono); font-size: 12.5px; color: var(--su-mid); }
+  .num { font-family: var(--su-mono); font-variant-numeric: tabular-nums; }
 
-  /* A bar is neither an action nor a state, so it takes the progress token; the
-     shortfall is drawn in the state colour because a shortfall IS a state. */
-  .bar-track { width: 120px; height: 8px; background: var(--su-bg-sunk); display: flex; }
-  .bar-track i { display: block; height: 100%; }
-  .bar-held { background: var(--su-held-fill); }
-  .bar-warn { background: var(--su-shaky-fill); }
-  .bar-gap  { background: var(--su-gap-fill); }
-
-  /* ---- filters ----------------------------------------------------------- */
-  .filters { display: flex; flex-wrap: wrap; gap: var(--su-2); padding: var(--su-4) var(--su-5) 0; }
-  .filters button {
-    appearance: none; cursor: pointer; font-family: var(--su-sans); font-size: 13px;
-    padding: var(--su-2) var(--su-3); min-height: var(--su-tap);
+  /* ---- clear ------------------------------------------------------------- */
+  .clear {
+    appearance: none; cursor: pointer; font-family: var(--su-sans); font-size: 12px;
+    padding: 2px var(--su-2); min-height: 28px;
     border: 1px solid var(--su-line-strong); border-radius: var(--su-r-control);
-    background: var(--su-bg); color: var(--su-ink);
+    background: var(--su-bg); color: var(--su-mid); white-space: nowrap;
   }
-  .filters button[aria-pressed="true"] { background: var(--su-accent); color: var(--su-on-accent); border-color: var(--su-accent); }
-  .filters button:focus-visible { outline: 3px solid var(--su-accent); outline-offset: 2px; }
+  .clear:hover { border-color: var(--su-accent); color: var(--su-accent); }
+  .clear:focus-visible { outline: 3px solid var(--su-accent); outline-offset: 2px; }
+  .cleared-note {
+    margin: var(--su-3) 0 0; font-size: 12.5px; color: var(--su-mute);
+    display: flex; align-items: center; gap: var(--su-2);
+  }
 
-  /* ---- concern rows ------------------------------------------------------ */
-  .cn { border-bottom: 1px solid var(--su-hair); }
-  .cn > summary {
+  /* ---- readiness --------------------------------------------------------- */
+  .rgroup { margin-bottom: var(--su-5); }
+  .rgroup > h3 {
+    margin: 0 0 var(--su-1); font-family: var(--su-serif); font-size: 17px; font-weight: 600;
+    display: flex; align-items: baseline; gap: var(--su-2);
+  }
+  .rgroup > p { margin: 0 0 var(--su-3); font-size: 13px; color: var(--su-mute); max-width: 76ch; }
+  .rrow { border-top: 1px solid var(--su-hair); }
+  .rrow > summary {
     cursor: pointer; list-style: none; padding: var(--su-3) 0;
-    display: grid; grid-template-columns: 3.2rem 1fr auto auto; gap: var(--su-3);
-    align-items: baseline;
+    display: grid; grid-template-columns: 3rem 1fr auto; gap: var(--su-3); align-items: baseline;
   }
-  .cn > summary::-webkit-details-marker { display: none; }
-  .cn > summary:focus-visible { outline: 3px solid var(--su-accent); outline-offset: 2px; }
-  .cn-id { font-family: var(--su-mono); font-size: 12.5px; font-weight: 700; color: var(--su-mid); }
-  .cn-name { font-size: 14.5px; }
-  .cn-num { font-family: var(--su-mono); font-variant-numeric: tabular-nums; font-size: 12.5px; color: var(--su-mute); white-space: nowrap; }
-  .cn-body { padding: 0 0 var(--su-4) 3.2rem; }
-  .cn-exp { margin: 0 0 var(--su-3); font-size: 13.5px; color: var(--su-mid); max-width: 74ch; }
+  .rrow > summary::-webkit-details-marker { display: none; }
+  .rrow > summary:focus-visible { outline: 3px solid var(--su-accent); outline-offset: 2px; }
+  .rrow .what { font-size: 14.5px; }
+  .rrow .why { padding: 0 0 var(--su-4) 3rem; }
+  .rrow .why p { margin: 0 0 var(--su-2); font-size: 13.5px; color: var(--su-mid); max-width: 76ch; }
+  .todo { border-left: 3px solid var(--su-accent); padding: var(--su-2) var(--su-3); background: var(--su-accent-soft); font-size: 13.5px; }
 
-  /* ---- test rows, and the source behind them ----------------------------- */
+  /* ---- test rows (coverage detail) --------------------------------------- */
   .tst { border-top: 1px solid var(--su-hair); }
   .tst > summary {
     cursor: pointer; list-style: none; padding: var(--su-2) 0;
@@ -148,6 +119,29 @@
     overflow-x: auto; border-radius: var(--su-radius);
   }
   .tst .missing { margin: 0 0 var(--su-3) 1.7rem; font-size: 12.5px; color: var(--su-mute); }
+
+  .bar-track { width: 100%; height: 8px; background: var(--su-bg-sunk); display: flex; }
+  .bar-track i { display: block; height: 100%; }
+  .bar-held { background: var(--su-held-fill); }
+  .bar-warn { background: var(--su-shaky-fill); }
+  .bar-gap  { background: var(--su-gap-fill); }
+
+  .gate { padding: var(--su-6) var(--su-5); max-width: 30rem; }
+  .broken {
+    border-left: 4px solid var(--su-gap-fill); background: var(--su-gap-wash);
+    padding: var(--su-3) var(--su-4); color: var(--su-gap); font-size: 13.5px;
+  }
+  .stamp { font-family: var(--su-mono); font-size: 12px; color: var(--su-mute); }
+  [hidden] { display: none !important; }
+
+  @media (max-width: 900px) {
+    .tile, .tile.w4, .tile.w6 { grid-column: span 6; }
+    .tile.w12 { grid-column: span 12; }
+  }
+  @media (max-width: 560px) {
+    .tile, .tile.w4, .tile.w6, .tile.w12 { grid-column: span 12; }
+    .tabs { gap: var(--su-4); overflow-x: auto; }
+  }
 </style>
 </head>
 <body>
@@ -158,7 +152,7 @@
 
 <div class="su-pagehead">
   <h1>Is anything wrong right now?</h1>
-  <p>Five reads against the tables that already record how Summit fails a user. Nothing here changes anything — it only looks.</p>
+  <p>Reads against the tables that already record how Summit fails a user, and the counts that say whether anyone is using it. Nothing here changes a learner's data — it only looks.</p>
 </div>
 
 <!-- Password gate. Held in memory only, never stored: a password in localStorage
@@ -176,85 +170,26 @@
 
 <main id="app" hidden>
 
-  <!-- Three views of the same question, ordered by how fast they answer it.
-       LIVE is production this minute; COVERAGE and CONCERNS come from the last
+  <!-- NOW is production this minute. READINESS and COVERAGE come from the last
        `npm run guarantees` build, which is why they carry their own stamp and
        must never borrow the live one. -->
   <nav class="tabs" role="tablist">
-    <button role="tab" class="tab" data-tab="live" aria-selected="true">Live<span class="tab-n" id="tabNLive"></span></button>
-    <button role="tab" class="tab" data-tab="coverage" aria-selected="false">Coverage<span class="tab-n" id="tabNCoverage"></span></button>
-    <button role="tab" class="tab" data-tab="concerns" aria-selected="false">Concerns<span class="tab-n" id="tabNConcerns"></span></button>
+    <button role="tab" class="tab" data-tab="now" aria-selected="true">Now<span class="tab-n" id="tabNow"></span></button>
+    <button role="tab" class="tab" data-tab="readiness" aria-selected="false">Not sure yet<span class="tab-n" id="tabReady"></span></button>
+    <button role="tab" class="tab" data-tab="coverage" aria-selected="false">Coverage<span class="tab-n" id="tabCov"></span></button>
   </nav>
 
-<section id="tab-live" class="tabpane">
-  <div class="verdict" id="verdict">
-    <span class="verdict-count" id="verdictCount">–</span>
-    <span class="verdict-text" id="verdictText">Loading…</span>
-    <span class="verdict-stamp" id="stamp"></span>
-  </div>
+  <section id="tab-now" class="tabpane">
+    <div class="grid" id="nowGrid"></div>
+  </section>
 
-  <div class="panels">
+  <section id="tab-readiness" class="tabpane" hidden>
+    <div class="grid"><div class="tile w12" id="readyBody"></div></div>
+  </section>
 
-    <div class="panel-head">
-      <h2>Stranded in scoring</h2><span class="n" id="nStranded"></span>
-    </div>
-    <p class="panel-note">Sessions that entered scoring and never came out. These are people who
-      finished a scan and received nothing. Threshold is 10 minutes — scoring normally
-      finishes inside one.</p>
-    <div class="scroller"><div class="su-rows" id="stranded"></div></div>
-
-    <div class="panel-head">
-      <h2>Carves failed or hung</h2><span class="n" id="nCarves"></span>
-    </div>
-    <p class="panel-note">A carve runs at setup time, so this is a professor's problem, not a
-      learner's. <b>Hung</b> means it has been decomposing for over 30 minutes and has lost its
-      process — nothing will ever finish it.</p>
-    <div class="scroller"><div class="su-rows" id="carves"></div></div>
-
-    <div class="panel-head">
-      <h2>Generations that never reached anyone</h2><span class="n" id="nFailures"></span>
-    </div>
-    <p class="panel-note">Last 24 hours. A row here is a turn the learner saw fail.</p>
-    <div class="scroller"><div class="su-rows" id="failures"></div></div>
-
-    <div class="panel-head">
-      <h2>Scores that degraded instead of failing</h2><span class="n" id="nDegraded"></span>
-    </div>
-    <p class="panel-note">The score was kept but a field was clamped or dropped. Quietly worse,
-      and until this page existed nothing anywhere read the marker. Field names only — never
-      the learner's scored content.</p>
-    <div class="scroller"><div class="su-rows" id="degraded"></div></div>
-
-    <div class="panel-head">
-      <h2>Spend against the cap</h2><span class="n" id="nSpend"></span>
-    </div>
-    <p class="panel-note">Active subscribers, this billing period. A blank spend means the read
-      failed — it does <b>not</b> mean zero.</p>
-    <div class="scroller"><div class="su-rows" id="spend"></div></div>
-
-  </div>
-</section>
-
-<section id="tab-coverage" class="tabpane" hidden>
-  <div class="verdict" id="covVerdict">
-    <span class="verdict-count" id="covCount">–</span>
-    <span class="verdict-text" id="covText">Loading…</span>
-    <span class="verdict-stamp" id="covStamp"></span>
-  </div>
-  <div class="panels">
-    <div id="covSuite" class="suite"></div>
-    <div class="panel-head"><h2>By area</h2><span class="n" id="nAreas"></span></div>
-    <div class="su-rows" id="covAreas"></div>
-    <div class="panel-head"><h2>By file</h2><span class="n" id="nFiles"></span></div>
-    <p class="panel-note">Every test file that claims a concern, and what it actually did this run.</p>
-    <div class="scroller"><div class="su-rows" id="covFiles"></div></div>
-  </div>
-</section>
-
-<section id="tab-concerns" class="tabpane" hidden>
-  <div class="filters" id="filters"></div>
-  <div class="panels"><div id="concernList"></div></div>
-</section>
+  <section id="tab-coverage" class="tabpane" hidden>
+    <div class="grid" id="covGrid"></div>
+  </section>
 </main>
 
 <script>
@@ -262,6 +197,8 @@
   'use strict';
   let password = '';
   let timer = null;
+  let snapshot = null;
+  let guarantees = null;
 
   const $ = (id) => document.getElementById(id);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g,
@@ -272,122 +209,414 @@
   // page cannot afford to tell.
   const brokenHtml = '<p class="broken">This read failed. Treat it as unknown, not as clear.</p>';
   const emptyHtml = (what) => '<p class="su-empty">Nothing ' + esc(what) + '.</p>';
-
   const ago = (m) => (m == null ? '—' : m < 60 ? m + 'm' : m < 1440
     ? Math.floor(m / 60) + 'h' : Math.floor(m / 1440) + 'd');
+  const badge = (kind, text) => '<span class="su-badge ' + kind + '">' + esc(text) + '</span>';
 
-  function row(name, sub, endHtml, dateText) {
-    return '<div class="su-row"><span class="su-row-name">' + name
-      + (sub ? '<span class="su-row-sub">' + sub + '</span>' : '')
-      + '</span>'
+  // ===================== NOW =====================
+  //
+  // Key builders MUST match opsSnapshotKeys() in server.js. If they drift, the
+  // server prunes away a key the page just wrote and clearing silently stops
+  // working — the only symptom is a row that will not go away.
+  const KEY = {
+    stranded: (r) => 'stranded:' + r.sessionId,
+    carves: (r) => 'carves:' + r.id,
+    failures: (r) => 'failures:' + (r.agent || r.endpoint || 'unknown') + '|' + r.at,
+    degraded: (r) => 'degraded:' + r.sessionId,
+  };
+
+  function clearedSet() {
+    return new Set((snapshot && snapshot.cleared) || []);
+  }
+
+  /** One problem row, with its own clear button. */
+  function row(key, name, sub, endHtml, dateText) {
+    return '<div class="su-row">'
+      + '<span class="su-row-name">' + name
+      + (sub ? '<span class="su-row-sub">' + sub + '</span>' : '') + '</span>'
       + (dateText ? '<span class="su-row-date num">' + esc(dateText) + '</span>' : '')
-      + (endHtml ? '<span class="su-row-end">' + endHtml + '</span>' : '')
+      + '<span class="su-row-end">' + (endHtml || '')
+      + (key ? ' <button class="clear" type="button" data-key="' + esc(key) + '">clear</button>' : '')
+      + '</span></div>';
+  }
+
+  /**
+   * Renders one problem panel as a tile. Returns { html, live, hidden } so the
+   * caller can total the attention count without re-walking the rows.
+   */
+  function panel(opts) {
+    const s = opts.data;
+    if (!s || s.error) {
+      return { html: tile(opts, '<span class="n">?</span>', brokenHtml), live: 0, hidden: 0, broken: true };
+    }
+    const cleared = clearedSet();
+    const all = s.rows || [];
+    const visible = opts.keyOf ? all.filter((r) => !cleared.has(opts.keyOf(r))) : all;
+    const hidden = all.length - visible.length;
+
+    const body = visible.length === 0
+      ? emptyHtml(opts.emptyWord)
+      : '<div class="scroller"><div class="su-rows">' + visible.map(opts.render).join('') + '</div></div>';
+
+    const note = hidden > 0
+      ? '<p class="cleared-note">' + hidden + ' cleared from view '
+        + '<button class="clear" type="button" data-undo="' + esc(opts.section) + '">show again</button></p>'
+      : '';
+
+    return {
+      html: tile(opts, '<span class="n">' + visible.length + '</span>', body + note),
+      live: visible.length,
+      hidden,
+      broken: false,
+    };
+  }
+
+  function tile(opts, countHtml, body) {
+    return '<div class="tile ' + (opts.width || 'w6') + '">'
+      + '<h2>' + esc(opts.title) + countHtml + '</h2>'
+      + (opts.note ? '<p class="note">' + opts.note + '</p>' : '')
+      + body + '</div>';
+  }
+
+  function statTile(value, caption, sub, cls, width) {
+    return '<div class="tile ' + (width || '') + '">'
+      + '<span class="stat ' + (cls || '') + '">' + esc(value) + '</span>'
+      + '<span class="cap">' + esc(caption) + '</span>'
+      + (sub ? '<span class="sub">' + esc(sub) + '</span>' : '')
       + '</div>';
   }
 
-  function badge(kind, text) {
-    return '<span class="su-badge ' + kind + '">' + esc(text) + '</span>';
-  }
+  function renderNow() {
+    const s = snapshot;
+    const panels = [];
+    let attention = 0;
+    let anyBroken = false;
 
-  function render(s) {
-    $('stamp').textContent = new Date(s.generatedAt).toLocaleTimeString();
+    const add = (o) => { const p = panel(o); panels.push(p.html); if (p.broken) anyBroken = true; else attention += p.live; };
 
-    // --- stranded ---
-    let problems = 0;
-    const st = s.stranded;
-    if (st.error) { $('stranded').innerHTML = brokenHtml; $('nStranded').textContent = '?'; }
-    else {
-      problems += st.count;
-      $('nStranded').textContent = st.count;
-      $('stranded').innerHTML = st.count === 0 ? emptyHtml('stuck')
-        : st.rows.map((r) => row(
-          '<span class="id">' + esc(r.sessionId) + '</span>',
-          r.noLeaseStamp ? 'no lease stamp — the claim was cleared but the phase never moved' : '',
-          badge('gap', ago(r.minutesStuck) + ' stuck'), '')).join('');
-    }
+    add({
+      section: 'stranded', data: s.stranded, keyOf: KEY.stranded, title: 'Stranded in scoring',
+      emptyWord: 'stuck', width: 'w6',
+      note: 'Finished a scan and received nothing. Threshold 10 minutes; scoring normally finishes inside one.',
+      render: (r) => row(KEY.stranded(r), '<span class="id">' + esc(r.sessionId) + '</span>',
+        r.noLeaseStamp ? 'no lease stamp — the claim was cleared but the phase never moved' : '',
+        badge('gap', ago(r.minutesStuck) + ' stuck'), ''),
+    });
 
-    // --- carves ---
-    const cv = s.carves;
-    if (cv.error) { $('carves').innerHTML = brokenHtml; $('nCarves').textContent = '?'; }
-    else {
-      problems += cv.failed + cv.hung;
-      $('nCarves').textContent = cv.count;
-      $('carves').innerHTML = cv.count === 0 ? emptyHtml('failed or hanging')
-        : cv.rows.map((r) => row(
-          esc(r.title || r.id),
-          esc(r.kind) + (r.reason ? ' · ' + esc(r.reason) : '')
-            + (r.attempts != null ? ' · attempt ' + esc(r.attempts) : ''),
-          badge(r.status === 'failed' ? 'gap' : (r.hung ? 'gap' : 'shaky'),
-            r.hung ? 'hung' : r.status),
-          ago(r.minutesOld))).join('');
-    }
+    add({
+      section: 'carves', data: s.carves, keyOf: KEY.carves, title: 'Carves failed or hung',
+      emptyWord: 'failed or hanging', width: 'w6',
+      note: 'A carve runs at setup time, so this is a professor’s problem, not a learner’s. <b>Hung</b> means over 30 minutes and no process — nothing will finish it.',
+      render: (r) => row(KEY.carves(r), esc(r.title || r.id),
+        esc(r.kind) + (r.reason ? ' · ' + esc(r.reason) : '') + (r.attempts != null ? ' · attempt ' + esc(r.attempts) : ''),
+        badge(r.status === 'failed' || r.hung ? 'gap' : 'shaky', r.hung ? 'hung' : r.status),
+        ago(r.minutesOld)),
+    });
 
-    // --- generation failures ---
-    const gf = s.failures;
-    if (gf.error) { $('failures').innerHTML = brokenHtml; $('nFailures').textContent = '?'; }
-    else {
-      problems += gf.count;
-      $('nFailures').textContent = gf.count;
-      $('failures').innerHTML = gf.count === 0 ? emptyHtml('in the last 24 hours')
-        : gf.rows.map((r) => row(
-          esc(r.agent || r.endpoint || 'unknown'),
-          esc(r.phase || '') + (r.error ? ' · ' + esc(r.error) : '')
-            + (r.statusCode ? ' · ' + esc(r.statusCode) : ''),
-          badge('gap', 'attempt ' + esc(r.attempt == null ? '?' : r.attempt)),
-          new Date(r.at).toLocaleTimeString())).join('');
-    }
+    add({
+      section: 'failures', data: s.failures, keyOf: KEY.failures, title: 'Generations that reached nobody',
+      emptyWord: 'in the last 24 hours', width: 'w6',
+      note: 'Last 24 hours. A row here is a turn the learner saw fail.',
+      render: (r) => row(KEY.failures(r), esc(r.agent || r.endpoint || 'unknown'),
+        esc(r.phase || '') + (r.error ? ' · ' + esc(r.error) : '') + (r.statusCode ? ' · ' + esc(r.statusCode) : ''),
+        badge('gap', 'attempt ' + esc(r.attempt == null ? '?' : r.attempt)),
+        new Date(r.at).toLocaleTimeString()),
+    });
 
-    // --- degraded scores ---
-    const dg = s.degraded;
-    if (dg.error) { $('degraded').innerHTML = brokenHtml; $('nDegraded').textContent = '?'; }
-    else {
-      problems += dg.count;
-      $('nDegraded').textContent = dg.count;
-      $('degraded').innerHTML = dg.count === 0 ? emptyHtml('degraded')
-        : dg.rows.map((r) => row(
-          '<span class="id">' + esc(r.sessionId) + '</span>',
-          (r.clamped.length ? 'clamped: ' + esc(r.clamped.join(', ')) : '')
-            + (r.dropped.length ? (r.clamped.length ? ' · ' : '') + 'dropped: ' + esc(r.dropped.join(', ')) : ''),
-          badge('shaky', 'degraded'),
-          new Date(r.at).toLocaleDateString())).join('');
-    }
+    add({
+      section: 'degraded', data: s.degraded, keyOf: KEY.degraded, title: 'Scores that degraded',
+      emptyWord: 'degraded', width: 'w6',
+      note: 'Kept the score but clamped or dropped a field. Quietly worse. Field names only — never the learner’s scored content.',
+      render: (r) => row(KEY.degraded(r), '<span class="id">' + esc(r.sessionId) + '</span>',
+        (r.clamped.length ? 'clamped: ' + esc(r.clamped.join(', ')) : '')
+          + (r.dropped.length ? (r.clamped.length ? ' · ' : '') + 'dropped: ' + esc(r.dropped.join(', ')) : ''),
+        badge('shaky', 'degraded'), new Date(r.at).toLocaleDateString()),
+    });
 
-    // --- spend --- (not counted as a problem unless a subscriber is over)
+    // Spend has NO clear button on purpose: it is money, it is current state, and
+    // it resolves itself when the billing period rolls. Dismissing an over-cap
+    // subscriber would hide a live financial fact rather than a handled incident.
     const sp = s.spend;
-    if (sp.error) { $('spend').innerHTML = brokenHtml; $('nSpend').textContent = '?'; }
+    let spendHtml;
+    if (!sp || sp.error) { spendHtml = brokenHtml; }
+    else if (sp.count === 0) { spendHtml = emptyHtml('— no active subscribers'); }
     else {
-      $('nSpend').textContent = sp.count;
-      $('spend').innerHTML = sp.count === 0 ? emptyHtml('— no active subscribers')
-        : sp.rows.map((r) => {
-          const over = r.spendUsd != null && r.capUsd != null && r.spendUsd >= r.capUsd;
-          if (over) problems += 1;
-          return row('<span class="id">' + esc(r.userId) + '</span>',
-            'period from ' + esc(new Date(r.periodStart).toLocaleDateString()),
-            badge(over ? 'gap' : 'held',
-              (r.spendUsd == null ? 'unknown' : '$' + r.spendUsd.toFixed(2))
-              + (r.capUsd == null ? '' : ' / $' + r.capUsd.toFixed(2))), '');
-        }).join('');
+      spendHtml = '<div class="scroller"><div class="su-rows">' + sp.rows.map((r) => {
+        const over = r.spendUsd != null && r.capUsd != null && r.spendUsd >= r.capUsd;
+        if (over) attention += 1;
+        return row(null, '<span class="id">' + esc(r.userId) + '</span>',
+          'period from ' + esc(new Date(r.periodStart).toLocaleDateString()),
+          badge(over ? 'gap' : 'held',
+            (r.spendUsd == null ? 'unknown' : '$' + r.spendUsd.toFixed(2))
+            + (r.capUsd == null ? '' : ' / $' + r.capUsd.toFixed(2))), '');
+      }).join('') + '</div></div>';
+    }
+    panels.push(tile({ title: 'Spend against the cap', width: 'w12',
+      note: 'Active subscribers, this billing period. A blank spend means the read failed — it does <b>not</b> mean zero. Not clearable: this is live money, not an incident.' },
+      '<span class="n">' + (sp && !sp.error ? sp.count : '?') + '</span>', spendHtml));
+
+    // --- the headline row -------------------------------------------------
+    const g = s.growth || {};
+    const head = [];
+    head.push('<div class="tile w4 ' + (attention === 0 && !anyBroken ? '' : 'alarm') + '">'
+      + '<span class="stat ' + (attention === 0 && !anyBroken ? 'held' : 'gap') + '">'
+      + (anyBroken ? '?' : attention) + '</span>'
+      + '<span class="cap">' + (anyBroken ? 'reads failed' : (attention === 1 ? 'thing needs attention' : 'things need attention')) + '</span>'
+      + '<span class="sub stamp">read ' + esc(new Date(s.generatedAt).toLocaleTimeString()) + '</span></div>');
+
+    if (g.error) {
+      head.push('<div class="tile w4"><h2>Usage</h2>' + brokenHtml + '</div>');
+    } else {
+      head.push('<div class="tile w4"><div class="pair">'
+        + '<div><span class="stat sm">' + (g.sessionsToday || 0) + '</span><span class="cap">sessions today</span></div>'
+        + '<div><span class="stat sm">' + (g.sessionsTotal || 0) + '</span><span class="cap">all time</span></div>'
+        + '</div><span class="sub">Today is the server’s UTC day.</span></div>');
+      head.push('<div class="tile w4"><div class="pair">'
+        + '<div><span class="stat sm held">' + (g.payingToday || 0) + '</span><span class="cap">converted today</span></div>'
+        + '<div><span class="stat sm">' + (g.payingTotal || 0) + '</span><span class="cap">ever</span></div>'
+        + '<div><span class="stat sm">' + (g.activeNow || 0) + '</span><span class="cap">active now</span></div>'
+        + '</div></div>');
     }
 
-    const v = $('verdict');
-    v.className = 'verdict ' + (problems === 0 ? 'clear' : 'trouble');
-    $('verdictCount').textContent = problems;
-    $('verdictText').textContent = problems === 0
-      ? 'Nothing needs attention.'
-      : (problems === 1 ? 'thing needs attention.' : 'things need attention.');
+    $('nowGrid').innerHTML = head.join('') + panels.join('');
+    $('tabNow').textContent = anyBroken ? '?' : (attention || '');
+    $('tabNow').className = 'tab-n' + (attention || anyBroken ? ' bad' : '');
   }
 
+  // ===================== READINESS =====================
+  //
+  // The question this tab answers is Taylor's, in his words: "is there a chance
+  // something will fail in a category?" That is NOT the same as "has no test" —
+  // a browser-tested concern is covered but unproven HERE, and a gate-excluded
+  // test is real but never runs. Each bucket therefore carries what would
+  // actually make it green, because the tab is a worklist, not a report.
+  const BUCKETS = [
+    {
+      key: 'unclaimed', heading: 'Nothing tests this',
+      blurb: 'No test anywhere claims this failure mode. If it breaks, nothing catches it before a user does.',
+      todo: 'Write a test and add a "// @covers &lt;id&gt;" line to its file.',
+    },
+    {
+      key: 'pending', heading: 'Test written, feature not built',
+      blurb: 'The property is written down as a skipped test naming the gap. The code to satisfy it does not exist yet.',
+      todo: 'Build the feature, then remove the skip.',
+    },
+    {
+      key: 'unmeasured', heading: 'Covered, but not by anything this page runs',
+      blurb: 'Real Playwright specs cover these. This page runs only the unit suite, so their pass or fail never reaches it.',
+      todo: 'Wire the browser tier into the guarantees build, or add unit coverage alongside.',
+    },
+    {
+      key: 'deferred', heading: 'Real test, excluded from the gate',
+      blurb: 'A finished test held out of the deploy gate on purpose — usually a live-DB or paid-API tier. It proves nothing on an ordinary run.',
+      todo: 'Run it by hand before the pilot, or give it a mocked counterpart that can run every time.',
+    },
+    {
+      key: 'partial', heading: 'Partly held',
+      blurb: 'Some of its tests pass and at least one names an unclosed gap.',
+      todo: 'Close the gap the skipped test names.',
+    },
+    {
+      key: 'failing', heading: 'Failing right now',
+      blurb: 'A test that claims this is red.',
+      todo: 'Fix it before anything else on this page.',
+    },
+  ];
+
+  function readyRow(c) {
+    return '<details class="rrow">'
+      + '<summary><span class="id">' + esc(c.id) + '</span>'
+      + '<span class="what">' + esc(c.failureMode) + '</span>'
+      + '<span class="id">' + (c.rank === 'A' ? 'rank A' : '') + '</span></summary>'
+      + '<div class="why"><p><b>What the user experiences:</b> ' + esc(c.experience) + '</p>'
+      + (c.tests.length ? c.tests.map(testHtml).join('') : '')
+      + '</div></details>';
+  }
+
+  function renderReadiness() {
+    const cs = guarantees.concerns;
+    const notSure = cs.filter((c) => c.status !== 'met');
+    const groups = BUCKETS.map((b) => ({ ...b, rows: notSure.filter((c) => c.status === b.key) }))
+      .filter((b) => b.rows.length);
+
+    const aCount = notSure.filter((c) => c.rank === 'A').length;
+
+    $('readyBody').innerHTML =
+      '<div class="pair" style="margin-bottom:var(--su-5)">'
+      + '<div><span class="stat ' + (notSure.length ? 'shaky' : 'held') + '">' + notSure.length + '</span><span class="cap">not certain yet</span></div>'
+      + '<div><span class="stat sm gap">' + aCount + '</span><span class="cap">of those, rank A</span></div>'
+      + '<div><span class="stat sm held">' + (cs.length - notSure.length) + '</span><span class="cap">proven by passing tests</span></div>'
+      + '</div>'
+      + '<p class="note">Every row here is something that could fail without a test catching it. Drive this to zero and the pilot is covered in the ways we have written down. Built ' + esc(new Date(guarantees.builtAt).toLocaleString()) + '.</p>'
+      + groups.map((b) => '<div class="rgroup"><h3>' + esc(b.heading) + '<span class="id">' + b.rows.length + '</span></h3>'
+        + '<p>' + b.blurb + '</p>'
+        + '<p class="todo"><b>To make these green:</b> ' + b.todo + '</p>'
+        + b.rows.map(readyRow).join('') + '</div>').join('');
+
+    $('tabReady').textContent = notSure.length;
+    $('tabReady').className = 'tab-n' + (notSure.length ? ' bad' : '');
+  }
+
+  // ===================== COVERAGE =====================
+  const isGood = (s) => s === 'met';
+  const isBad = (s) => s === 'unclaimed' || s === 'failing';
+
+  function bar(held, warn, gap) {
+    const total = held + warn + gap || 1;
+    const pc = (n) => (n / total * 100).toFixed(1) + '%';
+    return '<span class="bar-track">'
+      + '<i class="bar-held" style="width:' + pc(held) + '"></i>'
+      + '<i class="bar-warn" style="width:' + pc(warn) + '"></i>'
+      + '<i class="bar-gap" style="width:' + pc(gap) + '"></i></span>';
+  }
+
+  function testHtml(t) {
+    const mark = t.status === 'pass' ? '✓' : t.status === 'fail' ? '✗' : '○';
+    return '<details class="tst ' + t.status + '">'
+      + '<summary><span class="tst-mark">' + mark + '</span>'
+      + '<span>' + esc(t.name) + '</span>'
+      + '<span class="tst-at">' + esc(t.file) + (t.line ? ':' + t.line : '') + '</span></summary>'
+      + (t.reason ? '<p class="tst-why">' + esc(t.reason) + '</p>' : '')
+      + (t.source ? '<pre>' + esc(t.source) + (t.sourceTruncated ? '\n…' : '') + '</pre>'
+        : '<p class="missing">Could not locate this test’s source at build time.</p>')
+      + '</details>';
+  }
+
+  function renderCoverage() {
+    const g = guarantees;
+    const cs = g.concerns;
+    const held = cs.filter((c) => isGood(c.status)).length;
+
+    const areas = [];
+    cs.forEach((c) => {
+      let a = areas.find((x) => x.name === c.section);
+      if (!a) areas.push(a = { name: c.section, held: 0, warn: 0, gap: 0, tests: 0 });
+      if (isGood(c.status)) a.held += 1; else if (isBad(c.status)) a.gap += 1; else a.warn += 1;
+      a.tests += c.tests.length;
+    });
+
+    const files = new Map();
+    cs.forEach((c) => c.tests.forEach((t) => {
+      if (!files.has(t.file)) files.set(t.file, { file: t.file, ids: new Set(), pass: 0, fail: 0, pending: 0 });
+      const f = files.get(t.file); f.ids.add(c.id); f[t.status] += 1;
+    }));
+    const fileRows = [...files.values()].sort((a, b) => (b.fail - a.fail) || (b.pass - a.pass));
+
+    $('covGrid').innerHTML =
+      statTile(held + '/' + cs.length, 'concerns held', 'built ' + new Date(g.builtAt).toLocaleString(), held === cs.length ? 'held' : '', 'w4')
+      + statTile(g.suite.pass, 'tests passing', null, 'held', '')
+      + statTile(g.suite.fail, 'tests failing', null, g.suite.fail ? 'gap' : '', '')
+      + statTile(cs.reduce((n, c) => n + c.tests.length, 0), 'tied to a concern', null, '', '')
+      + '<div class="tile w6"><h2>By area<span class="n">' + areas.length + '</span></h2>'
+        + '<div class="su-rows">' + areas.map((a) => '<div class="su-row">'
+          + '<span class="su-row-name">' + esc(a.name) + '<span class="su-row-sub">' + a.tests + ' tests</span></span>'
+          + '<span class="su-row-date num">' + a.held + '/' + (a.held + a.warn + a.gap) + '</span>'
+          + '<span class="su-row-end" style="min-width:120px">' + bar(a.held, a.warn, a.gap) + '</span></div>').join('')
+        + '</div></div>'
+      + '<div class="tile w6"><h2>By file<span class="n">' + fileRows.length + '</span></h2>'
+        + '<p class="note">Every test file that claims a concern, and what it did this run.</p>'
+        + '<div class="scroller"><div class="su-rows">' + fileRows.map((f) => '<div class="su-row">'
+          + '<span class="su-row-name"><span class="id">' + esc(f.file) + '</span>'
+          + '<span class="su-row-sub">' + [...f.ids].join(' · ') + '</span></span>'
+          + '<span class="su-row-end">' + (f.fail ? badge('gap', f.fail + ' failing')
+            : (f.pending && !f.pass) ? badge('shaky', f.pending + ' pending')
+              : badge('held', f.pass + ' passing')) + '</span></div>').join('')
+        + '</div></div></div>';
+
+    $('tabCov').textContent = cs.length;
+  }
+
+  // ===================== loading =====================
   async function load() {
     try {
       const res = await fetch('/api/ops', { headers: { 'X-Admin-Password': password } });
       if (!res.ok) throw new Error('HTTP ' + res.status);
-      render(await res.json());
+      snapshot = await res.json();
+      renderNow();
     } catch (err) {
-      $('verdict').className = 'verdict trouble';
-      $('verdictCount').textContent = '!';
-      $('verdictText').textContent = 'Could not reach the ops endpoint: ' + err.message;
+      $('nowGrid').innerHTML = '<div class="tile w12 alarm"><span class="stat gap">!</span>'
+        + '<span class="cap">could not reach the ops endpoint</span>'
+        + '<span class="sub">' + esc(err.message) + '</span></div>';
     }
   }
+
+  async function loadGuarantees() {
+    try {
+      const res = await fetch('/api/guarantees', { headers: { 'X-Admin-Password': password } });
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.error || 'HTTP ' + res.status);
+      }
+      guarantees = await res.json();
+      renderReadiness();
+      renderCoverage();
+    } catch (err) {
+      $('readyBody').innerHTML = '<p class="broken">' + esc(err.message) + '</p>';
+      $('covGrid').innerHTML = '<div class="tile w12"><p class="broken">' + esc(err.message) + '</p></div>';
+    }
+  }
+
+  async function dismiss(keys, undo) {
+    try {
+      const res = await fetch('/api/ops/dismiss', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Password': password },
+        body: JSON.stringify({ keys, undo: !!undo }),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const body = await res.json();
+      snapshot.cleared = body.cleared;
+      renderNow();
+    } catch (err) {
+      // Re-read rather than guess: a failed write must not leave the page showing
+      // a state the database does not hold.
+      load();
+    }
+  }
+
+  // Clicks are BATCHED into one request.
+  //
+  // AUDIT: /api/ops is mounted behind adminLimiter at 10 requests / 15 minutes,
+  // and that mount is load-bearing — it is the only thing bounding brute force
+  // against OPS_PASSWORD, which is deliberately short (see the AUDIT beside
+  // app.use('/api/ops', adminLimiter) in server.js). One request per click would
+  // therefore lock the operator out of his own page after ten rows, during the
+  // exact incident he is trying to clear. Batching keeps per-row clicks while
+  // spending one request; the limiter is NOT loosened to accommodate this.
+  let pendingKeys = [];
+  let flushTimer = null;
+
+  function queueDismiss(key) {
+    pendingKeys.push(key);
+    // Optimistic: hide it now so the page feels immediate. A failed write calls
+    // load(), which re-reads from the database and puts it back.
+    snapshot.cleared = [...(snapshot.cleared || []), key];
+    renderNow();
+    clearTimeout(flushTimer);
+    flushTimer = setTimeout(() => {
+      const keys = pendingKeys;
+      pendingKeys = [];
+      if (keys.length) dismiss(keys);
+    }, 700);
+  }
+
+  $('nowGrid').addEventListener('click', (e) => {
+    const one = e.target.closest('button[data-key]');
+    if (one) { queueDismiss(one.dataset.key); return; }
+    const undo = e.target.closest('button[data-undo]');
+    if (undo) {
+      const section = undo.dataset.undo;
+      const keys = (snapshot.cleared || []).filter((k) => k.startsWith(section + ':'));
+      dismiss(keys, true);
+    }
+  });
+
+  document.querySelector('.tabs').addEventListener('click', (e) => {
+    const btn = e.target.closest('.tab');
+    if (!btn) return;
+    document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t === btn)));
+    document.querySelectorAll('.tabpane').forEach((p) => { p.hidden = p.id !== 'tab-' + btn.dataset.tab; });
+  });
 
   async function login() {
     password = $('pw').value;
@@ -401,198 +630,19 @@
     }
     $('gate').hidden = true;
     $('app').hidden = false;
-    render(await res.json());
+    snapshot = await res.json();
+    renderNow();
     loadGuarantees();
     // A minute is short enough to catch something during a class and long enough
     // that the page is not a load generator against the database it is watching.
     timer = setInterval(load, 60000);
   }
 
-  // ===================== coverage + concerns =====================
-  //
-  // Both read the SAME payload from /api/guarantees. It is a build artifact, so
-  // everything it renders carries the build time, never the live stamp.
-
-  let guarantees = null;
-  let filter = 'all';
-
-  const STATE = {
-    met:        { word: 'held',       badge: 'held',  bar: 'bar-held' },
-    partial:    { word: 'partly',     badge: 'shaky', bar: 'bar-warn' },
-    pending:    { word: 'not built',  badge: 'shaky', bar: 'bar-warn' },
-    deferred:   { word: 'not run',    badge: '',      bar: '' },
-    unmeasured: { word: 'not run',    badge: '',      bar: '' },
-    failing:    { word: 'failing',    badge: 'gap',   bar: 'bar-gap' },
-    unclaimed:  { word: 'uncovered',  badge: 'gap',   bar: 'bar-gap' },
-  };
-  const isGood = (s) => s === 'met';
-  const isBad = (s) => s === 'unclaimed' || s === 'failing';
-
-  function bar(held, warn, gap) {
-    const total = held + warn + gap || 1;
-    const pc = (n) => (n / total * 100).toFixed(1) + '%';
-    return '<span class="bar-track">'
-      + '<i class="bar-held" style="width:' + pc(held) + '"></i>'
-      + '<i class="bar-warn" style="width:' + pc(warn) + '"></i>'
-      + '<i class="bar-gap" style="width:' + pc(gap) + '"></i></span>';
-  }
-
-  function renderCoverage(g) {
-    const cs = g.concerns;
-    const held = cs.filter((c) => isGood(c.status)).length;
-    const gaps = cs.filter((c) => isBad(c.status)).length;
-
-    $('covVerdict').className = 'verdict ' + (gaps === 0 ? 'clear' : 'trouble');
-    $('covCount').textContent = held + '/' + cs.length;
-    $('covText').textContent = gaps === 0
-      ? 'concerns held. None uncovered.'
-      : 'concerns held. ' + gaps + ' uncovered or failing.';
-    // Built, not live — said in words, because a bare time next to the live tab's
-    // bare time is exactly how a build artifact gets mistaken for a reading.
-    $('covStamp').textContent = 'built ' + new Date(g.builtAt).toLocaleString();
-
-    $('covSuite').innerHTML =
-      '<div class="pass"><b>' + g.suite.pass + '</b><span>passing</span></div>'
-      + '<div class="fail"><b>' + g.suite.fail + '</b><span>failing</span></div>'
-      + '<div class="pend"><b>' + g.suite.pending + '</b><span>pending</span></div>'
-      + '<div><b>' + cs.reduce((n, c) => n + c.tests.length, 0) + '</b><span>tied to a concern</span></div>';
-
-    // --- by area ---
-    const areas = [];
-    cs.forEach((c) => {
-      let a = areas.find((x) => x.name === c.section);
-      if (!a) areas.push(a = { name: c.section, held: 0, warn: 0, gap: 0, tests: 0 });
-      if (isGood(c.status)) a.held += 1; else if (isBad(c.status)) a.gap += 1; else a.warn += 1;
-      a.tests += c.tests.length;
-    });
-    $('nAreas').textContent = areas.length;
-    $('covAreas').innerHTML = areas.map((a) => row(
-      esc(a.name),
-      a.tests + ' tests',
-      bar(a.held, a.warn, a.gap),
-      a.held + '/' + (a.held + a.warn + a.gap))).join('');
-
-    // --- by file --- what actually ran, per file, with its concern ids
-    const files = new Map();
-    cs.forEach((c) => c.tests.forEach((t) => {
-      if (!files.has(t.file)) files.set(t.file, { file: t.file, ids: new Set(), pass: 0, fail: 0, pending: 0 });
-      const f = files.get(t.file);
-      f.ids.add(c.id);
-      f[t.status] += 1;
-    }));
-    const list = [...files.values()].sort((a, b) => (b.fail - a.fail) || (b.pass - a.pass));
-    $('nFiles').textContent = list.length;
-    $('covFiles').innerHTML = list.map((f) => row(
-      '<span class="id">' + esc(f.file) + '</span>',
-      [...f.ids].join(' · '),
-      (f.fail ? badge('gap', f.fail + ' failing')
-        : f.pending && !f.pass ? badge('shaky', f.pending + ' pending')
-          : badge('held', f.pass + ' passing')),
-      '')).join('');
-  }
-
-  function testHtml(t) {
-    const mark = t.status === 'pass' ? '✓' : t.status === 'fail' ? '✗' : '○';
-    const at = esc(t.file) + (t.line ? ':' + t.line : '');
-    return '<details class="tst ' + t.status + '">'
-      + '<summary><span class="tst-mark">' + mark + '</span>'
-      + '<span>' + esc(t.name) + '</span>'
-      + '<span class="tst-at">' + at + '</span></summary>'
-      + (t.reason ? '<p class="tst-why">' + esc(t.reason) + '</p>' : '')
-      + (t.source
-        ? '<pre>' + esc(t.source) + (t.sourceTruncated ? '\n…' : '') + '</pre>'
-        : '<p class="missing">Could not locate this test’s source at build time.</p>')
-      + '</details>';
-  }
-
-  function concernHtml(c) {
-    const st = STATE[c.status] || STATE.unclaimed;
-    const counts = c.tests.length
-      ? c.counts.pass + '✓'
-        + (c.counts.fail ? ' ' + c.counts.fail + '✗' : '')
-        + (c.counts.pending ? ' ' + c.counts.pending + '○' : '')
-      : 'no tests';
-    return '<details class="cn">'
-      + '<summary><span class="cn-id">' + esc(c.id) + '</span>'
-      + '<span class="cn-name">' + esc(c.failureMode) + '</span>'
-      + (st.badge ? badge(st.badge, st.word) : '<span class="cn-num">' + st.word + '</span>')
-      + '<span class="cn-num">' + counts + '</span></summary>'
-      + '<div class="cn-body">'
-      + '<p class="cn-exp">' + esc(c.experience) + '</p>'
-      + (c.tests.length ? c.tests.map(testHtml).join('')
-        : '<p class="su-empty">No test in this run asserts it.</p>')
-      + '</div></details>';
-  }
-
-  const FILTERS = [
-    ['all', 'All'],
-    ['gaps', 'Uncovered or failing'],
-    ['A', 'Rank A'],
-    ['silent', 'Silent'],
-    ['notbuilt', 'Not built'],
-  ];
-
-  function passesFilter(c) {
-    if (filter === 'all') return true;
-    if (filter === 'gaps') return isBad(c.status);
-    if (filter === 'A') return c.rank === 'A';
-    if (filter === 'silent') return c.silent;
-    if (filter === 'notbuilt') return c.status === 'pending';
-    return true;
-  }
-
-  function renderConcerns() {
-    const shown = guarantees.concerns.filter(passesFilter);
-    $('filters').innerHTML = FILTERS.map(([k, label]) => {
-      const n = guarantees.concerns.filter((c) => {
-        const was = filter; filter = k; const r = passesFilter(c); filter = was; return r;
-      }).length;
-      return '<button type="button" data-filter="' + k + '" aria-pressed="' + (k === filter) + '">'
-        + esc(label) + ' ' + n + '</button>';
-    }).join('');
-    $('concernList').innerHTML = shown.length
-      ? shown.map(concernHtml).join('')
-      : '<p class="su-empty">Nothing matches that filter.</p>';
-  }
-
-  async function loadGuarantees() {
-    try {
-      const res = await fetch('/api/guarantees', { headers: { 'X-Admin-Password': password } });
-      if (!res.ok) {
-        const body = await res.json().catch(() => ({}));
-        throw new Error(body.error || 'HTTP ' + res.status);
-      }
-      guarantees = await res.json();
-      renderCoverage(guarantees);
-      renderConcerns();
-      $('tabNCoverage').textContent = guarantees.concerns.filter((c) => isBad(c.status)).length || '';
-      $('tabNConcerns').textContent = guarantees.concerns.length;
-    } catch (err) {
-      // Same rule as the live panels: a failed read renders as broken, never empty.
-      $('covVerdict').className = 'verdict trouble';
-      $('covCount').textContent = '!';
-      $('covText').textContent = err.message;
-      $('concernList').innerHTML = '<p class="broken">' + esc(err.message) + '</p>';
-    }
-  }
-
-  document.querySelector('.tabs').addEventListener('click', (e) => {
-    const btn = e.target.closest('.tab');
-    if (!btn) return;
-    document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', String(t === btn)));
-    document.querySelectorAll('.tabpane').forEach((p) => { p.hidden = p.id !== 'tab-' + btn.dataset.tab; });
-  });
-
-  $('filters').addEventListener('click', (e) => {
-    const btn = e.target.closest('button[data-filter]');
-    if (!btn) return;
-    filter = btn.dataset.filter;
-    renderConcerns();
-  });
-
   $('go').addEventListener('click', login);
   $('pw').addEventListener('keydown', (e) => { if (e.key === 'Enter') login(); });
   window.addEventListener('beforeunload', () => { if (timer) clearInterval(timer); });
+
+  window.__opsHarness = (s, g) => { snapshot = s; guarantees = g; renderNow(); renderReadiness(); renderCoverage(); };
 })();
 </script>
 </body>
