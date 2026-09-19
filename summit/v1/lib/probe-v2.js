@@ -1122,12 +1122,19 @@ function assertSweepThresholdAboveOps(opsMinutes) {
 //   getResult(sessionId)               → { userId, phase, ... }  db.getProbeResult
 //   retriggerScoring(sessionId, uid)   → Promise  same path as the /result recovery
 //   opsThresholdMinutes?               → number   db.OPS_STRANDED_MINUTES, for the guard
+//   claimPersistentRecoverySlot?(id)   → bool     db.claimProbeRecoverySlot, bound to the
+//                                        constants. ABSENT unless the flag is on.
+//   resetPersistentRecoverySlot?(id)   → void     db.resetProbeRecoverySlot. Returns the
+//                                        slot when a rescue actually scored.
 //   now?                               → () => ms test seam
 //
 // Returns { candidates, fired, skipped } so a caller (and the test) can see what it
 // did without reading logs.
 async function sweepStrandedScorings(deps = {}) {
-  const { listStranded, getResult, retriggerScoring, opsThresholdMinutes, now = Date.now } = deps;
+  const {
+    listStranded, getResult, retriggerScoring, opsThresholdMinutes,
+    claimPersistentRecoverySlot, resetPersistentRecoverySlot, now = Date.now,
+  } = deps;
   if (!listStranded || !getResult || !retriggerScoring) {
     throw new Error('sweepStrandedScorings requires listStranded, getResult and retriggerScoring');
   }
@@ -1208,6 +1215,42 @@ async function sweepStrandedScorings(deps = {}) {
     // was written to bound. Do not widen it, and do not give the sweep a private one.
     if (!_claimRecoverySlot(row.sessionId, now())) { skipped += 1; continue; }
 
+    // THE DURABLE HALF OF THE SAME CEILING (migration 105), absent unless
+    // STRANDED_SCORING_PERSISTED_CEILING is on. Without the dep this whole block is
+    // skipped and the sweep behaves byte-for-byte as it did before 105.
+    //
+    // WHY THE SWEEP NEEDS ONE AND THE POLL DOES NOT: the in-memory ledger empties on
+    // every boot, and THIS is the trigger that runs at boot. A crash-looping service
+    // re-sweeps with a fresh budget each time, so against a deterministically-failing
+    // Scorer the in-process cap bounds nothing. A poll only ever happens while a
+    // process is already up, which is why it never had this exposure.
+    //
+    // SECOND, NOT INSTEAD. Both ceilings must pass, so this can only refuse more —
+    // and db.claimProbeRecoverySlot fails OPEN, so a DB blip degrades to the
+    // in-memory ceiling rather than leaving a finished scan unscored.
+    //
+    // AUDIT: the in-memory slot above is already spent by the time this refuses, so a
+    // sweep that is persistently capped still burns one in-process slot per run. That
+    // direction is deliberate — it is tighter, and the in-process count resets on
+    // restart anyway. Claiming the persisted slot first would burn the DURABLE one
+    // instead, which does not reset, and that is the expensive direction.
+    if (claimPersistentRecoverySlot) {
+      let persistentOk = true;
+      try {
+        persistentOk = await claimPersistentRecoverySlot(row.sessionId);
+      } catch (err) {
+        // Fail open, matching db.claimProbeRecoverySlot's own posture. A thrown
+        // ceiling check must never be the reason a learner goes unscored.
+        console.error(`[sweep] persisted recovery ceiling threw session=${row.sessionId}:`, err && err.message);
+        persistentOk = true;
+      }
+      if (!persistentOk) {
+        console.warn(`[sweep] stranded scoring session ${row.sessionId} is past its PERSISTED recovery ceiling — not re-firing`);
+        skipped += 1;
+        continue;
+      }
+    }
+
     console.warn(`[sweep] stranded scoring session ${row.sessionId} (${row.minutesStuck}m, no learner polling) — re-firing`);
     try {
       // AWAITED, and sequential — the opposite of the /result recovery, which must
@@ -1215,8 +1258,43 @@ async function sweepStrandedScorings(deps = {}) {
       // several Sonnet calls: firing ten at once would stampede the API and the
       // per-session spend ceiling at the same moment. One at a time is slower and
       // is the right shape for a background drain.
-      await retriggerScoring(row.sessionId, result.userId);
+      const outcome = await retriggerScoring(row.sessionId, result.userId);
       fired += 1;
+
+      // A RESCUE THAT WORKED HANDS ITS SLOT BACK — Taylor's ruling 2026-09-19.
+      //
+      // Without this the durable counter only climbs, which made the cap a per-session
+      // LIFETIME limit on sweep rescues: a session that burned both slots on two
+      // unrelated transient failures (an Anthropic 529, a deploy killing the chain
+      // mid-flight) could never be swept again, silently, for the life of the row.
+      // Returning the slot on success means the counter accumulates FAILED rescues
+      // only, which is what a spend ceiling is actually for.
+      //
+      // AUDIT, verified 2026-09-19: this is correct semantics and INERT today. A
+      // scored session is left in probe_v2_report, the sweep only admits
+      // probe_v2_scoring, and nothing walks a row back — so the slot handed back here
+      // is never claimed again. The lifetime-cap exposure therefore survives, for the
+      // sessions whose rescues FAIL and never reach this line. Do not delete this on
+      // the grounds that it does nothing; delete it only if the ceiling itself is
+      // re-designed. Closing the real exposure is an open fork for Taylor.
+      //
+      // GATED ON `scored === true`, not on "the promise resolved". runScoringTrigger
+      // resolves perfectly happily with { scored: false, reason: 'already_scoring' |
+      // 'no_payload' | 'results_delayed' | 'incomplete' } — and no_payload and the
+      // thin-session branch are precisely the deterministic failures the ceiling
+      // exists to bound. Treating those as success would hand the budget back to the
+      // exact sessions that must never get it back, turning the ceiling into a faucet
+      // with extra steps.
+      if (resetPersistentRecoverySlot && outcome && outcome.scored === true) {
+        try {
+          await resetPersistentRecoverySlot(row.sessionId);
+        } catch (err) {
+          // Fail quiet, like db.resetProbeRecoverySlot itself. A reset that does not
+          // land leaves the counter high, which only ever refuses a FUTURE rescue —
+          // it can never buy an extra one, so it cannot cost money or correctness.
+          console.error(`[sweep] recovery-slot reset threw session=${row.sessionId}:`, err && err.message);
+        }
+      }
     } catch (err) {
       // A failed re-score must never stop the sweep — the next session in the list
       // is a different learner with a different problem.

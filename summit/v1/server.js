@@ -12883,7 +12883,36 @@ if (require.main === module) {
       // only behavioural difference between a swept score and a polled one.
       const scoringSweepIsLive =
         process.env.NODE_ENV === 'production' || process.env.RENDER === 'true';
+      // PERSISTED RECOVERY CEILING (migration 105) — DARK by default. The sweep's
+      // spend ceiling is otherwise an in-process Map, which empties on every boot,
+      // and this sweep runs at boot: a crash-looping service re-sweeps with a fresh
+      // budget forever. On, the ceiling lives on the session row and survives the
+      // restart. Off, the dep is ABSENT and the sweep is byte-for-byte its pre-105
+      // self — the flag is not read inside the sweep, it decides whether a dep exists
+      // at all.
+      //
+      // TO ARM IT: apply migration 105, then set STRANDED_SCORING_PERSISTED_CEILING=1
+      // in the Render dashboard. Order matters — armed without the migration, every
+      // call logs and fails open, which costs a log line per swept session and
+      // changes nothing else.
+      const persistedCeilingOn = isFlagOn('STRANDED_SCORING_PERSISTED_CEILING');
+      if (persistedCeilingOn) {
+        console.log('[boot] stranded-scoring persisted recovery ceiling ARMED (migration 105)');
+      }
       const runScoringSweep = () => probeV2.sweepStrandedScorings({
+        // The constants are passed DOWN rather than duplicated in SQL — a second copy
+        // of the cap would drift the day either is tuned, and drift plausibly.
+        claimPersistentRecoverySlot: persistedCeilingOn
+          ? (sessionId) => db.claimProbeRecoverySlot(
+            sessionId, probeV2.MAX_RECOVERY_ATTEMPTS, probeV2.STALE_SCORING_MS,
+          )
+          : undefined,
+        // Taylor's ruling 2026-09-19: a rescue that actually scored returns its slot,
+        // so the durable counter accumulates FAILED rescues rather than becoming a
+        // lifetime cap. Same flag, so off is still byte-for-byte today.
+        resetPersistentRecoverySlot: persistedCeilingOn
+          ? (sessionId) => db.resetProbeRecoverySlot(sessionId)
+          : undefined,
         listStranded: async () => {
           const snap = await db.getOpsSnapshot();
           return snap && snap.stranded;
