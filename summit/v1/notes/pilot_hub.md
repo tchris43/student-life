@@ -510,14 +510,33 @@ up for a demo on 2026-07-22 and was never contacted.
          number, not a code one.
       2. **The boot-sweep half was deliberately NOT shipped** -- see the row below.
 
-- [ ] **Boot sweep for stranded scoring -- the half the poll-based recovery cannot
-      reach.** The shipped fix recovers a scan only while its learner is still
-      polling. The population it was written for (a Render redeploy mid-burst) is
-      exactly the one that closes the tab: those students stay stranded silently,
-      and their rows go missing from the class gap map, which is the professor-facing
-      artifact the pilot is testing. A sweep beside `sweepStrandedDecomposes`
-      (`server.js:11239`) would close it. **Not urgent, not blocking the walk** --
-      raised so it is not lost.
+- [x] **Boot sweep for stranded scoring -- SHIPPED 2026-09-15, `8c159eb` + `3e82d95`.**
+      `sweepStrandedScorings` (`lib/probe-v2.js`) runs unawaited from the boot block
+      in `server.js` and again every 5 minutes, so a learner who closed the tab is
+      scored without coming back and their row reappears in the class gap map.
+      Behaviour, all of it Taylor's ruling 2026-09-15: quiet **15 minutes** before a
+      sweep acts, EXCEPT a row with no lease stamp (its Scorer already burned all
+      three attempts, so the learner is looking at "results taking longer than
+      expected" right now) which is swept on sight at any age. Oldest first, capped at
+      `SWEEP_MAX_PER_RUN` (10) per run, and armed only under `NODE_ENV=production` /
+      `RENDER=true` so a laptop cannot re-score real learners. A swept score always
+      uses the PUBLISHED scorer prompt — `buildProbeScoringDeps({ headers: {} })` has
+      no request to read a draft opt-in off, which is the conservative direction and
+      the only difference between a swept score and a polled one. Behavioural tests:
+      `tests/unit/probe-stranded-scoring-sweep.test.js`.
+
+      **The one thing that was left open and is now closed (2026-09-18, this branch):
+      the spend ceiling did not survive a restart.** `MAX_RECOVERY_ATTEMPTS` was
+      counted in a process-local `Map`, which was sound while the only re-fire trigger
+      was the learner's own poll — a poll only happens while a process is up. The boot
+      sweep broke that equivalence: it runs AT boot, so a crash-looping service
+      re-swept with a fresh budget every time, and a deterministically-failing Scorer
+      cost three Sonnet calls per boot forever. Migration 105 adds
+      `sessions.probe_recovery_attempts` / `probe_recovery_last_at` and an atomic
+      `atomic_claim_recovery_slot`, claimed by the sweep IN ADDITION to the in-process
+      check so it can only ever refuse more. **Ships DARK** behind
+      `STRANDED_SCORING_PERSISTED_CEILING` (default off); off, the dep is absent and
+      the sweep is byte-for-byte its pre-105 self.
 
 - [ ] **Walk the pilot script end to end, fixing nothing.** Log every break, then
       sort into blocks-the-walk / ugly-but-walkable / never-hit-it, and fix only the

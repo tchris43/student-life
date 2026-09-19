@@ -339,8 +339,31 @@ and until 2026-08-28 the lease had no way to be re-taken.
 - If **the Scorer is being called over and over for one session**: the recovery budget
   is not doing its job. `_claimRecoverySlot` caps it at `MAX_RECOVERY_ATTEMPTS` (2) per
   session per PROCESS, spaced by `STALE_SCORING_MS` (5 min). The cap is in-process
-  (a `Map`), so a restart resets it — deliberately, since a restart is itself a reason
-  to re-try. Grep the logs for `stranded scoring session`.
+  (a `Map`), so a restart resets it — deliberately for the POLL path, since a restart
+  is itself a reason to re-try. Grep the logs for `stranded scoring session`.
+- If **a crash-looping service keeps re-scoring the same session**: that is the
+  in-process cap above doing nothing, because the boot sweep runs at boot and the
+  `Map` is empty every time. The durable ceiling is migration 105
+  (`sessions.probe_recovery_attempts`, claimed via `atomic_claim_recovery_slot` by
+  `db.claimProbeRecoverySlot`). It is **off by default** — set
+  `STRANDED_SCORING_PERSISTED_CEILING=1` AND apply migration 105. Confirm with the
+  `[boot] stranded-scoring persisted recovery ceiling ARMED` line; a skipped session
+  logs `past its PERSISTED recovery ceiling`. It is a SECOND ceiling, never a
+  replacement — the sweep must pass both, so it can only ever refuse more.
+- If **`probe_recovery_attempts` reads 0 for a session you know was recovered**: not a
+  bug. That column counts SWEEP re-fires only; the `/result` poll path re-fires
+  without touching it. Do not use it to answer "how many times was this session
+  recovered" — it answers "how much of the sweep's durable budget is left".
+- If **an armed ceiling permanently refuses a session that deserves another try**:
+  nothing resets that counter — not a successful score, not a fresh strand months
+  later — so with the flag on it is a per-session LIFETIME cap on sweep recoveries.
+  That is a known open fork (2026-09-18), not an accident. The manual reset is
+  `UPDATE sessions SET probe_recovery_attempts = 0 WHERE session_id = '...'`.
+- If **the ceiling is armed and nothing is ever refused**: check for
+  `[claimProbeRecoverySlot] ... (is migration 105 applied?)` in the logs. That call
+  **fails OPEN** on purpose — a DB error degrades to the in-process ceiling rather
+  than leaving a finished scan unscored — so an unapplied migration looks exactly like
+  a ceiling that never binds, except for that log line.
 - If **healthy scores are being run twice**: `STALE_SCORING_MS` has fallen below the
   longest legitimate gap between lease stamps. The first `touchProbeScoringLease` only
   fires AFTER the Scorer returns, so a full 3-attempt chain (~68s/attempt observed)

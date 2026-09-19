@@ -266,3 +266,168 @@ test('a missing dep is a loud error, not a silently inert sweep', async () => {
   await assert.rejects(() => sweepStrandedScorings({ listStranded: async () => ({ rows: [] }) }),
     /requires listStranded, getResult and retriggerScoring/);
 });
+
+// ---------------------------------------------------------------------------
+// THE CEILING THAT SURVIVES A RESTART (migration 105, 2026-09-18)
+//
+// WHAT THE IN-PROCESS CEILING ABOVE CANNOT BOUND. Every ceiling test above resets
+// its budget the moment the process does, because `_claimRecoverySlot` counts in a
+// Map. That was harmless while the only re-fire trigger was the learner's /result
+// poll — a poll only happens while a process is already up. The BOOT SWEEP broke
+// that: it runs at boot, so a crash-looping service re-sweeps with a fresh budget
+// every time, and a deterministically-failing Scorer costs three Sonnet calls a
+// boot, forever.
+//
+// The fix is a per-session counter on the row, claimed atomically (migration 105),
+// injected as `claimPersistentRecoverySlot`. DARK by default: without the flag the
+// dep is absent and every assertion above still describes the shipped behaviour.
+//
+// COUNTER-EXAMPLES, injected and run red 2026-09-18, then restored:
+//   delete the `if (!persistentOk)` skip in lib/probe-v2.js
+//       -> 'survives a restart', 'a refused persisted slot' and 'per session, not
+//          shared across the class' all red (3 fail)
+//   make the dep AUTHORITATIVE (skip `_claimRecoverySlot` when it is present)
+//       -> 'second ceiling, not a replacement' red
+//   default the dep to a refusing stub, so the sweep INVENTS a ceiling instead of
+//   taking one (this is what "dark" failing to mean "absent" looks like in code)
+//       -> 'flag off means the dep is absent' red, and 9 pre-105 cases with it
+//   change the fail-open catch to `persistentOk = false`
+//       -> 'a ceiling that explodes never costs a learner their score' red
+//
+// HONEST FLOOR on the last one: it proves the SWEEP treats an absent dep as no
+// ceiling. It does not reach the server.js line that decides whether the dep is
+// built at all — that gate is one `isFlagOn` call and is covered only by
+// feature-flags' own tests plus the `[boot] ... ARMED` log line. A typo in the flag
+// NAME would leave the ceiling dark with nothing here going red.
+// ---------------------------------------------------------------------------
+
+// A persisted ledger standing in for the sessions columns.
+//
+// HONEST LIMIT, stated because the shape invites the opposite reading: this is a JS
+// re-implementation of atomic_claim_recovery_slot's WHERE clause, NOT the clause. It
+// pins how the SWEEP behaves given a ceiling that answers yes or no, which is what
+// every case below is actually about. The SQL itself has no coverage here — an
+// off-by-one (`<` vs `<=`), a wrong make_interval divisor, or a missing grant passes
+// all six of these green. That gap needs a Postgres-backed contract test on the
+// function, and it is called out in the report rather than papered over.
+function makePersistedLedger(clock) {
+  const rows = new Map();   // sessionId -> { attempts, lastAt }
+  return {
+    rows,
+    claim: async (sessionId) => {
+      const now = clock();
+      const prior = rows.get(sessionId) || { attempts: 0, lastAt: null };
+      if (prior.attempts >= MAX_RECOVERY_ATTEMPTS) return false;
+      if (prior.lastAt !== null && now - prior.lastAt < STALE_SCORING_MS) return false;
+      rows.set(sessionId, { attempts: prior.attempts + 1, lastAt: now });
+      return true;
+    },
+  };
+}
+
+// THE PROPERTY THIS WHOLE BLOCK EXISTS FOR.
+test('the recovery ceiling survives a restart — a crash loop cannot re-buy the budget', async () => {
+  const session = strandedSession(1, { scorerThrows: true });
+  let now = Date.now();
+  const ledger = makePersistedLedger(() => now);
+  const base = makeWorld([session]).deps;
+  const w = makeWorld([session]);
+
+  let totalFires = 0;
+  // Six BOOTS, not six sweeps: the in-memory ledger is wiped between each, exactly
+  // as a restarting process wipes it. Pre-105 this scores 6 x MAX_RECOVERY_ATTEMPTS.
+  for (let boot = 0; boot < 6; boot += 1) {
+    _resetRecoveryLedger();
+    session.phase = PHASE_SCORING;             // the failed Scorer put it right back
+    const out = await sweepStrandedScorings({
+      ...w.deps,
+      claimPersistentRecoverySlot: ledger.claim,
+      now: () => now,
+    });
+    totalFires += out.fired;
+    now += STALE_SCORING_MS + 1000;            // past the spacing on every boot
+  }
+
+  assert.equal(totalFires, MAX_RECOVERY_ATTEMPTS,
+    'six boots spent the ceiling ONCE — the counter is on the row, not in the process');
+  assert.equal(ledger.rows.get('sess-1').attempts, MAX_RECOVERY_ATTEMPTS);
+  assert.ok(base, 'harness sanity');
+});
+
+test('a refused persisted slot stops the re-fire and costs nothing', async () => {
+  const w = makeWorld([strandedSession(1)]);
+  const out = await sweepStrandedScorings({
+    ...w.deps,
+    claimPersistentRecoverySlot: async () => false,
+  });
+
+  assert.equal(w.fired.length, 0, 'no Scorer chain was bought');
+  assert.equal(out.fired, 0);
+  assert.equal(out.skipped, 1, 'and it is reported as skipped, not as fired');
+});
+
+// The direction that would quietly DOUBLE the ceiling rather than hold it.
+test('the persisted slot is a SECOND ceiling, not a replacement for the in-process one', async () => {
+  // Burn the in-process budget through the poll path, as a learner with an open tab
+  // does, then sweep with a persisted ledger that is still completely untouched.
+  probeV2._claimRecoverySlot('sess-1', 1000);
+  probeV2._claimRecoverySlot('sess-1', 1000 + STALE_SCORING_MS + 1);
+
+  const w = makeWorld([strandedSession(1)]);
+  const ledger = makePersistedLedger(() => 1000 + 2 * STALE_SCORING_MS + 2);
+  const out = await sweepStrandedScorings({
+    ...w.deps,
+    claimPersistentRecoverySlot: ledger.claim,
+    now: () => 1000 + 2 * STALE_SCORING_MS + 2,
+  });
+
+  assert.equal(w.fired.length, 0, 'a fresh persisted budget must not overrule a spent in-process one');
+  assert.equal(out.skipped, 1);
+  assert.equal(ledger.rows.size, 0, 'and the persisted slot was never even consulted');
+});
+
+// DARK MEANS ABSENT. Not "present and returning true" — the dep does not exist.
+test('flag off means the dep is absent and the sweep is its pre-105 self', async () => {
+  const w = makeWorld([strandedSession(1)]);
+  const out = await sweepStrandedScorings(w.deps);   // no claimPersistentRecoverySlot
+
+  assert.equal(out.fired, 1, 'the learner is still rescued with the ceiling dark');
+  assert.deepEqual(w.fired, [{ sessionId: 'sess-1', userId: 'user-1' }]);
+});
+
+// FAIL OPEN, deliberately. db.claimProbeRecoverySlot swallows its own errors, but
+// the sweep must not depend on that — a ceiling check is a spend guard, and losing
+// it costs pennies, while failing closed costs a learner the report they finished.
+test('a ceiling that explodes never costs a learner their score', async () => {
+  const w = makeWorld([strandedSession(1)]);
+  const out = await sweepStrandedScorings({
+    ...w.deps,
+    claimPersistentRecoverySlot: async () => { throw new Error('105 not applied'); },
+  });
+
+  assert.equal(out.fired, 1, 'the sweep degraded to the in-process ceiling and scored them');
+  assert.deepEqual(w.fired, [{ sessionId: 'sess-1', userId: 'user-1' }]);
+});
+
+// One student's exhausted durable budget cannot become a class-wide outage — the
+// same property the in-process ledger already carries, re-asserted on the new one
+// because it is a different data structure with a different key.
+test('the persisted ceiling is per session, not shared across the class', async () => {
+  let now = Date.now();
+  const ledger = makePersistedLedger(() => now);
+  await ledger.claim('sess-1');
+  now += STALE_SCORING_MS + 1;
+  await ledger.claim('sess-1');                 // sess-1 is now exhausted
+
+  const w = makeWorld([strandedSession(1), strandedSession(2)]);
+  const out = await sweepStrandedScorings({
+    ...w.deps,
+    claimPersistentRecoverySlot: ledger.claim,
+    now: () => now,
+  });
+
+  assert.deepEqual(w.fired.map((f) => f.sessionId), ['sess-2'],
+    'the exhausted session was skipped and the other learner was still rescued');
+  assert.equal(out.fired, 1);
+  assert.equal(out.skipped, 1);
+});

@@ -7001,6 +7001,66 @@ async function touchProbeScoringLease(sessionId) {
   }
 }
 
+// Claim ONE persisted stranded-scoring recovery slot (migration 105).
+//
+// The durable half of the recovery ceiling. `_claimRecoverySlot` in lib/probe-v2.js
+// counts recoveries in a Map, which empties on every boot — and the boot sweep runs
+// on every boot, so a crash-looping service hands the same deterministically-failing
+// session a fresh budget forever. This counter lives on the row instead.
+//
+// BOTH CEILINGS MUST PASS. The sweep calls this IN ADDITION to the in-memory check,
+// never instead of it, so this can only ever refuse more. That is what makes the
+// failure posture below safe.
+//
+// NEVER THROWS, AND FAILS OPEN. A DB blip returning `true` degrades this to exactly
+// the pre-105 behaviour — the in-memory ceiling still binds — whereas failing closed
+// would mean a learner with a finished scan goes unscored because a monitoring
+// counter could not be written. Bounding spend is the cheaper thing to lose.
+//
+// WHAT IT COUNTS: SWEEP re-fires only. The /result poll path claims the in-memory
+// slot and nothing else (lib/probe-v2.js:1019), so this column is NOT a count of all
+// recoveries for a session and must not be read as one. It is the sweep's own
+// durable budget, which is the only budget a restart was able to reset.
+//
+// AUDIT: a session_id that does not exist flips zero rows, so the RPC returns FALSE
+// and this refuses the slot — indistinguishable at this layer from "capped". The
+// sweep re-reads the session and checks its phase BEFORE calling this, so a
+// nonexistent session never reaches here; any future caller needs its own existence
+// check rather than reading a `false` as "capped".
+async function claimProbeRecoverySlot(sessionId, maxAttempts, spacingMs) {
+  try {
+    const client = getClient();
+    if (!client) return true;
+    // Fail open on unusable caps rather than sending null into the RPC, where
+    // `attempts < NULL` is NULL, zero rows update, and every session would be
+    // refused forever — a silent class-wide outage wearing a ceiling's clothes.
+    if (!Number.isFinite(maxAttempts) || !Number.isFinite(spacingMs)) {
+      console.error(`[claimProbeRecoverySlot] session=${sessionId} called with unusable caps (${maxAttempts}, ${spacingMs}) — failing open`);
+      return true;
+    }
+    const { data, error } = await client.rpc('atomic_claim_recovery_slot', {
+      p_session_id: sessionId,
+      p_max_attempts: maxAttempts,
+      p_spacing_ms: spacingMs,
+    });
+    if (error) {
+      // Loud: an unapplied migration 105 lands here on EVERY sweep, and the symptom
+      // otherwise is a ceiling that silently does nothing at all.
+      console.error(`[claimProbeRecoverySlot] session=${sessionId} failed (is migration 105 applied?):`, error.message);
+      return true;
+    }
+    // ONLY AN EXPLICIT `false` IS A REFUSAL. `data === true` was the first version and
+    // it failed CLOSED on every unexpected shape (a null result, a supabase-js change,
+    // a redefinition of the function returning void) — refusing the slot and leaving a
+    // finished scan unscored under a log line claiming a ceiling was enforced. That is
+    // the exact direction the header above promises this never takes.
+    return data !== false;
+  } catch (err) {
+    console.error(`[claimProbeRecoverySlot] session=${sessionId} threw:`, err && err.message);
+    return true;
+  }
+}
+
 // ── Decomposer / configure-probe write side (migration 028) ───────────
 // Create a new probe material in 'decomposing' status, owned by the prof.
 // material_id is DB-generated (gen_random_uuid default) and returned so the
@@ -8057,6 +8117,7 @@ module.exports = {
   persistProbeReports,
   persistProbeCards,
   touchProbeScoringLease,
+  claimProbeRecoverySlot,
   getProbeTranscriptForOwner,
   saveProbeClassFraming,
   setProbeConfig,

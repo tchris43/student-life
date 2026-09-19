@@ -1122,12 +1122,17 @@ function assertSweepThresholdAboveOps(opsMinutes) {
 //   getResult(sessionId)               → { userId, phase, ... }  db.getProbeResult
 //   retriggerScoring(sessionId, uid)   → Promise  same path as the /result recovery
 //   opsThresholdMinutes?               → number   db.OPS_STRANDED_MINUTES, for the guard
+//   claimPersistentRecoverySlot?(id)   → bool     db.claimProbeRecoverySlot, bound to the
+//                                        constants. ABSENT unless the flag is on.
 //   now?                               → () => ms test seam
 //
 // Returns { candidates, fired, skipped } so a caller (and the test) can see what it
 // did without reading logs.
 async function sweepStrandedScorings(deps = {}) {
-  const { listStranded, getResult, retriggerScoring, opsThresholdMinutes, now = Date.now } = deps;
+  const {
+    listStranded, getResult, retriggerScoring, opsThresholdMinutes,
+    claimPersistentRecoverySlot, now = Date.now,
+  } = deps;
   if (!listStranded || !getResult || !retriggerScoring) {
     throw new Error('sweepStrandedScorings requires listStranded, getResult and retriggerScoring');
   }
@@ -1207,6 +1212,42 @@ async function sweepStrandedScorings(deps = {}) {
     // same faucet, and giving it its own budget would double the spend the ceiling
     // was written to bound. Do not widen it, and do not give the sweep a private one.
     if (!_claimRecoverySlot(row.sessionId, now())) { skipped += 1; continue; }
+
+    // THE DURABLE HALF OF THE SAME CEILING (migration 105), absent unless
+    // STRANDED_SCORING_PERSISTED_CEILING is on. Without the dep this whole block is
+    // skipped and the sweep behaves byte-for-byte as it did before 105.
+    //
+    // WHY THE SWEEP NEEDS ONE AND THE POLL DOES NOT: the in-memory ledger empties on
+    // every boot, and THIS is the trigger that runs at boot. A crash-looping service
+    // re-sweeps with a fresh budget each time, so against a deterministically-failing
+    // Scorer the in-process cap bounds nothing. A poll only ever happens while a
+    // process is already up, which is why it never had this exposure.
+    //
+    // SECOND, NOT INSTEAD. Both ceilings must pass, so this can only refuse more —
+    // and db.claimProbeRecoverySlot fails OPEN, so a DB blip degrades to the
+    // in-memory ceiling rather than leaving a finished scan unscored.
+    //
+    // AUDIT: the in-memory slot above is already spent by the time this refuses, so a
+    // sweep that is persistently capped still burns one in-process slot per run. That
+    // direction is deliberate — it is tighter, and the in-process count resets on
+    // restart anyway. Claiming the persisted slot first would burn the DURABLE one
+    // instead, which does not reset, and that is the expensive direction.
+    if (claimPersistentRecoverySlot) {
+      let persistentOk = true;
+      try {
+        persistentOk = await claimPersistentRecoverySlot(row.sessionId);
+      } catch (err) {
+        // Fail open, matching db.claimProbeRecoverySlot's own posture. A thrown
+        // ceiling check must never be the reason a learner goes unscored.
+        console.error(`[sweep] persisted recovery ceiling threw session=${row.sessionId}:`, err && err.message);
+        persistentOk = true;
+      }
+      if (!persistentOk) {
+        console.warn(`[sweep] stranded scoring session ${row.sessionId} is past its PERSISTED recovery ceiling — not re-firing`);
+        skipped += 1;
+        continue;
+      }
+    }
 
     console.warn(`[sweep] stranded scoring session ${row.sessionId} (${row.minutesStuck}m, no learner polling) — re-firing`);
     try {
