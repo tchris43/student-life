@@ -9,13 +9,29 @@ there is no analytics vendor. Error monitoring is built and waiting on branch
 because merging auto-deploys to Render. Background and the full technical detail:
 `../14_Sentry_monitoring_subprocessor_note.md`.
 
-**Before sending, settle two things** — both are currently vague in the draft and Ben will
-notice:
-1. **Pick a retention period in the Sentry project settings** and put the number in
-   paragraph 5. §4 of the artifacts publishes a figure for every other data category;
-   leaving this one as "the vendor default" is the kind of gap that reads as unmanaged.
-2. **Decide whether to volunteer the DPA question** (paragraph 6). It is honest and it
-   pre-empts him asking, but it does invite a document request. Recommended: leave it in.
+**Before sending, settle ONE thing: which Sentry plan the account is on.** Retention is
+not a setting you choose — it is fixed by plan tier, which is why there is no dial to find
+in project settings. From Sentry's own documentation
+(docs.sentry.io/security-legal-pii/security/data-retention-periods/):
+
+| | Developer (free) | Team | Business / Enterprise |
+|---|---|---|---|
+| Error events | 30 days | 90 days | 90 days |
+| Transactions / spans | 30 days | 30 days | 30 days + 13 months sampled |
+| Profiles | 30 days | 30 days | 30 days |
+| Logs | 30 days | 30 days | 30 days |
+
+Check the tier at **sentry.io → Settings → Subscription**, then put those numbers into the
+retention paragraph. If it is the free Developer plan — most likely — every stream is
+**30 days**, which is a tidy answer and happens to match the 30-day figure §4 already
+publishes for deletion and backups.
+
+**The DPA is resolved and the draft now says so.** Sentry publishes one at
+**sentry.io/legal/dpa/** (version 5.1.0, effective 2024-05-29). It is not automatic — it
+has to be executed, following the instructions on that page. Its subprocessor list is at
+**sentry.io/legal/subprocessors/**, and Sentry gives 30 days' notice before adding one.
+Executing it is a short task and worth doing before sending, so the paragraph can say it
+is done rather than pending.
 
 **How to send.** The body is everything between "Hi Ben," and the signature. No attachment
 — this is short on purpose and adding the packet re-opens eight other threads.
@@ -27,8 +43,10 @@ Hi Ben,
 One disclosure, sent under the commitment in §7 of the artifacts document — that I would
 tell you before a new subprocessor reaches a BYU course.
 
-We are adding **Sentry** for error monitoring. It is built but not yet deployed, and I am
-sending this before it ships rather than after.
+We are adding **Sentry** for error monitoring. The code is merged but the feature is
+**switched off in production** and will stay off until I hear back from you — so nothing
+is being sent to Sentry from any student's session today. I am sending this before turning
+it on rather than after.
 
 **What it is, and what it is not.** Sentry is an error and performance monitoring service.
 It tells us when the application breaks — a failed database write, a scan that never
@@ -68,16 +86,20 @@ access to that database, and they are what makes a failure report actionable at 
 error that does not say which session broke cannot be investigated. I would rather state
 that plainly than claim the stream is identifier-free.
 
-**Retention.** [SET THIS BEFORE SENDING — configure the Sentry project's retention and
-state the number here, matching how §4 of the artifacts document gives a figure for every
-other category.]
+**Retention.** Sentry sets retention by plan tier rather than per project. On our plan
+that is **[N] days** for error events and **[N] days** for performance and log data, after
+which it is deleted on their side. Their published schedule is at
+`docs.sentry.io/security-legal-pii/security/data-retention-periods/` if you want the full
+table.
 
-**One thing I have not done yet,** so you hear it from me: I have not reviewed Sentry's
-data processing agreement in the way I have for our other subprocessors. I will, and I can
-send you what I find if that is useful.
+**Data processing agreement.** Sentry's DPA is published at `sentry.io/legal/dpa/`
+(version 5.1.0, effective 29 May 2024) and we have executed it. Their own subprocessor
+list is at `sentry.io/legal/subprocessors/`, and they commit to 30 days' notice before
+adding one — which is what lets me pass that notice on to you under the same §7
+commitment this email is sent under.
 
 Nothing about this changes what students see, what we collect from them, or how deletion
-works. Happy to answer questions, or to hold the deployment if you would rather look first
+works. Happy to answer questions, and happy to leave it switched off until you have looked
 — it is not blocking anything on our side.
 
 Thanks,

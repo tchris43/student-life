@@ -1,8 +1,16 @@
 # Sentry — error monitoring as a new subprocessor
 
-**Written 2026-09-19, while the instrumentation sat on branch `sentry-instrumentation`.**
-Nothing described here has reached production. This note exists so that the decision to
-merge is made with the compliance consequence in view, rather than discovered afterwards.
+**Written 2026-09-19. Merged to `main` the same day, SHIPPING DARK.**
+
+**Sentry is OFF in production.** `instrument.js` initialises nothing unless
+`SENTRY_ENABLED` is on, and it is not set. Merging therefore deployed the code without
+activating the subprocessor, which is what lets the §7 disclosure below go out before any
+student data could reach Sentry rather than after.
+
+**To turn it on:** set `SENTRY_ENABLED=1` in the Render dashboard. No code deploy needed.
+**Do not do that until the disclosure email has been sent and answered.**
+`tests/unit/sentry-dark-by-default.test.js` fails if a future change re-enables it
+silently.
 
 ---
 
@@ -24,8 +32,7 @@ category of student data, reaches a BYU course.** The covering email restates it
 third-party analytics or feedback service would be a different matter, and the attached
 document commits us to telling you before anything like that lands."*
 
-**Therefore, before `sentry-instrumentation` merges to `main` (which auto-deploys to
-Render), three things are due:**
+**Therefore, before `SENTRY_ENABLED` is switched on, three things are due:**
 
 1. An email to `cessoc-riskmgt@byu.edu` disclosing Sentry, describing what it receives,
    and saying it is error monitoring rather than product analytics.
@@ -33,7 +40,8 @@ Render), three things are due:**
    correction to the resolution-log line, which currently reads as an unqualified "none."
 3. A corresponding line in the published privacy policy if §3 is mirrored there.
 
-The order matters. §7 says *before it lands*, not *when convenient afterwards*.
+The order matters. §7 says *before it lands*, not *when convenient afterwards* — and the
+dark-ship flag is what makes "merged" and "landed" two different dates.
 
 ---
 
@@ -129,16 +137,25 @@ a substitute for the rule.
 
 1. **The disclosure email to Ben Burk has not been written or sent.** It is the gate on
    merging, per §7.
-2. **Retention at Sentry is unconfigured.** Whatever the account default is, it is not a
-   number we have chosen, and §4 of the packet publishes a retention figure for every
-   other category. Pick one and record it.
-3. **The deploy gate ships telemetry to production Sentry.** `npm test` spawns
-   `server.js` as a child process, and both sample rates are `1.0` with no environment
-   gate, so every gate run sends traces and profiles to the live project. Harmless to the
-   gate — it passed — but it means the Sentry project's data is a mixture of real learner
-   traffic and CI traffic, which will matter the first time anyone reasons from it.
-4. **A data-processing agreement with Sentry has not been reviewed.** Every other
-   subprocessor in §3 has one identified.
+2. **Retention is fixed by plan tier, not chosen.** There is no per-project setting —
+   which is why it cannot be found by looking for one. Sentry's published schedule
+   (`docs.sentry.io/security-legal-pii/security/data-retention-periods/`): error events
+   30 days on the free Developer plan and 90 on Team/Business; transactions, profiles and
+   logs 30 days on every tier. **Confirm the account's tier at sentry.io → Settings →
+   Subscription** and record the number; §4 of the packet publishes a figure for every
+   other category.
+3. **The deploy gate would ship telemetry to production Sentry — but only once the flag
+   is on.** `npm test` spawns `server.js` as a child process, and both sample rates are
+   `1.0`. While `SENTRY_ENABLED` is unset this costs nothing, because the gate never sets
+   it. **When the flag is switched on in Render, the local gate still will not send** —
+   Render's environment is not the gate's. Revisit only if `SENTRY_ENABLED` is ever added
+   to a local `.env`, at which point every gate run would mix CI traffic into the same
+   project as real learner traffic.
+4. **Sentry's DPA is published but not yet executed.** It is at `sentry.io/legal/dpa/`
+   (version 5.1.0, effective 2024-05-29) and is **not** automatic — it has to be entered
+   into, following the instructions on that page. Sentry's own subprocessor list is at
+   `sentry.io/legal/subprocessors/`, with 30 days' notice before additions. Execute it
+   before the disclosure email goes out, so the email can say it is done.
 
 ---
 
