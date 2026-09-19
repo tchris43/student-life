@@ -17,13 +17,12 @@ const fs = require('fs');
 const path = require('path');
 
 const V1_ROOT = path.join(__dirname, '..', '..');
-const UNIT_DIR = path.join(__dirname, '..', 'unit');
+const { SUITE_DIRS, suiteFiles } = require('../test-dirs');
 
+// Named unitFiles() for its callers' sake; it spans every suite dir, tests/verify/
+// included. See tests/test-dirs.js.
 function unitFiles() {
-  return fs
-    .readdirSync(UNIT_DIR)
-    .filter((f) => f.endsWith('.test.js'))
-    .map((f) => path.join('tests', 'unit', f));
+  return suiteFiles();
 }
 
 function unescapeXml(s) {
@@ -98,7 +97,10 @@ const CACHE = path.join(V1_ROOT, 'reports', '.guarantees-cache.json');
 
 function fingerprint() {
   const watched = [];
-  for (const dir of ['tests/unit', 'lib', 'schemas']) {
+  // AUDIT: the watched list must name EVERY suite dir. A test dir missing here is
+  // worse than a missing page — its edits would not bust the cache, so the dashboard
+  // would keep serving yesterday's greens for tests that changed today.
+  for (const dir of [...SUITE_DIRS.map((d) => `tests/${d}`), 'lib', 'schemas']) {
     const abs = path.join(V1_ROOT, dir);
     if (!fs.existsSync(abs)) continue;
     for (const f of fs.readdirSync(abs)) {

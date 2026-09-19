@@ -9,14 +9,25 @@
 const fs = require('fs');
 const path = require('path');
 
-const UNIT_DIR = path.join(__dirname, '..', 'unit');
+const { SUITE_DIRS, suiteDir } = require('../test-dirs.js');
+
+// Tests are attributed by basename, so the file could live in any suite dir. First
+// hit wins; test-dirs.js refuses to build a suite with a duplicate basename, so
+// there is never a second one to lose to.
+function resolve(file) {
+  for (const dir of SUITE_DIRS) {
+    const q = path.join(suiteDir(dir), file);
+    if (fs.existsSync(q)) return q;
+  }
+  return null;
+}
 const MAX_LINES = 60;
 
 const sourceCache = new Map();
 function lines(file) {
   if (!sourceCache.has(file)) {
-    const p = path.join(UNIT_DIR, file);
-    sourceCache.set(file, fs.existsSync(p) ? fs.readFileSync(p, 'utf8').split(/\r?\n/) : null);
+    const p = resolve(file);
+    sourceCache.set(file, p ? fs.readFileSync(p, 'utf8').split(/\r?\n/) : null);
   }
   return sourceCache.get(file);
 }

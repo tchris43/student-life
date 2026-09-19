@@ -312,6 +312,62 @@ Origin: Taylor 2026-05-11 — asked for an explicit daily time budget. Without i
 
 ---
 
+### Verification tests — one file per bug, red before green (Origin: Taylor 2026-09-19)
+
+**This is the standing protocol for every bug Taylor writes up and hands to a fix.**
+Not a one-off pilot chore — it is how a fix gets to claim it stuck. The whole point is
+that a fix Claude *says* landed and a fix that *demonstrably* landed look identical in
+chat; this makes them look different.
+
+**Six rules, in order:**
+
+1. **One small file per BUG, named for the SYMPTOM** — `repeat-problem.test.js`, not
+   `problem-selector.test.js`. Triage starts from what the learner saw, not from where
+   the code lives. Keep them together under a `verify` grouping so they are easy to find
+   now and easy to delete once the fix is trusted long-term.
+2. **Every file carries a `// @covers <id>` line naming a REAL register concern.**
+   That line is the only thing that puts a test on the guarantees dashboard
+   (`npm run guarantees`). If the bug is not already a row in `notes/risk_register.md`,
+   add the row in the same commit — a reported bug IS a concern, and an id the register
+   does not have buys no coverage. Ids must match `[A-Z]{1,2}\d{1,2}` (`L14`, `P8`);
+   `PILOT-1` does not even parse. The dashboard now names any file whose claims match
+   nothing, so a bogus id is loud instead of silent — but a missing `@covers` line still
+   means the test passes or fails where nobody looks, which is the exact blind spot that
+   let the landing-routing failures through.
+3. **The folder is `summit/v1/tests/verify/`, and it is already wired.** Suite
+   directories are declared once in `tests/test-dirs.js`; the runner, the guarantees
+   suite-run, its source locator and its cache fingerprint all read that list, so a
+   verify test runs in the deploy gate and appears on the dashboard like any unit test.
+   Filenames must be unique across `tests/unit/` and `tests/verify/` — results are keyed
+   by basename and a collision throws. **Any future suite directory goes in that list
+   in the same commit, or it passes silently forever.** Details: `tests/verify/README.md`.
+4. **`npm run test:verify` runs just these**, so the loop after
+   each fix is seconds instead of the full gate. The full gate still runs before push —
+   this is a fast inner loop, never a replacement for it.
+5. **RED BEFORE GREEN — non-negotiable, and it is the load-bearing rule.** Run the new
+   test against the CURRENT broken code first and confirm it fails *for the expected
+   reason* — the assertion Taylor wrote, not a crash, not a typo'd import, not a missing
+   fixture. Only then does the fix get written. **Report the red output, not the
+   intention.** A test that was never seen failing has proven nothing, and that is
+   precisely how the decomposer "fixes" got declared done without sticking. This extends
+   the TDD rule in `../CLAUDE.md`: for a verification test the red run is the deliverable,
+   and a test that cannot be made to fail gets DELETED rather than kept as decoration.
+6. **Spot-check per tier, not per bug.** Once a file is red→green verified, trust it.
+   Do ONE real manual click-through per tier before the final smoke test, as a sanity
+   check that the automated assertion matches what the screen actually shows. This is the
+   same honest floor as the layout rule: an assertion can be green while the page is
+   wrong.
+
+**Browser-layout bugs keep their own harder bar.** Red-before-green here means *re-inject
+the bug and watch it go red* (see "Layout claims need a browser, not a diff" in
+`../CLAUDE.md`), and the test runs at a short viewport with a real wheel event.
+
+**Declare it.** A bug is not closed until Claude states in one line: which verification
+file covers it, that it was seen red for the right reason, and that it is now green.
+Missing that line means step 5 was skipped.
+
+---
+
 ## Feedback registry — update on every real-feedback signal
 The single canonical home for session-derived feedback on Summit is `summit/v1/notes/feedback_registry.md`. Whenever real feedback emerges from ANY source, append it to the registry IMMEDIATELY — same turn, not batched. Stale feedback is harder to capture accurately because context drifts.
 

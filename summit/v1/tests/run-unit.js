@@ -10,13 +10,15 @@ const { spawnSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const unitDir = path.join(__dirname, 'unit');
-const files = fs.readdirSync(unitDir)
-  .filter((f) => f.endsWith('.test.js'))
-  .map((f) => path.join('tests', 'unit', f));
+// Discovery lives in tests/test-dirs.js so the runner, the guarantees suite-runner,
+// its source locator and its cache fingerprint cannot drift apart about which
+// directories are part of the suite. It covers tests/unit/ AND tests/verify/.
+const { SUITE_DIRS, suiteFiles } = require('./test-dirs');
+
+const files = suiteFiles();
 
 if (files.length === 0) {
-  console.log('No unit test files found in tests/unit/');
+  console.log(`No test files found in ${SUITE_DIRS.map((d) => `tests/${d}/`).join(' or ')}`);
   process.exit(0);
 }
 

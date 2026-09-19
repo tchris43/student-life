@@ -11,6 +11,7 @@
     "test:manual": "bash tests/run-all.sh",
     "test:server": "bash tests/regression.sh",
     "test:unit": "node tests/run-unit.js",
+    "test:verify": "node tests/run-verify.js",
     "test:live": "bash tests/live_verify.sh",
     "test:browser": "playwright test",
     "lint": "eslint .",

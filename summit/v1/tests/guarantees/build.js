@@ -17,6 +17,7 @@ const fs = require('fs');
 const path = require('path');
 const { load: loadConcerns, REGISTER } = require('./parse-register.js');
 const { scan, nameCovers } = require('./covers.js');
+const { SUITE_DIRS, suiteDir } = require('../test-dirs.js');
 const { runUnitSuite } = require('./run-suite.js');
 const { annotate } = require('./locate.js');
 
@@ -59,7 +60,9 @@ function plain(s) {
 
 function build({ fresh = false } = {}) {
   const concerns = loadConcerns();
-  const files = scan([path.join(__dirname, '..', 'unit'), path.join(__dirname, '..', 'browser')]);
+  // Every suite dir (tests/unit + tests/verify) plus the browser specs. A @covers
+  // line in a directory missing from this list claims nothing and shows nowhere.
+  const files = scan([...SUITE_DIRS.map((d) => suiteDir(d)), path.join(__dirname, '..', 'browser')]);
   const { byFile, totals, silentFiles, exitCode, cached } = runUnitSuite({ fresh });
 
   // file -> concern ids, and concern id -> files. Built from the @covers headers,
@@ -133,7 +136,21 @@ function build({ fresh = false } = {}) {
   // concern tally reads "0 failing" while the suite is red. That is the map being
   // confidently wrong, which is the one thing it must never do, so these are hoisted
   // to the top of the page instead of being left to the per-concern cards.
-  const claimedFileNames = new Set([...claimsByConcern.values()].flat().map((f) => f.file));
+  // AUDIT: a file counts as claimed only if at least one of its @covers ids is a REAL
+  // register id. Counting any @covers line was worse than counting none: a typo'd or
+  // invented id (`@covers PV0`) put the file in this set, so its failures were neither
+  // attributed to a concern — there is no such concern — nor hoisted as orphans. The
+  // test went red and the page said nothing at all. Origin: Taylor 2026-09-19, found
+  // while wiring tests/verify/.
+  const knownIds = new Set(concerns.map((c) => c.id));
+  const claimedFileNames = new Set(
+    [...files.values()].filter((f) => f.covers.some((id) => knownIds.has(id))).map((f) => f.file));
+
+  // Files whose every claim names a concern the register does not have. Surfaced by
+  // name, because the claim LOOKS like coverage in the source and delivers none.
+  const unknownClaims = [...files.values()]
+    .filter((f) => f.covers.length > 0 && !f.covers.some((id) => knownIds.has(id)))
+    .map((f) => ({ file: f.file, ids: f.covers }));
   const orphanFailures = [];
   for (const [file, tests] of byFile) {
     for (const t of tests) {
@@ -146,7 +163,7 @@ function build({ fresh = false } = {}) {
     (r.status === 'failing' || r.status === 'unclaimed' || r.status === 'pending') && !r.resolvedInRegister);
 
   fs.mkdirSync(path.dirname(OUT), { recursive: true });
-  fs.writeFileSync(OUT, page({ rows, sections, tally, totals, silentFiles, exitCode, needsAttention, cached, orphanFailures }));
+  fs.writeFileSync(OUT, page({ rows, sections, tally, totals, silentFiles, exitCode, needsAttention, cached, orphanFailures, unknownClaims }));
 
   // The same content as data, so a surface other than this one page can render it
   // (the ops page, a CI summary). It carries builtAt because, unlike /api/ops, this
@@ -167,7 +184,7 @@ function build({ fresh = false } = {}) {
     })),
   }, null, 2));
 
-  return { rows, tally, totals, needsAttention, orphanFailures, out: OUT, outJson: OUT_JSON, cached };
+  return { rows, tally, totals, needsAttention, orphanFailures, unknownClaims, out: OUT, outJson: OUT_JSON, cached };
 }
 
 /** Opens the page in the default browser. The page IS the deliverable; printing a
@@ -222,7 +239,7 @@ function concernCard(r) {
 </details>`;
 }
 
-function page({ rows, sections, tally, totals, silentFiles, exitCode, needsAttention, cached, orphanFailures = [] }) {
+function page({ rows, sections, tally, totals, silentFiles, exitCode, needsAttention, cached, orphanFailures = [], unknownClaims = [] }) {
   const when = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
@@ -350,6 +367,7 @@ page runs only the unit suite, so a concern resting on a <code>.spec.js</code> s
 unmeasured rather than green.</li>
 <li><b>The register is the list of concerns anyone wrote down.</b> A failure mode nobody
 has thought of cannot appear here, and no amount of green changes that.</li>
+${unknownClaims.length ? `<li><b>${unknownClaims.length} test file(s) claim a concern the register does not have</b> — the claim buys no coverage and its failures show nowhere: ${unknownClaims.map((u) => `<code>${esc(u.file)}</code> (${esc(u.ids.join(', '))})`).join(', ')}</li>` : ''}
 ${silentFiles.length ? `<li><b>${silentFiles.length} test file(s) reported no tests at all</b> and may have thrown at require time: <code>${silentFiles.map(esc).join('</code>, <code>')}</code></li>` : ''}
 </ul></details>
 </footer>
