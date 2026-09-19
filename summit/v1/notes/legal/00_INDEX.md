@@ -22,6 +22,18 @@ it must end up, and whether Taylor has read it. Start here.
 > the pilot documents ship. **This is the only part still open** — Scott's forwarding
 > landed 2026-08-27.
 
+> ## ⚠ Open compliance item — Sentry contradicts a filed claim
+>
+> Error monitoring (Sentry) is built and waiting on branch `sentry-instrumentation`.
+> **It has not shipped.** The artifacts PDF sent to CES SOC on 2026-09-04 states in §3
+> that there is **no analytics vendor**, and §7 commits us to disclosing a new
+> subprocessor *before* it reaches a BYU course.
+>
+> **Merging that branch without emailing Ben Burk first breaks a written commitment to a
+> security reviewer.** What Sentry would receive, what the log allowlist blocks, and the
+> three things due before merge are all in
+> `14_Sentry_monitoring_subprocessor_note.md`.
+
 **Two facts that govern the whole package:**
 
 1. **No attorney is being engaged** (Taylor ruled 2026-08-27). Every document was

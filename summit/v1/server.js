@@ -1,6 +1,11 @@
 require('./instrument.js'); // Sentry MUST be the first require — it instruments modules loaded after it.
 // AUDIT: instrument.js hardcodes its DSN and reads NO env, so sitting above dotenv.config() is safe.
 // If the DSN ever moves to process.env.SENTRY_DSN, dotenv must move above this line or it reads undefined.
+
+// The ONE chokepoint deciding which console lines are copied to Sentry. Installed
+// here, second, so it is in place before any other module logs at load time.
+// Learner-authored text and model output never pass it — see lib/ops-log.js.
+require('./lib/ops-log.js').install(require('@sentry/node'));
 const { isFlagOn, isFlagOff } = require('./lib/feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
 const { doorFlags, extraProbeModes } = require('./lib/door-flags.js');
 // Load environment variables from .env FIRST — before any require or constant
