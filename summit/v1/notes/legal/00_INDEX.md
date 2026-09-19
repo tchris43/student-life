@@ -31,7 +31,8 @@ it must end up, and whether Taylor has read it. Start here.
 >
 > **Merging that branch without emailing Ben Burk first breaks a written commitment to a
 > security reviewer.** What Sentry would receive, what the log allowlist blocks, and the
-> three things due before merge are all in
+> disclosure email is drafted at `to_send/CESSOC_sentry_subprocessor_disclosure.md` (NOT sent).
+> Full detail in
 > `14_Sentry_monitoring_subprocessor_note.md`.
 
 **Two facts that govern the whole package:**
