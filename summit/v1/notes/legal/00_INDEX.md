@@ -22,20 +22,18 @@ it must end up, and whether Taylor has read it. Start here.
 > the pilot documents ship. **This is the only part still open** — Scott's forwarding
 > landed 2026-08-27.
 
-> ## ⚠ Open compliance item — Sentry is LIVE and the disclosure is unsent
+> ## ⚠ Open item — the packet still says Summit has no analytics vendor
 >
-> Error monitoring (Sentry) is merged and **running in production** (Taylor's call,
-> 2026-09-19). The artifacts PDF sent to CES SOC on 2026-09-04 states in §3 that there is
-> **no analytics vendor**, and §7 commits us to disclosing a new subprocessor *before* it
-> reaches a BYU course. It has reached one, so that commitment is now overdue rather than
-> pending.
+> Sentry (error monitoring) is live as of 2026-09-19, and the §7 disclosure to CES SOC
+> **was sent the same day, before it collected anything** — so that commitment was met on
+> time. Copy: `to_send/CESSOC_sentry_subprocessor_disclosure.md`.
 >
-> **The email is drafted and NOT sent:** `to_send/CESSOC_sentry_subprocessor_disclosure.md`.
-> Sending it is the one open action. Kill switch if it is ever needed in a hurry:
-> `SENTRY_ENABLED=0` in Render.
+> **What is still wrong:** §3 of `reviewed/CANONICAL_compliance_packet.md` carries a row
+> reading "None. There is no analytics vendor," and the resolution log repeats it. Both
+> need a Sentry row. Until then the packet contradicts production.
 >
-> What Sentry receives, what the log allowlist blocks, and the rest:
-> `14_Sentry_monitoring_subprocessor_note.md`.
+> Kill switch if it is ever needed in a hurry: `SENTRY_ENABLED=0` in Render.
+> Everything else: `14_Sentry_monitoring_subprocessor_note.md`.
 
 **Two facts that govern the whole package:**
 

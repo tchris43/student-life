@@ -1,22 +1,19 @@
 # Disclosure to Ben Burk, CES SOC — Sentry as a new subprocessor
 
-**DRAFT as of 2026-09-19. NOT SENT.** Taylor sends it.
+**SENT 2026-09-19** to `cessoc-riskmgt@byu.edu`. Awaiting Ben's reply.
 
-**Why this exists.** §7 of the artifacts PDF sent 2026-09-04 commits us to telling CES SOC
-before a new subprocessor reaches a BYU course, and §3 of that document says there is no
-analytics vendor. Background: `../14_Sentry_monitoring_subprocessor_note.md`.
+**Taylor cut one sentence before sending** — the closing offer, "happy to leave it off
+until you have had a chance to look." Recorded because it changes what we promised: the
+email as sent discloses Sentry and asks the forward-looking analytics question, but does
+**not** offer to hold the feature pending his review. Sentry was switched on the same day.
+If he replies asking us to pause it, that is a new request rather than us taking up a
+standing offer.
 
-**READY TO SEND as of 2026-09-19.** DPA accepted (Taylor, 2026-09-19), so the "Executed"
-line is true. The tense below says Sentry is deployed but not yet collecting — which is
-accurate right now, because the commit that switches it on is blocked behind an unrelated
-red test and has not been pushed. **Send it while that is still true** and the §7
-commitment is met on time rather than retroactively. If the switch-on happens first,
-change that sentence to say it is running.
+**Also in the email as sent:** the "not product analytics" line (kept), retention at 30
+days on every stream (free Developer plan), and the DPA stated as executed — Taylor
+accepted it 2026-09-19, so that is true.
 
-**Retention figures below are for the free Developer plan** — 30 days on every stream.
-They change if the account is ever upgraded.
-
-**How to send.** Body is everything between "Hi Ben," and the signature. No attachment.
+The body below is what went out, minus that one cut sentence.
 
 ---
 
@@ -65,7 +62,7 @@ one enough, or would it need a fresh review? Knowing the threshold tells me what
 budget for, and it means the next email can arrive with the right things already attached.
 
 Nothing here changes what students see, what we collect, or how deletion works. Happy to
-answer questions, and happy to leave it off until you have had a chance to look.
+answer questions.
 
 Thanks,
 Taylor Christensen

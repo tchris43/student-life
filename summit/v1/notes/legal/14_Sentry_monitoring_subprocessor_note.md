@@ -13,10 +13,19 @@ deliberately does NOT use `lib/feature-flags.js` — `isFlagOn` treats unset as 
 would silently disable monitoring in every environment. `tests/unit/sentry-kill-switch.test.js`
 pins both halves.
 
-**STILL OWED: the disclosure email to Ben Burk.** It is drafted at
-`to_send/CESSOC_sentry_subprocessor_disclosure.md` and has NOT been sent. Until it goes,
-§3 of the artifacts PDF ("there is no analytics vendor") is stale against what production
-is doing. This is the single open item on this page.
+**The disclosure email was SENT 2026-09-19**, before Sentry collected anything — the
+switch-on was blocked behind an unrelated red test, which is what let the §7 commitment be
+met on time rather than retroactively. Copy of what went out:
+`to_send/CESSOC_sentry_subprocessor_disclosure.md`.
+
+**Taylor cut the closing offer to hold the feature pending Ben's review.** So we disclosed
+and turned it on, rather than disclosing and waiting. If Ben asks us to pause, that is a
+fresh request, not a standing offer being taken up.
+
+**STILL OPEN:** §3 of the packet still says there is no analytics vendor, and the
+resolution-log line still reads as an unqualified "none". Both need the Sentry row. Ben has
+also been asked what a future product-analytics vendor would require — his answer, when it
+comes, belongs on this page.
 
 ---
 
