@@ -116,6 +116,19 @@ async function runProbeCarve(sourceMaterial, deps = {}) {
       // COST: ~5x Sonnet per token, roughly $1 per upload against ~$0.20. A carve
       // runs ONCE per material, so at pilot scale this is noise. Watch
       // token_usage WHERE endpoint='probe_decompose'.
+      // FORCE THE TOOL (2026-09-19). The project carve has done this since
+      // lib/decompose-runner.js:1295; this one never did, and the omission is the
+      // `no_tool_use` decline below — the model answering in prose instead of filling
+      // in the form. Forcing makes that outcome unreachable at the API level.
+      //
+      // Nothing is lost: this call reads the tool_use block and throws away everything
+      // else, so prose here was never usable. (Contrast lib/probe-v2.js:1325, which
+      // deliberately does NOT force, because that agent's prose IS its output.)
+      //
+      // AUDIT: this closes the PROSE failure only. A model determined to emit a
+      // malformed payload now emits it inside the tool call instead of dodging it, so
+      // the `invalid` decline is untouched by this.
+      tool_choice: { type: 'tool', name: PROBE_DECOMPOSE_TOOL.name },
       model: deps.model || process.env.PROBE_DECOMPOSER_MODEL || 'claude-opus-5',
       output_config: { effort: 'medium' },
       // NO PROMPT CACHE, same measured reasoning as the project carve: a carve runs
@@ -207,6 +220,9 @@ async function runScopedRecarve(sourceMaterial, carve, flag, deps = {}) {
     // generation, or "not in the source" has no way to come back except as a node.
     [PROBE_DECOMPOSE_TOOL, probeRecarve.OUT_OF_SCOPE_TOOL],
     {
+      // Forced for the same reason as the full carve above — a recall that answers in
+      // prose is a decline the professor waits through for nothing.
+      tool_choice: { type: 'tool', name: PROBE_DECOMPOSE_TOOL.name },
       model: deps.model || process.env.PROBE_DECOMPOSER_MODEL || 'claude-opus-5',
       output_config: { effort: 'medium' },
       cache: false,

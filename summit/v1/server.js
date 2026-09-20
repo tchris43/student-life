@@ -10969,6 +10969,18 @@ function buildDecomposerDeps(assessmentFormat, draftsOptedIn = false) {
 }
 
 const DECOMPOSER_MAX_ATTEMPTS = 3; // mirrors SCORER_MAX_ATTEMPTS (retry twice)
+// Which probe-carve DECLINES are worth another draw (2026-09-19). A decline is
+// `runProbeCarve` returning ok:false rather than throwing, and until now none of them
+// were retried at all — see the loop in runDecomposeJob for the full reasoning.
+//
+// AUDIT: this is an ALLOW-LIST. A new decline reason added to lib/probe-carve.js is
+// NOT retried until it is named here, which is the safe direction — an unknown reason
+// retried three times costs ~$3 and ~12 minutes of a professor's afternoon.
+const PROBE_CARVE_RETRYABLE_DECLINES = new Set([
+  'no_tool_use',   // model answered in prose (now also forced away at the API level)
+  'invalid',       // payload came back but failed probe validation
+  'declined',      // a reason-less decline; a fresh draw is still the right move
+]);
 
 // How old a still-'decomposing' material must be before the sweep calls it stranded.
 // MUST stay comfortably above the real worst case, because a sweep of a job that is
@@ -11121,6 +11133,29 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
       }
     }
   }
+  // ==== CARVE INSTRUMENTATION (2026-09-19) ====
+  // Until now a declined carve left one console.warn and nothing durable, so the
+  // question "how often does the probe carve actually fail, and on what" could not be
+  // answered at all on the path the pilot runs on. Every attempt writes a row now:
+  // successes too, because a failure RATE needs a denominator.
+  //
+  // Fail-soft in every direction — a missing helper (older db double, migration not yet
+  // run) or a write error must never cost a professor their upload. This runs on a path
+  // whose whole contract is that it does not throw into its caller.
+  const probeDeclines = [];
+  let declineReason = null;
+  let usedLegacyCarve = false;
+  const recordCarveOutcome = (row) => {
+    if (!io.db || typeof io.db.recordProbeCarveOutcome !== 'function') return;
+    Promise.resolve()
+      .then(() => io.db.recordProbeCarveOutcome(materialId, {
+        ownerUserId,
+        sourceChars: typeof sourceMaterial === 'string' ? sourceMaterial.length : null,
+        ...row,
+      }))
+      .catch((e) => console.error(`[probe-v2/configure] carve outcome write failed material=${materialId}:`, e && e.message));
+  };
+
   try {
     // `!payload` is what makes a cache hit skip the carve ENTIRELY — no attempt, no
     // progress row, no model call. It is a loop condition rather than a wrapping `if`
@@ -11155,9 +11190,42 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
         // payload may ever be stored, so the legacy fallback's different shape cannot
         // end up being served back as one.
         if (probeAttempt.ok) { payload = probeAttempt.payload; payloadFromProbeCarve = true; break; }
-        if (probeAttempt.reason !== 'disabled' && probeAttempt.reason !== 'not_a_probe') {
-          console.warn(`[probe-v2/configure] probe carve declined (${probeAttempt.reason}) material=${materialId} -- falling back to the legacy carve`);
+
+        // ==== A DECLINE IS RETRYABLE (2026-09-19) ====
+        //
+        // THE BUG THIS FIXES. Until now this line fell straight through to the legacy
+        // carve and `break`, so a DECLINED probe carve — ok:false, which is exactly the
+        // no_tool_use / invalid failures — got ONE attempt and was then silently
+        // replaced by a different agent's carve. The loop above retries three times,
+        // but only ever on a THROWN error, so the retry budget was unreachable for the
+        // failures that actually happen. Nothing was marked failed and nothing recorded
+        // the downgrade, which is why "the decomposer is flaky" had no evidence behind
+        // it on the pilot path.
+        //
+        // WHICH REASONS RETRY, AND WHY NOT THE OTHERS:
+        //   disabled / not_a_probe — not failures. The kill switch and the project
+        //     path. Retrying spends ~4 minutes proving a flag is off.
+        //   truncated — lib/probe-carve.js says it in words: the fix is a bigger cap or
+        //     a split source, never a re-run that will truncate identically.
+        //   everything else (no_tool_use, invalid, a missing prompt) — a fresh draw is
+        //     exactly what might fix it, which is what makes this worth an attempt.
+        declineReason = probeAttempt.reason || 'declined';
+        probeDeclines.push({ attempt, reason: declineReason });
+        recordCarveOutcome({ reason: declineReason, attempts: attempt, usedLegacy: false });
+        const retryable = PROBE_CARVE_RETRYABLE_DECLINES.has(declineReason);
+        if (retryable && attempt < DECOMPOSER_MAX_ATTEMPTS) {
+          console.warn(
+            `[probe-v2/configure] probe carve declined (${declineReason}) material=${materialId} `
+            + `attempt ${attempt}/${DECOMPOSER_MAX_ATTEMPTS} -- retrying`,
+          );
+          continue;
         }
+        if (declineReason !== 'disabled' && declineReason !== 'not_a_probe') {
+          console.warn(`[probe-v2/configure] probe carve declined (${declineReason}) material=${materialId} -- falling back to the legacy carve`);
+        }
+        // THE FLOOR STAYS. A professor whose material will not decompose is a dead
+        // pilot surface; retrying delays reaching the fallback, it never removes it.
+        usedLegacyCarve = true;
         payload = await io.probeV2.runDecomposer(sourceMaterial, deps); break;
       }
       catch (err) {
@@ -11189,9 +11257,26 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
     }
     if (!payload) {
       console.error(`[probe-v2/configure] decompose failed material=${materialId} after ${DECOMPOSER_MAX_ATTEMPTS} attempts:`, lastErr && lastErr.message);
+      recordCarveOutcome({
+        reason: declineReason || (lastErr && lastErr.message) || 'unknown',
+        attempts: DECOMPOSER_MAX_ATTEMPTS,
+        usedLegacy: false,
+        failed: true,
+      });
       await io.db.markProbeMaterialFailed(materialId, ownerUserId);
       return;
     }
+    // THE OUTCOME ROW. Written on success as well as failure — the denominator is the
+    // point. `usedLegacy` is the silent-downgrade signal: a probe carved by the old
+    // agent is a different pedagogy from the one Scott wrote, and until now nothing
+    // anywhere recorded which one a professor actually got.
+    recordCarveOutcome({
+      reason: usedLegacyCarve ? (declineReason || 'fell_back') : null,
+      attempts: probeDeclines.length + (usedLegacyCarve ? 0 : 1),
+      usedLegacy: usedLegacyCarve,
+      declines: probeDeclines,
+      servedFromCache,
+    });
     // Gap-Finder scan size (#210, Scott's ruling + Taylor's Rule A): the creator's
     // stepper offers "Auto" because the number is DERIVED from the decomposition —
     // which does not exist until right here, ~100s after the stepper was shown. An

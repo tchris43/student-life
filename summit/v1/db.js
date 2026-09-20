@@ -719,6 +719,12 @@ const ACCOUNT_USER_SCOPED_DELETES = [
   // reach it and nothing but this row would notice. Deleting costs only money: the
   // next upload of the same material by a different account pays for its own carve,
   // which is already the behavior across users.
+  // Migration 106. It DOES cascade from probe_materials, so deleting a material takes
+  // its carve history with it — but a deletion that removes the account's materials in
+  // a different order, or a row written with an owner and no surviving material, would
+  // strand it. Named here for the same reason every other table is: the list is keyed
+  // by NAME, and a table missing from it is concern C2.
+  ['probe_carve_outcomes', 'owner_user_id'],
   ['probe_carve_cache', 'user_id'],
   ['profiles', 'user_id'],              // consent flags, cohort, balance — last
 ];
@@ -3340,6 +3346,42 @@ async function recordProbeCarveCacheHit(entryId, previousHitCount = 0) {
     return { recorded: true };
   } catch (e) {
     console.error(`[db] recordProbeCarveCacheHit threw entry=${entryId}:`, e && e.message);
+    return { recorded: false };
+  }
+}
+
+// recordProbeCarveOutcome (migration 106) — what happened on one probe carve.
+//
+// Append-only and FAIL-SOFT BY CONTRACT. It is called from runDecomposeJob, whose whole
+// job is to not throw into its caller, and it runs on a path where the professor is
+// already waiting. A missing table, a missing GRANT or a bad row costs one record and
+// nothing else — never the upload.
+//
+// WHY THIS EXISTS: a declined probe carve used to leave one console.warn. It did not
+// retry, it silently fell back to the legacy decomposer, and nothing recorded either
+// fact — so the failure rate on the pilot path was unanswerable. See the migration.
+async function recordProbeCarveOutcome(materialId, row = {}) {
+  const client = getClient();
+  if (!client || !materialId) return { recorded: false };
+  try {
+    const { error } = await client.from('probe_carve_outcomes').insert([{
+      material_id: materialId,
+      owner_user_id: row.ownerUserId || null,
+      attempts: Number.isInteger(row.attempts) ? row.attempts : 1,
+      reason: row.reason || null,
+      used_legacy: !!row.usedLegacy,
+      failed: !!row.failed,
+      served_from_cache: !!row.servedFromCache,
+      declines: Array.isArray(row.declines) ? row.declines : [],
+      source_chars: Number.isInteger(row.sourceChars) ? row.sourceChars : null,
+    }]);
+    if (error) {
+      console.error(`[db] recordProbeCarveOutcome failed material=${materialId}:`, error.message);
+      return { recorded: false };
+    }
+    return { recorded: true };
+  } catch (e) {
+    console.error(`[db] recordProbeCarveOutcome threw material=${materialId}:`, e && e.message);
     return { recorded: false };
   }
 }
@@ -8437,7 +8479,8 @@ module.exports = {
   getProjectDecomposeStatus,   // migration 075 / #263
   getProbeCarveCacheEntry,     // migration 103 — probe carve reuse
   putProbeCarveCacheEntry,     // migration 103
-  recordProbeCarveCacheHit,    // migration 103
+  recordProbeCarveCacheHit,
+  recordProbeCarveOutcome,   // migration 106 — carve failure rate, per attempt    // migration 103
   getDecomposeProgress,
   setDecomposeChunk,
   clearDecomposeProgress,
