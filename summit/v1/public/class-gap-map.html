@@ -444,9 +444,11 @@
       margin-top: var(--su-1); padding: var(--su-4);
       background: var(--su-bg-alt); border-left: 4px solid var(--su-hair); border-radius: 0;
     }
-    .student-detail .gap-text {
-      font-size: 15px; line-height: 1.55; color: var(--su-ink);
-      white-space: pre-wrap; margin-bottom: var(--su-3);
+    /* The coverage line — the denominator a score is meaningless without. It
+       replaces the header _withCoverage used to glue onto the prose summary. */
+    .student-detail .gap-coverage {
+      font-size: 13px; line-height: 1.5; color: var(--su-mid);
+      margin-bottom: var(--su-3);
     }
     .gap-list { display: flex; flex-direction: column; }
     .gap-item {
@@ -455,6 +457,12 @@
     }
     .gap-item:last-child { border-bottom: none; }
     .gap-label { font-size: 14px; color: var(--su-ink); min-width: 0; overflow-wrap: break-word; }
+    /* The misconception tag, under its concept. Muted and smaller than the concept
+       name on purpose: the row is about the AREA, and the belief is the footnote. */
+    .gap-misconception {
+      display: block; margin-top: 2px;
+      font-size: 12px; line-height: 1.45; color: var(--su-mute);
+    }
     .gap-right { display: flex; align-items: center; gap: var(--su-3); flex-shrink: 0; }
     .gap-bar { width: 66px; height: 8px; background: var(--su-bg-sunk); border-radius: 0; overflow: hidden; display: inline-block; }
     .gap-bar-fill { display: block; height: 100%; border-radius: 0; }
@@ -918,7 +926,21 @@
       // close any other open detail
       document.querySelectorAll('.student-detail').forEach((d) => d.remove());
       const det = document.createElement('div'); det.className = 'student-detail';
-      if (st.gaps) { const g = document.createElement('div'); g.className = 'gap-text'; g.textContent = st.gaps; det.appendChild(g); } // textContent = XSS-safe
+      // SCORES, NOT PROSE (Taylor, 2026-09-19). This used to open with `st.gaps` —
+      // the Scorer's grader-facing paragraph about this named learner. The server no
+      // longer sends it; what is left is the same shape the learner saw, a concept
+      // and a number, with the short misconception tag under it.
+      const cov = st.coverage;
+      if (cov && cov.total) {
+        const c = document.createElement('div'); c.className = 'gap-coverage';
+        const unscanned = Math.max(0, cov.total - cov.scanned);
+        // Without this line a 35 has an invisible denominator — the failure
+        // _withCoverage was written for. Singular matters; "1 were never asked
+        // about" in a professor-facing report reads as a bug.
+        c.textContent = 'Coverage: ' + cov.scanned + ' of ' + cov.total + ' concepts scanned.'
+          + (unscanned ? ' ' + unscanned + (unscanned === 1 ? ' was' : ' were') + ' never asked about.' : '');
+        det.appendChild(c); // textContent = XSS-safe
+      }
       const pgs = st.principleGaps || [];
       if (pgs.length) {
         // Structured mini-table: concept label left, mini bar + score + band right.
@@ -928,6 +950,15 @@
           const has = typeof pg.score === 'number';
           const item = document.createElement('div'); item.className = 'gap-item';
           const lbl = document.createElement('span'); lbl.className = 'gap-label'; lbl.textContent = pg.label; // XSS-safe
+          // The short misconception tag, when the learner actually held one on this
+          // concept. Absent on a concept they got right — an empty chip under a
+          // green row would read as a finding nobody made.
+          if (pg.misconception) {
+            const mis = document.createElement('span');
+            mis.className = 'gap-misconception';
+            mis.textContent = pg.misconception; // XSS-safe — model-authored text
+            lbl.appendChild(mis);
+          }
           const rt = document.createElement('span'); rt.className = 'gap-right';
           const bar = document.createElement('span'); bar.className = 'gap-bar';
           const barFill = document.createElement('span'); barFill.className = 'gap-bar-fill ' + band.cls; barFill.style.width = (has ? pg.score : 0) + '%';
@@ -940,7 +971,10 @@
         });
         det.appendChild(gl);
       }
-      if (!st.gaps && !pgs.length) { const m = document.createElement('div'); m.className = 'state-msg'; m.textContent = 'No gap detail recorded for this student yet.'; det.appendChild(m); }
+      // Keyed on the SCORES now, not on the prose that used to lead the panel. A
+      // started-and-unscored session reaches this branch, which is right: there is
+      // nothing yet to report about them.
+      if (!pgs.length) { const m = document.createElement('div'); m.className = 'state-msg'; m.textContent = 'No scores recorded for this student yet.'; det.appendChild(m); }
       row.after(det);
     }
 

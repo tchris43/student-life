@@ -1987,31 +1987,48 @@
       // to two lines often enough that assuming a fixed row height mis-draws them.
 
       // The closing problem, below a divider — a different kind of work.
-      const endLi = document.createElement('li');
-      const endBtn = document.createElement('button');
-      endBtn.className = 'step';
-      endBtn.type = 'button';
-      endBtn.setAttribute('data-state', transferPending ? 'current' : 'upcoming');
-      const endDot = document.createElement('span');
-      endDot.className = 'dot';
-      endDot.setAttribute('aria-hidden', 'true');
-      endDot.textContent = '◆';
-      const endWrap = document.createElement('span');
-      const endName = document.createElement('span');
-      endName.className = 'step-name';
-      endName.textContent = 'Closing problem';
-      endWrap.appendChild(endName);
-      endBtn.appendChild(endDot); endBtn.appendChild(endWrap);
-      endLi.appendChild(endBtn);
-      $('spineEnd').replaceChildren(endLi);
-      $('spineSplit').hidden = false;
+      //
+      // ONLY ONCE IT IS ACTUALLY REACHED (Taylor, 2026-09-19). This row used to be
+      // drawn on every render, so the rail named the last step from the first turn
+      // of a nine-concept scan and it read as "you are nearly done" throughout.
+      //
+      // The authority is the SERVER's `onTransfer` — the transfer row exists or it
+      // does not — because the local `transferPending` below is only ever set when
+      // the problem streams in during THIS page load, and a resumed session never
+      // sets it at all. The local flag is still OR'd in so the row appears the
+      // instant the problem arrives rather than on the next rail poll.
+      const onClosing = !!spine.onTransfer || transferPending;
+      if (onClosing) {
+        const endLi = document.createElement('li');
+        const endBtn = document.createElement('button');
+        endBtn.className = 'step';
+        endBtn.type = 'button';
+        endBtn.setAttribute('data-state', 'current');
+        const endDot = document.createElement('span');
+        endDot.className = 'dot';
+        endDot.setAttribute('aria-hidden', 'true');
+        endDot.textContent = '◆';
+        const endWrap = document.createElement('span');
+        const endName = document.createElement('span');
+        endName.className = 'step-name';
+        endName.textContent = 'Closing problem';
+        endWrap.appendChild(endName);
+        endBtn.appendChild(endDot); endBtn.appendChild(endWrap);
+        endLi.appendChild(endBtn);
+        $('spineEnd').replaceChildren(endLi);
+      } else {
+        $('spineEnd').replaceChildren();
+      }
+      $('spineSplit').hidden = !onClosing;
 
       // NO FRACTION. The walk's length is not knowable — the live session covered 9
       // concepts against a derived target of 5 — so any percentage was a claim the
       // learner watched go wrong. Report what has actually been covered.
       const covered = spine.covered || 0;
-      $('spineCount').textContent = transferPending ? 'Last step' : String(covered);
-      $('spineCountLab').textContent = transferPending
+      // Same authority as the row above: `onClosing`, not the page-local flag, so a
+      // learner who reloads on the closing problem still reads "Last step".
+      $('spineCount').textContent = onClosing ? 'Last step' : String(covered);
+      $('spineCountLab').textContent = onClosing
         ? ''
         : (covered === 1 ? 'concept so far' : 'concepts so far');
       $('spineBar').parentNode.style.display = 'none';
@@ -2022,7 +2039,7 @@
       // usual range it stops predicting rather than predicting wrongly.
       const tp = spine.typical;
       let note;
-      if (transferPending) {
+      if (onClosing) {
         note = 'One problem, then your report.';
       } else if (tp && tp.low && covered < tp.high) {
         note = 'Most probes cover ' + tp.low + '\u2013' + tp.high + ' concepts.';
@@ -3348,7 +3365,19 @@
         .filter((c) => c && c.principle_id)
         .map((c) => ({
           id: String(c.principle_id),
-          name: c.label || c.principle || byId[String(c.principle_id).toUpperCase()]
+          // THE TITLE IS THE CONCEPT, NOT THE BELIEF (Taylor, 2026-09-19). `label`
+          // used to win here, and on a misconception card `label` is the matcher's
+          // paraphrase of what the learner got WRONG (lib/misconception-cards.js
+          // toCard) — so the first page of the report read as a list of wrong
+          // beliefs where it should read as a list of areas, with the same belief
+          // repeated underneath as the note.
+          //
+          // `label` STAYS IN THE CHAIN, last but one. A card whose concept name is
+          // missing — `principle: null`, the normal shape for a kind:'gap' card,
+          // verified on probe-v2-c60497da — has nothing better, and the belief beats
+          // a humanized slug. Dropping it would lose real information on exactly the
+          // rows that have least.
+          name: c.principle || byId[String(c.principle_id).toUpperCase()] || c.label
                 || humanizePrincipleId(c.principle_id),
           score: (typeof c.score === 'number') ? c.score : null,
           status: (c.kind === 'unprobed') ? 'none' : gvStatus(c.score),

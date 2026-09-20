@@ -2409,37 +2409,66 @@ function _knownGaps(principleGaps, principleLabels) {
   return out;
 }
 
+// COVERAGE — the denominator a per-student score is meaningless without.
+//
 // A Gap-Finder scans a SUBSET of the hierarchy and the lecture score is a mean over
 // only what it probed (agent_scorer.md:121). The report used to hand a professor a
 // score plus a teaching list with that denominator invisible: the live "Interview
 // Prep" scan probed 8 of 31 concepts and reported 38/100 with no line saying over
-// what. This states it.
+// what.
+//
+// WAS A SENTENCE, IS NOW DATA (2026-09-19). `_withCoverage` glued a plain-text header
+// onto the front of the Scorer's prose summary. That summary no longer crosses to a
+// professor (Taylor's ruling — scores, not the detail beyond), so the coverage figure
+// would have gone out with it. It ships as `{scanned, total}` instead and the client
+// writes the sentence: the same fact, on a surface that no longer carries prose.
 //
 // COMPUTED here, not asked of the Scorer (Taylor ruled 2026-08-20). The Scorer's own
 // count was wrong on that report — 8 scored plus 22 listed unprobed is 30, not 31 —
 // so the arithmetic belongs where the numbers already are, not in a prompt rule.
 //
-// AUDIT: read-time on purpose, so it repairs sessions ALREADY scored rather than only
-// future ones. The stored probe_prof_report row is never rewritten.
-// AUDIT: PLAIN TEXT, no markdown. The consumer renders it with textContent
-// (public/class-gap-map.html:532), so a `**bold**` header would reach the professor
-// as literal asterisks. Do not "improve" this into markdown without changing that.
-// AUDIT: a null report stays null. class-gap-map.html:554 keys its "No gap detail
-// recorded" fallback on a falsy `gaps`; returning a bare coverage header for a
-// student who has no report would silently retire that branch.
-function _withCoverage(profReport, probedCount, totalConcepts) {
-  if (!profReport || !totalConcepts) return profReport ?? null;
-  const unprobed = Math.max(0, totalConcepts - probedCount);
-  const header = `Coverage: ${probedCount} of ${totalConcepts} concepts scanned.`
-    + (unprobed
-      // Singular matters: "1 were never asked about" in a professor-facing report
-      // reads as a bug and costs the line its authority.
-      ? ` ${unprobed} ${unprobed === 1 ? 'was' : 'were'} never asked about and ${unprobed === 1 ? 'is' : 'are'} not reflected in the scores below.`
-      : '');
-  return `${header}
+// AUDIT: the NUMERATOR is the KNOWN gaps, never the raw array. A Scorer that drifts
+// and emits a phantom id would otherwise inflate coverage toward "all covered" — the
+// one direction that hides the gap this figure exists to surface.
+// AUDIT: `total` is 0 when the material has no hierarchy. Same null-is-load-bearing
+// rule as deriveGapfinderTargetAreas: never invent a denominator. The client keys its
+// coverage line on a truthy `total`, so 0 renders nothing rather than "0 of 0".
+// The per-student misconception TAG: {principleId -> the matcher's short paraphrase}.
+//
+// ONE FIELD, TAKEN BY NAME. `cards` is the learner's full probe_cards column and it
+// holds VERBATIM QUOTES, the grader-facing scorer note, the belief sentence, the
+// explanation and the matched practice problem (db.js:7667 says so out loud: "Never
+// hand this column to a professor-facing response raw"). Only `label` crosses — the
+// same <=80-char field the anonymous aggregate block already takes, and the same
+// headline the learner reads on their own report.
+//
+// WHY THIS IS A NARROWING, NOT A WIDENING: it replaces a free-prose paragraph about
+// a named learner that crossed already. It is not licence to relax
+// MIN_MISCONCEPTION_CLASS_SIZE on the pooled anonymous list — that gate answers a
+// different question (a small class must not have "someone believes X" read back as
+// "you believe X") and is unchanged.
+//
+// AUDIT: the label is MODEL-AUTHORED and nothing upstream enforces its length, so a
+// drifted matcher could put a paragraph where a chip goes. Clamped here rather than
+// trusted, because the consumer is a professor-facing row.
+const MISCONCEPTION_TAG_MAX = 140;
 
-${profReport}`;
+function _misconceptionTags(cards) {
+  const out = {};
+  for (const c of (Array.isArray(cards) ? cards : [])) {
+    // Only a misconception card names a belief. A 'held' / 'gap' / 'unprobed' card
+    // records an absence or a success, and a tag on those rows would be a claim
+    // nobody made.
+    if (!c || c.kind !== 'misconception' || !c.principle_id) continue;
+    const label = typeof c.label === 'string' ? c.label.trim() : '';
+    if (!label) continue;
+    out[String(c.principle_id)] = label.length > MISCONCEPTION_TAG_MAX
+      ? `${label.slice(0, MISCONCEPTION_TAG_MAX - 1)}…`
+      : label;
+  }
+  return out;
 }
+
 
 // ============================================================
 // AGGREGATE MISCONCEPTIONS (walk 2026-08-26, blocker 7)
@@ -2764,12 +2793,24 @@ function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconc
       // emits a phantom id must not inflate coverage toward "all covered", which is
       // the one direction that hides the gap this line exists to surface.
       const known = _knownGaps(s.principleGaps, principleLabels);
+      const tags = _misconceptionTags(s.cards);
       return {
         sessionId: s.sessionId,
         name: _rosterName(s.name),
         status: _probeSessionStatus(s),
-        gaps: _withCoverage(s.profReport, known.length, totalConcepts),
-        principleGaps: known,
+        // NO PROSE (Taylor, 2026-09-19: "I just want the student scores to be
+        // reported. Not necessarily the detail beyond."). This used to carry
+        // _withCoverage(s.profReport, ...) — the Scorer's grader-facing paragraph
+        // about a named learner. A professor was promised scores; a paragraph is
+        // the detail beyond. _withCoverage had no other caller and is deleted; the
+        // coverage figure it carried survives as `coverage` below.
+        //
+        // The row itself is UNTOUCHED — probe_prof_report is still written and still
+        // readable server-side. This changes what crosses, not what is kept.
+        coverage: { scanned: known.length, total: totalConcepts },
+        principleGaps: known.map((g) => (
+          tags[g.principleId] ? { ...g, misconception: tags[g.principleId] } : g
+        )),
       };
     });
   }

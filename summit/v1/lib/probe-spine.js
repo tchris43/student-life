@@ -334,7 +334,7 @@ function buildMap(payload, seenIds, currentId) {
 //   probes      number         questions spent on the current concept
 //   cap         number
 //   progress    {retired,total,pct} | null   null when there is nothing to measure
-function shapeSessionSpine({ payload, probeState, onTransfer = false, scanTarget = null } = {}) {
+function shapeSessionSpine({ payload, probeState, onTransfer: onTransferIn = false, scanTarget = null } = {}) {
   const all = conceptsFrom(payload);
   const known = new Set(all.map((c) => c.id));
   const labelOf = new Map(all.map((c) => [c.id, c.label]));
@@ -387,11 +387,18 @@ function shapeSessionSpine({ payload, probeState, onTransfer = false, scanTarget
     if (Number.isFinite(n) && n >= 1) closedIn[id] = Math.min(Math.floor(n), CAP);
   }
 
+  // Has the closing problem actually been reached? The caller works this out from
+  // the transfer row; this function only reports it. It was a parameter that got
+  // DISCARDED until 2026-09-19 — accepted, never returned — so the rail had nothing
+  // to gate on and named the last step from turn one. Normalized to a real boolean
+  // because it is a render gate: `undefined` and `false` must not read differently.
+  const onTransfer = Boolean(onTransferIn);
+
   if (all.length === 0) {
     return {
       concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {},
       probes: 0, cap: CAP, scanTarget: target, remaining: 0, covered: 0, typical: TYPICAL_SCAN,
-      map: { nodes: [], edges: [] }, progress: null,
+      map: { nodes: [], edges: [] }, progress: null, onTransfer,
     };
   }
 
@@ -418,6 +425,11 @@ function shapeSessionSpine({ payload, probeState, onTransfer = false, scanTarget
     typical: TYPICAL_SCAN,
     map: buildMap(payload, seen, currentId),
     progress: null,   // see NO DENOMINATOR above
+    // THE RAIL'S GATE for the closing-problem row. The client must not decide this
+    // for itself: probe.html's local `transferPending` is only ever set when the
+    // problem streams in during THAT page load, so a resumed session would show the
+    // row in the wrong state with no way to know it.
+    onTransfer,
   };
 }
 
@@ -453,9 +465,12 @@ async function handleProbeV2Spine(req, res, deps) {
     return res.status(404).json({ error: 'session_not_found' });
   }
 
+  // AUDIT: hand-built twin of shapeSessionSpine's empty return. A field added there
+  // and forgotten here reaches the browser as `undefined` on exactly the sessions
+  // nobody tests — which is how `onTransfer` needs to be present on BOTH.
   const EMPTY = { concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {},
     probes: 0, cap: CAP, scanTarget: null, remaining: 0, covered: 0, typical: TYPICAL_SCAN,
-    map: { nodes: [], edges: [] }, progress: null };
+    map: { nodes: [], edges: [] }, progress: null, onTransfer: false };
   if (!meta.materialId) return res.status(200).json(EMPTY);
 
   let payload = null;

@@ -81,10 +81,11 @@ test('named_gaps → roster + aggregate + per-student scores', () => {
   assert.ok(r.aggregate, 'named mode still has the class map');
   assert.equal(r.students.length, 1);
   assert.equal(r.students[0].name, 'Alex');
-  // The Scorer's text now rides under a computed coverage header (see the coverage
-  // block at the bottom); this test is about the named-mode SHAPE, so it pins that
-  // the report survives, not the exact string.
-  assert.ok(r.students[0].gaps.endsWith('Alex stalled at the revenue link.'));
+  // NARROWED 2026-09-19 (Taylor: "I just want the student scores to be reported.
+  // Not necessarily the detail beyond."). The Scorer's prose summary no longer
+  // crosses at all; what is left is the coverage figure and the scores.
+  assert.equal('gaps' in r.students[0], false, 'the prof-facing prose must not cross');
+  assert.deepEqual(r.students[0].coverage, { scanned: 2, total: 3 });
   assert.deepEqual(r.students[0].principleGaps, [
     { principleId: 'p1', label: 'Elasticity', score: 80 },
     { principleId: 'p2', label: 'Revenue direction', score: 40 },
@@ -156,8 +157,10 @@ test('CONTRACT: an unfinished session is named, with no gap content', () => {
   assert.deepEqual(r.roster, [{ sessionId: 'u', name: 'Unfinished', status: 'in_progress' }]);
   assert.equal(r.students.length, 1, 'named, so the professor can tell who has not finished');
   assert.equal(r.students[0].name, 'Unfinished');
-  assert.equal(r.students[0].gaps, null, 'and NO gap content');
-  assert.deepEqual(r.students[0].principleGaps, []);
+  assert.equal('gaps' in r.students[0], false, 'and NO gap content');
+  assert.deepEqual(r.students[0].principleGaps, [], 'nor any scores');
+  assert.deepEqual(r.students[0].coverage, { scanned: 0, total: 3 },
+    'zero of three is a fact about the session; an absent field reads as a broken report');
   assert.equal(r.aggregate.find((a) => a.principleId === 'p1').n, 0,
     'an unfinished session contributes nothing to the class map');
 });
@@ -287,22 +290,16 @@ test('null name falls back to Anonymous', () => {
 // Read-time on purpose: it repairs every already-scored session, not just future
 // ones. Plain text on purpose: the only consumer renders via textContent
 // (public/class-gap-map.html:532), so markdown would surface as literal asterisks.
-test('coverage line states probed-of-total and is prepended to the report', () => {
+test('coverage crosses as data: probed of total', () => {
   const r = shapeProfReport({
     reportMode: 'named_gaps',
     sessions: [sess()],                       // probes p1, p2 — of p1/p2/p3
     principleLabels: LABELS,
   });
-  const gaps = r.students[0].gaps;
-  assert.match(gaps, /^Coverage: 2 of 3 concepts scanned\./,
-    'coverage header leads the report');
-  assert.match(gaps, /1 was never asked about/, 'singular for exactly one unprobed');
-  assert.ok(gaps.endsWith('Alex stalled at the revenue link.'),
-    "the Scorer's own report survives intact underneath");
-  assert.ok(!gaps.includes('**'), 'plain text — the consumer renders textContent');
+  assert.deepEqual(r.students[0].coverage, { scanned: 2, total: 3 });
 });
 
-test('coverage line omits the unprobed clause at full coverage', () => {
+test('coverage at full coverage leaves nothing unscanned', () => {
   const r = shapeProfReport({
     reportMode: 'named_gaps',
     sessions: [sess({ principleGaps: [
@@ -310,14 +307,12 @@ test('coverage line omits the unprobed clause at full coverage', () => {
     ] })],
     principleLabels: LABELS,
   });
-  assert.match(r.students[0].gaps, /^Coverage: 3 of 3 concepts scanned\./);
-  assert.ok(!/never asked about/.test(r.students[0].gaps),
-    'nothing was skipped, so nothing is claimed skipped');
+  assert.deepEqual(r.students[0].coverage, { scanned: 3, total: 3 });
 });
 
 // The numerator must be the KNOWN gaps, not the raw array — a Scorer that drifts
 // and emits a phantom id would otherwise inflate coverage toward "all covered",
-// which is the exact direction that hides the problem this line exists to show.
+// which is the exact direction that hides the problem this figure exists to show.
 test('a phantom principle_id does not inflate the numerator', () => {
   const r = shapeProfReport({
     reportMode: 'named_gaps',
@@ -326,30 +321,34 @@ test('a phantom principle_id does not inflate the numerator', () => {
     ] })],
     principleLabels: LABELS,
   });
-  assert.match(r.students[0].gaps, /^Coverage: 1 of 3 concepts scanned\./);
-});
-
-// NEGATIVE case. class-gap-map.html:554 shows "No gap detail recorded" only when
-// gaps is falsy AND there are no principle scores. Turning null into a coverage
-// string would silently kill that branch for a student who has no report at all.
-test('no prof report → gaps stays null, never a bare coverage header', () => {
-  const r = shapeProfReport({
-    reportMode: 'named_gaps',
-    sessions: [sess({ profReport: null })],
-    principleLabels: LABELS,
-  });
-  assert.equal(r.students[0].gaps, null);
+  assert.deepEqual(r.students[0].coverage, { scanned: 1, total: 3 });
 });
 
 // No hierarchy = no denominator = no opinion. Same null-is-load-bearing rule as
-// deriveGapfinderTargetAreas: never invent a total to divide by.
-test('empty principleLabels → report passes through unchanged', () => {
+// deriveGapfinderTargetAreas: never invent a total to divide by. The client keys
+// its coverage line on a truthy `total`, so 0 renders nothing rather than "0 of 0".
+test('empty principleLabels → a zero total, and no invented denominator', () => {
   const r = shapeProfReport({
     reportMode: 'named_gaps',
     sessions: [sess()],
     principleLabels: {},
   });
-  assert.equal(r.students[0].gaps, 'Alex stalled at the revenue link.');
+  assert.deepEqual(r.students[0].coverage, { scanned: 0, total: 0 });
+});
+
+// NEGATIVE case, rewritten for the narrowed contract. class-gap-map.html used to
+// show "No gap detail recorded" when `gaps` was falsy AND there were no scores; it
+// now keys that fallback on the scores alone, because there is no prose left to key
+// on. A student with neither must still shape into a clean row.
+test('a student with neither report nor scores still shapes cleanly', () => {
+  const r = shapeProfReport({
+    reportMode: 'named_gaps',
+    sessions: [sess({ profReport: null, principleGaps: [] })],
+    principleLabels: LABELS,
+  });
+  assert.equal('gaps' in r.students[0], false);
+  assert.deepEqual(r.students[0].principleGaps, []);
+  assert.deepEqual(r.students[0].coverage, { scanned: 0, total: 3 });
 });
 
 // ══════════════════════════════════════════════════════════════════════
@@ -699,9 +698,10 @@ test('dedupe: the LATEST attempt is the one shown', () => {
   // Passed oldest-last on purpose: the pick must come from createdAt, not array order.
   const r = shapeProfReport({ reportMode: 'named_gaps', sessions: [newer, older], principleLabels: LABELS });
   assert.equal(r.students[0].sessionId, 'stu1-a2');
-  // .gaps carries the coverage banner ahead of the narrative -- match, don't equal.
-  assert.match(r.students[0].gaps, /NEW narrative/);
-  assert.doesNotMatch(r.students[0].gaps, /OLD narrative/);
+  // The prose narrative no longer crosses (2026-09-19), so the LATEST-attempt pick
+  // is pinned on the score instead -- which is the field a professor now reads.
+  assert.equal(JSON.stringify(r.students[0]).includes('narrative'), false);
+  assert.deepEqual(r.students[0].principleGaps, [{ principleId: 'p1', label: 'Elasticity', score: 90 }]);
   assert.equal(r.aggregate.find((a) => a.principleId === 'p1').meanScore, 90, 'the old score is not averaged in');
 });
 
