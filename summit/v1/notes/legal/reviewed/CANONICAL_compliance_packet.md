@@ -22,7 +22,7 @@
 
 | Scott's tag | Status | Answer |
 |---|---|---|
-| Analytics provider | ✅ | **None.** Verified in code — no GA/gtag, Plausible, PostHog, or Mixpanel anywhere. The only cookie is the admin-only `summit_draft_optin`; auth rides Supabase local storage. |
+| Analytics provider | ✅ **AMENDED 2026-09-19** | **No product analytics.** Still verified in code — no GA/gtag, Plausible, PostHog, or Mixpanel, and the only cookie is the admin-only `summit_draft_optin`. **But this line was filed as an unqualified “none” on 2026-09-04 and Sentry landed 2026-09-19**, so read it narrowly: it means no usage tracking, not no third-party recipient of application data. See the Sentry row in §3. The §7 disclosure went to CES SOC the same day, before Sentry collected anything. |
 | Email sender | ✅ | **Supabase** (magic link and transactional). No separate provider. |
 | Retention numbers | ✅ | **30 days** after deletion request or account closure; **30-day** rolling backup window. Now published in the live privacy policy §8. |
 | Zero Data Retention | ✅ | **Not in place — but available on request, and Summit qualifies.** Corrected 2026-08-28 against Anthropic’s published policy (platform.claude.com/docs/en/manage-claude/api-and-data-retention): ZDR is requested through Anthropic sales and *enabled per organization*. There is no stated tier that excludes us, and Summit already runs under the Commercial API terms — so the earlier reading (“requires an arrangement Summit does not have”) understated it; the arrangement **is** the request. Feature check done the same day: Messages API, prompt caching, adaptive thinking, effort and structured outputs are all ZDR-eligible, and nothing on Summit’s learner path is ineligible (no Files API, no code execution, no MCP connector, no Managed Agents; the Batch API appears only in an internal replay experiment, and Summit runs Opus 5 / Sonnet 4.6, not the retention-required Fable/Mythos models). ZDR would therefore need **no code change**. The privacy policy §4.3 correctly states we do not have it today — do not claim it until it is enabled. Whether to pursue it is Taylor’s open call, shared-todo #341. |
@@ -116,7 +116,8 @@ rows. Terms acceptance is recorded separately in `terms_acceptances` (migration 
 | **Supabase** | Database, auth, file storage, transactional email | All stored account and session data |
 | **Render** | Application hosting and compute | Data in transit during request handling |
 | **Resend** | Signup-alert email to the founders | The email address and free-text note from the interest-signup form. **Nothing else** — no session content, transcript, or score |
-| Analytics | — | **None. There is no analytics vendor.** |
+| **Sentry** | Error and performance monitoring | Stack traces, performance timings, and an ALLOWLISTED subset of our own operational logs. **No student-authored content** — no answers, transcripts, display names, or email addresses. IP and request headers are not attached (`sendDefaultPii` off). Forwarded lines do carry internal record UUIDs (session, project, account), which are pseudonymous and meaningless without our database. 30-day retention on every stream (free Developer plan). DPA executed 2026-09-19. Enforcement: `summit/v1/lib/ops-log.js`, tested by `tests/unit/ops-log-allowlist.test.js`. Disclosed to CES SOC 2026-09-19, before it collected anything. |
+| Product analytics | — | **None.** No GA/gtag, Plausible, PostHog, or Mixpanel. Sentry above is error monitoring, not usage tracking: it records failures, not what a student clicks or how long they stay. |
 
 *Discord (`notifyDiscordSignup`) remains in the codebase and would receive the same two
 fields, but its webhook is not configured in production and it sends nothing. Listed here
@@ -134,6 +135,7 @@ in the table above.*
 | Payment references | 7 years | Statutory period |
 | Consent and terms-acceptance records | As long as needed to evidence consent | — |
 | Application logs | **30 days** | Rolling expiry at the provider |
+| Sentry monitoring data (errors, traces, profiles, forwarded logs) | **30 days**, all streams | Automatic expiry at Sentry. ⚠️ Plan-dependent — error retention becomes **90 days** on Team/Business. Revisit this row and the §3 row if the account is ever upgraded. |
 | Usage telemetry (`token_usage`) | **No expiry job exists, and account deletion does not touch it.** CORRECTED 2026-09-04: 18,721 rows back to 2026-05-06. The table has **no foreign key at all** and appears in none of `deleteAccount`'s lists, so rows survive holding a `session_id` that no longer resolves. They carry token counts, latency, `cost_usd` and a model name — no name, email, account id, or content — so the residue is de-identified, not personal. ⚠️ **Adding a `user_id` here (the full-attribution idea) would make an indefinitely-retained table directly user-linked AND would outlive account deletion; wire it into `deleteAccount` in the same change.** | Nothing today |
 | Backups | **30-day** rolling window | Overwritten on cycle |
 | On Anthropic's side | Per Anthropic's standard retention — **we do not have ZDR**; flagged or held content up to 2 years | — |

@@ -22,18 +22,20 @@ it must end up, and whether Taylor has read it. Start here.
 > the pilot documents ship. **This is the only part still open** — Scott's forwarding
 > landed 2026-08-27.
 
-> ## ⚠ Open item — the packet still says Summit has no analytics vendor
+> ## Sentry — live, disclosed, and now in the packet
 >
-> Sentry (error monitoring) is live as of 2026-09-19, and the §7 disclosure to CES SOC
-> **was sent the same day, before it collected anything** — so that commitment was met on
-> time. Copy: `to_send/CESSOC_sentry_subprocessor_disclosure.md`.
+> Error monitoring (Sentry) went live 2026-09-19. The §7 disclosure to CES SOC was sent
+> the same day, **before it collected anything**, so that commitment was met on time. Copy
+> of what went out: `to_send/CESSOC_sentry_subprocessor_disclosure.md`.
 >
-> **What is still wrong:** §3 of `reviewed/CANONICAL_compliance_packet.md` carries a row
-> reading "None. There is no analytics vendor," and the resolution log repeats it. Both
-> need a Sentry row. Until then the packet contradicts production.
+> `reviewed/CANONICAL_compliance_packet.md` is updated: a Sentry row in §3, a narrowed
+> “product analytics: none” row beside it, an amended resolution-log line, and a 30-day
+> retention row in §4. **The PDF filed on 2026-09-04 still carries the old wording** — if
+> Ben asks for a refreshed artifact, regenerate it from the packet.
 >
-> Kill switch if it is ever needed in a hurry: `SENTRY_ENABLED=0` in Render.
-> Everything else: `14_Sentry_monitoring_subprocessor_note.md`.
+> **Open:** Ben’s reply, including his answer on what a future product-analytics vendor
+> would require. Kill switch: `SENTRY_ENABLED=0` in Render.
+> Detail: `14_Sentry_monitoring_subprocessor_note.md`.
 
 **Two facts that govern the whole package:**
 
