@@ -32,6 +32,8 @@ const path = require('path');
 
 const { PROBE_DECOMPOSE_TOOL } = require('./probe-decompose-tool.js');
 const { validateProbeCarve } = require('./probe-carve-validate.js');
+// The two-phase carve (2026-09-19). Dark by default — see splitCarveDeps below.
+const { runSplitProbeCarve } = require('./probe-carve-split.js');
 const probeRecarve = require('./probe-recarve.js');
 const { isFlagOn } = require('./feature-flags.js');
 // The SAME resolved idle window the project carve uses. Imported rather than re-parsed
@@ -73,6 +75,44 @@ function loadProbeDecomposerPrompt({ draft = null, logger = console } = {}) {
   return { prompt: text, reason: null };
 }
 
+// loadSplitPrompt — one phase's prompt for the two-phase carve. Same two rules as the
+// single-shot loader: a missing file and a scaffold file both decline, never throw.
+function loadSplitPrompt(file, logger = console) {
+  try {
+    const text = fs.readFileSync(path.join(__dirname, '..', 'prompts', file), 'utf8');
+    if (text.includes(SCAFFOLD_SENTINEL)) {
+      logger.warn(`[probe-carve] prompts/${file} is still an engineering scaffold — split carve unavailable`);
+      return null;
+    }
+    return text;
+  } catch (_) {
+    logger.warn(`[probe-carve] prompts/${file} is not published — split carve unavailable`);
+    return null;
+  }
+}
+
+// ==== THE TWO-PHASE CARVE, BEHIND TWO INDEPENDENT LOCKS (2026-09-19) ====
+//
+// Lock 1: PROBE_CARVE_SPLIT_ENABLED, off by default.
+// Lock 2: all three phase prompts must exist AND not be engineering scaffolds.
+//
+// Two locks rather than one because the flag alone is a single keystroke in a Render
+// dashboard, and what sits behind it is a redistribution of SCOTT'S pedagogy across
+// three calls that he has not reviewed. Flipping the flag before he has authored the
+// real prompts must not be able to put scaffold text in front of a professor's
+// material — so it cannot, independently of the flag.
+//
+// Returns null when the split is unavailable, so the caller spreads it in and a
+// missing split simply means the single-shot carve runs exactly as it does today.
+function splitCarveDeps(logger = console) {
+  if (!isFlagOn('PROBE_CARVE_SPLIT_ENABLED')) return null;
+  const structurePrompt = loadSplitPrompt('agent_probe_structure.md', logger);
+  const unitPrompt = loadSplitPrompt('agent_probe_unit.md', logger);
+  const prosePrompt = loadSplitPrompt('agent_probe_prose.md', logger);
+  if (!structurePrompt || !unitPrompt || !prosePrompt) return null;
+  return { structurePrompt, unitPrompt, prosePrompt };
+}
+
 // buildCarveMessage — the source, plus the professor's framing when he supplied one.
 // The framing block is pre-rendered by lib/probe-class-framing.js, which owns the
 // allowlist and the data-not-instructions header.
@@ -96,6 +136,34 @@ function buildCarveMessage(sourceMaterial, classFramingBlock) {
 async function runProbeCarve(sourceMaterial, deps = {}) {
   const logger = deps.logger || console;
   if (!isEnabled()) return { ok: false, reason: 'disabled' };
+
+  // ==== TWO-PHASE CARVE (2026-09-19) — null unless BOTH locks are open ====
+  // Dark by default. When it IS available and it DECLINES, we deliberately fall
+  // through to the single-shot carve below rather than returning the decline: the
+  // split is the experiment and the single call is the floor, so a professor never
+  // pays for the experiment failing. That also makes the flag safe to flip and
+  // un-flip without a deploy.
+  const splitDeps = deps.splitDeps !== undefined ? deps.splitDeps : splitCarveDeps(logger);
+  if (splitDeps) {
+    const split = await runSplitProbeCarve(sourceMaterial, {
+      ...splitDeps,
+      callModelWithTool: deps.callModelWithTool,
+      model: deps.model,
+      idleTimeoutMs: MODEL_STREAM_IDLE_TIMEOUT_MS,
+      concurrency: deps.splitConcurrency,
+      logger,
+    });
+    if (split.ok) {
+      logger.log(
+        `[probe-carve] split carve produced ${split.phases.units} units in `
+        + `${split.phases.calls} calls`,
+      );
+      return { ok: true, payload: split.payload, warnings: split.warnings, via: 'split' };
+    }
+    logger.warn(
+      `[probe-carve] split carve declined (${split.reason}) — falling back to the single-shot carve`,
+    );
+  }
 
   const { prompt, reason } = deps.prompt
     ? { prompt: deps.prompt, reason: null }
@@ -271,6 +339,8 @@ async function runScopedRecarve(sourceMaterial, carve, flag, deps = {}) {
 
 module.exports = {
   runProbeCarve,
+  splitCarveDeps,      // 2026-09-19 — null unless BOTH locks are open
+  loadSplitPrompt,
   runScopedRecarve,
   loadProbeDecomposerPrompt,
   buildCarveMessage,
