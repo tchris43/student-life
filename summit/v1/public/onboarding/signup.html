@@ -110,7 +110,7 @@
       <label style="margin-bottom:8px;">I'm a&hellip;</label>
       <div class="role-choice" id="role-choice">
         <div class="role-row">
-          <div class="role-tile" data-role="student">
+          <div class="role-tile selected" data-role="student">
             <div class="role-name">Student</div>
             <div class="role-sub">In a course</div>
           </div>
@@ -118,10 +118,6 @@
             <div class="role-name">Instructor</div>
             <div class="role-sub">Teaching a class</div>
           </div>
-        </div>
-        <div class="role-tile selected" data-role="learner">
-          <div class="role-name">Learner</div>
-          <div class="role-sub">Here to learn</div>
         </div>
       </div>
 
@@ -215,9 +211,11 @@
     const acceptTerms = document.getElementById('accept-terms');
 
     // ---- Role choice ----
-    // Default = learner (the current, fully-built flow). Student/Instructor are
-    // being built out; see routeToDashboard for where each lands.
-    let selectedRole = 'learner';
+    // The Learner tile was removed 2026-09-19 (Taylor): it and Student landed on
+    // the same dashboard and wrote the same (false) instructor flag, so it was a
+    // third label for an experience that did not differ. Student is now the
+    // pre-selected default; see routeToDashboard for where each lands.
+    let selectedRole = 'student';
     document.getElementById('role-choice').addEventListener('click', (e) => {
       const tile = e.target.closest('.role-tile');
       if (!tile) return;
@@ -252,7 +250,6 @@
       // brand-new student's FIRST screen was a different page from the one
       // they got on every later sign-in. student.html is deleted; this is
       // now the same destination signin uses.
-      //   learner    → /onboarding/dashboard.html  (the current basic flow)
       try { localStorage.setItem('summit_role', selectedRole); } catch (e) { /* ignore */ }
       let dest = '/onboarding/dashboard.html';
       if (selectedRole === 'instructor') dest = '/professor.html';
@@ -263,8 +260,8 @@
     // Persist the signup role choice server-side (migration 061) so an instructor
     // lands on /professor.html at EVERY future login, not just this redirect.
     // Was localStorage-only, which died on a new device and never reached
-    // lib/landing.js. Only writes for the instructor choice — the learner/student
-    // tiles leave the flag at its false default. Best-effort: the redirect below
+    // lib/landing.js. Only writes for the instructor choice — the student tile
+    // leaves the flag at its false default. Best-effort: the redirect below
     // still works if this fails; the user can re-set it in Settings.
     async function writeRole() {
       if (selectedRole !== 'instructor') return;

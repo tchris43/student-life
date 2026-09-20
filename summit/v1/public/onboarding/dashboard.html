@@ -970,35 +970,15 @@
         const active = probes.filter((x) => x.phase === 'probe_v2_active').sort((a, b) => recency(b) - recency(a));
         const finished = probes.filter((x) => x.phase === 'probe_v2_report').sort((a, b) => recency(b) - recency(a));
         const rows = active.concat(finished);
-        // FIRST RUN gets a real screen, not a hidden block. Until 2026-08-21 this
-        // returned early and hid the whole section, so a brand-new student opened
-        // onto a form and white space — the coldest possible first impression of a
-        // product about climbing something. The "Your probes" LABEL still goes
-        // away (a heading over nothing is what reads as broken); what replaces it
-        // is the mountain and one sentence about what happens next.
+        // The "Nothing mapped yet" first-run card was REMOVED 2026-09-19 (Taylor).
+        // It was added 2026-08-21 so a brand-new student did not open onto a form
+        // and white space, but the card it put there read as an empty shelf rather
+        // than a beginning. With no probes the section is hidden outright — the
+        // same thing the error branch below does, and the state the markup already
+        // ships in (`home-results empty`).
         if (!rows.length) {
-          wrap.classList.remove('empty');
-          if (head) head.style.display = 'none';
-          list.innerHTML = ''
-            + '<div class="su-firstrun">'
-            +   '<div class="su-firstrun-mark" aria-hidden="true">'
-            // Same geometry as public/lib/mountain.js and the favicon. Inline
-            // rather than a CSS background because it sits on light here and takes
-            // its colour from context — a background image cannot inherit
-            // currentColor, which is why the band's mark is a separate copy.
-            +     '<svg viewBox="0 0 28 28" xmlns="http://www.w3.org/2000/svg">'
-            +       '<polygon points="14,4 26,24 2,24" fill="currentColor" opacity="0.5"/>'
-            +       '<polygon points="14,4 20,24 8,24" fill="currentColor" opacity="0.85"/>'
-            +       '<polygon points="14,4 17,10 11,10" fill="currentColor"/>'
-            +     '</svg>'
-            +   '</div>'
-            +   '<div>'
-            +     '<h3>Nothing mapped yet</h3>'
-            +     '<p>Paste the code your instructor shared and Summit will spend about '
-            +       'fifteen minutes finding where your understanding is solid and where '
-            +       'it is thin. What it finds shows up here.</p>'
-            +   '</div>'
-            + '</div>';
+          wrap.classList.add('empty');
+          list.innerHTML = '';
           return;
         }
         if (head) head.style.display = '';

@@ -362,7 +362,7 @@
     .modal-content textarea { resize: vertical; min-height: 80px; }
     .modal-content input[type="file"] { display: block; margin-top: 6px; font-size: 0.9em; }
     .modal-content .file-hint { font-size: 0.8em; color: #888; font-weight: 400; margin-top: 4px; }
-    /* "Upload help" deep-link — same muted weight as .file-hint. */
+    /* Muted helper text inside the upload modal — same weight as .file-hint. */
     .modal-content .upload-help { display: inline-block; font-size: 0.8em; color: #888; font-weight: 400; margin-top: 6px; }
     .modal-content .upload-help:hover { color: var(--su-accent); }
     .modal-content .or { font-size: 12px; color: #9a9a92; text-align: center; margin: 4px 0 12px; }
@@ -486,7 +486,7 @@
           <div>
             <h3>A probe is a short conversation that asks your students questions instead of giving them answers — it finds where their reasoning breaks, not what they can recall.</h3>
             <p>You upload one lecture or reading. Summit reads it, works out which
-               ideas it rests on, and turns those into a ten-minute back-and-forth
+               ideas it rests on, and turns those into a short back-and-forth
                for your students — questions that follow what each student says
                rather than a fixed quiz. You get back a map of which ideas the
                class is shaky on, and no grades.</p>
@@ -568,9 +568,6 @@
             pages are read for you — you will see the text before anything is built from it.
           </span>
         </label>
-        <!-- AUDIT: keep OUTSIDE the <label> — inside, a click would also activate
-             the label and pop the OS file picker. New tab so the modal survives. -->
-        <a class="upload-help" href="/faq.html#uploading-source-material" target="_blank" rel="noopener">Upload help</a>
         <div class="or">— or paste it —</div>
         <label style="margin-bottom:8px;">
           <textarea id="pText" rows="4" placeholder="Paste the lecture / reading text…"></textarea>
@@ -849,6 +846,13 @@
     }
 
     async function publishMaterial(materialId, btn) {
+      // ONE-WAY DOOR (Taylor 2026-09-19). Publishing is the last moment a probe can
+      // be redesigned: db.setProbeConfig / replaceProbePayload / markProbeReadyForRecarve
+      // are all guarded to payload_status 'ready', so once this succeeds the design
+      // session refuses the material and there is no route back. The confirm is not
+      // about the risk of publishing — it is to say "redesign now or not at all",
+      // which nothing on the page was telling him.
+      if (!window.confirm('Publish this probe? Students will be able to start it right away, and it cannot be redesigned once it is published — if you want to change what it asks, do that first.')) return;
       btn.disabled = true; btn.textContent = 'Publishing…';
       try {
         const res = await authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/publish', { method: 'POST' });
@@ -1190,7 +1194,7 @@
       $('home-lead').textContent = first
         ? (building
           ? 'This usually takes about five minutes. It will appear below when it is ready — you can leave this page open.'
-          : 'Upload something you are about to teach. Summit turns it into a ten-minute check and tells you which ideas your class is shaky on before you walk in.')
+          : 'Upload something you are about to teach. Summit turns it into a short check and tells you which ideas your class is shaky on before you walk in.')
         : 'Each probe carries its own student link and its own class report.';
       $('prof-firstrun').hidden = !first;
     }

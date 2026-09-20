@@ -370,6 +370,13 @@
     function actLink(label, href, cls) { const a = document.createElement('a'); a.className = 'act ' + cls; a.href = href; a.textContent = label; return a; }
 
     async function doPublish(materialId, btn) {
+      // ONE-WAY DOOR (Taylor 2026-09-19). Publishing is the last moment a probe can
+      // be redesigned: db.setProbeConfig / replaceProbePayload / markProbeReadyForRecarve
+      // are all guarded to payload_status 'ready', so once this succeeds the design
+      // session refuses the material and there is no route back. The confirm is not
+      // about the risk of publishing — it is to say "redesign now or not at all",
+      // which nothing on the page was telling him.
+      if (!window.confirm('Publish this probe? Students will be able to start it right away, and it cannot be redesigned once it is published — if you want to change what it asks, do that first.')) return;
       btn.disabled = true; btn.textContent = 'Publishing…';
       try {
         const res = await window.authedFetch('/api/probe/v2/material/' + encodeURIComponent(materialId) + '/publish', { method: 'POST' });
