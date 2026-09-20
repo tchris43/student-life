@@ -1,8 +1,30 @@
 # Splitting the Probe Decomposer into two phases — design for review
 
-**Status:** DESIGN ONLY. Nothing here is installed. The draft prompt text below lives in
-this document deliberately and **not** in `prompts/`, so there is no file anywhere that
-could be picked up and run before Scott has seen it.
+**Status: BUILT AND SHIPPING, 2026-09-19 — Taylor overrode the measure-first
+recommendation below and ruled that Scott's review can follow rather than precede.**
+
+What changed since this was written:
+
+- The engine is built (`lib/probe-carve-split.js`), 18 contracts red→green, with
+  counter-examples proven by injection.
+- The three phase prompts are REAL, not the sketches in §5. Scott's instructions were
+  ported **verbatim by construction** — sliced out of `agent_probe_decomposer.md` by
+  section rather than retyped — into `prompts/agent_probe_structure.md`,
+  `agent_probe_unit.md` and `agent_probe_prose.md`. A test asserts the load-bearing
+  sentences survived in all three.
+- The ENGINEERING SCAFFOLD lock is **removed**. `PROBE_CARVE_SPLIT_ENABLED` is now the
+  only thing standing between a real upload and the split carve.
+- `scripts/verify-carve-split.js` runs both paths against the same real material and
+  reports failure rate and wall time. Live API, opt-in, ~$6 for a default run.
+
+**⚠ WHAT THAT MEANS, PLAINLY.** One env var in Render now puts a three-call carve in
+front of a professor's material, and Scott has not seen the split. The four open
+questions in §6 are still open — they were not answered, they were overridden. The
+single-shot carve remains the floor: if the split declines, the old path runs, so the
+worst case is a wasted experiment rather than a stranded professor.
+
+The rest of this document is the original design, unchanged, because it is what Scott
+is being asked to review.
 
 **Author:** Claude, 2026-09-19, at Taylor's request.
 **Reviewers:** Taylor (technical), then Scott (pedagogy — he is the intent author here).

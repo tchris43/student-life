@@ -324,16 +324,60 @@ test('the split is UNAVAILABLE while the flag is off', () => {
   assert.equal(probeCarve.splitCarveDeps({ log() {}, warn() {}, error() {} }), null);
 });
 
-test('flipping the flag alone does NOT unlock it — the prompts are still scaffolds', (t) => {
-  // THE SECOND LOCK, and the reason there are two. The flag is one keystroke in a
-  // Render dashboard; the thing behind it is Scott's pedagogy split three ways
-  // without his review. COUNTER-EXAMPLE: drop the SCAFFOLD_SENTINEL check from
-  // loadSplitPrompt and this goes green, which would mean a single keystroke could
-  // put engineering scaffold text in front of a professor's material.
+test('the flag is now the ONLY lock — Taylor removed the scaffold lock 2026-09-19', (t) => {
+  // HISTORY, because this reverses a decision made hours earlier in the same session.
+  // The split originally shipped behind TWO locks: the flag, and an ENGINEERING SCAFFOLD
+  // sentinel in each phase prompt, so that flipping the flag alone could not put
+  // placeholder text in front of a professor's material.
+  //
+  // That second lock existed because the prompts were EMPTY. They are not any more —
+  // Scott's instructions were ported into them verbatim (sliced out of
+  // agent_probe_decomposer.md by section, never retyped), so the sentinel would now be
+  // guarding real pedagogy that simply has not been reviewed. Taylor ruled 2026-09-19
+  // that unreviewed is acceptable and the split should ship.
+  //
+  // WHAT IS THEREFORE TRUE NOW, and it is worth saying plainly: one env var in Render
+  // puts a three-call carve in front of a real upload, and Scott has not seen the split.
+  // COUNTER-EXAMPLE: if a future edit re-adds a sentinel to any phase prompt, this goes
+  // red — which is the right outcome, because it would mean the split silently stopped
+  // running while appearing enabled.
   t.after(() => { delete process.env.PROBE_CARVE_SPLIT_ENABLED; });
   process.env.PROBE_CARVE_SPLIT_ENABLED = '1';
-  assert.equal(probeCarve.splitCarveDeps({ log() {}, warn() {}, error() {} }), null,
-    'the scaffold sentinel must keep the split locked independently of the flag');
+  const d = probeCarve.splitCarveDeps({ log() {}, warn() {}, error() {} });
+  assert.ok(d, 'the flag should now unlock the split on its own');
+  assert.ok(d.structurePrompt.length > 2000, 'the structure prompt must carry real pedagogy, not a stub');
+  assert.ok(d.unitPrompt.length > 2000, 'the unit prompt must carry real pedagogy, not a stub');
+  assert.ok(d.prosePrompt.length > 2000, 'the prose prompt must carry real pedagogy, not a stub');
+});
+
+test('the ported prompts kept Scott’s instructions verbatim, not paraphrased', (t) => {
+  // The split promised a REDISTRIBUTION, never a rewrite. These are load-bearing
+  // sentences lifted from agent_probe_decomposer.md; if a future edit starts
+  // paraphrasing his pedagogy to "fit" a phase, this is what catches it.
+  t.after(() => { delete process.env.PROBE_CARVE_SPLIT_ENABLED; });
+  process.env.PROBE_CARVE_SPLIT_ENABLED = '1';
+  const d = probeCarve.splitCarveDeps({ log() {}, warn() {}, error() {} });
+  const source = require('node:fs').readFileSync(
+    require('node:path').join(__dirname, '..', '..', 'prompts', 'agent_probe_decomposer.md'), 'utf8');
+
+  const MUST_SURVIVE = [
+    // the confidentiality boundary — in every phase, because every phase writes ground truth
+    'Everything you produce is confidential ground truth',
+    // measurement, not teaching — the whole posture
+    'A probe is an evaluator, not a teaching tool.',
+    // the anti-invention rule, which is the one that protects a real learner's read
+    'When in doubt, omit rather than invent.',
+  ];
+  for (const line of MUST_SURVIVE) {
+    assert.ok(source.includes(line), `fixture drift: "${line}" is no longer in the source prompt`);
+    for (const [name, text] of Object.entries(d)) {
+      assert.ok(text.includes(line), `${name} dropped: "${line}"`);
+    }
+  }
+  // And the phase-specific pedagogy landed where it belongs, not everywhere.
+  assert.ok(d.unitPrompt.includes('# THE SEEDS'), 'seed pedagogy must reach the unit phase');
+  assert.ok(!d.structurePrompt.includes('# THE SEEDS'), 'the structure phase must not be asked to author seeds');
+  assert.ok(d.structurePrompt.includes('# THE DECOMPOSITION'), 'structure pedagogy must reach the structure phase');
 });
 
 test('a real prompt with the flag on DOES unlock it — the lock is not simply broken', (t) => {
