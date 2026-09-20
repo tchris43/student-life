@@ -6025,6 +6025,41 @@ async function getMostRecentProbeWithGaps(userId) {
   return data || null;
 }
 
+// ONE SPECIFIC probe of the caller's, by session_id — the read behind the
+// "create a project from these gaps" button on a probe report (2026-09-19).
+//
+// WHY THIS EXISTS RATHER THAN REUSING THE MOST-RECENT READ ABOVE: the button
+// sits underneath a report the learner is looking at, and that is not always
+// their newest probe. Seeding from "most recent" there produces a real, correct
+// project about the WRONG TOPIC — no error, no log, nothing the learner can see
+// is wrong until they start reading. Taylor ruled the id gets passed
+// explicitly (2026-09-19).
+//
+// Same two filters as getMostRecentProbeWithGaps, and they do the same jobs:
+// .eq('user_id') is the ownership boundary (spec AC1 — never another user's
+// probe), and probe_report present is what "has a gap-map" means.
+//
+// AUDIT: a probe that exists but belongs to someone else and a probe that does
+// not exist BOTH return null, deliberately. The caller maps null to the same
+// 422 no_probe_data it already returns for "you have no probes", so the
+// endpoint cannot be used to discover whether a session id is real.
+async function getOwnedProbeWithGaps(userId, sessionId) {
+  const client = getClient();
+  if (!client || !userId || !sessionId) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('session_id')
+    .eq('user_id', userId)                 // <- ownership boundary (AC1)
+    .eq('session_id', sessionId)
+    .not('probe_report', 'is', null)       // <- "has gaps" = a report exists
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getOwnedProbeWithGaps failed user=${userId} session=${sessionId}:`, error.message);
+    return null;
+  }
+  return data || null;
+}
+
 // Atomically create a paid Project seeded from a probe (spec AC1 / AC-F8).
 // Wraps the seed_project_from_probe RPC: one transaction → atomic, and the
 // idx_projects_seeded_from UNIQUE index makes a double-call find-or-return
@@ -8550,6 +8585,7 @@ module.exports = {
   getProbeReport,
   // Seeded session / paid-project (migration 026)
   getMostRecentProbeWithGaps,
+  getOwnedProbeWithGaps,
   seedProjectFromProbe,
   // Cohort routing (migration 020)
   getBypassCodeMetadata,

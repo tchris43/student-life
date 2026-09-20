@@ -175,7 +175,13 @@
         <p class="subtitle"><strong id="ready-balance">…</strong><span id="ready-balance-tail"> credits in your account.</span></p>
       </div>
       <div class="card">
-        <a href="/" class="cta">Start a session →</a>
+        <!-- id + the seeding below (2026-09-19): this used to be a bare link to
+             "/", so someone who had just paid landed in a BLANK session — with
+             their probe's gap-map sitting unused in the database and the
+             endpoint that turns it into a project having never had a caller.
+             The href stays "/" so the button works unchanged if seeding fails
+             or the learner has no probe. -->
+        <a href="/" class="cta" id="ready-cta">Start a session →</a>
       </div>
     </div>
 
@@ -255,6 +261,80 @@
       }
     }
 
+    // Seed a project from the learner's most recent probe, and point the CTA at
+    // it (2026-09-19).
+    //
+    // WHY NO sessionId: there is no probe on screen here. This page is reached
+    // straight from checkout, so "the newest probe carrying a gap-map" is the
+    // only reading available — which is exactly the endpoint's default. The
+    // probe REPORT's button passes an explicit id, because there the learner is
+    // looking at one specific probe and it is not always their newest.
+    //
+    // FAILURE IS SILENT ON PURPOSE. Every outcome except a project id leaves
+    // the CTA as the plain "Start a session →" link it already was:
+    //   422 no_probe_data — they subscribed without ever running a probe, which
+    //                       is an ordinary path, not an error to show them.
+    //   401 / network      — a session that just worked seconds ago; retrying or
+    //                       explaining it here helps nobody.
+    //   500 seed_failed    — logged server-side. Showing a paid customer an
+    //                       error on their receipt screen is the worse outcome.
+    // There is nothing for the learner to DO about any of them, and the
+    // unseeded path still works.
+    //
+    // AUDIT: safe to run more than once. The endpoint is backed by the
+    // seed_project_from_probe RPC plus the idx_projects_seeded_from unique
+    // index, so a reload of this page finds the existing project rather than
+    // creating a second one.
+    // Set while the seed is in flight so the CTA can hold a click rather than
+    // race it. Without this the button is live and pointing at "/" for the whole
+    // round trip, and a fast clicker lands in an unseeded session while their
+    // project sits behind them with an empty session 1 they never saw.
+    let seedInFlight = null;
+
+    async function seedFromProbe(hasAccess) {
+      if (!hasAccess) return;
+      const cta = document.getElementById('ready-cta');
+      if (cta) {
+        cta.addEventListener('click', async (ev) => {
+          if (!seedInFlight) return;            // resolved already — normal link
+          ev.preventDefault();
+          const label = cta.textContent;
+          cta.textContent = 'One moment…';
+          try { await seedInFlight; } catch (e) { /* href stays "/" */ }
+          cta.textContent = label;
+          window.location.href = cta.href;      // whatever the seed settled on
+        });
+      }
+      seedInFlight = (async () => {
+      try {
+        const res = await window.authedFetch('/api/projects/seed-from-probe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || !data.projectId) return;
+        const cta = document.getElementById('ready-cta');
+        if (!cta) return;
+        // `new=1` IS LOAD-BEARING. Without it index.html reuses whatever
+        // `summitSessionId` is still in sessionStorage — for a learner who ran
+        // a probe in this tab before checking out, that is their PROBE — and
+        // the project's first session appends to that old row instead of the
+        // stub the seed created. Nothing errors; the transcript just lands on
+        // the wrong session. See index.html's __startNewSession.
+        cta.href = '/?projectId=' + encodeURIComponent(data.projectId) + '&new=1';
+        // Name the material rather than the mechanism — "your project" means
+        // nothing to someone who has never had one.
+        cta.textContent = data.topic
+          ? ('Start on ' + data.topic + ' →')
+          : 'Start where your probe left off →';
+      } catch (e) {
+        /* see the AUDIT above — every failure keeps the plain CTA */
+      }
+      })();
+      try { await seedInFlight; } finally { seedInFlight = null; }
+    }
+
     async function pollLoop() {
       while (Date.now() - elapsedStartedAt < POLL_TIMEOUT_MS) {
         const credits = await fetchCredits();
@@ -307,6 +387,17 @@
               $readyBalanceTail.textContent = ' credits in your account.';
             }
             showState('ready');
+            // Turn their probe into a project, if they have one (2026-09-19).
+            // AFTER showState and not awaited: the ready screen is what someone
+            // who just paid is waiting for, and it must not sit behind another
+            // round trip. The CTA upgrades itself a moment later, or stays as
+            // it was.
+            //
+            // Gated on the SAME condition that opened this branch, not on
+            // subscription alone. A credit-pack purchase also pays for session
+            // 1, and seeding only subscribers would leave exactly the buyer
+            // this fix exists for still landing in a blank session.
+            seedFromProbe(true);
             return;
           }
         }

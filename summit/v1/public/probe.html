@@ -1716,6 +1716,19 @@
         <button class="btn" id="nextSessionBtn">Continue to your next session →</button>
         <div class="file-hint" style="margin-top:8px;">Your next session uses what this probe found to start you at the right level.</div>
       </div>
+      <!-- Standalone probe, viewer already has access (2026-09-19). Taylor, right
+           after the live cutover: "you should see a create project from the seeded
+           probe button and not see the subscribe option if you are already
+           subscribed." Before this, a subscriber reading their own probe report was
+           shown the $7.99 card and had no way to turn the gaps into anything.
+           Seeds from THIS probe's session id, not the learner's newest — see the
+           AUDIT on POST /api/projects/seed-from-probe. -->
+      <div id="seedCta" style="display:none; margin-top:24px; border-top:1px solid #e5e5e5; padding-top:20px;">
+        <div style="font-weight:600; margin-bottom:6px;">Close these gaps</div>
+        <div class="file-hint" style="margin-bottom:10px;">Start a project built from what this probe found, so your next session picks up where it left off.</div>
+        <button class="btn" id="seedProjectBtn">Create a project from these gaps →</button>
+        <div class="file-hint" id="seedCtaError" style="margin-top:8px; display:none;"></div>
+      </div>
       <!-- #8 conversion CTA: standalone probe → the paid path. Post-report ONLY
            (per Scott's #8: never inside the diagnostic or report body).
            CHANGED 2026-09-09: this was an email-capture form posting to
@@ -3715,11 +3728,99 @@
           $('report').textContent = md;
         }
       }
+      showReportCta(projectId);
+    }
+
+    // Which forward action the report screen offers. Pure, so it can be pinned
+    // without a browser — see tests/verify/subscribed-still-sold.test.js.
+    //
+    //   'project'   — this probe belongs to a project; continue into it.
+    //   'seed'      — standalone probe, viewer HAS access: offer to build a
+    //                 project out of these gaps.
+    //   'subscribe' — standalone probe, no access: the paid path (#8).
+    function chooseReportCta(projectId, isPaying) {
+      if (projectId) return 'project';
+      // ORDER MATTERS: projectId is checked FIRST. A probe already inside a
+      // project has somewhere to go, and offering a paying learner "make a
+      // project from these gaps" there would fork a second project off the
+      // same material.
+      if (isPaying) return 'seed';
+      return 'subscribe';
+    }
+
+    // Build a project out of THIS probe's gap-map and go straight into it.
+    //
+    // THE SESSION ID IS THE POINT. The endpoint defaults to the caller's newest
+    // probe when none is given, which is right for the post-checkout call in
+    // success.html and wrong here: a learner reading an older report would get
+    // a real, correct project about a DIFFERENT topic, with nothing on screen
+    // to say so. `sessionId` is the page-level id of the probe being displayed.
+    //
+    // AUDIT: the button disables itself for the round trip. The endpoint is
+    // idempotent (unique index on the seeded-from column), so a double-click
+    // cannot create two projects — but it can fire two navigations, and the
+    // disable is what keeps the screen honest while the first one resolves.
+    async function seedProjectFromThisProbe() {
+      const btn = $('seedProjectBtn');
+      const err = $('seedCtaError');
+      btn.disabled = true;
+      err.style.display = 'none';
+      const original = btn.textContent;
+      btn.textContent = 'Building your project…';
+      try {
+        const res = await window.authedFetch('/api/projects/seed-from-probe', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId: sessionId }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.projectId) {
+          // `new=1` IS LOAD-BEARING. Without it index.html reuses the stale
+          // `summitSessionId` sitting in sessionStorage — which on this page is
+          // THE PROBE THE LEARNER JUST FINISHED — and the new project's first
+          // session appends its messages to the probe's row instead. Silent:
+          // the project exists, the session looks fine, the transcript is
+          // welded onto the wrong session. See index.html's __startNewSession.
+          window.location.href = '/?projectId=' + encodeURIComponent(data.projectId) + '&new=1';
+          return;
+        }
+        // Say what happened rather than reloading into the same screen. 422 is
+        // the one a learner could plausibly hit — a report that finished
+        // without a stored gap-map — and it is not something they can fix by
+        // retrying, so it gets its own sentence.
+        err.textContent = (data && data.error === 'no_probe_data')
+          ? "This probe's gap map isn't available, so there's nothing to build a project from yet."
+          : "Couldn't start that project just now. Try again in a moment.";
+        err.style.display = '';
+      } catch (e) {
+        err.textContent = "Couldn't reach Summit just now. Check your connection and try again.";
+        err.style.display = '';
+      }
+      btn.disabled = false;
+      btn.textContent = original;
+    }
+
+    // Reveal the chosen CTA. Async because "does this person have access" is a
+    // server read, and NOTHING is shown until it answers — a subscriber must
+    // never see the Subscribe card flash before it is corrected.
+    async function showReportCta(projectId) {
       if (projectId) {
         // Project probe → continue into the project's next session (gameplan builds there).
-        const cta = $('projectCta');
-        cta.style.display = '';
+        $('projectCta').style.display = '';
         $('nextSessionBtn').onclick = () => { window.location.href = '/?projectId=' + encodeURIComponent(projectId); };
+        return;
+      }
+      let isPaying = false;
+      try {
+        const res = await window.authedFetch('/api/me/menu');
+        if (res.ok) {
+          const j = await res.json();
+          isPaying = !!(j && j.isPaying);
+        }
+      } catch (e) { /* signed out or offline → treated as no access below */ }
+      if (chooseReportCta(projectId, isPaying) === 'seed') {
+        $('seedCta').style.display = '';
+        $('seedProjectBtn').onclick = seedProjectFromThisProbe;
       } else {
         // Standalone probe → the paid path (#8). Replaces the auto free-Summit
         // button. To restore the free-session button, show summitCta here.

@@ -8483,12 +8483,43 @@ app.post('/api/projects/seed-from-probe', async (req, res) => {
     return res.status(503).json({ error: 'db_unavailable' });
   }
   try {
+    // WHICH probe (2026-09-19). Two call sites want different answers:
+    //
+    //   success.html, straight after checkout — no probe on screen, so "the
+    //   newest one with a gap-map" is the only sensible reading.
+    //   probe.html's "create a project from these gaps" — sits UNDER a specific
+    //   report, which is not always the newest. Seeding from most-recent there
+    //   builds a real project about the WRONG TOPIC, silently: no error, no log,
+    //   nothing visibly wrong until the learner starts reading it.
+    //
+    // So sessionId is OPTIONAL and explicit wins. Taylor ruled the id gets
+    // passed rather than inferred (2026-09-19).
+    //
+    // AUDIT: an explicit id is NOT trusted from the body — it is resolved
+    // through getOwnedProbeWithGaps, which filters on the authenticated
+    // caller's user_id, and the SEED RUNS ON WHAT THAT READ RETURNS, never on
+    // the raw request value. Handing req.body.sessionId to the RPC directly
+    // would let any signed-in learner seed a project out of someone else's
+    // probe — their topic, their gaps, their material.
+    //
+    // AUDIT: a not-found / not-owned id must NOT fall through to the
+    // most-recent read. That fallback would turn "this probe isn't yours" into
+    // "here is a project anyway", which is both a wrong answer and a quiet way
+    // to hide the ownership failure. It refuses instead.
+    const requestedSessionId = (req.body && typeof req.body.sessionId === 'string')
+      ? req.body.sessionId.trim()
+      : '';
+
     // Ownership boundary: looked up by the authenticated caller's id ONLY —
     // a learner can never seed from another user's probe (AC1).
-    const probe = await db.getMostRecentProbeWithGaps(req.user_id);
-    //probe 
+    const probe = requestedSessionId
+      ? await db.getOwnedProbeWithGaps(req.user_id, requestedSessionId)
+      : await db.getMostRecentProbeWithGaps(req.user_id);
     if (!probe) {
-      console.error(`[seed-from-probe] no_probe_data user=${req.user_id}`); // E5: told + logged
+      // E5: told + logged. Same 422 for "you have no probes" and "that one is
+      // not yours" — see the AUDIT on getOwnedProbeWithGaps for why they are
+      // deliberately indistinguishable from outside.
+      console.error(`[seed-from-probe] no_probe_data user=${req.user_id} requested=${requestedSessionId || '(most-recent)'}`);
       return res.status(422).json({ error: 'no_probe_data' });
     }
     const result = await db.seedProjectFromProbe(req.user_id, probe.session_id);
