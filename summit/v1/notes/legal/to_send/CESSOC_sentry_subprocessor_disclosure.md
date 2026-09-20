@@ -56,6 +56,14 @@ actionable at all. I would rather state that than claim the stream is identifier
 **DPA.** Executed. Sentry's is at `sentry.io/legal/dpa/`; their own subprocessor list is at
 `sentry.io/legal/subprocessors/`, with 30 days' notice before additions.
 
+**One forward-looking question, so I can plan rather than surprise you later.** Summit does
+not use product analytics today and this email is not a request to. But it is a normal
+thing for a product to add, and I would rather know the rule in advance than guess at it.
+If we later wanted something that does measure usage — which pages students visit, where
+they drop out of a scan — what would that take on your side? Is a notification like this
+one enough, or would it need a fresh review? Knowing the threshold tells me what to
+budget for, and it means the next email can arrive with the right things already attached.
+
 Nothing here changes what students see, what we collect, or how deletion works. Happy to
 answer questions, and happy to leave it off until you have had a chance to look.
 
