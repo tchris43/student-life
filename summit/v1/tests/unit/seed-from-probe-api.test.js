@@ -33,10 +33,32 @@ const { app } = require('../../server.js');
 
 const ORIGINAL = {
   isEnabled: db.isEnabled,
+  getProfile: db.getProfile,
+  getSubscription: db.getSubscription,
+  getPeriodSpendUsd: db.getPeriodSpendUsd,
   getMostRecentProbeWithGaps: db.getMostRecentProbeWithGaps,
   seedProjectFromProbe: db.seedProjectFromProbe,
 };
 function restoreDb() { Object.assign(db, ORIGINAL); }
+
+// ENTITLEMENT IS NOW A PRECONDITION (2026-09-19). The endpoint gained an access
+// gate when the probe report became a second caller — before that it was
+// deliberately soft-gated and unreachable from the product, so these tests
+// needed no access setup at all. They do now: without it every case below 402s
+// before reaching the behaviour it is actually about.
+//
+// The grant is a SUBSCRIPTION with a ZERO credit balance, which is not an
+// arbitrary choice — it is the just-paid state, and it keeps the soft gate
+// these tests were written to protect (see S6) as the thing being exercised.
+function grantAccess() {
+  db.getProfile = async () => ({ userId: 'u1', creditBalance: 0, isBypass: false });
+  db.getSubscription = async () => ({
+    isActive: true, inGracePeriod: false, status: 'active',
+    currentPeriodStart: '2026-09-01T00:00:00Z',
+    currentPeriodEnd: '2026-10-01T00:00:00Z',
+  });
+  db.getPeriodSpendUsd = async () => 0;
+}
 
 let server;
 let baseUrl;
@@ -97,6 +119,7 @@ test('S2: db.isEnabled()=false → 503 db_unavailable', async (t) => {
 // CE: returning 200/500 instead → the learner is dropped into a broken seeded
 // flow instead of being told + routed to a fresh project.
 test('S3: no probe-with-gaps → 422 no_probe_data', async (t) => {
+  grantAccess();
   db.isEnabled = () => true;
   db.getMostRecentProbeWithGaps = async () => null;
   db.seedProjectFromProbe = async () => { throw new Error('should not seed without a probe'); };
@@ -113,6 +136,7 @@ test('S3: no probe-with-gaps → 422 no_probe_data', async (t) => {
 // seeding / data leak.
 test('S4: probe lookup scoped to caller user_id (ownership boundary)', async (t) => {
   let seenUserId = null;
+  grantAccess();
   db.isEnabled = () => true;
   db.getMostRecentProbeWithGaps = async (userId) => { seenUserId = userId; return aProbe(); };
   db.seedProjectFromProbe = async () => ({ projectId: 'p1', sessionId: 's1', topic: 'Photosynthesis' });
@@ -126,6 +150,7 @@ test('S4: probe lookup scoped to caller user_id (ownership boundary)', async (t)
 // S5: success → 200 { projectId, sessionId, topic }, passing the RPC result through.
 // CE: dropping topic/sessionId → the client can't deep-link into session 1.
 test('S5: success → 200 with { projectId, sessionId, topic }', async (t) => {
+  grantAccess();
   db.isEnabled = () => true;
   db.getMostRecentProbeWithGaps = async () => aProbe({ session_id: 'probe-xyz' });
   db.seedProjectFromProbe = async (userId, probeSessionId) => {
@@ -146,14 +171,15 @@ test('S5: success → 200 with { projectId, sessionId, topic }', async (t) => {
 // CE: adding a credit gate here → a 402/409 that blocks the just-paid learner
 // from their first session.
 test('S6: 0 posted credits still proceeds (no credit gate at seeding)', async (t) => {
+  // grantAccess() wires a 0-credit, non-bypass profile behind an ACTIVE
+  // SUBSCRIPTION — the just-paid state. If the endpoint gated on the credit
+  // balance this would 402. It must not: the access gate added 2026-09-19
+  // reads the subscription, and the hard credit check is still session 2's job.
+  grantAccess();
   db.isEnabled = () => true;
-  // getProfile is wired to a 0-credit, non-bypass profile — if the endpoint
-  // gated on it, this would 402/409. It must NOT.
-  const origGetProfile = db.getProfile;
-  db.getProfile = async () => ({ userId: 'u1', creditBalance: 0, isBypass: false });
   db.getMostRecentProbeWithGaps = async () => aProbe();
   db.seedProjectFromProbe = async () => ({ projectId: 'p1', sessionId: 's1', topic: 'Photosynthesis' });
-  t.after(() => { db.getProfile = origGetProfile; restoreDb(); });
+  t.after(restoreDb);
 
   const res = await seedReq({ headers: { 'X-Test-User-Id': 'u1' } });
   assert.equal(res.status, 200, 'just-paid learner with unposted credit must still start session 1');

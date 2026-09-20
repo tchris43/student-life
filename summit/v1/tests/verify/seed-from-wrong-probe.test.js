@@ -51,6 +51,9 @@ const { app } = require('../../server.js');
 
 const ORIGINAL = {
   isEnabled: db.isEnabled,
+  getProfile: db.getProfile,
+  getSubscription: db.getSubscription,
+  getPeriodSpendUsd: db.getPeriodSpendUsd,
   getMostRecentProbeWithGaps: db.getMostRecentProbeWithGaps,
   getOwnedProbeWithGaps: db.getOwnedProbeWithGaps,
   seedProjectFromProbe: db.seedProjectFromProbe,
@@ -89,6 +92,17 @@ function seedReq(body) {
 function mockTwoProbes({ owned = ['probe-old', 'probe-new'] } = {}) {
   const seeded = [];
   db.isEnabled = () => true;
+  // Access is a precondition since the gate landed (2026-09-19) — without it
+  // every case here 402s before reaching the probe-selection behaviour it is
+  // about. Granted as a subscription with zero credits, the just-paid state.
+  // The gate itself is pinned in free-account-mints-projects.test.js.
+  db.getProfile = async () => ({ userId: USER, creditBalance: 0, isBypass: false });
+  db.getSubscription = async () => ({
+    isActive: true, inGracePeriod: false, status: 'active',
+    currentPeriodStart: '2026-09-01T00:00:00Z',
+    currentPeriodEnd: '2026-10-01T00:00:00Z',
+  });
+  db.getPeriodSpendUsd = async () => 0;
   db.getMostRecentProbeWithGaps = async () => ({ session_id: 'probe-new' });
   db.getOwnedProbeWithGaps = async (userId, sessionId) => {
     if (userId !== USER) return null;               // ownership boundary

@@ -53,6 +53,7 @@ const conceptTagger = require('./lib/concept-tagger.js');
 const { recordGenerationFailure, PHASE } = require('./lib/generation-failures.js');
 const probeClassFraming = require('./lib/probe-class-framing.js');
 const probeCarve = require('./lib/probe-carve.js');   // #344 -- Scott's Probe Decomposer
+const { findVerbatimSpans } = require('./lib/verbatim-guard.js');   // L15 -- on the probe path too
 const probeDesignSession = require('./lib/probe-design-session.js');
 const probeDesignChat = require('./lib/probe-design-chat.js');
 const probeDesignPlan = require('./lib/probe-design-plan.js');
@@ -8483,6 +8484,43 @@ app.post('/api/projects/seed-from-probe', async (req, res) => {
     return res.status(503).json({ error: 'db_unavailable' });
   }
   try {
+    // ENTITLEMENT GATE (Taylor ruled 2026-09-19: "yes gate it").
+    //
+    // This handler was soft-gated — no access check at all — and that was
+    // correct while its ONLY caller was success.html straight after checkout,
+    // where a just-paid learner holds zero credits and session 1 runs on the
+    // payment signal. It had no callers in the product besides that, so nothing
+    // could reach it. The probe report's button gave it a first real caller,
+    // and the `isPaying` check that button makes is in the BROWSER: a hint, not
+    // a gate. Anyone with the network tab open could mint projects, each
+    // carrying a free session-1 stub.
+    //
+    // AUDIT: gated on `mode`, NOT on `allowed`, and the difference is
+    // load-bearing. resolveAccess returns allowed:false / mode:'subscription'
+    // for a subscriber who has hit their spend cap — the cap refuses their next
+    // TURN, it does not stop them being a paying account. Gating on `allowed`
+    // would tell a customer who has paid that they cannot make a project. Same
+    // reasoning, same field, as /api/me/menu.
+    //
+    // AUDIT: the soft gate for the just-paid case SURVIVES this, because
+    // resolveAccess reads the subscription rather than the credit balance. A
+    // learner one second past checkout has an active subscription and zero
+    // credits, and passes. Pinned by G2 in
+    // tests/verify/free-account-mints-projects.test.js — a future "simplify"
+    // to a credit check would 402 exactly the person who just paid.
+    const gateProfile = await db.getProfile(req.user_id);
+    const access = await subscriptionAccess.resolveAccess({
+      userId: req.user_id, profile: gateProfile, db,
+    });
+    if (access.mode === 'none') {
+      console.warn(`[seed-from-probe] no_access user=${req.user_id}`);
+      return res.status(402).json({
+        error: 'no_access',
+        reason: access.reason,
+        message: 'No sessions remaining. Visit /onboarding/paywall.html to subscribe.',
+      });
+    }
+
     // WHICH probe (2026-09-19). Two call sites want different answers:
     //
     //   success.html, straight after checkout — no probe on screen, so "the
@@ -11308,6 +11346,40 @@ async function runDecomposeJob(materialId, ownerUserId, sourceMaterial, opts = {
       declines: probeDeclines,
       servedFromCache,
     });
+    // ---- VERBATIM-COPY CHECK — does the carve quote the professor's source? ----
+    // The SAME guard lib/decompose-runner.js runs, on the path the pilot actually uses.
+    // L15 shipped 2026-09-19 covering the PROJECTS path only, so the one surface a
+    // professor uploads to during the fall pilot was the one surface with no detection
+    // on it. Placed here, after the payload is settled and before the store, for the
+    // same reason it sits there: the finding describes the artifact about to be written,
+    // so the two cannot disagree. Checked against the WHOLE payload, because a copied
+    // exam item can land in a label, a seed or the prose.
+    //
+    // IT OBSERVES, IT DOES NOT BLOCK — same contract as the projects path, deliberately
+    // unchanged. A flagged carve is still stored and still served; the line below is the
+    // whole effect. Making it block is a separate ruling (what does the professor get
+    // INSTEAD?), and a blocking guard with a wrong threshold turns a rare reputational
+    // problem into uploads that never complete. Pinned by
+    // tests/verify/probe-carve-verbatim-copy.test.js.
+    //
+    // FAIL-OPEN BY CONTRACT. findVerbatimSpans never throws and returns [] when it
+    // cannot tell; the catch is belt-and-suspenders for a programming error. This runs
+    // inside a background job whose contract is that it never throws into its caller.
+    try {
+      const spans = findVerbatimSpans(
+        typeof sourceMaterial === 'string' ? sourceMaterial : '',
+        JSON.stringify(payload),
+      );
+      if (spans.length) {
+        console.warn(
+          `[verbatim-guard] material=${materialId} carve reproduces ${spans.length} span(s) `
+          + `of the source verbatim; longest ${spans[0].words} words: `
+          + `"${String(spans[0].text).slice(0, 120)}"`,
+        );
+      }
+    } catch (e) {
+      console.error(`[verbatim-guard] threw material=${materialId}:`, e && e.message);
+    }
     // Gap-Finder scan size (#210, Scott's ruling + Taylor's Rule A): the creator's
     // stepper offers "Auto" because the number is DERIVED from the decomposition —
     // which does not exist until right here, ~100s after the stepper was shown. An
