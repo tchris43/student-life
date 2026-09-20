@@ -44,7 +44,21 @@ const { validateProbeCarve } = require('./probe-carve-validate.js');
 // Per-unit content is authored one unit at a time, but a professor should not wait for
 // them in series. Capped rather than unbounded: a 40-unit carve firing 40 concurrent
 // Opus calls is a rate-limit incident, and the 429 would look like a carve failure.
-const DEFAULT_CONCURRENCY = 3;
+//
+// ⚠ RAISED TO 5, THEN REVERTED (2026-09-19). The reasoning was sound — a 9-unit carve
+// at 3 is three waves, at 5 it is two — and the measurement disagreed: the same
+// material took 309s at concurrency 3 and 468s at 5. One sample each, so that is not
+// proof it was HARMED, but it is certainly no evidence it was helped, and the likely
+// mechanism (5 concurrent Opus calls with thinking queueing against the account's own
+// limit) would make it worse rather than better.
+//
+// So the default stays where it was measured, and the knob moves to an env var instead
+// of a deploy. If you tune it, tune it against scripts/verify-carve-split.js with
+// several samples — wall time on this path varies enough that n=1 says nothing.
+const DEFAULT_CONCURRENCY = (() => {
+  const raw = parseInt(process.env.PROBE_CARVE_SPLIT_CONCURRENCY || '', 10);
+  return Number.isInteger(raw) && raw >= 1 && raw <= 10 ? raw : 3;
+})();
 
 // A unit whose content will not come back cleanly gets this many tries before the whole
 // split gives up and lets the caller fall back to the single-shot carve.
@@ -249,20 +263,28 @@ async function runSplitProbeCarve(sourceMaterial, deps = {}) {
   // (probe-v2.js _formatProberPayload stringifies the whole payload), so assembling it
   // from per-unit fragments is a pedagogy change, not a refactor. Open question 2 in
   // notes/specs/probe_carve_split_design.md — Scott's call, not assumed here.
-  let prose = null;
-  try {
-    const resp = await call(
-      deps.prosePrompt,
-      [{ role: 'user', content: `Emit the teaching material for this source.\n\n${sourceMaterial}` }],
-      PROSE_TOOL,
-      callOptions(PROSE_TOOL, deps, 16000),
-    );
-    const input = toolInput(resp, PROSE_TOOL.name);
-    prose = input && input.decomposed_source_material;
-  } catch (err) {
-    return { ok: false, reason: 'prose_threw', detail: err && err.message };
-  }
-  if (typeof prose !== 'string' || !prose.trim()) return { ok: false, reason: 'prose_missing' };
+  //
+  // STARTED HERE, AWAITED AFTER THE UNIT FAN-OUT. The prose depends on the structure
+  // and on nothing the unit calls produce, so waiting for it BEFORE the units began
+  // was pure serial time — the first real run measured 309s end to end on a 9-unit
+  // carve, with this call sitting in the middle of it doing nothing for anyone.
+  //
+  // AUDIT: the handlers are attached IMMEDIATELY via .then(ok, err) rather than left
+  // for a later await. A promise that can reject while nothing is attached to it is an
+  // unhandled rejection, and this module runs detached from any request — an escaped
+  // rejection here can take the process down.
+  const prosePromise = call(
+    deps.prosePrompt,
+    [{ role: 'user', content: `Emit the teaching material for this source.\n\n${sourceMaterial}` }],
+    PROSE_TOOL,
+    callOptions(PROSE_TOOL, deps, 16000),
+  ).then(
+    (resp) => {
+      const input = toolInput(resp, PROSE_TOOL.name);
+      return { ok: true, prose: input && input.decomposed_source_material };
+    },
+    (err) => ({ ok: false, detail: err && err.message }),
+  );
 
   // ---- PHASE 2: one call per unit, bounded concurrency. ---------------------
   // Each call gets the full source, ITS unit, and the LABELS of every unit in the
@@ -317,6 +339,12 @@ async function runSplitProbeCarve(sourceMaterial, deps = {}) {
     // split — a bad draw here costs one small call rather than four minutes.
     return { ok: false, unitId: unit.unit_id };
   });
+
+  // Collected AFTER the fan-out, so the prose call has been running alongside it.
+  const proseResult = await prosePromise;
+  if (!proseResult.ok) return { ok: false, reason: 'prose_threw', detail: proseResult.detail };
+  const prose = proseResult.prose;
+  if (typeof prose !== 'string' || !prose.trim()) return { ok: false, reason: 'prose_missing' };
 
   const failed = contents.filter((c) => !c.ok).map((c) => c.unitId);
   if (failed.length) {

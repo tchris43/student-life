@@ -227,18 +227,59 @@ test('every model call forces its tool', async () => {
 test('the per-unit calls run with bounded concurrency, never all at once', async () => {
   // A 40-unit carve firing 40 concurrent Opus calls is a rate-limit incident, and the
   // 429 would present as a carve failure. COUNTER-EXAMPLE: a bare Promise.all.
-  let inFlight = 0;
-  let peak = 0;
+  //
+  // THE CAP GOVERNS UNIT CALLS. Total in-flight can be cap+1, because the prose call
+  // deliberately runs alongside the fan-out (see the overlap test below). Asserting on
+  // the total rather than on unit calls is how the first version of this test read a
+  // peak of 3 against a cap of 2 and looked like a concurrency bug.
+  let unitsInFlight = 0;
+  let unitPeak = 0;
+  let totalInFlight = 0;
+  let totalPeak = 0;
   const d = deps();
   const inner = d.opts.callModelWithTool;
-  d.opts.callModelWithTool = async (...args) => {
-    inFlight += 1; peak = Math.max(peak, inFlight);
+  d.opts.callModelWithTool = async (sys, msgs, tool, options) => {
+    const isUnit = tool.name === split.UNIT_TOOL.name;
+    totalInFlight += 1; totalPeak = Math.max(totalPeak, totalInFlight);
+    if (isUnit) { unitsInFlight += 1; unitPeak = Math.max(unitPeak, unitsInFlight); }
     await new Promise((r) => setTimeout(r, 5));
-    try { return await inner(...args); } finally { inFlight -= 1; }
+    try { return await inner(sys, msgs, tool, options); } finally {
+      totalInFlight -= 1;
+      if (isUnit) unitsInFlight -= 1;
+    }
   };
   d.opts.concurrency = 2;
   await split.runSplitProbeCarve(SOURCE, d.opts);
-  assert.ok(peak <= 2, `peak concurrency was ${peak}, cap was 2`);
+  assert.ok(unitPeak <= 2, `peak unit concurrency was ${unitPeak}, cap was 2`);
+  assert.ok(totalPeak <= 3, `total in-flight peaked at ${totalPeak}; expected at most cap+1 (prose)`);
+});
+
+test('the prose call OVERLAPS the unit fan-out rather than blocking it', async () => {
+  // THE SPEED FIX, measured before it was written: the first real run took 309s on a
+  // 9-unit carve with the prose call sitting between the structure and the units,
+  // depending on neither. It now starts before the fan-out and is collected after.
+  //
+  // COUNTER-EXAMPLE, proven by running it: awaiting the prose call where it used to
+  // sit — before the unit loop — turns this red, because no unit call would still be
+  // open when the prose call finishes.
+  let proseEnded = null;
+  const unitStarts = [];
+  let clock = 0;
+  const d = deps();
+  const inner = d.opts.callModelWithTool;
+  d.opts.callModelWithTool = async (sys, msgs, tool, options) => {
+    if (tool.name === split.UNIT_TOOL.name) unitStarts.push(clock += 1);
+    await new Promise((r) => setTimeout(r, 5));
+    const out = await inner(sys, msgs, tool, options);
+    if (tool.name === split.PROSE_TOOL.name) proseEnded = clock += 1;
+    return out;
+  };
+  await split.runSplitProbeCarve(SOURCE, d.opts);
+  assert.ok(proseEnded !== null, 'the prose call never ran');
+  assert.ok(unitStarts.length > 0, 'no unit calls ran');
+  assert.ok(unitStarts[0] < proseEnded,
+    `a unit call must start before the prose call finishes — prose finished at ${proseEnded}, `
+    + `first unit started at ${unitStarts[0]}`);
 });
 
 // ── 3. A unit failure costs one unit ────────────────────────────────────────
