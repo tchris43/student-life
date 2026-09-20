@@ -1762,3 +1762,27 @@ Fluency mode / My projects / FAQ, clicked one, and bounced off the server's 402.
 - What counts as paying: `subscriptionAccess.resolveAccess(...).mode !== 'none'` —
   deliberately `mode`, not `allowed`, so a subscriber who has hit their spend cap
   keeps the full menu while the cap refuses the next turn.
+
+## Report a bug or idea (the account-menu feedback box, 2026-09-19)
+
+`public/feedback-widget.js` (dialog) → `POST /api/feedback` (server.js) →
+`db.addUserReport` → `public.user_reports` (migration 107), then a fire-and-forget
+Resend email.
+
+- If a report never arrives by email but the user saw "Thanks": that is the designed
+  order — the DB row is written FIRST and the email cannot fail the request. Check
+  `RESEND_API_KEY` and `FEEDBACK_ALERT_EMAIL` (falls back to `SIGNUP_ALERT_EMAIL`);
+  the log line is `[feedback] email alert failed`.
+- If reports are emailed but not stored: look for
+  `[db] addUserReport insert failed` — usually migration 107 not applied on that
+  environment, or the `kind` CHECK (only `bug` / `idea`) rejecting a hand-rolled POST.
+  The endpoint still returns 200 on purpose; `[feedback] report NOT persisted` is the
+  only signal.
+- If the menu item does not appear: it is ungated (`feedback` is NOT in `GATED` in
+  `account-menu.js`), so a missing entry means the page's markup lacks
+  `data-feedback-open`, or `/feedback-widget.js` is not loaded on that page.
+- If clicking it does nothing: the widget binds a DELEGATED click on `document`, so
+  the usual cause is a page handler calling `stopPropagation()` on the menu item.
+- Account deletion DE-IDENTIFIES these rows (nulls `user_id` and `email`) rather than
+  deleting them — Taylor's ruling 2026-09-19, rulings row 53. The free-text message
+  is NOT scrubbed.

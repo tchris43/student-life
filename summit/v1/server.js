@@ -707,6 +707,24 @@ const joinLimiter = rateLimit({
 });
 app.use('/api/courses/join', joinLimiter);
 
+// Feedback box limiter — POST /api/feedback is PUBLIC (a signed-out user hitting a
+// bug is still a report worth having), writes a DB row and sends an email, so it is
+// exactly the shape that gets used to spray somebody's inbox. 5 per 10 min per IP is
+// far above any honest use: nobody files six bug reports in ten minutes.
+const feedbackLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 5,
+  // Off under the test-auth flag, which crashes boot in production
+  // (assertNoBackdoorsInProduction) — so this can never loosen the live limit.
+  // Without it the endpoint's own unit tests share one IP and trip the cap.
+  skip: () => process.env.SUMMIT_TEST_AUTH === '1' && process.env.NODE_ENV !== 'production',
+  message: { error: 'Thanks — that is a lot of reports. Please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api/feedback', feedbackLimiter);
+
+
 // AUDIT: Stricter limiter for the admin prompt editor. skipSuccessfulRequests means
 // only failed responses (401 wrong password, 500 errors) count against the budget —
 // legitimate admin editing (200 responses) does NOT burn the limit. 10 failures per
@@ -12515,6 +12533,104 @@ async function sendOpsAlertEmail({ subject, text }) {
     clearTimeout(timer);
   }
 }
+
+// ── Report a bug or idea (2026-09-19) ────────────────────────────────────────
+//
+// The account menu's feedback box. A user types a few sentences, it lands in
+// public.user_reports (migration 107) and an email goes to Taylor.
+//
+// ORDER MATTERS: the row is written FIRST and the email is fire-and-forget after
+// it. A Resend outage, an unset key, or a mail rule then costs the notification and
+// never the report itself — and the user's submit does not fail either way. The
+// opposite order loses reports silently, which is the failure this endpoint exists
+// to stop.
+//
+// AUDIT: PUBLIC and unauthenticated on purpose. req.user_id is attached when a
+// valid token is present and is null otherwise; nothing here reads anything the
+// caller could not already see, so there is no gate to bypass. The abuse surface is
+// inbox spam, and feedbackLimiter is what covers it.
+//
+// AUDIT: PII. The message is user-typed and the email address is the reporter's.
+// Both go to Resend, an external service — the same posture as the signup alert
+// above. Do not widen this payload, and do not expose user_reports through any
+// research view (see migration 107).
+async function notifyFeedbackEmail({ kind, message, page, who }) {
+  const apiKey = process.env.RESEND_API_KEY;
+  // Feedback is its own address when set, and falls back to the signup alert
+  // address so this works the day it ships without a new env var.
+  const to = process.env.FEEDBACK_ALERT_EMAIL || process.env.SIGNUP_ALERT_EMAIL;
+  if (!apiKey || !to) return false;
+  const from = process.env.SIGNUP_ALERT_FROM || 'Summit <onboarding@resend.dev>';
+
+  // AUDIT: 5s timeout, matching the other two Resend paths. Plain text, never
+  // HTML — the body is user-typed, and plain text has no markup to inject into.
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const res = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        subject: `Summit ${kind === 'idea' ? 'idea' : 'bug report'} — ${who}`,
+        text: `From: ${who}\nPage: ${page || 'unknown'}\nKind: ${kind}\n\n${message}`,
+      }),
+      signal: controller.signal,
+    });
+    if (!res.ok) throw new Error(`Resend HTTP ${res.status}`);
+    return true;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+app.post('/api/feedback', async (req, res) => {
+  const body = req.body || {};
+  const kind = body.kind === 'idea' ? 'idea' : 'bug';
+  const raw = typeof body.message === 'string' ? body.message.trim() : '';
+  if (!raw) {
+    return res.status(400).json({ success: false, error: 'message_required' });
+  }
+  // Cap matches the CHECK constraint in migration 107. Truncate rather than
+  // reject: someone who wrote too much has still told us something.
+  const message = raw.slice(0, 4000);
+  // Path only, never the full URL — a query string can carry a session id, and
+  // a bug report does not need one to be useful.
+  const page = typeof body.page === 'string' ? body.page.slice(0, 200) : null;
+  const userAgent = (req.headers['user-agent'] || '').slice(0, 300) || null;
+
+  // From auth, never from the request body: this endpoint is public, and a
+  // client-supplied address would let anyone file a report as anyone.
+  let email = null;
+  if (req.user_id && db.isEnabled()) {
+    // A missing address costs us the reply-to, not the report.
+    email = await db.getUserEmail(req.user_id);
+  }
+
+  let stored = false;
+  try {
+    stored = await db.addUserReport({
+      kind, message, page, userId: req.user_id || null, email, userAgent,
+    });
+  } catch (err) {
+    console.error('[feedback] store failed:', err.message);
+  }
+
+  // Fire-and-forget. Never awaited into the response, never able to fail it.
+  notifyFeedbackEmail({
+    kind,
+    message,
+    page,
+    who: email || (req.user_id ? `user ${req.user_id}` : 'a signed-out visitor'),
+  }).catch((err) => console.error('[feedback] email alert failed:', err.message));
+
+  // AUDIT: 200 even when the DB write failed. The email may still have carried it,
+  // and showing a user an error for feedback teaches them not to send any. The
+  // failure is loud in the server log, which is where it belongs.
+  if (!stored) console.error('[feedback] report NOT persisted — email path only');
+  return res.json({ success: true });
+});
 
 app.post('/api/interest', async (req, res) => {
   try {

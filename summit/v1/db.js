@@ -751,6 +751,10 @@ const ACCOUNT_RETAINED_TABLES = {
   token_usage:             'cost metering — no learner content; rows are RETAINED but user_id and session_id are nulled on account deletion, so they survive de-identified. The pilot cost number.',
   terms_acceptances:       'evidence of consent — packet §4 keeps these "as long as needed to evidence consent"',
   prompt_drafts:           'Taylor/Scott authored prompts, not learner data',
+  // Migration 107. Retained as ROWS, de-identified on delete — see the block in
+  // deleteAccount. A report about a broken upload outlives the reporter; the link
+  // to them does not. Floor: the free-text message is not scrubbed.
+  user_reports:            'bug/idea reports — operational records about the product, not learner data; rows are RETAINED but user_id and email are nulled on account deletion. The typed message is NOT scrubbed, so a report in which someone named themselves survives.',
   // These two survive structurally rather than by choice, and were missing from
   // this ledger until the 2026-08-28 intent-check caught it. Listed so the ledger
   // is an account of what REMAINS, not of what someone remembered to write down.
@@ -924,6 +928,36 @@ async function deleteAccount({ userId, dryRun = false }) {
     const { error } = await client
       .from('token_usage').update({ user_id: null }).eq('user_id', userId);
     if (error) failures.push('token_usage(user): ' + error.message);
+  }
+
+  // USER_REPORTS IS DE-IDENTIFIED, NOT DELETED (migration 107, 2026-09-19).
+  //
+  // A bug report is an operational record, not learner data: "the upload spins
+  // forever on a 40MB PDF" is a fact about Summit that stays true and stays worth
+  // acting on after its author closes their account. What must not survive is the
+  // LINK to the person, so user_id and email are nulled and the message stays.
+  // Same trade as token_usage directly above, and the same one migration 096
+  // makes at the auth row itself.
+  //
+  // AUDIT: the message itself is free text the user typed and is NOT scrubbed —
+  // someone who put their name or their professor's inside it leaves it behind.
+  // That is a known floor, not an oversight: redacting free text reliably is not
+  // something a null-out can do. If an operator needs a specific report gone, it
+  // is a manual delete by id.
+  //
+  // AUDIT: a failure here leaves an identifier behind, so it is pushed onto
+  // `failures` and makes the purge report incomplete. Never silent.
+  {
+    const { error } = await client
+      .from('user_reports').update({ user_id: null, email: null }).eq('user_id', userId);
+    if (error) failures.push('user_reports(user): ' + error.message);
+  }
+  if (email) {
+    // A report filed before the account existed, or after a change of address,
+    // is keyed only by the email it was filed under.
+    const { error } = await client
+      .from('user_reports').update({ email: null }).eq('email', email);
+    if (error) failures.push('user_reports(email): ' + error.message);
   }
   for (const table of ACCOUNT_USER_ORPHAN_TABLES) {
     const { error } = await client.from(table).delete().eq('user_id', userId);
@@ -2376,6 +2410,52 @@ async function getMySession(userId, sessionId) {
     meta: _sessionRowToMeta(metaData),
     messages: (msgData || []).map(_messageRowToJson),
   };
+}
+
+// The reporter's own address, read from auth rather than taken from the request
+// body — a client-supplied email on a public endpoint is somebody else's inbox.
+// Returns null on any failure; a report without a reply-to is still a report.
+async function getUserEmail(userId) {
+  const client = getClient();
+  if (!client || !userId) return null;
+  try {
+    const { data } = await client.auth.admin.getUserById(userId);
+    return (data && data.user && data.user.email) || null;
+  } catch (err) {
+    console.error(`[db] getUserEmail failed user=${userId}:`, err.message);
+    return null;
+  }
+}
+
+// ============================================================
+// User reports — the "report a bug or idea" box in the account menu
+// ============================================================
+//
+// Migration 107. One row per submission. See that file for why the row exists
+// separately from the alert email and why user_id is not a foreign key.
+//
+// AUDIT: returns false rather than throwing when Supabase is unconfigured, so a
+// local run without a DB still gets the email path and the user still gets a
+// "thanks". The caller logs; the user is never shown a DB error for feedback.
+async function addUserReport({ kind, message, page, userId, email, userAgent }) {
+  const client = getClient();
+  if (!client) {
+    console.error('[db] addUserReport: Supabase not configured');
+    return false;
+  }
+  const { error } = await client.from('user_reports').insert({
+    kind: kind === 'idea' ? 'idea' : 'bug',
+    message,
+    page: page || null,
+    user_id: userId || null,
+    email: email || null,
+    user_agent: userAgent || null,
+  });
+  if (error) {
+    console.error(`[db] addUserReport insert failed user=${userId || 'anon'}:`, error.message);
+    return false;
+  }
+  return true;
 }
 
 // ============================================================
@@ -8341,6 +8421,9 @@ async function getGrowthSnapshot() {
 
 module.exports = {
   isEnabled,
+  // User reports (migration 107) — the account-menu feedback box.
+  addUserReport,
+  getUserEmail,
   // Ops snapshot (2026-09-09) — the five reads behind /api/admin/ops.
   getOpsSnapshot,
   OPS_STRANDED_MINUTES,

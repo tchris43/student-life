@@ -24,6 +24,11 @@ const MENU_ITEMS = {
   fluency: { id: 'fluency', label: 'Fluency mode', href: '/fluency.html' },
   faq: { id: 'faq', label: 'FAQ', href: '/faq.html' },
   settings: { id: 'settings', label: 'Settings', href: '/settings.html' },
+  // Ungated on purpose (2026-09-19): a free account hitting a bug is exactly the
+  // report worth having, and public/account-menu.js only hides ids listed in its
+  // GATED array — so this one is always visible. It opens a dialog rather than
+  // navigating, which is why it carries no href.
+  feedback: { id: 'feedback', label: 'Report a bug or idea' },
 };
 
 const SETTINGS_ITEMS = {
@@ -36,10 +41,10 @@ const SETTINGS_ITEMS = {
 
 // What a free account gets. Settings, because everybody needs a way back out of
 // their own account, and nothing else.
-const FREE_MENU = ['settings'];
+const FREE_MENU = ['feedback', 'settings'];
 const FREE_SETTINGS = ['password', 'signout'];
 
-const PAID_MENU = ['projects', 'fluency', 'faq', 'settings'];
+const PAID_MENU = ['projects', 'fluency', 'faq', 'feedback', 'settings'];
 const PAID_SETTINGS = ['password', 'signout', 'billing', 'consent', 'deleteAccount'];
 
 /**

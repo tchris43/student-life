@@ -58,11 +58,15 @@ test('a free user is not shown the FAQ', () => {
   assert.ok(!decideMenu(FREE).menu.includes('faq'));
 });
 
-test('a free user’s menu is Settings and nothing else', () => {
+test('a free user’s menu is Settings and the report button, and nothing else', () => {
   // Stated as the whole list rather than three absences, so an item ADDED later is
   // caught too. COUNTER-EXAMPLE: adding a new paid entry to the markup and to
   // decideMenu's unconditional list — the three tests above would still pass.
-  assert.deepEqual(decideMenu(FREE).menu, ['settings']);
+  //
+  // `feedback` joined this list on 2026-09-19 and is UNGATED on purpose: a free
+  // account hitting a bug is exactly the report worth having. It is the one entry a
+  // non-paying user may press that is not their own account.
+  assert.deepEqual(decideMenu(FREE).menu, ['feedback', 'settings']);
 });
 
 test('a free user’s Settings offers only password change and sign out', () => {
@@ -100,23 +104,23 @@ test('an unknown or absent account state is treated as FREE, not as paid', () =>
   // parameter existed, must not hand out the paid menu. COUNTER-EXAMPLE: defaulting
   // isPaying to true, which reads as "be generous" and is a revenue leak that
   // nothing would report.
-  assert.deepEqual(decideMenu().menu, ['settings']);
-  assert.deepEqual(decideMenu({}).menu, ['settings']);
-  assert.deepEqual(decideMenu({ isPaying: undefined }).menu, ['settings']);
+  assert.deepEqual(decideMenu().menu, ['feedback', 'settings']);
+  assert.deepEqual(decideMenu({}).menu, ['feedback', 'settings']);
+  assert.deepEqual(decideMenu({ isPaying: undefined }).menu, ['feedback', 'settings']);
 });
 
 test('a truthy-but-not-true isPaying does not unlock the menu', () => {
   // The value arrives from a DB column and a JSON body. COUNTER-EXAMPLE: a loose
   // check means the string 'false' — which is truthy — unlocks the paid menu.
-  assert.deepEqual(decideMenu({ isPaying: 'false' }).menu, ['settings']);
-  assert.deepEqual(decideMenu({ isPaying: 0 }).menu, ['settings']);
+  assert.deepEqual(decideMenu({ isPaying: 'false' }).menu, ['feedback', 'settings']);
+  assert.deepEqual(decideMenu({ isPaying: 0 }).menu, ['feedback', 'settings']);
 });
 
 test('an instructor is not silently granted the paid learner menu', () => {
   // is_instructor is NAVIGATIONAL ONLY (lib/landing.js AUDIT) — it decides which
   // home page you see, never what you may use. COUNTER-EXAMPLE: folding the role
   // into the entitlement check turns a free settings toggle into a paywall bypass.
-  assert.deepEqual(decideMenu({ isPaying: false, isInstructor: true }).menu, ['settings']);
+  assert.deepEqual(decideMenu({ isPaying: false, isInstructor: true }).menu, ['feedback', 'settings']);
 });
 
 // ── The wiring — every page that has a menu must actually gate it ────────────

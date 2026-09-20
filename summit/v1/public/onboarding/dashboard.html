@@ -486,6 +486,9 @@
               <button class="menu-item" id="nav-projects" data-menu-id="projects">My projects</button>
               <a class="menu-item" href="/fluency.html" data-menu-id="fluency">Fluency mode</a>
               <a class="menu-item" href="/faq.html" data-menu-id="faq">FAQ</a>
+              <!-- Ungated: a free account hitting a bug is the report most worth having.
+                   Opens the shared dialog in /feedback-widget.js. -->
+              <button class="menu-item" data-menu-id="feedback" data-feedback-open>Report a bug or idea</button>
               <a class="menu-item" href="/settings.html" data-menu-id="settings">Settings</a>
             </div>
           </div>
@@ -805,6 +808,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script src="/account-menu.js"></script>
+  <script src="/feedback-widget.js"></script>
   <script>
     // AUDIT: Same anon key as index.html / other onboarding pages. Server-side
     // service role key never appears in client. RLS + service_role in db.js.
