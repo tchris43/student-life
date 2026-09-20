@@ -4,12 +4,14 @@
 
 **Why this exists.** §7 of the artifacts PDF sent 2026-09-04 commits us to telling CES SOC
 before a new subprocessor reaches a BYU course, and §3 of that document says there is no
-analytics vendor. Taylor has ruled that Sentry goes on. Background:
-`../14_Sentry_monitoring_subprocessor_note.md`.
+analytics vendor. Background: `../14_Sentry_monitoring_subprocessor_note.md`.
 
-**One thing to do before sending:** execute Sentry's DPA at `sentry.io/legal/dpa/`
-(v5.1.0, 2024-05-29 — it is not automatic). The draft says it is done. If you send first,
-change that sentence to "we are executing it."
+**READY TO SEND as of 2026-09-19.** DPA accepted (Taylor, 2026-09-19), so the "Executed"
+line is true. The tense below says Sentry is deployed but not yet collecting — which is
+accurate right now, because the commit that switches it on is blocked behind an unrelated
+red test and has not been pushed. **Send it while that is still true** and the §7
+commitment is met on time rather than retroactively. If the switch-on happens first,
+change that sentence to say it is running.
 
 **Retention figures below are for the free Developer plan** — 30 days on every stream.
 They change if the account is ever upgraded.
@@ -23,8 +25,10 @@ Hi Ben,
 One disclosure, under the §7 commitment in the artifacts document — that I would tell you
 before a new subprocessor reaches a BYU course.
 
-We have added **Sentry** for error monitoring. It tells us when the application breaks: a
+We are adding **Sentry** for error monitoring. It tells us when the application breaks: a
 failed database write, a scan that never finished scoring, a payment webhook that errored.
+The code is deployed but not yet collecting anything — I am sending this before switching
+it on rather than after.
 
 **It is not product analytics.** It does not track what students click, how long they stay,
 or what they look at. I am flagging the wording directly because §3 of the document I sent
@@ -53,7 +57,7 @@ actionable at all. I would rather state that than claim the stream is identifier
 `sentry.io/legal/subprocessors/`, with 30 days' notice before additions.
 
 Nothing here changes what students see, what we collect, or how deletion works. Happy to
-answer questions, or to switch it off while you look.
+answer questions, and happy to leave it off until you have had a chance to look.
 
 Thanks,
 Taylor Christensen
