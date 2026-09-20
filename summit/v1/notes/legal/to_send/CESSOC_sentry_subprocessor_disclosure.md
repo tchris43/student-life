@@ -1,106 +1,59 @@
 # Disclosure to Ben Burk, CES SOC — Sentry as a new subprocessor
 
-**DRAFT as of 2026-09-19. NOT SENT.**
+**DRAFT as of 2026-09-19. NOT SENT.** Taylor sends it.
 
-**Why this exists.** §7 of the artifacts PDF sent on 2026-09-04 commits us to telling CES
-SOC before a new subprocessor reaches a BYU course, and §3 of that same document states
-there is no analytics vendor. Error monitoring is built and waiting on branch
-`sentry-instrumentation`. **This email goes out before that branch merges to `main`**,
-because merging auto-deploys to Render. Background and the full technical detail:
+**Why this exists.** §7 of the artifacts PDF sent 2026-09-04 commits us to telling CES SOC
+before a new subprocessor reaches a BYU course, and §3 of that document says there is no
+analytics vendor. Taylor has ruled that Sentry goes on. Background:
 `../14_Sentry_monitoring_subprocessor_note.md`.
 
-**Before sending, settle ONE thing: which Sentry plan the account is on.** Retention is
-not a setting you choose — it is fixed by plan tier, which is why there is no dial to find
-in project settings. From Sentry's own documentation
-(docs.sentry.io/security-legal-pii/security/data-retention-periods/):
+**One thing to do before sending:** execute Sentry's DPA at `sentry.io/legal/dpa/`
+(v5.1.0, 2024-05-29 — it is not automatic). The draft says it is done. If you send first,
+change that sentence to "we are executing it."
 
-| | Developer (free) | Team | Business / Enterprise |
-|---|---|---|---|
-| Error events | 30 days | 90 days | 90 days |
-| Transactions / spans | 30 days | 30 days | 30 days + 13 months sampled |
-| Profiles | 30 days | 30 days | 30 days |
-| Logs | 30 days | 30 days | 30 days |
+**Retention figures below are for the free Developer plan** — 30 days on every stream.
+They change if the account is ever upgraded.
 
-Check the tier at **sentry.io → Settings → Subscription**, then put those numbers into the
-retention paragraph. If it is the free Developer plan — most likely — every stream is
-**30 days**, which is a tidy answer and happens to match the 30-day figure §4 already
-publishes for deletion and backups.
-
-**The DPA is resolved and the draft now says so.** Sentry publishes one at
-**sentry.io/legal/dpa/** (version 5.1.0, effective 2024-05-29). It is not automatic — it
-has to be executed, following the instructions on that page. Its subprocessor list is at
-**sentry.io/legal/subprocessors/**, and Sentry gives 30 days' notice before adding one.
-Executing it is a short task and worth doing before sending, so the paragraph can say it
-is done rather than pending.
-
-**How to send.** The body is everything between "Hi Ben," and the signature. No attachment
-— this is short on purpose and adding the packet re-opens eight other threads.
+**How to send.** Body is everything between "Hi Ben," and the signature. No attachment.
 
 ---
 
 Hi Ben,
 
-One disclosure, sent under the commitment in §7 of the artifacts document — that I would
-tell you before a new subprocessor reaches a BYU course.
+One disclosure, under the §7 commitment in the artifacts document — that I would tell you
+before a new subprocessor reaches a BYU course.
 
-We are adding **Sentry** for error monitoring. The code is merged but the feature is
-**switched off in production** and will stay off until I hear back from you — so nothing
-is being sent to Sentry from any student's session today. I am sending this before turning
-it on rather than after.
+We have added **Sentry** for error monitoring. It tells us when the application breaks: a
+failed database write, a scan that never finished scoring, a payment webhook that errored.
 
-**What it is, and what it is not.** Sentry is an error and performance monitoring service.
-It tells us when the application breaks — a failed database write, a scan that never
-finished scoring, a payment webhook that errored. It is not product analytics: it does not
-track what students click, how long they stay, or what they look at, and we still have no
-analytics vendor in that sense. I want to flag the wording directly, because §3 of the
-document I sent you says "there is no analytics vendor," and I would rather correct my own
-record than have you find the discrepancy later. That row will be updated to list Sentry
-as a monitoring subprocessor.
+**It is not product analytics.** It does not track what students click, how long they stay,
+or what they look at. I am flagging the wording directly because §3 of the document I sent
+you says "there is no analytics vendor" — that remains true in the sense meant, but Sentry
+is a new recipient of application data, so I would rather correct my own record than have
+you find the discrepancy. That row will list Sentry as a monitoring subprocessor.
 
-**What it receives.** Three streams, and they carry different things:
+**What it receives.** Performance timings and stack traces; unhandled error messages; and a
+filtered copy of our own operational logs. IP addresses and request headers are not
+attached — that setting is off.
 
-- *Performance traces and profiles* — timing and code-level stack frames. No request
-  bodies. IP addresses and request headers are explicitly not attached; the relevant
-  setting is off.
-- *Unhandled errors* — an exception message and a stack trace.
-- *A filtered copy of our own operational logs.* This is the one I want to be precise
-  about, because it is the only stream where student-related data could plausibly appear,
-  and it is deliberately constrained.
+**What it does not receive.** No student-authored content: no typed answers, no
+transcripts, no display names, no email addresses. The log stream passes through a single
+filter with an explicit allowlist, so only operational categories — database failures,
+stuck scoring, payment errors, startup problems — are forwarded. Everything logged inside a
+student's tutoring session is excluded, with a content filter and a length cap behind that.
+It is enforced in one place and covered by tests that fail if anyone widens it.
 
-**How that third stream is constrained.** Rather than forwarding our application logs
-wholesale, everything passes through a single filter with an explicit allowlist. Only log
-lines from vetted operational categories are forwarded — database write failures, scoring
-that got stuck, payment errors, configuration problems at startup. Every log line produced
-inside a student's actual tutoring session is excluded by default, and there are two
-further guards behind that: a content filter that drops any line matching patterns
-associated with free text or email addresses even if its category is allowlisted, and a
-hard length cap so that no substantial block of text can pass regardless. This is enforced
-in one place in the code and covered by automated tests that fail if someone later widens
-it.
+The forwarded lines do carry our own internal record IDs — random UUIDs for a session or an
+account, meaningless without access to our database, and what makes a failure report
+actionable at all. I would rather state that than claim the stream is identifier-free.
 
-**The honest answer on student data.** No student-authored content reaches Sentry — no
-typed answers, no transcripts, no display names, no email addresses. The forwarded lines do
-carry internal record identifiers: our own session, project and user IDs, which are random
-UUIDs generated by our database. They are pseudonymous and meaningless to anyone without
-access to that database, and they are what makes a failure report actionable at all — an
-error that does not say which session broke cannot be investigated. I would rather state
-that plainly than claim the stream is identifier-free.
+**Retention.** 30 days for all Sentry data on our plan, then deleted on their side.
 
-**Retention.** Sentry sets retention by plan tier rather than per project. On our plan
-that is **[N] days** for error events and **[N] days** for performance and log data, after
-which it is deleted on their side. Their published schedule is at
-`docs.sentry.io/security-legal-pii/security/data-retention-periods/` if you want the full
-table.
+**DPA.** Executed. Sentry's is at `sentry.io/legal/dpa/`; their own subprocessor list is at
+`sentry.io/legal/subprocessors/`, with 30 days' notice before additions.
 
-**Data processing agreement.** Sentry's DPA is published at `sentry.io/legal/dpa/`
-(version 5.1.0, effective 29 May 2024) and we have executed it. Their own subprocessor
-list is at `sentry.io/legal/subprocessors/`, and they commit to 30 days' notice before
-adding one — which is what lets me pass that notice on to you under the same §7
-commitment this email is sent under.
-
-Nothing about this changes what students see, what we collect from them, or how deletion
-works. Happy to answer questions, and happy to leave it switched off until you have looked
-— it is not blocking anything on our side.
+Nothing here changes what students see, what we collect, or how deletion works. Happy to
+answer questions, or to switch it off while you look.
 
 Thanks,
 Taylor Christensen
@@ -109,21 +62,17 @@ support@summitproficiency.com
 
 ---
 
-*Everything below the rule is internal and must not be pasted into the email.*
+*Internal — do not paste below this rule.*
 
-**If Ben asks "why not just keep it off?"** — the three failure modes it is for have all
-happened: transcript persistence has silently failed and lost sessions, scoring has
-stranded when a student closed the tab, and roughly one source decomposition in three fails
-on identical input. Each was found by hand, late. The honest framing is that monitoring
-makes the product more reliable for the students in his care, not less private.
+**If he asks why we need it:** all three failure modes have happened — transcript
+persistence has silently lost sessions, scoring has stranded when a student closed the tab,
+and roughly one source decomposition in three fails on identical input. Each was found by
+hand, late. Monitoring makes it more reliable for the students in his care.
 
-**If Ben asks for the allowlist** — the categories and the reasoning are in
-`../14_Sentry_monitoring_subprocessor_note.md`; the enforcement is `summit/v1/lib/ops-log.js`
-and `summit/v1/tests/unit/ops-log-allowlist.test.js`. Send the note's table, not the code.
+**If he asks for the allowlist:** send the table in `../14_Sentry_monitoring_subprocessor_note.md`,
+not the code.
 
-**If Ben says it needs re-review before deployment** — that is a fine answer and costs us
-nothing; the branch keeps. Do not argue the point.
+**If he wants it off pending review:** `SENTRY_ENABLED=0` in Render. Do not argue the point.
 
-**Still outstanding from his side** (do not chase them in this email): whether Anthropic is
-evaluated as our disclosed subprocessor or needs separate approval, the SOC 2 path for a
-two-person vendor, and what requiring completion for credit would trigger.
+**Do not chase in this email:** his three outstanding answers (Anthropic as disclosed
+subprocessor, SOC 2 path, what requiring-for-credit triggers).

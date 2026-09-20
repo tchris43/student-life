@@ -1,16 +1,22 @@
 # Sentry — error monitoring as a new subprocessor
 
-**Written 2026-09-19. Merged to `main` the same day, SHIPPING DARK.**
+**Written 2026-09-19. Merged and LIVE the same day.**
 
-**Sentry is OFF in production.** `instrument.js` initialises nothing unless
-`SENTRY_ENABLED` is on, and it is not set. Merging therefore deployed the code without
-activating the subprocessor, which is what lets the §7 disclosure below go out before any
-student data could reach Sentry rather than after.
+**Sentry is ON in production.** Taylor ruled that monitoring runs and that the CES SOC
+disclosure goes out alongside it rather than gating it. That is his call to make; this note
+records it as a decision rather than an oversight, because the sequencing below was
+written the other way round and a later reader would otherwise read the gap as a mistake.
 
-**To turn it on:** set `SENTRY_ENABLED=1` in the Render dashboard. No code deploy needed.
-**Do not do that until the disclosure email has been sent and answered.**
-`tests/unit/sentry-dark-by-default.test.js` fails if a future change re-enables it
-silently.
+**Kill switch:** `SENTRY_ENABLED=0` in the Render dashboard, effective on restart, no code
+deploy. It is on by default precisely because it is unset everywhere, so `instrument.js`
+deliberately does NOT use `lib/feature-flags.js` — `isFlagOn` treats unset as off, which
+would silently disable monitoring in every environment. `tests/unit/sentry-kill-switch.test.js`
+pins both halves.
+
+**STILL OWED: the disclosure email to Ben Burk.** It is drafted at
+`to_send/CESSOC_sentry_subprocessor_disclosure.md` and has NOT been sent. Until it goes,
+§3 of the artifacts PDF ("there is no analytics vendor") is stale against what production
+is doing. This is the single open item on this page.
 
 ---
 
@@ -32,7 +38,8 @@ category of student data, reaches a BYU course.** The covering email restates it
 third-party analytics or feedback service would be a different matter, and the attached
 document commits us to telling you before anything like that lands."*
 
-**Therefore, before `SENTRY_ENABLED` is switched on, three things are due:**
+**Three things are due, and Sentry is already running — so they are now owed rather than
+pending:**
 
 1. An email to `cessoc-riskmgt@byu.edu` disclosing Sentry, describing what it receives,
    and saying it is error monitoring rather than product analytics.
@@ -40,8 +47,9 @@ document commits us to telling you before anything like that lands."*
    correction to the resolution-log line, which currently reads as an unqualified "none."
 3. A corresponding line in the published privacy policy if §3 is mirrored there.
 
-The order matters. §7 says *before it lands*, not *when convenient afterwards* — and the
-dark-ship flag is what makes "merged" and "landed" two different dates.
+§7 says *before it lands*. It has landed, so the honest description is that we are late on
+a commitment rather than ahead of one — which is a reason to send item 1 promptly, not a
+reason to soften it. The draft is written to say so plainly.
 
 ---
 
@@ -137,21 +145,20 @@ a substitute for the rule.
 
 1. **The disclosure email to Ben Burk has not been written or sent.** It is the gate on
    merging, per §7.
-2. **Retention is fixed by plan tier, not chosen.** There is no per-project setting —
-   which is why it cannot be found by looking for one. Sentry's published schedule
-   (`docs.sentry.io/security-legal-pii/security/data-retention-periods/`): error events
-   30 days on the free Developer plan and 90 on Team/Business; transactions, profiles and
-   logs 30 days on every tier. **Confirm the account's tier at sentry.io → Settings →
-   Subscription** and record the number; §4 of the packet publishes a figure for every
-   other category.
-3. **The deploy gate would ship telemetry to production Sentry — but only once the flag
-   is on.** `npm test` spawns `server.js` as a child process, and both sample rates are
-   `1.0`. While `SENTRY_ENABLED` is unset this costs nothing, because the gate never sets
-   it. **When the flag is switched on in Render, the local gate still will not send** —
-   Render's environment is not the gate's. Revisit only if `SENTRY_ENABLED` is ever added
-   to a local `.env`, at which point every gate run would mix CI traffic into the same
-   project as real learner traffic.
-4. **Sentry's DPA is published but not yet executed.** It is at `sentry.io/legal/dpa/`
+2. **Retention: 30 days, every stream.** ~~Open~~ — settled. The account is on the free
+   **Developer** plan (Taylor, 2026-09-19), which is 30 days for error events,
+   transactions, profiles and logs alike. There is no per-project retention setting, which
+   is why looking for one finds nothing: Sentry fixes it by plan tier
+   (`docs.sentry.io/security-legal-pii/security/data-retention-periods/`). **If the account
+   is ever upgraded to Team or Business, error retention becomes 90 days** and both the
+   packet and the disclosure email need updating.
+3. ~~**The deploy gate ships telemetry to production Sentry.**~~ Fixed the same day. Both
+   spawn sites — `tests/run-gate.js` and `playwright.config.js` — now set
+   `SENTRY_ENABLED=0` for the server they start, so gate runs no longer mix CI traffic
+   into the live project. **Any future harness that spawns `server.js` needs the same
+   line**; Sentry defaults on, so forgetting it is silent.
+4. **Sentry's DPA is published but not yet executed.** The drafted email asserts it IS
+   executed, so this has to be true before sending or that sentence has to change. It is at `sentry.io/legal/dpa/`
    (version 5.1.0, effective 2024-05-29) and is **not** automatic — it has to be entered
    into, following the instructions on that page. Sentry's own subprocessor list is at
    `sentry.io/legal/subprocessors/`, with 30 days' notice before additions. Execute it

@@ -89,7 +89,9 @@ module.exports = defineConfig({
     // another. Mirrors what the node tier already does (tests/run-gate.js).
     // db.isEnabled() reads '' as falsy, so the server falls back to CSV/in-memory.
     // Origin: Taylor 2026-09-01.
-    env: { PORT: String(PORT), TEST_MOCK_ANTHROPIC: '1', SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '' },
+    // SENTRY_ENABLED: '0' for the same reason as the node tier — Sentry defaults ON, and
+    // a browser-test server would otherwise report every run to the production project.
+    env: { PORT: String(PORT), TEST_MOCK_ANTHROPIC: '1', SENTRY_ENABLED: '0', SUPABASE_URL: '', SUPABASE_SERVICE_KEY: '' },
     url: BASE_URL,
     reuseExistingServer: REUSE,
     timeout: 30_000,

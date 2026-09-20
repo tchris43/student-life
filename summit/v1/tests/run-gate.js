@@ -179,6 +179,10 @@ async function main() {
     env: {
       ...process.env,
       TEST_MOCK_ANTHROPIC: '1',
+      // Sentry is ON by default in production, so a spawned server would report every
+      // gate run to the live project — mixing CI traffic with real learner traffic in
+      // the data we would later reason from. The gate is not production; switch it off.
+      SENTRY_ENABLED: '0',
       // Explicit: PORT may have been MOVED off process.env.PORT just above, and
       // the server would otherwise bind the original busy port and never be ready.
       PORT: String(PORT),

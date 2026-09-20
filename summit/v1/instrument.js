@@ -1,31 +1,29 @@
 // Sentry initialisation. Required as the very first line of server.js, before any
 // other module loads, because the SDK instruments modules that load AFTER it.
 //
-// ⚠ SHIPS DARK. Sentry stays OFF unless SENTRY_ENABLED is set. Do not flip it on
-// until the disclosure email to CES SOC has gone out — §3 of the artifacts PDF sent
-// 2026-09-04 states Summit has no analytics vendor, and §7 commits us to disclosing
-// a new subprocessor BEFORE it reaches a BYU course. The draft and the whole story:
-//   notes/legal/to_send/CESSOC_sentry_subprocessor_disclosure.md
+// ON by default. Taylor ruled 2026-09-19 that Sentry runs, and that the disclosure to
+// CES SOC goes out alongside rather than gating it. The kill switch is
+// SENTRY_ENABLED=0 in the Render dashboard — it takes effect on restart, with no code
+// deploy. Context, and the disclosure that is still owed:
+//   notes/legal/to_send/CESSOC_sentry_subprocessor_disclosure.md   (drafted, NOT sent)
 //   notes/legal/14_Sentry_monitoring_subprocessor_note.md
-// To turn on: set SENTRY_ENABLED=1 in the Render dashboard. No redeploy of code needed.
 //
-// AUDIT: dotenv runs HERE, not just in server.js, because this file is required
-// before server.js's own dotenv.config() line. Without it SENTRY_ENABLED would be
-// invisible from a local .env and the flag would read off no matter what you set —
-// the same silent-flag failure that produced lib/feature-flags.js. dotenv.config()
-// is idempotent, so server.js calling it again below is harmless.
-require('dotenv').config();
+// AUDIT: this is deliberately NOT lib/feature-flags.js's isFlagOn/isFlagOff. Both treat
+// an UNSET variable as off, and this flag defaults ON — so an unset SENTRY_ENABLED must
+// mean "run", while only an explicit 0/false/no/off may disable. Using isFlagOn here
+// would silently kill monitoring everywhere the variable simply is not set, which is
+// every environment today.
+const OFF_VALUES = new Set(['0', 'false', 'no', 'off']);
+const sentryDisabled = OFF_VALUES.has(String(process.env.SENTRY_ENABLED ?? '').trim().toLowerCase());
 
-const { isFlagOn } = require('./lib/feature-flags.js');
-
-if (isFlagOn('SENTRY_ENABLED')) {
+if (!sentryDisabled) {
   const Sentry = require("@sentry/node");
   const { nodeProfilingIntegration } = require("@sentry/profiling-node");
 
   Sentry.init({
-    // AUDIT: a Sentry DSN is public by design — it is write-only and ships in browser
-    // bundles on client-side installs. It is not a secret. SENTRY_DSN overrides it so a
-    // second environment can report somewhere else without a code change.
+    // AUDIT: a Sentry DSN is public by design — write-only, and shipped in browser
+    // bundles on client-side installs. Not a secret. SENTRY_DSN overrides it so a second
+    // environment can report somewhere else without a code change.
     dsn: process.env.SENTRY_DSN || "https://7e3d8cf486ea6a400eb35bd8567e9c1d@o4512114638061568.ingest.us.sentry.io/4512114669912064",
     integrations: [nodeProfilingIntegration()],
     tracesSampleRate: 1.0,
