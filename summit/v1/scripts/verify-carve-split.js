@@ -119,6 +119,9 @@ async function once(kind, source, callModelWithTool) {
       chars: JSON.stringify(out.payload).length,
       valid,
       errors: valid ? null : errors,
+      // The per-phase breakdown, when the split produced one. This is what turns
+      // "the carve took five minutes" into an attributable number.
+      phases: out.phases || null,
     };
   } catch (err) {
     return { kind, ok: false, reason: `threw: ${err && err.message}`, ms: Date.now() - started };
@@ -178,9 +181,22 @@ function summarise(rows) {
       // limit and the timings would measure the contention, not the carves.
       const row = await once(kind, source, callModelWithTool);
       results[kind].push(row);
-      console.log(row.ok && row.valid
-        ? `ok  ${Math.round(row.ms / 1000)}s  ${row.units} units`
-        : `FAILED  ${row.reason || (row.errors && row.errors[0])}`);
+      if (row.ok && row.valid) {
+        console.log(`ok  ${Math.round(row.ms / 1000)}s  ${row.units} units`);
+        const t = row.phases && row.phases.timings;
+        if (t) {
+          console.log(
+            `      structure ${Math.round((t.structure || 0) / 1000)}s`
+            + ` · prose ${Math.round((t.prose || 0) / 1000)}s (overlapped)`
+            + ` · slowest unit ${Math.round((t.unitsWallMs || 0) / 1000)}s`,
+          );
+          const slow = (row.phases.unitTimings || []).slice(0, 3)
+            .map((u) => `${u.unit} ${Math.round(u.ms / 1000)}s`).join(', ');
+          if (slow) console.log(`      slowest units: ${slow}`);
+        }
+      } else {
+        console.log(`FAILED  ${row.reason || (row.errors && row.errors[0])}`);
+      }
     }
   }
 

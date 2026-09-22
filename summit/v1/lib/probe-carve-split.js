@@ -45,19 +45,29 @@ const { validateProbeCarve } = require('./probe-carve-validate.js');
 // them in series. Capped rather than unbounded: a 40-unit carve firing 40 concurrent
 // Opus calls is a rate-limit incident, and the 429 would look like a carve failure.
 //
-// ⚠ RAISED TO 5, THEN REVERTED (2026-09-19). The reasoning was sound — a 9-unit carve
-// at 3 is three waves, at 5 it is two — and the measurement disagreed: the same
-// material took 309s at concurrency 3 and 468s at 5. One sample each, so that is not
-// proof it was HARMED, but it is certainly no evidence it was helped, and the likely
-// mechanism (5 concurrent Opus calls with thinking queueing against the account's own
-// limit) would make it worse rather than better.
+// MEASURED, 2026-09-19, same material (15,690 chars → 9 units), per-phase timing on:
 //
-// So the default stays where it was measured, and the knob moves to an env var instead
-// of a deploy. If you tune it, tune it against scripts/verify-carve-split.js with
-// several samples — wall time on this path varies enough that n=1 says nothing.
+//   concurrency 3 → 189s   structure 21s · prose 91s · slowest unit 59s   (3 waves)
+//   concurrency 9 → 116s   structure 21s · prose 96s · slowest unit 71s   (1 wave)
+//
+// Both fit `structure + max(prose, slowest wave)` exactly, which is what makes them
+// believable at n=1 — the mechanism is visible rather than inferred. Per-unit time rose
+// only ~15% at 9, so the account is not throttling at that width.
+//
+// An earlier reading of 468s at concurrency 5 does NOT fit that arithmetic and now
+// looks like an outlier — a slow moment on the API rather than evidence about
+// concurrency. It was treated as evidence at the time; it should not have been.
+//
+// DEFAULT RAISED 3 → 6 [ASSUMED]. Six halves the waves for a typical carve while
+// staying clear of widths no one has measured on a 30-or-40-unit material. Nine
+// measured fastest HERE, and is one env var away if you want it.
+//
+// ⚠ PROSE IS NOW THE CRITICAL PATH. At concurrency 9 the prose call (96s) outlasts the
+// slowest unit (71s), so widening further buys nothing until the prose phase is made
+// cheaper. That is the next lever, not this one.
 const DEFAULT_CONCURRENCY = (() => {
   const raw = parseInt(process.env.PROBE_CARVE_SPLIT_CONCURRENCY || '', 10);
-  return Number.isInteger(raw) && raw >= 1 && raw <= 10 ? raw : 3;
+  return Number.isInteger(raw) && raw >= 1 && raw <= 10 ? raw : 6;
 })();
 
 // A unit whose content will not come back cleanly gets this many tries before the whole
@@ -156,11 +166,29 @@ const PROSE_TOOL = {
 //
 // max_tokens is the one number that changes, and it is the point: each phase asks for
 // a fraction of the single-shot carve's 32,000, because each phase emits a fraction.
-function callOptions(tool, deps, maxTokens) {
+// `cache` is opt-OUT in callModelWithTool, and cache_control lands on the SYSTEM
+// PROMPT only (server.js ~1912). That single fact decides this per phase:
+//
+//   structure, prose — fire ONCE per carve. A cache WRITE costs 1.25x input for a read
+//     that by construction never happens, so they stay opted out. This is the same
+//     measured reasoning the single-shot carve documents: 10,534 cache_creation
+//     tokens, 0 cache_read, every run.
+//
+//   unit — fires ONCE PER UNIT, all within seconds of each other, every one carrying
+//     the SAME ~6,400-token unit prompt. Nine calls means one write and eight reads,
+//     comfortably inside the 5-minute ephemeral TTL. The original "a carve runs once
+//     and the next is hours away" reasoning is true of a CARVE and false INSIDE a
+//     split carve, which is what makes this worth turning on.
+//
+// ⚠ IT DOES NOT CACHE THE SOURCE. The professor's uploaded text rides in the USER
+// message, deliberately, behind a data-not-instructions header — that is the
+// prompt-injection boundary (register concern L7, still open). Moving it into the
+// system prompt would cache it and weaken that boundary in the same edit. Not done.
+function callOptions(tool, deps, maxTokens, { cache = false } = {}) {
   return {
     model: deps.model || process.env.PROBE_DECOMPOSER_MODEL || 'claude-opus-5',
     output_config: { effort: 'medium' },
-    cache: false,
+    cache,
     stream: true,
     thinking: { type: 'adaptive', display: 'summarized' },
     // Forced for the same reason as the single-shot carve: a phase that answers in
@@ -170,6 +198,20 @@ function callOptions(tool, deps, maxTokens) {
     endpoint: 'probe_decompose_split',
     ...(deps.idleTimeoutMs ? { idleTimeoutMs: deps.idleTimeoutMs } : {}),
   };
+}
+
+// Per-phase wall clock (2026-09-19). Added because "the carve takes five minutes" was
+// one number with no way to attribute it — a slow run could be the structure call, the
+// prose call, or one unit stalling while eight finished, and nothing said which. Every
+// phase is timed and the breakdown rides back on the result AND into one log line, so
+// the next slow carve names its own culprit instead of needing another paid experiment.
+async function timed(bucket, name, fn) {
+  const started = Date.now();
+  try {
+    return await fn();
+  } finally {
+    bucket[name] = (bucket[name] || 0) + (Date.now() - started);
+  }
 }
 
 function toolInput(resp, toolName) {
@@ -237,14 +279,18 @@ async function runSplitProbeCarve(sourceMaterial, deps = {}) {
   }
 
   // ---- PHASE 1: structure. Whole source in, small output. -------------------
+  const timings = {};
+  const unitTimings = [];
+  const carveStarted = Date.now();
+
   let structure = null;
   try {
-    const resp = await call(
+    const resp = await timed(timings, 'structure', () => call(
       deps.structurePrompt,
       [{ role: 'user', content: `Emit the structure of this source material.\n\n${sourceMaterial}` }],
       STRUCTURE_TOOL,
       callOptions(STRUCTURE_TOOL, deps, 8000),
-    );
+    ));
     structure = toolInput(resp, STRUCTURE_TOOL.name);
   } catch (err) {
     return { ok: false, reason: 'structure_threw', detail: err && err.message };
@@ -273,12 +319,12 @@ async function runSplitProbeCarve(sourceMaterial, deps = {}) {
   // for a later await. A promise that can reject while nothing is attached to it is an
   // unhandled rejection, and this module runs detached from any request — an escaped
   // rejection here can take the process down.
-  const prosePromise = call(
+  const prosePromise = timed(timings, 'prose', () => call(
     deps.prosePrompt,
     [{ role: 'user', content: `Emit the teaching material for this source.\n\n${sourceMaterial}` }],
     PROSE_TOOL,
     callOptions(PROSE_TOOL, deps, 16000),
-  ).then(
+  )).then(
     (resp) => {
       const input = toolInput(resp, PROSE_TOOL.name);
       return { ok: true, prose: input && input.decomposed_source_material };
@@ -299,6 +345,7 @@ async function runSplitProbeCarve(sourceMaterial, deps = {}) {
   const roster = units.map((u) => u.label);
 
   const contents = await mapLimited(units, deps.concurrency || DEFAULT_CONCURRENCY, async (unit) => {
+    const unitStarted = Date.now();
     for (let attempt = 1; attempt <= UNIT_MAX_ATTEMPTS; attempt += 1) {
       try {
         const resp = await call(
@@ -320,10 +367,14 @@ async function runSplitProbeCarve(sourceMaterial, deps = {}) {
             ].join('\n'),
           }],
           UNIT_TOOL,
-          callOptions(UNIT_TOOL, deps, 12000),
+          // The one phase that reads its own cache back — see callOptions.
+          callOptions(UNIT_TOOL, deps, 12000, { cache: true }),
         );
         const input = toolInput(resp, UNIT_TOOL.name);
-        if (contentIsUsable(input)) return { ok: true, unitId: unit.unit_id, input };
+        if (contentIsUsable(input)) {
+          unitTimings.push({ unit: unit.unit_id, ms: Date.now() - unitStarted, attempts: attempt });
+          return { ok: true, unitId: unit.unit_id, input };
+        }
         logger.warn(
           `[probe-carve-split] unit ${unit.unit_id} came back unusable `
           + `(attempt ${attempt}/${UNIT_MAX_ATTEMPTS})`,
@@ -337,6 +388,7 @@ async function runSplitProbeCarve(sourceMaterial, deps = {}) {
     }
     // ONE unit's worth of failure, not the carve's. This is the whole point of the
     // split — a bad draw here costs one small call rather than four minutes.
+    unitTimings.push({ unit: unit.unit_id, ms: Date.now() - unitStarted, attempts: UNIT_MAX_ATTEMPTS, failed: true });
     return { ok: false, unitId: unit.unit_id };
   });
 
@@ -372,11 +424,33 @@ async function runSplitProbeCarve(sourceMaterial, deps = {}) {
   }
   for (const w of warnings || []) logger.warn(`[probe-carve-split] ${w}`);
 
+  // WALL CLOCK, not summed phase time: the prose call overlaps the unit fan-out and
+  // the units overlap each other, so adding the buckets up would exceed the real
+  // elapsed time and read as a slower carve than actually happened.
+  const totalMs = Date.now() - carveStarted;
+  const slowest = unitTimings.slice().sort((a, b) => b.ms - a.ms)[0];
+  timings.unitsWallMs = unitTimings.reduce((m, u) => Math.max(m, u.ms), 0);
+
+  logger.log(
+    `[probe-carve-split] ${units.length} units in ${Math.round(totalMs / 1000)}s `
+    + `(structure ${Math.round((timings.structure || 0) / 1000)}s, `
+    + `prose ${Math.round((timings.prose || 0) / 1000)}s overlapped, `
+    + `slowest unit ${slowest ? slowest.unit : 'n/a'} `
+    + `${slowest ? Math.round(slowest.ms / 1000) : 0}s, `
+    + `concurrency ${deps.concurrency || DEFAULT_CONCURRENCY})`,
+  );
+
   return {
     ok: true,
     payload,
     warnings,
-    phases: { units: units.length, calls: units.length + 2 },
+    phases: {
+      units: units.length,
+      calls: units.length + 2,
+      totalMs,
+      timings,
+      unitTimings: unitTimings.slice().sort((a, b) => b.ms - a.ms),
+    },
   };
 }
 

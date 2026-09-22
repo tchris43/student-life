@@ -158,7 +158,9 @@ async function runProbeCarve(sourceMaterial, deps = {}) {
         `[probe-carve] split carve produced ${split.phases.units} units in `
         + `${split.phases.calls} calls`,
       );
-      return { ok: true, payload: split.payload, warnings: split.warnings, via: 'split' };
+      // `phases` carries the per-phase timing breakdown — passed through rather than
+      // dropped, so a slow carve can be attributed without re-running it.
+      return { ok: true, payload: split.payload, warnings: split.warnings, via: 'split', phases: split.phases };
     }
     logger.warn(
       `[probe-carve] split carve declined (${split.reason}) — falling back to the single-shot carve`,
