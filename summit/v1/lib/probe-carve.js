@@ -172,76 +172,108 @@ async function runProbeCarve(sourceMaterial, deps = {}) {
     : loadProbeDecomposerPrompt({ draft: deps.draft, logger });
   if (!prompt) return { ok: false, reason };
 
-  const resp = await deps.callModelWithTool(
-    prompt,
-    [{ role: 'user', content: buildCarveMessage(sourceMaterial, deps.classFraming) }],
-    PROBE_DECOMPOSE_TOOL,
-    {
-      // OPUS 5, matching the project carve (Taylor ruled 2026-09-01). Scott's own
-      // framing: the carve is the pedagogy artifact every downstream agent builds
-      // on, and a weak carve DEGRADES SILENTLY rather than failing — which is the
-      // worst failure shape to economise on. `effort` must sit inside output_config;
-      // top-level is ignored without error. Thinking needs no flag: it is on by
-      // default on Opus 5, and effort is what sets its depth.
-      // COST: ~5x Sonnet per token, roughly $1 per upload against ~$0.20. A carve
-      // runs ONCE per material, so at pilot scale this is noise. Watch
-      // token_usage WHERE endpoint='probe_decompose'.
-      // FORCE THE TOOL (2026-09-19). The project carve has done this since
-      // lib/decompose-runner.js:1295; this one never did, and the omission is the
-      // `no_tool_use` decline below — the model answering in prose instead of filling
-      // in the form. Forcing makes that outcome unreachable at the API level.
-      //
-      // Nothing is lost: this call reads the tool_use block and throws away everything
-      // else, so prose here was never usable. (Contrast lib/probe-v2.js:1325, which
-      // deliberately does NOT force, because that agent's prose IS its output.)
-      //
-      // AUDIT: this closes the PROSE failure only. A model determined to emit a
-      // malformed payload now emits it inside the tool call instead of dodging it, so
-      // the `invalid` decline is untouched by this.
-      tool_choice: { type: 'tool', name: PROBE_DECOMPOSE_TOOL.name },
-      model: deps.model || process.env.PROBE_DECOMPOSER_MODEL || 'claude-opus-5',
-      output_config: { effort: 'medium' },
-      // NO PROMPT CACHE, same measured reasoning as the project carve: a carve runs
-      // once per material and the next is hours away, so the 5-minute ephemeral
-      // cache can never be read. Writing it costs 1.25x input for a benefit that by
-      // construction cannot arrive.
-      cache: false,
-      // ⚠ `stream: true` IS LOAD-BEARING — DO NOT REMOVE IT TO "SIMPLIFY".
-      // Without it the SDK hard-caps NON-streaming calls at 21,333 max_tokens and
-      // throws client-side, before the network request, because the projected
-      // duration exceeds its 10-minute default timeout. This exact bug shipped in
-      // #256 at 32000 and stayed invisible for two weeks — every headless carve threw,
-      // reported a generic reason, and wrote zero token_usage rows — until #263 turned
-      // the carve into a session gate and it became a lockout.
-      //
-      // It reproduced here on the FIRST real call, at 24000, and it would have been
-      // invisible again: the fallback would have quietly served the legacy carve on
-      // every upload while the tests (which inject a fake model) stayed green.
-      stream: true,
-      // The new shape is strictly LARGER than the old flat one — a scoring_path, an
-      // open_question and a seed per node where there used to be one seeds array — so
-      // the old 16k cap is not enough headroom. max_tokens is a CAP, not a spend: a
-      // carve that finishes early costs the same either way.
-      // AUDIT: display:'summarized' (2026-09-15). On Opus 5 thinking.display defaults
-      // to 'omitted' — changed silently from Opus 4.6, where it was 'summarized'.
-      // Thinking still runs and bills identically; the blocks arrive EMPTY, so a long
-      // reasoning pass is indistinguishable from a dead stream. Costs nothing: display
-      // controls visibility only.
-      thinking: { type: 'adaptive', display: 'summarized' },
-      // AUDIT: THIS PATH HAD NO WATCHDOG AT ALL until 2026-09-15 — the project carve
-      // has had one since 2026-09-04 and this one was simply never given it. A stalled
-      // probe carve therefore hung on the SDK's own timeout instead of aborting and
-      // being retried, and left no stall forensics behind. The probe path is the one
-      // the fall pilot runs on, so it was the less-instrumented of the two.
-      idleTimeoutMs: MODEL_STREAM_IDLE_TIMEOUT_MS,
-      max_tokens: 32000,
-      endpoint: 'probe_decompose',
-    },
-  );
+  let resp;
+  try {
+    resp = await deps.callModelWithTool(
+      prompt,
+      [{ role: 'user', content: buildCarveMessage(sourceMaterial, deps.classFraming) }],
+      PROBE_DECOMPOSE_TOOL,
+      {
+        // OPUS 5, matching the project carve (Taylor ruled 2026-09-01). Scott's own
+        // framing: the carve is the pedagogy artifact every downstream agent builds
+        // on, and a weak carve DEGRADES SILENTLY rather than failing — which is the
+        // worst failure shape to economise on. `effort` must sit inside output_config;
+        // top-level is ignored without error. Thinking needs no flag: it is on by
+        // default on Opus 5, and effort is what sets its depth.
+        // COST: ~5x Sonnet per token, roughly $1 per upload against ~$0.20. A carve
+        // runs ONCE per material, so at pilot scale this is noise. Watch
+        // token_usage WHERE endpoint='probe_decompose'.
+        // FORCE THE TOOL (2026-09-19). The project carve has done this since
+        // lib/decompose-runner.js:1295; this one never did, and the omission is the
+        // `no_tool_use` decline below — the model answering in prose instead of filling
+        // in the form. Forcing makes that outcome unreachable at the API level.
+        //
+        // Nothing is lost: this call reads the tool_use block and throws away everything
+        // else, so prose here was never usable. (Contrast lib/probe-v2.js:1325, which
+        // deliberately does NOT force, because that agent's prose IS its output.)
+        //
+        // AUDIT: this closes the PROSE failure only. A model determined to emit a
+        // malformed payload now emits it inside the tool call instead of dodging it, so
+        // the `invalid` decline is untouched by this.
+        tool_choice: { type: 'tool', name: PROBE_DECOMPOSE_TOOL.name },
+        model: deps.model || process.env.PROBE_DECOMPOSER_MODEL || 'claude-opus-5',
+        output_config: { effort: 'medium' },
+        // NO PROMPT CACHE, same measured reasoning as the project carve: a carve runs
+        // once per material and the next is hours away, so the 5-minute ephemeral
+        // cache can never be read. Writing it costs 1.25x input for a benefit that by
+        // construction cannot arrive.
+        cache: false,
+        // ⚠ `stream: true` IS LOAD-BEARING — DO NOT REMOVE IT TO "SIMPLIFY".
+        // Without it the SDK hard-caps NON-streaming calls at 21,333 max_tokens and
+        // throws client-side, before the network request, because the projected
+        // duration exceeds its 10-minute default timeout. This exact bug shipped in
+        // #256 at 32000 and stayed invisible for two weeks — every headless carve threw,
+        // reported a generic reason, and wrote zero token_usage rows — until #263 turned
+        // the carve into a session gate and it became a lockout.
+        //
+        // It reproduced here on the FIRST real call, at 24000, and it would have been
+        // invisible again: the fallback would have quietly served the legacy carve on
+        // every upload while the tests (which inject a fake model) stayed green.
+        stream: true,
+        // The new shape is strictly LARGER than the old flat one — a scoring_path, an
+        // open_question and a seed per node where there used to be one seeds array — so
+        // the old 16k cap is not enough headroom. max_tokens is a CAP, not a spend: a
+        // carve that finishes early costs the same either way.
+        // AUDIT: display:'summarized' (2026-09-15). On Opus 5 thinking.display defaults
+        // to 'omitted' — changed silently from Opus 4.6, where it was 'summarized'.
+        // Thinking still runs and bills identically; the blocks arrive EMPTY, so a long
+        // reasoning pass is indistinguishable from a dead stream. Costs nothing: display
+        // controls visibility only.
+        thinking: { type: 'adaptive', display: 'summarized' },
+        // AUDIT: THIS PATH HAD NO WATCHDOG AT ALL until 2026-09-15 — the project carve
+        // has had one since 2026-09-04 and this one was simply never given it. A stalled
+        // probe carve therefore hung on the SDK's own timeout instead of aborting and
+        // being retried, and left no stall forensics behind. The probe path is the one
+        // the fall pilot runs on, so it was the less-instrumented of the two.
+        idleTimeoutMs: MODEL_STREAM_IDLE_TIMEOUT_MS,
+        // RAISED 32000 -> 64000 (2026-09-22). The cap was the failure, not the prompt.
+        // Thinking is adaptive here and thinking tokens share this one budget with the
+        // JSON, so the same material draws a different length every run. Seven real runs
+        // against 32k: 23.7k, 21.9k, 21.5k, 2.9k, 32.0k (TRUNCATED), 30.1k, 30.1k -- the
+        // top of that range was sitting ON the ceiling, which is the whole "fails about
+        // 1 in 3" report. Opus 5 allows up to 128k output and streaming is already on
+        // (see the stream:true note above), so the old SDK non-streaming limit does not
+        // apply. max_tokens is a CAP, not a spend: a carve that finishes early costs the
+        // same either way, so the headroom is free.
+        max_tokens: 64000,
+        endpoint: 'probe_decompose',
+      },
+    );
+  } catch (err) {
+    // THE OTHER WAY A CARVE TRUNCATES (2026-09-22). The stop_reason guard below only
+    // sees a truncation that arrives as a finished message. When the cut lands at an
+    // awkward point in the tool-input JSON, the SDK's partial-JSON repair fails and
+    // callModelWithTool throws instead -- tagged `output_truncated`, and with the spend
+    // already recorded (see the AUDIT block at that throw site). Both routes are the
+    // same fact about the professor's material and must give the same answer, or the
+    // one that happens to throw reaches him as an unexplained crash.
+    if (err && err.code === 'output_truncated') {
+      return { ok: false, reason: 'truncated', detail: err.message };
+    }
+    // Everything else -- a network error, an abort, a 429 -- propagates untouched to
+    // the caller's retry loop, exactly as it did before.
+    throw err;
+  }
 
   if (resp && resp.stop_reason === 'max_tokens') {
-    // A distinct failure from a malformed carve, and it must say so: the fix is a
-    // bigger cap or a split source, not a re-run that will truncate identically.
+    // A distinct failure from a malformed carve, and it must say so.
+    //
+    // CORRECTED 2026-09-22. This comment used to read "the fix is a bigger cap or a
+    // split source, not a re-run that will truncate identically" -- and that claim,
+    // copied into server.js, is what kept truncation OUT of the retryable set for five
+    // weeks. It assumes output length is deterministic. With adaptive thinking sharing
+    // this max_tokens budget, it is not: the same material draws a different length
+    // every run. A re-run usually does NOT truncate identically, so it is retried now.
     return { ok: false, reason: 'truncated', detail: 'output truncated (stop_reason=max_tokens)' };
   }
   const block = resp && resp.content && resp.content.find((b) => b.type === 'tool_use');

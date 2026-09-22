@@ -135,16 +135,37 @@ test('a DISABLED carve goes straight to legacy without burning attempts', async 
   assert.equal(io.calls.legacy, 1);
 });
 
-test('TRUNCATED is not retried — the same cap truncates identically', async () => {
-  // lib/probe-carve.js already says this in words: "the fix is a bigger cap or a split
-  // source, not a re-run that will truncate identically." Retrying it spends ~$1 and
-  // ~4 minutes to reproduce the same failure.
-  // COUNTER-EXAMPLE: lumping truncated in with the retryable reasons.
-  const io = makeIo({ carveResults: [{ ok: false, reason: 'truncated' }] });
+test('TRUNCATED IS retried — thinking length varies, so the next draw may fit', async () => {
+  // REVERSED 2026-09-22, and the original belief is worth keeping visible because it
+  // is the reason this failure went five weeks without a fix.
+  //
+  // The old assertion here said a truncated carve must NOT be retried, quoting
+  // lib/probe-carve.js: "the same cap truncates identically." That reasoning is only
+  // sound when output length is DETERMINISTIC. It is not. Adaptive thinking is on for
+  // this carve, thinking tokens share the single max_tokens budget with the JSON, and
+  // the model spends a different amount of thinking on every draw of the same input.
+  //
+  // The last seven real runs, from token_usage, against the 32,000 cap:
+  //   23,716 (74%) · 21,889 (68%) · 21,529 (67%) · 2,921 · 32,000 (TRUNCATED) ·
+  //   30,089 (94%) · 30,083 (94%)
+  //
+  // Same prompt, same material, same model — output length swinging across a 10,000
+  // token range and landing on the ceiling roughly one draw in three. That IS the
+  // "fails about 1 in 3 on identical input" symptom, and it means a retry is the
+  // cheapest fix available: most truncated draws succeed on the next attempt.
+  //
+  // COUNTER-EXAMPLE: removing 'truncated' from PROBE_CARVE_RETRYABLE_DECLINES sends
+  // the one failure that actually happens straight to the legacy carve on attempt 1.
+  const io = makeIo({
+    carveResults: [
+      { ok: false, reason: 'truncated' },
+      { ok: true, payload: CARVE },
+    ],
+  });
   await runDecomposeJob('mat-r4', 'prof-a', 'CHAPTER ONE', OPTS(io));
 
-  assert.equal(io.calls.probe, 1, 'a truncated carve must not be retried');
-  assert.equal(io.calls.legacy, 1);
+  assert.equal(io.calls.probe, 2, 'a truncated carve must get another draw');
+  assert.equal(io.calls.legacy, 0, 'a successful retry must not fall back to legacy');
 });
 
 // ── 2. A decline must leave a record ────────────────────────────────────────

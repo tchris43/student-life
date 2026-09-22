@@ -1988,6 +1988,69 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
   const idleMs = Number.isFinite(options.idleTimeoutMs) && options.idleTimeoutMs > 0
     ? options.idleTimeoutMs
     : null;
+  // ==== A TRUNCATED TOOL INPUT MUST BE NAMED, AND MUST STILL BE BILLED (2026-09-22) ====
+  //
+  // Measured live: a carve that hit max_tokens came back as a RAW V8 SyntaxError
+  // ("Expected double-quoted property name in JSON at position 24492") and left no row
+  // in token_usage at all, after ~10 minutes of fully-billed Opus 5 streaming.
+  //
+  // WHY. The SDK re-parses the accumulated tool input on every input_json_delta using
+  // partialParse (_vendor/partial-json-parser/parser.js:225), which is literally
+  // JSON.parse(generate(unstrip(strip(tokenize(input))))). Its repair heuristic usually
+  // closes an open object, but at some truncation points it emits something JSON.parse
+  // still rejects -- and then it throws a bare SyntaxError out of finalMessage(). That
+  // is UPSTREAM of the recordFromResponse call below, so the spend vanished, and it is
+  // upstream of probe-carve.js's stop_reason === 'max_tokens' guard, so the clean
+  // 'truncated' reason that guard exists to return was never reached.
+  //
+  // WHAT THIS DOES, AND DELIBERATELY DOES NOT DO. It still THROWS -- every call site
+  // sharing this wrapper keeps the control flow it has today, which is what makes this
+  // safe to add here rather than at one call site. It adds exactly two things: a stable
+  // `code` so a caller can recognise the failure without string-matching a V8 message
+  // that changes between Node versions, and a usage row built from the last snapshot
+  // the SDK assembled before it blew up.
+  //
+  // AUDIT: the snapshot's output_tokens is the last CUMULATIVE count the stream
+  // reported, so on a truncation it is at or just under the real figure -- an
+  // underestimate at worst, never a phantom charge. Far better than the zero it records
+  // today. If the SDK ever renames `currentMessage`, this silently goes back to
+  // recording nothing; buildUsageRow's own warn line is what would show it.
+  //
+  // AUDIT: gated on a JSON SyntaxError specifically. A network error, an abort, or a
+  // 429 must keep propagating untouched and unrecorded -- there is no usage to
+  // attribute on a call that never completed, and mislabelling one of those as a
+  // truncation would send a caller looking at its max_tokens for no reason.
+  const awaitFinalMessage = async (activeStream) => {
+    try {
+      return await activeStream.finalMessage();
+    } catch (err) {
+      const looksTruncated = err instanceof SyntaxError && /JSON/i.test((err && err.message) || '');
+      if (!looksTruncated) throw err;
+      const snapshot = activeStream && activeStream.currentMessage;
+      try {
+        tokenUsage.recordFromResponse(snapshot, {
+          endpoint: options.endpoint,
+          sessionId: isValidSessionId(options.sessionId) ? options.sessionId : null,
+          userId: options.userId || null,
+          latencyMs: Date.now() - startedAt,
+          fallbackModel: model,
+        });
+      } catch (recordErr) {
+        console.error('[token-usage] truncated-stream capture failed:', recordErr.message);
+      }
+      console.error(
+        `[callModelWithTool] tool input truncated endpoint=${options.endpoint || tool.name}`
+        + ` -- the model hit max_tokens (${max_tokens}) and its JSON did not close`,
+      );
+      const tagged = new Error(
+        `output truncated: the tool input JSON did not parse (${err.message})`,
+      );
+      tagged.code = 'output_truncated';
+      tagged.cause = err;
+      throw tagged;
+    }
+  };
+
   let response;
   if (options.stream === true) {
     const stream = anthropicClient.messages.stream(params);
@@ -2056,7 +2119,7 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
         arm();
         stream.on('streamEvent', onStreamEvent);
         try {
-          response = await stream.finalMessage();
+          response = await awaitFinalMessage(stream);
         } finally {
           disarm();
           // Reported on success AND on failure, and fault-isolated like onIdleAbort:
@@ -2074,10 +2137,10 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
           }
         }
       } else {
-        response = await stream.finalMessage();
+        response = await awaitFinalMessage(stream);
       }
     } else {
-      response = await stream.finalMessage();
+      response = await awaitFinalMessage(stream);
     }
   } else {
     response = await anthropicClient.messages.create(params);
@@ -11067,6 +11130,16 @@ const PROBE_CARVE_RETRYABLE_DECLINES = new Set([
   'no_tool_use',   // model answered in prose (now also forced away at the API level)
   'invalid',       // payload came back but failed probe validation
   'declined',      // a reason-less decline; a fresh draw is still the right move
+  // ADDED 2026-09-22, reversing the belief that a re-draw is pointless here.
+  // The old reasoning -- "the same cap truncates identically" -- holds only if output
+  // length is deterministic. Adaptive thinking is on for this carve and thinking tokens
+  // share the one max_tokens budget with the JSON, so the SAME input draws a different
+  // length every time. Seven real runs against the 32k cap: 23.7k, 21.9k, 21.5k, 2.9k,
+  // 32.0k (TRUNCATED), 30.1k, 30.1k -- a ~10k swing that lands on the ceiling about one
+  // draw in three, which IS the "fails 1 in 3 on identical input" report.
+  // Leaving truncation out meant the one failure that actually happens got ZERO retries
+  // and went straight to the legacy carve.
+  'truncated',    // the draw ran long; the next one usually fits
 ]);
 
 // How old a still-'decomposing' material must be before the sweep calls it stranded.

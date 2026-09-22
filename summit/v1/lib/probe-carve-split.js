@@ -214,7 +214,15 @@ async function timed(bucket, name, fn) {
   }
 }
 
+// AUDIT: a TRUNCATED phase must not read as a successful one (2026-09-22). The SDK
+// repairs a cut-off tool input into a PARTIAL OBJECT rather than raising, so without
+// this check a unit whose JSON stopped halfway comes back looking usable and gets
+// stitched into the carve — silently missing leaves, a scoring path, or a seed. That is
+// worse than a failure, because nothing downstream can tell it happened.
+// Returning null routes it to each caller's existing failure branch, which for a unit
+// means the retry it already has (UNIT_MAX_ATTEMPTS).
 function toolInput(resp, toolName) {
+  if (resp && resp.stop_reason === 'max_tokens') return null;
   const block = resp && Array.isArray(resp.content)
     ? resp.content.find((b) => b && b.type === 'tool_use' && b.name === toolName)
     : null;
@@ -368,7 +376,11 @@ async function runSplitProbeCarve(sourceMaterial, deps = {}) {
           }],
           UNIT_TOOL,
           // The one phase that reads its own cache back — see callOptions.
-          callOptions(UNIT_TOOL, deps, 12000, { cache: true }),
+          // RAISED 12000 → 20000 (2026-09-22). One real unit call already used 10,847
+          // tokens — 90% of the old cap — and the single-shot carve is the cautionary
+          // tale about what sitting near a ceiling costs when thinking length varies
+          // run to run. Same reasoning as probe-carve.js: a cap is not a spend.
+          callOptions(UNIT_TOOL, deps, 20000, { cache: true }),
         );
         const input = toolInput(resp, UNIT_TOOL.name);
         if (contentIsUsable(input)) {
