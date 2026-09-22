@@ -419,7 +419,13 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
       try {
         toolCalls[openToolName] = JSON.parse(openToolRaw || '{}');
       } catch (e) {
-        console.error(`[probe-chat] tool input parse failed (${openToolName}): ${e.message}`);
+        // AUDIT: e.NAME, never e.message. Node's JSON.parse embeds a ~20-char window of
+        // the offending source in its message, and the source here is A3's streamed tool
+        // input — model output about the learner's answer. `[probe-chat]` is forwarded to
+        // Sentry as of 2026-09-22 and DENY_MARKERS cannot see this shape (no `raw=`), so
+        // the redaction has to happen at the call site. The tool name is the diagnostic
+        // that actually matters; the fragment never was.
+        console.error(`[probe-chat] tool input parse failed (${openToolName}): ${e.name} len=${(openToolRaw || '').length}`);
       }
       if (openToolName === expectedToolName && toolInputParsed === null) {
         toolInputParsed = toolCalls[openToolName] ?? null;

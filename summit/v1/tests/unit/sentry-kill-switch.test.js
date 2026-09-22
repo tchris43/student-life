@@ -27,7 +27,18 @@ function clientStateWith(env) {
   return execFileSync(process.execPath, ['-e', script], {
     cwd: V1,
     encoding: 'utf8',
-    env: { ...process.env, SENTRY_ENABLED: '', ...env },
+    // AUDIT: the test-context signals are stripped, not inherited. This helper runs
+    // INSIDE `node --test`, so NODE_TEST_CONTEXT is set in our own environment; letting
+    // it through would make every child look like a test process and the ON cases could
+    // never be asserted. Each case opts back in explicitly via `env`.
+    env: {
+      ...process.env,
+      SENTRY_ENABLED: '',
+      NODE_TEST_CONTEXT: undefined,
+      NODE_ENV: undefined,
+      SUMMIT_TEST_HARNESS: undefined,
+      ...env,
+    },
   }).trim().split('\n').pop();
 }
 
@@ -48,4 +59,57 @@ test('Sentry runs for affirmative values too', () => {
   for (const value of ['1', 'true', 'yes', 'on']) {
     assert.equal(clientStateWith({ SENTRY_ENABLED: value }), 'ON', `SENTRY_ENABLED=${value} must run`);
   }
+});
+
+// ============================================================
+// 2026-09-22 — a test run must never reach the live Sentry project.
+// The gate already passed SENTRY_ENABLED=0 to the SPAWNED SERVER, but not to the
+// unit-test child, which requires db.js in-process. Every fixture id that failed a
+// uuid cast ("u1", "owner", "proj-1") became a live Sentry issue. instrument.js is
+// the right place to stop it: it covers `node --test` run by hand too.
+// ============================================================
+
+test('a node --test process does not start Sentry', () => {
+  assert.equal(clientStateWith({ NODE_TEST_CONTEXT: 'child-v8' }), 'OFF');
+});
+
+test('NODE_ENV=test does not start Sentry', () => {
+  assert.equal(clientStateWith({ NODE_ENV: 'test' }), 'OFF');
+});
+
+test('the harness flag the gate already sets also disables Sentry', () => {
+  assert.equal(clientStateWith({ SUMMIT_TEST_HARNESS: '1' }), 'OFF');
+});
+
+test('an explicit SENTRY_ENABLED=1 still loses to a test context', () => {
+  // Counter-example: fails if the test guard is written as an else-branch under the
+  // affirmative check, which would let a stray SENTRY_ENABLED=1 in a dev shell put
+  // fixture ids back into the live project.
+  assert.equal(clientStateWith({ NODE_ENV: 'test', SENTRY_ENABLED: '1' }), 'OFF');
+});
+
+// ---- the envelope, not just the message ------------------------------------
+
+test('breadcrumbs are stripped from every event before it leaves', () => {
+  // The chokepoint in lib/ops-log.js governs the MESSAGE. captureMessage sends an
+  // EVENT, and Sentry attaches the last ~100 console lines to it by default —
+  // including the ones DENY_MARKERS deliberately refused. Counter-example: this goes
+  // red if beforeSend or the console-breadcrumb setting is dropped from instrument.js.
+  const script =
+    "require('./instrument.js');" +
+    "const S=require('@sentry/node');" +
+    "const c=S.getClient();" +
+    "const ev=c.getOptions().beforeSend(" +
+    "  {message:'x', breadcrumbs:[{category:'console', message:'[probe-chat] raw={\"a\":\"learner\"}'}]}, {});" +
+    "process.stdout.write(JSON.stringify({" +
+    "  breadcrumbs: ev && ev.breadcrumbs ? ev.breadcrumbs.length : 'gone'," +
+    "  consoleOff: c.getIntegrationByName('Breadcrumbs') ? 'present' : 'absent'" +
+    "}));";
+  const out = execFileSync(process.execPath, ['-e', script], {
+    cwd: V1,
+    encoding: 'utf8',
+    env: { ...process.env, SENTRY_ENABLED: '1', NODE_TEST_CONTEXT: undefined, NODE_ENV: undefined, SUMMIT_TEST_HARNESS: undefined },
+  }).trim().split('\n').pop();
+  const parsed = JSON.parse(out);
+  assert.equal(parsed.breadcrumbs, 'gone', 'beforeSend must remove event.breadcrumbs');
 });

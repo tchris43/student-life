@@ -34,8 +34,13 @@ test('every allowlisted tag actually decides to forward', () => {
 // ---- what must NOT be forwarded --------------------------------------------
 
 test('a tag that is not allowlisted is never forwarded', () => {
-  // [probe-chat] and [fluency-drill] run inside a learner turn. Deliberately absent.
-  for (const line of ['[probe-chat] turn complete', '[fluency-drill] card shown', '[end_intake] done']) {
+  // [fluency-drill] and [end_intake] run inside a learner turn. Deliberately absent.
+  // [probe-chat] WAS absent for the same reason and was ruled in on 2026-09-22. Every
+  // line under it was read; ONE (lib/probe-chat.js, tool input parse) logged e.message
+  // from a failed JSON.parse, which on Node 20+ embeds a ~20-char window of the source —
+  // model output about the learner. That line now logs e.name instead. The rest are
+  // ids + err.message.
+  for (const line of ['[fluency-drill] card shown', '[end_intake] done']) {
     assert.equal(opsLog.decide([line]).forward, false, `"${line}" must not forward`);
   }
 });
@@ -91,7 +96,7 @@ test('install() always passes through to the real console, forwarded or not', ()
   fresh.install(fakeSentry);
 
   console.error('[db] write failed session=1: boom');
-  console.error('[probe-chat] learner said something private');
+  console.error('[fluency-drill] learner said something private');
 
   const patched = console.error;
   console.error = realError;
@@ -125,3 +130,150 @@ function requireFresh(rel) {
   delete require.cache[p];
   return m;
 }
+
+// ============================================================
+// 2026-09-22 — pilot-path widening + issues instead of logs
+// Taylor ruled: server-side only, widen to the probe/pilot families, and make an
+// allowlisted failure raise a Sentry ISSUE so an alert rule can actually fire.
+// ============================================================
+
+test('the pilot path forwards: probe, close-out, carve, auth, feedback', () => {
+  // Counter-example: this fails if someone reverts the widening, which is exactly
+  // how the fall pilot's own failures went unreported before 2026-09-22.
+  const lines = [
+    '[probe-v2/start] failed: boom',
+    '[probe-v2/material-publish] failed: boom',
+    '[probe-chat] handler failed phase=teach: boom',
+    '[awaiting_close] scoreSession threw session=abc: boom',
+    '[close-detector] session=abc failed: boom',
+    '[decompose-gate] kick failed: boom',
+    '[decompose-retry] run failed: boom',
+    '[auth] getUser failed: boom',
+    '[chat] bad_request session=abc len=4 roles=user,assistant',
+    '[feedback] report NOT persisted: boom',
+  ];
+  for (const line of lines) {
+    assert.equal(opsLog.decide([line]).forward, true, `"${line}" must forward`);
+  }
+});
+
+test('an unseen probe-v2 sub-tag does NOT forward — the prefix was ruled out', () => {
+  // Taylor ruled 2026-09-22: a prefix family auto-admits a FUTURE line nobody has read,
+  // and the first one found (`rejected unusable extraction: <filename>`) was already a
+  // leak. Coverage of a new probe-v2 route is now a deliberate one-line edit here.
+  assert.equal(opsLog.decide(['[probe-v2/some-future-route] failed: boom']).forward, false);
+});
+
+test('an uploaded filename never forwards, even under an allowlisted probe tag', () => {
+  // server.js:11706 logs `rejected unusable extraction: <req.file.originalname>`. The
+  // console line STAYS — the ruling 25 lines above it wanted the filename for local
+  // debugging while refusing to retain it in the DB. Forwarding it to a subprocessor is
+  // stronger retention than that ruling refused, so it is blocked at the chokepoint.
+  const v = opsLog.decide(['[probe-v2/configure] rejected unusable extraction: Taylor Christensen HW3.pdf']);
+  assert.equal(v.forward, false);
+  assert.equal(v.reason, 'deny-marker');
+});
+
+test('a learner document filename is blocked wherever it appears', () => {
+  for (const line of [
+    '[probe-v2/configure] extractText failed: cannot read Midterm Review.docx',
+    '[db] source write failed: Jane Doe Essay.pdf rejected',
+  ]) {
+    assert.equal(opsLog.decide([line]).forward, false, `"${line}" must not forward`);
+  }
+});
+
+test('our OWN .md prompt filenames still forward — the block is upload types only', () => {
+  // Counter-example: fails if the filename rule is widened to every extension, which
+  // would silently kill `[awaiting_close] agent4.md read failed` — a real alert.
+  assert.equal(opsLog.decide(['[awaiting_close] agent4.md read failed: ENOENT']).forward, true);
+});
+
+test('every allowlisted PREFIX is reachable by extractTag', () => {
+  // The inertness guard above covers ALLOWED_TAGS; this covers the prefix list, which
+  // is empty today and must stay checkable if one is ever added back.
+  for (const prefix of opsLog.ALLOWED_TAG_PREFIXES) {
+    assert.equal(opsLog.extractTag(`[${prefix}route] x`), `${prefix}route`,
+      `prefix "${prefix}" cannot be produced by extractTag and is silently inert`);
+  }
+});
+
+test('the probe-v2 sub-tags that exist today are each allowlisted by name', () => {
+  for (const t of ['start', 'configure', 'review', 'materials', 'material-publish', 'title']) {
+    assert.equal(opsLog.decide([`[probe-v2/${t}] failed: boom`]).forward, true, `probe-v2/${t}`);
+  }
+});
+
+test('the learner-turn families NOT ruled in stay denied', () => {
+  for (const line of ['[fluency-drill] card shown', '[end_intake] done', '[prompt] rendered']) {
+    assert.equal(opsLog.decide([line]).forward, false, `"${line}" must not forward`);
+  }
+});
+
+test('the deny guard still outranks a newly-allowed tag', () => {
+  // Counter-example: fails if the widening is implemented as a short-circuit that
+  // skips DENY_MARKERS for the new families.
+  const v = opsLog.decide(['[probe-chat] parse failed: raw={"answer":"learner text"}']);
+  assert.equal(v.forward, false);
+  assert.equal(v.reason, 'deny-marker');
+});
+
+test('an error line becomes a Sentry ISSUE, not just a log', () => {
+  // This is the whole point: logger.* lines do not fire issue alert rules.
+  const captured = [];
+  const realError = console.error;
+  console.error = () => {};
+
+  const fakeSentry = {
+    captureMessage: (m, ctx) => captured.push({ m, ctx }),
+    logger: { error() {}, warn() {}, info() {} },
+  };
+  const fresh = requireFresh('../../lib/ops-log.js');
+  fresh.install(fakeSentry);
+
+  console.error('[probe-v2/start] failed: boom');
+  console.error = realError;
+
+  assert.equal(captured.length, 1, 'an allowlisted error must raise an issue');
+  assert.equal(captured[0].ctx.level, 'error');
+  assert.match(captured[0].m, /probe-v2\/start/);
+});
+
+test('issues are fingerprinted by tag + shape, so ids do not shatter grouping', () => {
+  // Counter-example: fails if fingerprint is left to Sentry's default, which groups on
+  // the raw string — one issue per session id, and a thousand issues nobody reads.
+  const captured = [];
+  const realError = console.error;
+  console.error = () => {};
+
+  const fakeSentry = {
+    captureMessage: (m, ctx) => captured.push(ctx.fingerprint.join('|')),
+    logger: { error() {}, warn() {}, info() {} },
+  };
+  const fresh = requireFresh('../../lib/ops-log.js');
+  fresh.install(fakeSentry);
+
+  console.error('[probe-chat] handler failed session=aaaa1111: boom');
+  console.error('[probe-chat] handler failed session=bbbb2222: boom');
+  console.error = realError;
+
+  assert.equal(captured.length, 2);
+  assert.equal(captured[0], captured[1], 'two ids of the same failure must share a fingerprint');
+});
+
+test('a throwing captureMessage cannot break the console line', () => {
+  const printed = [];
+  const realError = console.error;
+  console.error = (...a) => printed.push(a.join(' '));
+
+  const explodingSentry = {
+    captureMessage() { throw new Error('sentry down'); },
+    logger: { error() {}, warn() {}, info() {} },
+  };
+  const fresh = requireFresh('../../lib/ops-log.js');
+  fresh.install(explodingSentry);
+
+  assert.doesNotThrow(() => console.error('[db] write failed session=1: boom'));
+  console.error = realError;
+  assert.equal(printed.length, 1);
+});
