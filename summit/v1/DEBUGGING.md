@@ -1786,3 +1786,8 @@ Resend email.
 - Account deletion DE-IDENTIFIES these rows (nulls `user_id` and `email`) rather than
   deleting them — Taylor's ruling 2026-09-19, rulings row 53. The free-text message
   is NOT scrubbed.
+
+## Sentry vs. the model stream (instrument.js)
+
+- If **every streaming turn fails with `anthropicStream.toReadableStream is not a function`** (probe, chat, fluency drill, curriculum designer all at once): something is wrapping the Anthropic SDK and handing back a different stream object. First suspect is Sentry's `Anthropic_AI` integration, which is added automatically whenever `tracesSampleRate` > 0. `sentryIntegrations()` in `instrument.js` filters it out; check that filter is still there and still named correctly (`require('@sentry/core').ANTHROPIC_AI_INTEGRATION_NAME`). Pinned by `tests/verify/streaming-turn-dies-under-sentry.test.js`.
+- If **you add any new tracing/APM/monitoring integration**: its default list may wrap other libraries the same way. The gate runs with Sentry off and a mock model, so it will NOT see it. Run one real turn with production settings before trusting it.
