@@ -175,3 +175,35 @@ test('the ladder is five tiers, ordered, with stable keys and learner-facing tex
     assert.ok(t.learner.length > 0, `${t.key} needs learner-facing text`);
   }
 });
+
+// ── The bar, pinned to the Scorer prompt ──────────────────────────────────────
+// THIS IS THE CONTRACT TEST for the 2026-09-22 re-anchor. The cutoffs are data and
+// Scott may re-rule them, but the ladder must never again disagree with the
+// instrument that produces the number it reads. If prompts/agent_scorer.md moves
+// its "ready to advance" anchor off 70, this test is the thing that has to be
+// updated deliberately rather than discovered by a learner.
+test('Core starts at exactly 70 — the Scorer prompt\'s "ready to advance" anchor', () => {
+  // CE: restore the old cutoffs (core: 60) and both of the first two go red —
+  // 69 reads as Core, which is the exact bug the re-anchor fixed.
+  assert.equal(L.CUTOFFS.core, 70);
+  assert.equal(L.fromScore(69).key, 'forming');
+  assert.equal(L.fromScore(70).key, 'core');
+  assert.equal(L.meetsBar(L.fromScore(70).key), true);
+  assert.equal(L.meetsBar(L.fromScore(69).key), false);
+});
+
+test('every cutoff sits on a named anchor from the Scorer scale', () => {
+  // The four anchors in agent_scorer.md "The Scale": 60 = correctness threshold,
+  // 70 = ready to advance, 80 = holds-under-pressure floor, 90 = expert.
+  // CE: change any cutoff to a number the prompt does not name and this goes red.
+  assert.deepEqual({ ...L.CUTOFFS }, { forming: 60, core: 70, advanced: 80, mastery: 90 });
+});
+
+test('a score the Scorer calls incorrect can never reach Core', () => {
+  // agent_scorer.md: "an incorrect one, 60 and below." fromDimensions Gate 2 caps a
+  // wrong answer at Forming; the bridge must not contradict it.
+  // CE: set CUTOFFS.core below 61 and 60 starts resolving to Core.
+  for (let s = 0; s <= 60; s += 1) {
+    assert.equal(L.meetsBar(L.fromScore(s).key), false, `score ${s} reached the bar`);
+  }
+});

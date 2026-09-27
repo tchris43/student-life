@@ -125,6 +125,66 @@ test('result: owner, report ready → 200 + studentReport, NO prof field (firewa
   assert.ok(!('profReport' in j) && !('prof' in j), 'FIREWALL: no prof field in the student response');
 });
 
+// ── THE DISPLAY-SCALE CONTRACT (Taylor ruled 2026-09-22) ──────────────────────
+// ONE test on the payload, not one per consumer. Blast-radius found that NOTHING
+// pinned the numbers in this response in either direction, which is exactly how
+// the first cut shipped a shifted `lectureScore` next to raw `cards` scores —
+// the dial read 78 and the rows underneath read 28, on the same screen.
+//
+// THE INVARIANT: given stored RAW scores, every number that crosses to the
+// learner is on the 70-100 display scale, and `scoreStatus` is derived from the
+// RAW value BEFORE the shift (so a bombed principle still colours as a gap).
+//
+// CE: revert any one of `lectureScore`, `principleGaps[].score` or `cards[].score`
+// to the raw value at lib/probe-v2.js and the matching assertion goes red.
+test('result: EVERY learner-facing number is on the 70-100 display scale', async (t) => {
+  t.after(restoreDb);
+  db.getProbeResult = async () => ({
+    userId: 'u1', phase: 'probe_v2_report', completion: 'complete',
+    studentReport: 'report',
+    lectureScore: 0,                      // the worst possible raw score
+    principleGaps: [{ principle_id: 'p1', score: 0 }, { principle_id: 'p2', score: 51 }],
+    cards: [
+      { principle_id: 'p1', kind: 'gap', score: 0 },
+      { principle_id: 'p2', kind: 'held', score: 51 },
+      { principle_id: 'p3', kind: 'unprobed', score: null },
+    ],
+  });
+  const res = await get(`/api/probe/v2/${SID}/result`, { headers: AUTH });
+  const j = await res.json();
+
+  // The floor — the ruling itself. A raw 0 must never reach the learner as 0.
+  assert.equal(j.lectureScore, 70, 'lectureScore was not shifted');
+  assert.equal(j.principleGaps[0].score, 70, 'principleGaps score was not shifted');
+  assert.equal(j.cards[0].score, 70, 'CARDS score was not shifted — this is the field that renders');
+  assert.equal(j.cards[1].score, 77, 'raw 51 should display as 77');
+
+  // Absence is not a low score: an unprobed principle stays a dash, never a 70.
+  assert.equal(j.cards[2].score, null, 'an unprobed card must not become a 70');
+
+  // Colour is decided from RAW, before the shift — otherwise every row goes green.
+  assert.equal(j.cards[0].scoreStatus, 'gap', 'raw 0 must still colour as a gap');
+  assert.equal(j.cards[1].scoreStatus, 'fragile', 'raw 51 must still colour as fragile');
+  assert.equal(j.cards[2].scoreStatus, 'none');
+  assert.equal(j.principleGaps[0].scoreStatus, 'gap');
+});
+
+test('result: the RAW score never leaves the database changed', async (t) => {
+  // The other half of the contract: this is presentation only. The stored row and
+  // every non-learner surface must keep reading raw, so the shift must happen in
+  // the response and nowhere earlier.
+  // CE: move toLearnerScore into db.getProbeResult and the stored value mutates.
+  t.after(restoreDb);
+  const stored = { userId: 'u1', phase: 'probe_v2_report', completion: 'complete',
+    studentReport: 'r', lectureScore: 42, principleGaps: [{ principle_id: 'p1', score: 42 }],
+    cards: [{ principle_id: 'p1', kind: 'gap', score: 42 }] };
+  db.getProbeResult = async () => stored;
+  await get(`/api/probe/v2/${SID}/result`, { headers: AUTH });
+  assert.equal(stored.lectureScore, 42, 'the source object was mutated');
+  assert.equal(stored.principleGaps[0].score, 42, 'principleGaps was mutated in place');
+  assert.equal(stored.cards[0].score, 42, 'cards was mutated in place');
+});
+
 test('result: cross-user → 404 (no leak)', async (t) => {
   t.after(restoreDb);
   db.getProbeResult = async () => ({ userId: 'owner', phase: 'probe_v2_report', studentReport: 'x' });

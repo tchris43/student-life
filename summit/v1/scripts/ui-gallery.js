@@ -130,19 +130,33 @@ const NOTES = Array.from({ length: 6 }, (_, i) => ({
   problem: { id: `LC${100 + i}`, title: `Problem ${i + 1}`, why: 'Because it separates the belief.' },
 }));
 
+// THIS STUB IS THE ENDPOINT'S OUTPUT, SO ITS NUMBERS ARE ON THE LEARNER'S 70-100
+// DISPLAY SCALE, not raw (Taylor 2026-09-22). The route is stubbed, so the real
+// shift in lib/probe-v2.js never runs here — a raw fixture would render a screen
+// the product cannot produce, and these screenshots get shown to people.
+// `scoreStatus` is what the page colours from, and the server stamps it from the
+// RAW value before shifting; the values below are the pairs a raw 0 / 38 / 72
+// would actually produce.
 const RESULT = {
   status: 'ready',
   studentReport: 'A prose fallback that should not be used.',
   cards: [
     ...NOTES,
-    { kind: 'held', label: 'Held idea A', principle_id: 'p7', principle: 'Principle 7' },
-    { kind: 'unprobed', label: 'Never asked about B', principle_id: 'p8', principle: 'Principle 8' },
-    { kind: 'gap', label: 'Nothing produced C', principle_id: 'p9', principle: 'Principle 9' },
+    // Each row is the exact triple the endpoint emits for a given RAW score:
+    // score = shifted, scoreStatus = decided from raw, scoreRank = the raw value
+    // (sort + bar length only, never printed). Omitting scoreRank here is what made
+    // the first screenshot draw a 70%-full bar on a principle scored raw 0.
+    { kind: 'held', label: 'Held idea A', principle_id: 'p7', principle: 'Principle 7',
+      score: 82, scoreStatus: 'holding', scoreRank: 72 },
+    { kind: 'unprobed', label: 'Never asked about B', principle_id: 'p8', principle: 'Principle 8',
+      score: null, scoreStatus: 'none', scoreRank: null },
+    { kind: 'gap', label: 'Nothing produced C', principle_id: 'p9', principle: 'Principle 9',
+      score: 70, scoreStatus: 'gap', scoreRank: 0 },
   ],
   transfer: { title: 'Overlapping subproblems and memoization' },
   principleGaps: [],
   gapClasses: [],
-  lectureScore: 62,
+  lectureScore: 78,   // a raw 58 — Forming, the band most real sessions land in
 };
 
 const TRANSCRIPT = {

@@ -23,6 +23,7 @@ const spine = require('./probe-spine.js');
 const { recordGenerationFailure, PHASE, TURN_FAILED_MARKER } = require('./generation-failures.js');
 // Blocker #2 — fencing code so it survives marked.parse() on the learner's screen.
 const { formatSeedForProber } = require('./seed-code-format.js');
+const { toLearnerScore, rawStatus } = require('./learner-score-display.js');
 
 // Spec: Scorer "retries twice; on final failure → results_delayed" → 3 attempts.
 const SCORER_MAX_ATTEMPTS = 3;
@@ -966,6 +967,75 @@ async function handleProbeV2Result(req, res, deps) {
     disclosureNotice: DISCLOSURE_NOTICES[result.shareMode] || null,
   };
 
+
+// ── THE LEARNER'S DISPLAY SCALE (Taylor 2026-09-22) ──────────────────────────
+// Every number that crosses to the learner's own screen is shifted onto the
+// 70-100 display scale here, at the firewall, so no surface downstream has to
+// remember to do it. The RAW score stays in the database and keeps flowing to
+// the prof, research and ops surfaces untouched — those read the row, not this
+// response.
+//
+// `scoreStatus` IS COMPUTED FROM THE RAW NUMBER, NOT THE DISPLAYED ONE. The
+// client's gap/fragile/holding thresholds (50/65) are raw-scale, and the remap
+// compresses everything below raw 70 into the high 70s — so re-deriving status
+// client-side from the shifted number would collapse three statuses into one and
+// paint a bombed principle green. Deciding it here keeps the colour honest while
+// the number reads kindly.
+//
+// scoreRank IS THE RAW SCORE, AND IT EXISTS ONLY SO THE CLIENT CAN SORT.
+//
+// The map's spine is weakest-first ordering. Below raw 70 the display scale is
+// 7:1, so raw 42 and raw 48 both become 76 — sorting on the displayed number
+// collapses the ordering to arbitrary across most of a real report, because most
+// of a real report is in that range (measured: lecture median 51).
+//
+// AUDIT: this is a RAW number on a learner payload, which every other field here
+// exists to avoid. It is named for its only legitimate use and it must never be
+// RENDERED. A unit test asserts no page prints it; if you need a number on screen,
+// `score` is the one that is safe to show.
+function numOrNull(v) {
+  return (typeof v === 'number' && Number.isFinite(v)) ? v : null;
+}
+
+// THE THRESHOLDS ARE NOT DEFINED HERE ANY MORE. rawStatus comes from
+// public/learner-scale.js, the one file the server and all three browser pages
+// share, so the colour cannot disagree across surfaces. It was a local copy in
+// the first cut of this change; the copy is exactly what the shared file exists
+// to remove.
+
+// Shift the per-principle rows. Shape is preserved exactly — the client already
+// reads `score`, so it keeps reading `score` and simply gets the display value.
+//
+// NOTE ON WHAT THIS ACTUALLY FEEDS. principleGaps fed renderGapView, which
+// probe.html:2877 marks "NO LONGER RENDERED (2026-08-19)". It is shifted anyway
+// because the field is still in the payload and a future surface that picks it
+// up must not get raw numbers by default. THE LIVE ARRIVAL SCREEN READS `cards`
+// — see toLearnerCards below, which is the one that reaches pixels.
+function toLearnerGaps(gaps) {
+  if (!Array.isArray(gaps)) return gaps;
+  return gaps.map((g) => {
+    if (!g || typeof g !== 'object') return g;
+    return { ...g, score: toLearnerScore(g.score), scoreStatus: rawStatus(g.score), scoreRank: numOrNull(g.score) };
+  });
+}
+
+// THE ONE THAT RENDERS. arrRows (probe.html:3385) builds every per-principle row
+// on the arrival screen from `cards`, not from principleGaps — principle_gaps
+// omits unprobed principles by schema, so cards is the only complete source.
+// Missing this is how the first cut of the remap shipped a shifted dial sitting
+// directly above a column of raw numbers (intent-check, 2026-09-22).
+//
+// AUDIT: an 'unprobed' card has score null and MUST stay null — toLearnerScore
+// returns null for null, and arrRows keys "not probed" off status, not score. A
+// card that turned into a 70 here would claim a measurement nobody took.
+function toLearnerCards(cards) {
+  if (!Array.isArray(cards)) return cards;
+  return cards.map((c) => {
+    if (!c || typeof c !== 'object') return c;
+    return { ...c, score: toLearnerScore(c.score), scoreStatus: rawStatus(c.score), scoreRank: numOrNull(c.score) };
+  });
+}
+
   switch (result.phase) {
     case PHASES.REPORT:
       // FIREWALL: only the student report + per-principle SCORES are in this
@@ -980,7 +1050,7 @@ async function handleProbeV2Result(req, res, deps) {
       // firewall posture as gapClasses — no answer, no mechanism, no gap-fill.
       // Absent/NULL for every probe scored before cards shipped, which the client
       // renders as "no cards" rather than as an error.
-      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: result.principleGaps, gapClasses: result.gapClasses, cards: result.cards ?? null, transfer: result.transfer ?? null, lectureScore: result.lectureScore ?? null, headline: result.headline ?? null, projectId: result.projectId, ...share });
+      return res.status(200).json({ status: 'ready', studentReport: result.studentReport, principleGaps: toLearnerGaps(result.principleGaps), gapClasses: result.gapClasses, cards: result.cards ? toLearnerCards(result.cards) : null, transfer: result.transfer ?? null, lectureScore: toLearnerScore(result.lectureScore), headline: result.headline ?? null, projectId: result.projectId, ...share });
     case PHASES.INCOMPLETE:
       return res.status(200).json({ status: 'incomplete', ...share });
     case PHASES.SCORING: {

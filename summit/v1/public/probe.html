@@ -22,6 +22,10 @@
        decide whether the structured card rendered at all. -->
   <link rel="stylesheet" href="/summit-ui.css">
   <script src="/probe-report-rows.js"></script>
+  <!-- THE learner score scale (bands + the 70-100 shift). Shared verbatim with
+       index.html, demo/session.html and the server via lib/learner-score-display.js,
+       so a band cut cannot drift between surfaces. See public/learner-scale.js. -->
+  <script src="/learner-scale.js"></script>
   <!-- buildResumeMessages: rebuilds the model-facing history when a learner refreshes
        mid-scan. Pure + unit-tested (tests/unit/probe-resume-messages.test.js). It is
        what stops a resumed transcript that opens with the Prober from 400ing every
@@ -1463,6 +1467,11 @@
     .gv-anchor-band.forming { --bc:var(--gv-warn); --bb:var(--gv-warn-bg); --bl:var(--gv-warn-line); }
     .gv-anchor-band.holding { --bc:var(--gv-good); --bb:var(--gv-good-bg); --bl:var(--gv-good-line); }
     .gv-anchor-band.expert  { --bc:var(--gv-accent); --bb:#ecebf6; --bl:#d8d6ee; }
+    /* The 2026-09-22 four-band display scale. .holding/.expert above are kept so a
+       cached page mid-deploy still renders a styled chip rather than a naked one. */
+    .gv-anchor-band.core      { --bc:var(--gv-good); --bb:var(--gv-good-bg); --bl:var(--gv-good-line); }
+    .gv-anchor-band.advanced  { --bc:var(--gv-good); --bb:var(--gv-good-bg); --bl:var(--gv-good-line); }
+    .gv-anchor-band.excellent { --bc:var(--gv-accent); --bb:#ecebf6; --bl:#d8d6ee; }
     .gv-anchor-desc { margin:9px 0 0; color:var(--gv-soft); font-size:14.5px; }
     .gv-scale { margin:18px 0 0; }
     .gv-scale-track { position:relative; height:8px; border-radius:999px;
@@ -2807,11 +2816,33 @@
     // markdown render, so nothing regresses.
     function gvEsc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
     function gvMd(s) { return (window.marked && typeof marked.parse === 'function') ? marked.parse(String(s)) : '<p>' + gvEsc(s) + '</p>'; }
+    // STATUS COMES FROM THE SERVER NOW (Taylor 2026-09-22). The scores in this
+    // payload are on the learner's 70-100 DISPLAY scale, so these raw-scale
+    // thresholds would read every principle as 'holding'. The server sends
+    // `scoreStatus`, decided from the raw number before the shift.
+    //
+    // THE RAW FALLBACK IS NOT FOR OLD REPORTS. The remap runs at READ time in the
+    // result endpoint, so a report scored last month still comes back shifted and
+    // carrying scoreStatus — there is no "old payload" path. (An earlier version of
+    // this comment claimed there was; it was wrong. Intent-check, 2026-09-22.)
+    //
+    // What the fallback IS for: any row that reaches here without scoreStatus —
+    // a demo fixture, a future caller, a payload field nobody has shifted yet.
+    // Those still carry raw numbers, so raw thresholds are the right read for them.
+    // AUDIT: a row with a DISPLAY score and no scoreStatus would be misread as
+    // 'holding' whatever it is. Every server surface that shifts a score must stamp
+    // scoreStatus in the same breath — see toLearnerCards/toLearnerGaps.
+    // AUDIT: mirrors rawStatus() in lib/probe-v2.js. The two must move together.
     function gvStatus(score) {
+      if (typeof LearnerScale !== 'undefined') return LearnerScale.rawStatus(score);
       if (score == null) return 'none';
       if (score >= 65) return 'holding';
       if (score >= 50) return 'fragile';
       return 'gap';
+    }
+    function gvStatusOf(row) {
+      if (row && typeof row.scoreStatus === 'string') return row.scoreStatus;
+      return gvStatus(row == null ? null : row.score);
     }
     // The overall score placed on Scott's scale. Band cuts mirror the scale's
     // fixed anchors (agent_scorer.md:87-93): 70 = ready to advance, 85+ = expert
@@ -2819,10 +2850,21 @@
     // SCORE HIDDEN FROM THE LEARNER (Taylor 2026-07-29): the band NAME is now all the
     // learner sees of the overall number. The number still arrives and still picks the
     // band — nothing upstream changed, and the prof/research surfaces are untouched.
+    // THE BANDS LIVE IN ONE FILE: public/learner-scale.js, loaded above and shared
+    // with index.html, demo/session.html and the server. This is a lookup, not a
+    // second copy of the cuts — the previous version hardcoded them here and the
+    // demo's copy had already drifted (Expert at 85 after the product moved to 90).
+    //
+    // The number reaching this function has ALREADY been shifted to the 70-100
+    // display scale at the firewall, so bandForDisplay is the right lookup. Raw 70 —
+    // the Scorer's "ready to advance" — arrives here as 80, which is why Core starts
+    // at 80 and not at 70.
+    // AUDIT: if LearnerScale fails to load, every band would read undefined and the
+    // banner would render blank. Fall back to Forming, the honest floor, rather than
+    // to the top band.
     function gvBand(score) {
-      if (score >= 85) return { tag: 'expert',  name: 'Expert',  desc: 'Expert territory — multiple perspectives and topic-wide depth.' };
-      if (score >= 70) return { tag: 'holding', name: 'Holding', desc: 'This holds under pressure and transfers. Solid understanding.' };
-      return { tag: 'forming', name: 'Forming', desc: 'The understanding is forming — real in places, with holes still to close.' };
+      var b = (typeof LearnerScale !== 'undefined') ? LearnerScale.bandForDisplay(score) : null;
+      return b || { tag: 'forming', name: 'Forming', desc: 'The understanding is forming — real in places, with holes still to close.' };
     }
     // The band banner. WAS the anchored-SCORE banner (a 40px number, a 0–100 track
     // with the marker's position, and copy naming 70 / 85 / "high-80s to low-90s").
@@ -2888,8 +2930,10 @@
       // read as "you don't understand this" when the Scorer said the opposite.
       const gvClassById = Object.fromEntries((gapClasses || []).map(c => [String(c.principle_id).toLowerCase(), c.class]));
       const rows = buildConceptRows(parsed, principleGaps)
-        .map(r => Object.assign({}, r, { status: gvStatus(r.score), gapClass: gvClassById[String(r.id).toLowerCase()] || null }));
-      const gaps = rows.filter(r => r.status === 'gap' || r.status === 'fragile').sort((a, b) => a.score - b.score);
+        .map(r => Object.assign({}, r, { status: gvStatusOf(r), gapClass: gvClassById[String(r.id).toLowerCase()] || null }));
+      // Sorts on raw for the same reason as arrRows — see the comment there.
+      const gvRank = (r) => (typeof r.scoreRank === 'number' ? r.scoreRank : r.score);
+      const gaps = rows.filter(r => r.status === 'gap' || r.status === 'fragile').sort((a, b) => gvRank(a) - gvRank(b));
       const holding = rows.filter(r => r.status === 'holding');
       const notProbed = rows.filter(r => r.status === 'none');
 
@@ -3393,10 +3437,19 @@
           name: c.principle || byId[String(c.principle_id).toUpperCase()] || c.label
                 || humanizePrincipleId(c.principle_id),
           score: (typeof c.score === 'number') ? c.score : null,
-          status: (c.kind === 'unprobed') ? 'none' : gvStatus(c.score),
+          scoreStatus: (typeof c.scoreStatus === 'string') ? c.scoreStatus : undefined,
+          // RAW, for ordering only — never rendered. See lib/probe-v2.js numOrNull.
+          scoreRank: (typeof c.scoreRank === 'number') ? c.scoreRank : null,
+          status: (c.kind === 'unprobed') ? 'none' : gvStatusOf(c),
           hasNote: c.kind === 'misconception',
         }));
-      const scored = rows.filter((r) => r.status !== 'none').sort((a, b) => a.score - b.score);
+      // WEAKEST-FIRST SORTS ON THE RAW SCORE, not the displayed one. Below raw 70
+      // the display scale is 7:1, so raw 42 and 48 both read 76 and sorting on the
+      // shown number would make the order arbitrary across most of a real report.
+      // Falls back to `score` for a payload with no scoreRank (the demo, an older
+      // stub), which is the pre-remap behaviour.
+      const rank = (r) => (typeof r.scoreRank === 'number' ? r.scoreRank : r.score);
+      const scored = rows.filter((r) => r.status !== 'none').sort((a, b) => rank(a) - rank(b));
       const unprobed = rows.filter((r) => r.status === 'none');
       return scored.concat(unprobed);
     }
@@ -3443,8 +3496,18 @@
       // the counts instead. Never render a 0 for a missing number.
       const hasScore = typeof lectureScore === 'number';
       const band = hasScore ? gvBand(lectureScore) : null;
-      const dialStatus = hasScore ? gvStatus(lectureScore) : null;
-      const DIAL_C = { gap: 'var(--clay)', fragile: 'var(--amber)', holding: 'var(--a-green)' };
+      // THE DIAL COLOUR IS KEYED OFF THE BAND, not off gvStatus. lectureScore is a
+      // DISPLAY value now (70-100), and gvStatus's raw 50/65 cuts would paint every
+      // dial green — including a learner who scored 0 raw. Band and colour cannot
+      // disagree if the band is what picks the colour.
+      const dialStatus = band ? band.tag : null;
+      // AUDIT: these must be vars defined ON .arr (see the .arr block above), not
+      // the .gv palette — the dial's --bandc is set inline on .arr itself, and a
+      // var(--gv-*) reference would not resolve there and would fall back to amber.
+      // Excellent shares Advanced's green deliberately: the brand accent is reserved
+      // for actions, never for a state, and --clay means "a gap" — using it here
+      // would paint the best possible result in the failure colour.
+      const DIAL_C = { forming: 'var(--amber)', core: 'var(--a-green)', advanced: 'var(--a-green)', excellent: 'var(--a-green)' };
       // 358 ≈ the circumference of the r=57 track. Offset 0 would be a full ring.
       const dashoff = hasScore ? Math.round(358 - (358 * Math.max(0, Math.min(100, lectureScore)) / 100)) : 358;
 
@@ -3491,13 +3554,29 @@
         .concat(counts.none ? ['<li><b>' + counts.none + '</b> not probed</li>'] : [])
         .join('');
 
+      // 2% floor so a zero still draws a visible sliver rather than nothing —
+      // an empty track and a missing row look the same at a glance.
+      const barPct = (r) => {
+        const v = (typeof r.scoreRank === 'number') ? r.scoreRank
+                : (typeof r.score === 'number') ? r.score : null;
+        return v == null ? 0 : Math.max(2, v);
+      };
+
       const rowHtml = rows.map((r) => {
         const jump = r.hasNote && noteIndex[r.id] != null;
         const tag = jump ? 'button' : 'div';
         const pid = /^p\d+$/i.test(r.id) ? '<span class="pid">' + gvEsc(r.id.toUpperCase()) + '</span>' : '';
         return '<' + tag + ' class="a-row ' + r.status + (jump ? ' jump' : '') + '"'
           + (jump ? ' type="button" data-note="' + noteIndex[r.id] + '"' : '')
-          + ' style="--w:' + (r.score == null ? 0 : Math.max(2, r.score)) + '%">'
+          // BAR LENGTH TRACKS THE RAW SCORE, THE PRINTED NUMBER TRACKS THE DISPLAY
+          // SCALE. Taylor 2026-09-22, extending his own ruling on the session
+          // card's delta: where the 7:1 compression would make a graphic lie,
+          // keep the graphic honest and let the number read kindly. Seen on a
+          // real render — a principle the learner scored RAW 0 on drew a bar
+          // 70% full, which reads as "you nearly had this" on a total gap.
+          // The colour already came from the raw value; the length now matches it.
+          // Falls back to `score` when there is no scoreRank (demo, older stub).
+          + ' style="--w:' + (barPct(r)) + '%">'
           + '<span class="lb">' + pid + '<span class="nm">' + gvEsc(r.name) + '</span></span>'
           + '<span class="bar"><i></i></span>'
           + '<span class="sc">' + (r.score == null ? '&mdash;' : r.score) + '</span>'

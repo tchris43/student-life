@@ -46,7 +46,7 @@ const path = require('node:path');
 
 const { humanizePrincipleId } = require('../../public/probe-report-rows.js');
 
-// ── Lift arrRows + gvStatus out of the shipped page ──────────────────────────
+// ── Lift arrRows + gvStatus(+Of) out of the shipped page ──────────────────────────
 // Both are top-level functions in probe.html's inline <script>, indented four
 // spaces, so each ends at the first line that is exactly four spaces and a brace.
 function lift(source, signature) {
@@ -64,7 +64,7 @@ const PROBE_HTML = fs.readFileSync(
 
 const arrRows = new Function(
   'humanizePrincipleId',
-  `${lift(PROBE_HTML, 'gvStatus(score)')}\n${lift(PROBE_HTML, 'arrRows(cards, names)')}\nreturn arrRows;`,
+  `${lift(PROBE_HTML, 'gvStatus(score)')}\n${lift(PROBE_HTML, 'gvStatusOf(row)')}\n${lift(PROBE_HTML, 'arrRows(cards, names)')}\nreturn arrRows;`,
 )(humanizePrincipleId);
 
 // ── Fixtures ─────────────────────────────────────────────────────────────────

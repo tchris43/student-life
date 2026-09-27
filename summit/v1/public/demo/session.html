@@ -208,6 +208,11 @@
   </p>
 </div>
 
+<!-- THE learner score scale, shared verbatim with probe.html, index.html and the
+     server. The demo used to hand-mirror these cuts and had already drifted — it
+     still banded Expert at 85 after the product moved to 90. Loading the real file
+     is what makes "the demo shows what the product shows" true rather than hoped. -->
+<script src="/learner-scale.js"></script>
 <script>
 // Snapshots that exist in this folder. Add a row when you add a .json.
 var SESSIONS = [
@@ -262,18 +267,40 @@ function maprow(c) {
   return h + '</div></div>';
 }
 
-// Status + band, hand-mirrored from probe.html gvStatus/gvBand so the demo
-// bands a score the same way the live report does.
-function vStatus(score) {
-  if (typeof score !== 'number') return 'none';
-  if (score >= 65) return 'holding';
-  if (score >= 50) return 'fragile';
-  return 'gap';
-}
+// Status + band now come from the shared scale, not a hand-mirrored copy.
+// vStatus takes a RAW score (colour must stay honest); vBand takes a DISPLAY
+// score (the number already on screen).
+function vStatus(score) { return LearnerScale.rawStatus(score); }
 function vBand(score) {
-  if (score >= 85) return 'Expert territory — multiple perspectives and topic-wide depth.';
-  if (score >= 70) return 'This holds under pressure and transfers. Solid understanding.';
-  return 'The understanding is forming — real in places, with holes still to close.';
+  var b = LearnerScale.bandForDisplay(score);
+  return b ? b.desc : 'The understanding is forming — real in places, with holes still to close.';
+}
+
+// THE DEMO'S FIXTURES ARE RAW. session.json / dfs.json are built straight off
+// sessions.probe_lecture_score by scripts/build-demo-session.js, so they carry
+// the honest 0-100 numbers. The live product shifts those at the API firewall;
+// this does the same shift here, at the one point the data enters the page, so
+// the demo cannot show a 49 for a session the product would show as a 77.
+//
+// AUDIT: scoreStatus is stamped from the RAW value BEFORE the shift, exactly as
+// lib/probe-v2.js toLearnerCards does. Deriving it after would collapse every
+// status into 'holding' and paint a bombed principle green.
+function toLearnerView(d) {
+  if (!d || typeof d !== 'object') return d;
+  var out = {};
+  for (var k in d) if (Object.prototype.hasOwnProperty.call(d, k)) out[k] = d[k];
+  out.lectureScore = LearnerScale.toLearnerScore(d.lectureScore);
+  if (Array.isArray(d.cards)) {
+    out.cards = d.cards.map(function (c) {
+      if (!c || typeof c !== 'object') return c;
+      var n = {};
+      for (var j in c) if (Object.prototype.hasOwnProperty.call(c, j)) n[j] = c[j];
+      n.scoreStatus = LearnerScale.rawStatus(c.score);
+      n.score = LearnerScale.toLearnerScore(c.score);
+      return n;
+    });
+  }
+  return out;
 }
 
 // The verdict block + the weakest-first standing map. `lectureScore` is
@@ -288,7 +315,9 @@ function verdict(d) {
     return {
       name: c.principle || c.label,
       score: (typeof c.score === 'number') ? c.score : null,
-      status: c.kind === 'unprobed' ? 'none' : vStatus(c.score)
+      // scoreStatus was decided from the raw value in toLearnerView; c.score is
+      // the shifted one, so never re-derive status from it here.
+      status: c.kind === 'unprobed' ? 'none' : (c.scoreStatus || vStatus(c.score))
     };
   });
   var scored = rows.filter(function (r) { return r.status !== 'none'; })
@@ -406,7 +435,8 @@ document.getElementById('switcher').innerHTML = SESSIONS.map(function (x) {
 
 fetch(current.slug + '.json')
   .then(function (r) { if (!r.ok) throw new Error(current.slug + '.json ' + r.status); return r.json(); })
-  .then(function (d) {
+  .then(function (raw) {
+    var d = toLearnerView(raw);
     document.title = 'Summit — ' + (d.material || 'a real session');
     var started = new Date(d.startedAt);
     var mins = Math.round((new Date(d.endedAt) - started) / 60000);

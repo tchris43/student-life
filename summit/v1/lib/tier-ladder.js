@@ -102,20 +102,41 @@ function fromDimensions(d) {
   return d.transfer === true ? BY_KEY.mastery : BY_KEY.advanced;
 }
 
-// ── The bridge ─────────────────────────────────────────────────────────────────
-// PLACEHOLDER CUTOFFS. These are NOT Taylor's and NOT Scott's -- nobody has ruled
-// them. They are spaced against the observed distribution only so the UI has
-// something to render: lecture median 51, p90 72; per-principle median 60, p90 75
-// (measured 2026-09-01, n=285 principle scores, 34 lecture scores).
+// ── The bridge ───────────────────────────────────────────────────────────────
+// RE-ANCHORED TO THE SCORER PROMPT (Taylor ruled 2026-09-22: "Core at 70").
 //
-// THEY ARE ALMOST CERTAINLY WRONG. The real cutoffs depend on the unanswered
-// calibration question on #348: is the Scorer drifting harsh, or is "derives the
-// chain" genuinely this rare? Do not present a fromScore() tier to Reynolds or to a
-// student as if it were the ladder.
+// The previous cutoffs (40/60/75/90) were spaced against the observed score
+// distribution and nothing else. They put Core at 60, while the Scorer prompt puts
+// "ready to advance" at 70 — a full band apart, so a learner at 64 read as Core to
+// this ladder and as "still has holes" to the instrument that produced the number.
+// Every cutoff below is now DERIVED from a named anchor in prompts/agent_scorer.md
+// ("The Scale — What Each Number Means"), so the ladder and the Scorer cannot drift
+// against each other without someone editing the prompt.
+//
+// THE DERIVATION, anchor by anchor — change the prompt, change these:
+//   mastery  90  prompt: "90–92 — expert-of-the-field ... Expert-only-gets-90."
+//   advanced 80  prompt: "between 80 and 90, understanding holds under pressure and
+//                transfers" — which is Advanced's "derives it cold, no nudge".
+//   core     70  prompt: "70 — ready to advance". Taylor's ruling. CORE IS THE BAR
+//                (see BAR above), so this is the one cutoff a UI actually gates on.
+//   forming  60  prompt's correctness threshold: "a correct answer puts the principle
+//                in the 60s and above; an incorrect one, 60 and below." Gate 2 of
+//                fromDimensions caps a wrong answer at Forming, so ≤60 must land
+//                Forming-or-Practicing and can never reach Core. Consistent by
+//                construction rather than by coincidence.
+//
+// STILL LOSSY, and the honest floor has NOT moved: a single 0-100 number cannot say
+// whether a failure was mechanism or independence, so fromScore still cannot tell
+// Forming from Practicing honestly. The forming cutoff is the weakest of the four —
+// it is the only one whose anchor is about CORRECTNESS rather than about a tier, and
+// nobody has ruled where "cannot derive the chain at all" actually starts.
+// [ASSUMED] — flagged for Scott on #348 alongside the label question.
+//
+// Prefer fromDimensions the moment the Scorer emits the four dimensions.
 const CUTOFFS = Object.freeze({
-  forming: 40,    // below this -> practicing
-  core: 60,       // below this -> forming
-  advanced: 75,   // below this -> core
+  forming: 60,    // below this -> practicing   [ASSUMED — correctness threshold, not a tier anchor]
+  core: 70,       // below this -> forming      RULED (Taylor 2026-09-22)
+  advanced: 80,   // below this -> core
   mastery: 90,    // at or above -> mastery
 });
 
