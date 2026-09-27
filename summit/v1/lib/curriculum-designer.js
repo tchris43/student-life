@@ -444,307 +444,134 @@ function persistDesignExchange(deps, { sessionId, messages, fullResponse, system
 }
 
 // -----------------------------------------------------------------------------
-// StreamIdleTimeoutError — the design turn's stream went quiet and we gave up.
+// StreamIdleTimeoutError — the design turn's stream went quiet and was given up on.
 // -----------------------------------------------------------------------------
-// A named class, not a bare Error, for one reason: an aborted stream on this path is
-// indistinguishable from a clean end-of-stream (see the AUDIT in
-// streamWithToolDetection), so the only thing that can tell a caller "this was a
-// stall, not a short answer" is the throw itself. Carries the runner's abort
-// diagnostics — streamedMs and event count — so a stall here is as readable in the
-// logs as one on the headless path.
-class StreamIdleTimeoutError extends Error {
-  constructor({ idleMs, streamedMs, events, maxGapMs }) {
-    super(`stream idle >${idleMs}ms after ${streamedMs}ms / ${events} events`);
-    this.name = 'StreamIdleTimeoutError';
-    this.idleMs = idleMs;
-    this.streamedMs = streamedMs;
-    this.events = events;
-    this.maxGapMs = maxGapMs;
-  }
-}
+// Since 2026-09-26 the idle watchdog lives INSIDE the model-stream border (ruling
+// #58), so the error class does too. Re-exported here because the handler's catch
+// names it and existing tests import it from this module.
+const { StreamIdleTimeoutError } = require('./model-stream.js');
 
 // -----------------------------------------------------------------------------
-// streamWithToolDetection — consume the Anthropic SDK stream, forward text as
-// 'token' SSE, accumulate the named tool_use input. Copied from probe-chat.js's
-// proven version (SDK Stream → toReadableStream()/getReader(); each reader chunk
-// is one complete re-framed JSON event).
+// streamWithToolDetection — drain one model TURN (lib/model-stream.js), forward text
+// as 'token' SSE, and collect the named tool call.
 // -----------------------------------------------------------------------------
-// usageMeta (migration 066, optional): { endpoint, sessionId, startedAt }. When
-// supplied, this helper writes the token_usage row itself at stream end. Before
+// usageMeta (migration 066, optional): { endpoint, sessionId, startedAt, idleBudgetMs }.
+// When supplied, this helper writes the token_usage row itself at stream end. Before
 // this the Architect made real, billed calls that recorded NOTHING — it was
 // entirely absent from the cost table, so the most expensive design turns read
 // as free. Omitting usageMeta preserves the old (silent) behavior for callers
 // that haven't been wired, so this is additive.
 //
-// options.idleTimeoutMs (2026-09-15, shared-todo #361 residue): OPT-IN idle watchdog.
-// See StreamIdleTimeoutError below for why this path needs its own timer and why the
-// abort alone is not enough.
-async function streamWithToolDetection(anthropicStream, res, expectedToolName, usageMeta = null, options = {}) {
-  const readable = anthropicStream.toReadableStream();
-  const reader = readable.getReader();
-  const decoder = new TextDecoder();
-
-  // ── THE IDLE WATCHDOG ──────────────────────────────────────────────────────
-  // Same job, same configured value, DIFFERENT mechanism from the headless carve.
-  // decompose-runner.js gets its watchdog for free from callModelWithTool, which
-  // consumes an SDK MessageStream and hangs the timer on its `streamEvent` emitter
-  // (server.js ~L1761). This path does not have that emitter: callModel returns the
-  // `Stream` from messages.create({stream:true}), which is drained through
-  // toReadableStream()/getReader(). So the timer has to sit on reader.read().
-  //
-  // AUDIT: DIFFERENT MECHANISM, IDENTICAL FRAME SET — which is what makes reusing the
-  // runner's number correct rather than merely convenient. Verified against the SDK
-  // 2026-09-15: `messages.create({stream:true})` returns `Stream.fromSSEResponse`
-  // (internal/parse.js:18), whose iterator DROPS `ping` events
-  // (`if (sse.event === 'ping') continue`, core/streaming.js) and yields only
-  // message_*/content_block_* frames. MessageStream — the runner's path — iterates that
-  // SAME iterator and emits `streamEvent` per yielded frame (lib/MessageStream.js:153,
-  // :367), so `streamEvent` never fires for a ping either. Neither watchdog is re-armed
-  // by pings; both are re-armed by exactly the frames this reader loop sees.
-  //
-  // The consequence to hold onto: the measured 117,496ms silence on the successful
-  // Isaiah 53 carve (2026-09-11) was a gap in CONTENT frames, so it transfers to this
-  // path one-for-one and the 180s window means the same thing here as there. If this
-  // path ever aborts a carve the runner would have survived, pings are NOT the
-  // explanation — look instead at where each timer starts (the runner arms before the
-  // request is sent; this one arms only after `callModel` has resolved its headers).
-  //
-  // AUDIT: THE ABORT DOES NOT THROW BY ITSELF — this is the trap, and it is why the
-  // timer rejects explicitly. On abort, fromSSEResponse's iterator catches the abort
-  // error and `return`s WITHOUT throwing (core/streaming.js: "If the user calls
-  // stream.controller.abort(), we should exit without throwing"), so toReadableStream's
-  // pull() sees {done:true} and closes cleanly. A watchdog that only aborted would hand
-  // the caller a normal-looking end-of-stream carrying a half-accumulated tool input —
-  // classified downstream as an empty/elicit turn, blaming the model for a stall the
-  // watchdog caused. Naming the failure is the load-bearing half.
-  const idleMs = Number.isFinite(options.idleTimeoutMs) && options.idleTimeoutMs > 0
-    ? options.idleTimeoutMs
-    : null;
-  const streamStartedMs = Date.now();
-  let lastChunkMs = streamStartedMs;
-  let chunkCount = 0;
-  // The longest silence this call survived. Tracked on every armed call, not only on an
-  // abort, for the same reason the runner tracks it: a green run is otherwise silent
-  // about how close it came to the limit, so the window stays guesswork forever.
-  let maxGapMs = 0;
-  // Set by the watchdog before it rejects. Read only by the margin report below, which
-  // is otherwise WRONG on exactly the run that matters — see the AUDIT there.
-  let idleFired = false;
-
-  // Wraps ONE reader.read() in the timer. Re-armed per read rather than once per
-  // stream on purpose — an overall deadline would kill a healthy long generation,
-  // which is the bug this whole line of work exists to undo.
-  const readNextChunk = () => {
-    if (!idleMs) return reader.read();
-    return new Promise((resolve, reject) => {
-      const watchdog = setTimeout(() => {
-        idleFired = true;
-        const streamedMs = lastChunkMs - streamStartedMs;
-        console.error(
-          `[curriculum-designer] stream idle >${idleMs}ms endpoint=${(usageMeta && usageMeta.endpoint) || expectedToolName}`
-          + ` after ${streamedMs}ms / ${chunkCount} events (max_gap=${maxGapMs}ms) — aborting`,
-        );
-        // Cancel the underlying request so an abandoned Opus turn is not left
-        // generating (and billing) behind a caller that has already given up.
-        // Both are attempted: controller.abort() is the SDK's own handle, and
-        // reader.cancel() drives iter.return(), whose finally aborts as well.
-        try { if (anthropicStream.controller) anthropicStream.controller.abort(); } catch (_) { /* already settled */ }
-        try {
-          const cancelled = reader.cancel();
-          if (cancelled && typeof cancelled.catch === 'function') cancelled.catch(() => {});
-        } catch (_) { /* already released */ }
-        reject(new StreamIdleTimeoutError({ idleMs, streamedMs, events: chunkCount, maxGapMs }));
-      }, idleMs);
-      // Never hold the process open on a watchdog — same posture as every other
-      // timer in this codebase.
-      if (typeof watchdog.unref === 'function') watchdog.unref();
-      reader.read().then(
-        (r) => { clearTimeout(watchdog); resolve(r); },
-        (e) => { clearTimeout(watchdog); reject(e); },
-      );
-    });
-  };
-
+// THE IDLE WATCHDOG is armed where the turn is OPENED — deps.streamModel(..., {
+// idleTimeoutMs }) — and runs inside the border, re-armed on every raw frame. A stall
+// reaches this function as a StreamIdleTimeoutError thrown by turn.read(); the border
+// has already aborted the request and logged the stall. usageMeta.idleBudgetMs only
+// labels the margin report below.
+async function streamWithToolDetection(turn, res, expectedToolName, usageMeta = null) {
   let fullResponse = '';
   let toolDetected = false;
-  let toolInputRaw = '';
   let toolInputParsed = null;
   let stopReason = null;
-  // Cost capture (migration 066). Separate from the diagnostic input/output
-  // counters below: those are nullable "did anything come back?" signals, these
-  // are the billing buckets and must default to 0 so a missing cache field
-  // doesn't produce a null in the cost row.
-  let cacheCreateTokens = 0;
-  let cacheReadTokens = 0;
-  let usageModel = null;
-  // Usage capture (2026-08-03) — feeds the empty_turn_diagnostics row on an
-  // 'empty_turn'. For an empty turn the load-bearing question is "did the model
-  // emit ANY output tokens?": ~0 means it genuinely returned nothing, a healthy
-  // count means text was produced and lost between the stream and the transcript.
-  // Nothing else reads these; they stay null if the SDK omits usage.
-  let inputTokens = null;
-  let outputTokens = null;
+  // Feeds the empty_turn_diagnostics row on an 'empty_turn' (2026-08-03). For an
+  // empty turn the load-bearing question is "did the model emit ANY output tokens?":
+  // ~0 means it genuinely returned nothing, a healthy count means text was produced
+  // and lost between the stream and the transcript. One per text delta.
   let textDeltaCount = 0;
 
-  // Migration 067: time-to-first-token. This helper drains BOTH shapes of design
-  // turn, so "first token" has to mean the first CONTENT-BEARING delta of either
-  // kind — a text_delta on a prose turn, or an input_json_delta on the forced-tool
-  // decompose turn, which emits no prose at all and would otherwise report null
-  // forever. Deliberately NOT stamped on a thinking_delta: native thinking is
-  // never forwarded to the professor, so counting it would report progress that
-  // nothing on screen reflects — the exact illusion this column exists to break.
-  let ttftMs = null;
-  const stampTtft = () => {
-    // `=== null`, not falsy — a 0ms stamp is real and must not be overwritten.
-    if (ttftMs === null && typeof usageMeta?.startedAt === 'number') {
-      ttftMs = Date.now() - usageMeta.startedAt;
-    }
-  };
-
   try {
-    while (true) {
-    const { done, value } = await readNextChunk();
-    if (done) break;
-    // Liveness is stamped on EVERY chunk, before any parsing — a frame we cannot
-    // parse still proves the stream is alive, and treating it as silence would abort
-    // a working call over a decoding problem.
-    if (idleMs) {
-      const nowMs = Date.now();
-      const gap = nowMs - lastChunkMs;
-      if (gap > maxGapMs) maxGapMs = gap;
-      lastChunkMs = nowMs;
-      chunkCount += 1;
-    }
-    const chunk = decoder.decode(value, { stream: true });
-
-    let evt;
-    try { evt = JSON.parse(chunk); } catch (e) { continue; }
-
-    if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
-      stampTtft();
-      fullResponse += evt.delta.text;
-      textDeltaCount += 1;
-      writeSse(res, { type: 'token', content: evt.delta.text });
-    } else if (evt.type === 'content_block_start'
-               && evt.content_block?.type === 'tool_use'
-               && evt.content_block?.name === expectedToolName) {
-      toolDetected = true;
-      toolInputRaw = '';
-    } else if (evt.type === 'content_block_delta'
-               && evt.delta?.type === 'input_json_delta'
-               && toolDetected && toolInputParsed === null) {
-      // The decompose turn's ONLY content-bearing delta type — without this
-      // stamp the single most expensive call in the system (32k-cap forced tool,
-      // ~5 min) would report ttft null forever.
-      stampTtft();
-      toolInputRaw += evt.delta.partial_json || '';
-    } else if (evt.type === 'content_block_stop' && toolDetected && toolInputParsed === null) {
-      try {
-        toolInputParsed = JSON.parse(toolInputRaw || '{}');
-      } catch (e) {
-        console.error(`[curriculum-designer] tool input parse failed: ${e.message} raw=${toolInputRaw}`);
+    for (let ev = await turn.read(); ev !== null; ev = await turn.read()) {
+      if (ev.type === 'text') {
+        fullResponse += ev.text;
+        textDeltaCount += 1;
+        writeSse(res, { type: 'token', content: ev.text });
+      } else if (ev.type === 'tool' && ev.name === expectedToolName) {
+        // AUDIT (ruling #57 + the session-state pin): the tool counts as DETECTED even
+        // when its JSON did not parse ('unparseable') or the stream ended inside it
+        // ('incomplete'), exactly as before the border, when detection fired at the
+        // block's start. That keeps two behaviors: an unparsed proposal is a LOUD
+        // proposal_error (classifyDesignTurn), and intake_complete flips the phase
+        // on detection alone. Whether an incomplete intake_complete SHOULD flip it is
+        // on Taylor's decision list.
+        toolDetected = true;
+        if (toolInputParsed === null && !ev.error) toolInputParsed = ev.input;
+        if (ev.error === 'unparseable') {
+          console.error(`[curriculum-designer] tool input parse failed: ${ev.name}`);
+        }
+      } else if (ev.type === 'done') {
+        stopReason = ev.stopReason;
       }
-    } else if (evt.type === 'message_delta') {
-      // AUDIT: stop_reason and output_tokens are read INDEPENDENTLY. They used
-      // to share one `&& evt.delta?.stop_reason` gate, which coupled a billing
-      // bucket to a diagnostic condition: a message_delta carrying usage with no
-      // stop_reason left outputTokens null, and the row wrote 0 output tokens.
-      // On the 32k-cap decompose turn — the most expensive call in the system —
-      // that would have read as very nearly free.
-      if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
-      if (evt.usage?.output_tokens != null) outputTokens = evt.usage.output_tokens;
-    } else if (evt.type === 'message_start' && evt.message?.usage != null) {
-      const u = evt.message.usage;
-      if (u.input_tokens != null) inputTokens = u.input_tokens;
-      cacheCreateTokens = u.cache_creation_input_tokens || 0;
-      cacheReadTokens = u.cache_read_input_tokens || 0;
-      if (evt.message.model) usageModel = evt.message.model;
-    }
+      // 'thinking' (the Opus 5 carve) is never forwarded to the professor.
     }
   } finally {
     // Runs on normal completion AND on a mid-stream throw.
     //
     // EXCEPT ON AN IDLE ABORT (Taylor ruled 2026-09-15). An abort lands after
-    // message_start — so usageModel and inputTokens are set and the guard inside
-    // recordStreamUsage passes — but before message_delta, which is the only frame
-    // carrying output_tokens. The row would therefore be written with
-    // output_tokens: 0, and the most expensive call in the system would appear in
-    // the cost table as a completed cheap one. That is the same shape the AUDIT at
-    // the message_delta branch above says was already fixed once.
+    // message_start — so the model and input tokens are known — but before
+    // message_delta, which is the only frame carrying output_tokens. The row would
+    // therefore be written with output_tokens: 0, and the most expensive call in the
+    // system would appear in the cost table as a completed cheap one.
     //
     // The choice was between a WRONG row and NO row, and no row wins because a
     // missing row is FINDABLE — count decompose attempts against token_usage rows —
-    // while a zero-output row is indistinguishable from a cheap success. It also
-    // makes this path wrong in the SAME direction as the headless carve, which
-    // writes nothing on its own aborts, so the one fix closes both.
+    // while a zero-output row is indistinguishable from a cheap success.
     //
     // AUDIT: this LOSES REAL MONEY from the cost table. Anthropic bills the tokens
-    // generated before the abort, and they now accrue outside subscription_period_spend()
-    // on this path as well. That gap is pre-existing on the headless side and parked
-    // as paywall-adjacent in notes/specs/decompose_dense_source_timeout_spec.md; this
-    // makes the two halves consistent rather than closing either. Do NOT "fix" it here
-    // by restoring the write — the fix is a real usage capture on the abort path, for
-    // both carve routes at once.
+    // generated before the abort. Pre-existing and parked as paywall-adjacent in
+    // notes/specs/decompose_dense_source_timeout_spec.md. Do NOT "fix" it here by
+    // restoring the write — the fix is a real usage capture on the abort path.
     //
-    // Scoped to the idle abort ONLY. Any other mid-stream throw still records, because
-    // Anthropic bills what it already generated and a broken design turn is exactly the
-    // one worth costing.
-    if (!idleFired) recordStreamUsage();
-    // The margin report. Emitted for an armed stream that SURVIVED, because the only
-    // honest evidence for moving DECOMPOSE_IDLE_TIMEOUT_MS is how close a run that
-    // WORKED came to the window — a failure tells you the window was too small, never
-    // that it was big enough.
-    //
-    // AUDIT: SUPPRESSED ON AN ABORT, and that is not tidiness. maxGapMs only advances
-    // when a chunk ARRIVES (see the stamp in the read loop), so the silence that killed
-    // the stream is never measured into it — on an abort this line would print a
-    // max_gap BY CONSTRUCTION below idle_budget and read as comfortable headroom on the
-    // one run that blew straight through the window. That is the same misread that cost
-    // 19 Opus attempts on #361, and it is worse than printing nothing. The abort has its
-    // own line, in the watchdog, carrying the numbers that are true there.
-    //
-    // Render's logs roll off, so this is a weaker record than the runner's
-    // decompose_diag.stream. Accepted rather than widened into db.js: the brief asked
-    // for the runner's abort diagnostics (streamed-ms and event count), which the
-    // watchdog's own log carries, and the Curriculum Designer ships dark.
-    if (idleMs && !idleFired) {
+    // Scoped to the idle abort ONLY. Any other mid-stream throw still records.
+    const stats = turn.stats;
+    if (!stats.idleFired) recordStreamUsage();
+    // The margin report, for a WATCHED stream that SURVIVED: the only honest evidence
+    // for moving DECOMPOSE_IDLE_TIMEOUT_MS is how close a run that WORKED came to the
+    // window. Suppressed on an abort — maxGapMs never includes the silence that
+    // killed the stream, so it would read as comfortable headroom on the one run that
+    // blew straight through the window. The border logs the abort itself.
+    if (usageMeta && usageMeta.idleBudgetMs && !stats.idleFired) {
       console.log(
-        `[curriculum-designer] stream stats endpoint=${(usageMeta && usageMeta.endpoint) || expectedToolName}`
-        + ` max_gap=${maxGapMs}ms idle_budget=${idleMs}ms events=${chunkCount}`
-        + ` streamed=${lastChunkMs - streamStartedMs}ms`,
+        `[curriculum-designer] stream stats endpoint=${usageMeta.endpoint || expectedToolName}`
+        + ` max_gap=${stats.maxGapMs}ms idle_budget=${usageMeta.idleBudgetMs}ms events=${stats.events}`
+        + ` streamed=${stats.streamedMs}ms`,
       );
     }
   }
 
+  const u = turn.usage;
   return {
-    fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason,
-    inputTokens, outputTokens, textDeltaCount,
+    fullResponse, toolDetected, toolInputParsed, stopReason,
+    // Diagnostic counters for the empty-turn row: null when Anthropic never reported
+    // them (NOT 0 — "no data" and "zero tokens" are different answers there).
+    inputTokens: u.inputTokens, outputTokens: u.outputTokens, textDeltaCount,
   };
 
   // AUDIT: fire-and-forget cost capture (migration 066). Hoisted and called from
   // a `finally` so a stream that dies mid-drain still writes its row — Anthropic
   // bills the tokens already generated, and a broken design turn is exactly the
-  // one worth costing. Guarded on usageModel so a call that died before
-  // message_start (nothing billed) doesn't write a meaningless all-zero row.
+  // one worth costing. Guarded on the model having been reported (message_start)
+  // so a call that died before anything was billed writes no all-zero row.
   function recordStreamUsage() {
-    if (!usageMeta || !usageMeta.endpoint || !usageModel) return;
+    const usage = turn.usage;
+    if (!usageMeta || !usageMeta.endpoint || !usage.model) return;
     try {
       tokenUsage.recordTokenUsage({
         sessionId: usageMeta.sessionId || null,
         endpoint: usageMeta.endpoint,
-        model: usageModel,
-        inputTokens: inputTokens || 0,
-        outputTokens: outputTokens || 0,
-        cacheCreationInputTokens: cacheCreateTokens,
-        cacheReadInputTokens: cacheReadTokens,
+        model: usage.model,
+        inputTokens: usage.inputTokens || 0,
+        outputTokens: usage.outputTokens || 0,
+        cacheCreationInputTokens: usage.cacheCreationInputTokens || 0,
+        cacheReadInputTokens: usage.cacheReadInputTokens || 0,
         // Time to the LAST token, matching /api/chat's streaming convention.
         latencyMs: typeof usageMeta.startedAt === 'number'
           ? Date.now() - usageMeta.startedAt
           : null,
-        // Migration 067. Already a delta from startedAt (stamped mid-drain), so
-        // unlike latencyMs it is NOT recomputed here — recomputing at stream end
-        // is exactly the bug that would turn first-token into last-token.
-        ttftMs,
+        // Migration 067: time to the first CONTENT-BEARING delta — a text delta on a
+        // prose turn, or tool JSON on the forced-tool decompose turn (which emits no
+        // prose at all). Never thinking. Stamped by the border.
+        ttftMs: (turn.firstContentAt != null && typeof usageMeta.startedAt === 'number')
+          ? turn.firstContentAt - usageMeta.startedAt
+          : null,
       });
     } catch (err) {
       console.error('[curriculum-designer] token usage write failed:', err.message);
@@ -1476,7 +1303,7 @@ async function handleDesignChat(req, res, deps) {
   const turnStartMs = Date.now();
 
   try {
-    const stream = await deps.callModel(systemPrompt, modelMessages, {
+    const turn = await deps.streamModel(systemPrompt, modelMessages, {
       tools: [tool],
       // Force the decompose tool so the turn returns ONLY the prose (no chit-chat) —
       // mirrors the Scorer / probe-report forced-tool calls. Propose/intake stay
@@ -1490,8 +1317,8 @@ async function handleDesignChat(req, res, deps) {
       // a different (and much more expensive) decision than moving the carve.
       // Thinking is on by default on Opus 5 and needs no flag; effort sets its depth and
       // must live inside output_config (top-level `effort` is ignored without error).
-      // The SSE loop (~L499) forwards only text_delta and input_json_delta, so the
-      // thinking blocks this turns on are dropped before the browser — no client change.
+      // streamWithToolDetection forwards only text events, so the thinking blocks this
+      // turns on are dropped before the browser — no client change.
       ...(decomposeMode
         ? { model: 'claude-opus-5', output_config: { effort: 'medium' } }
         : {}),
@@ -1509,20 +1336,9 @@ async function handleDesignChat(req, res, deps) {
       // proposal_error), not silent, but a loud failure on every large source is still
       // a broken feature. max_tokens is a cap, not a spend.
       max_tokens: decomposeMode ? 128000 : 32000,
-    });
-    // Cost/latency capture (migration 066). The decompose turn is labeled
-    // separately from the design conversation on purpose: it runs once per
-    // source with a 32k output cap and is by far the most expensive turn here,
-    // so folding it into a single 'architect' bucket would hide it inside an
-    // average dominated by short elicitation turns. Reuses turnStartMs, already
-    // stamped above for the empty-turn diagnostics.
-    // `let`, not `const`: the #255 re-commit guard below swaps in the forced
-    // re-fire's result when an Approval turn ends without its tool call.
-    let result = await streamWithToolDetection(stream, res, expectedToolName, {
+      // The idle watchdog runs inside the model-stream border (ruling #58); this is
+      // only the label on its log line. callModel ignores it.
       endpoint: decomposeMode ? 'architect-decompose' : 'architect',
-      sessionId,
-      startedAt: turnStartMs,
-    }, {
       // ARM THE WATCHDOG ON THE CARVE ONLY, and read the runner's already-resolved
       // value rather than a second number of our own. Two timers that can drift
       // apart is the bug this exists to prevent: DECOMPOSE_IDLE_TIMEOUT_MS, its
@@ -1548,6 +1364,21 @@ async function handleDesignChat(req, res, deps) {
       ...(decomposeMode
         ? { idleTimeoutMs: require('./decompose-runner.js').MODEL_STREAM_IDLE_TIMEOUT_MS }
         : {}),
+    });
+    // Cost/latency capture (migration 066). The decompose turn is labeled
+    // separately from the design conversation on purpose: it runs once per
+    // source with a 32k output cap and is by far the most expensive turn here,
+    // so folding it into a single 'architect' bucket would hide it inside an
+    // average dominated by short elicitation turns. Reuses turnStartMs, already
+    // stamped above for the empty-turn diagnostics.
+    // `let`, not `const`: the #255 re-commit guard below swaps in the forced
+    // re-fire's result when an Approval turn ends without its tool call.
+    let result = await streamWithToolDetection(turn, res, expectedToolName, {
+      endpoint: decomposeMode ? 'architect-decompose' : 'architect',
+      sessionId,
+      startedAt: turnStartMs,
+      // Labels the margin report only; the watchdog itself was armed above.
+      idleBudgetMs: decomposeMode ? require('./decompose-runner.js').MODEL_STREAM_IDLE_TIMEOUT_MS : null,
     });
 
     if (decomposeMode) {
@@ -1784,16 +1615,11 @@ async function handleDesignChat(req, res, deps) {
                 + 'described above. Do not change it and do not restate it in prose.]',
             },
           ]);
-          const forcedStream = await deps.callModel(systemPrompt, recommitMessages, {
+          const forcedTurn = await deps.streamModel(systemPrompt, recommitMessages, {
             tools: [tool],
             tool_choice: { type: 'tool', name: PROPOSE_CURRICULUM_TOOL_NAME },
             max_tokens: 32000,
-          });
-          const forced = await streamWithToolDetection(forcedStream, res, expectedToolName, {
             endpoint: 'architect-recommit',
-            sessionId,
-            startedAt: Date.now(),
-          }, {
             // ARMED TOO (intent-check 2026-09-15). This looked like it sat outside the
             // brief's scope and does not: it is the same forced-tool shape as the carve,
             // and a stall here is the WORSE of the two. Everything around it is built for
@@ -1807,6 +1633,12 @@ async function handleDesignChat(req, res, deps) {
             // one place to tune it. It is generous for a 32k propose turn rather than
             // right-sized, and generous-but-bounded beats unbounded.
             idleTimeoutMs: require('./decompose-runner.js').MODEL_STREAM_IDLE_TIMEOUT_MS,
+          });
+          const forced = await streamWithToolDetection(forcedTurn, res, expectedToolName, {
+            endpoint: 'architect-recommit',
+            sessionId,
+            startedAt: Date.now(),
+            idleBudgetMs: require('./decompose-runner.js').MODEL_STREAM_IDLE_TIMEOUT_MS,
           });
           // Keep the FIRST turn's prose: that is what the learner actually saw and what
           // persistDesignExchange writes to the transcript. Adopt only the tool call from

@@ -30,10 +30,20 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 
-const {
-  streamWithToolDetection,
-  StreamIdleTimeoutError,
-} = require('../../lib/curriculum-designer.js');
+const designer = require('../../lib/curriculum-designer.js');
+const { StreamIdleTimeoutError } = designer;
+const { openTurn } = require('../../lib/model-stream.js');
+
+// SINCE 2026-09-26 the watchdog lives inside the model-stream border (ruling #58): the
+// designer arms it where it OPENS the turn (streamModel's `idleTimeoutMs`) and drains
+// the turn afterwards. This adapter reproduces that pairing so the tests below keep
+// exercising the same behavior end to end — border timer + designer cost/margin rules.
+function streamWithToolDetection(stream, res, toolName, usageMeta = null, options = {}) {
+  const idleMs = options.idleTimeoutMs;
+  const turn = openTurn(stream, { idleMs, label: usageMeta && usageMeta.endpoint });
+  const meta = idleMs ? { ...(usageMeta || {}), idleBudgetMs: idleMs } : usageMeta;
+  return designer.streamWithToolDetection(turn, res, toolName, meta);
+}
 
 const TOOL_NAME = 'decompose_source';
 

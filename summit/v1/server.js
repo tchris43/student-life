@@ -3071,10 +3071,11 @@ function buildDesignerDeps(req) {
   return {
     db,
     isValidSessionId,
-    callModel,
+    // The interactive design turns read model-stream TURNS (lib/model-stream.js).
+    streamModel,
     // #256: the headless at-creation decompose is NOT streamed (there is no client to
     // stream to), so it needs the non-streaming forced-tool call. The interactive design
-    // turns keep using callModel above.
+    // turns use streamModel above.
     callModelWithTool,
     PROPOSE_CURRICULUM_TOOL_SCHEMA: MASTER_GAMEPLAN_SCHEMA,
     validateMaster: masterGameplanSchema.validateMaster,
