@@ -1764,3 +1764,36 @@ Resend email.
 
 - If **every streaming turn fails with `anthropicStream.toReadableStream is not a function`** (probe, chat, fluency drill, curriculum designer all at once): something is wrapping the Anthropic SDK and handing back a different stream object. First suspect is Sentry's `Anthropic_AI` integration, which is added automatically whenever `tracesSampleRate` > 0. `sentryIntegrations()` in `instrument.js` filters it out; check that filter is still there and still named correctly (`require('@sentry/core').ANTHROPIC_AI_INTEGRATION_NAME`). Pinned by `tests/verify/streaming-turn-dies-under-sentry.test.js`.
 - If **you add any new tracing/APM/monitoring integration**: its default list may wrap other libraries the same way. The gate runs with Sentry off and a mock model, so it will NOT see it. Run one real turn with production settings before trusting it.
+
+## The model-stream border (lib/model-stream.js — 2026-09-26)
+
+The ONE place that reads Anthropic's streaming format. `streamModel(...)` (server.js)
+resolves to a turn; `turn.read()` yields `text` / `thinking` / `tool` / `done`, then
+null. Consumers: probe-chat (+ probe-v2 through it), fluency-drill,
+curriculum-designer, probe-design-chat. `/api/chat` still reads the raw SDK stream
+until stage 2. Contract: `tests/contracts/model-stream-border.test.js`.
+
+- If **every streaming turn fails with "Anthropic stream has no toReadableStream() —
+  something is wrapping the SDK"**: the border check fired. Something (a monitoring
+  integration, an SDK upgrade, a mock) replaced the SDK's stream object. See the
+  Sentry section above; check `instrument.js` and the `@anthropic-ai/sdk` version.
+- If **turns fail with "a stream frame was not JSON … framing changed"**: the SDK's
+  `toReadableStream()` stopped emitting one JSON event per line (0.80 does
+  `JSON.stringify(event) + '
+'`). Check the SDK version first.
+- If **a Probe scan ends, or the Designer hands off to the Architect, on a turn whose
+  tool call looks cut off**: expected today. A tool block the stream ENDED inside
+  surfaces as `{ type:'tool', error:'incomplete', input:null }`, and probe-v2
+  (end_probe) and curriculum-designer (intake_complete) still count it — preserved
+  from before the border, pending Taylor's ruling. fluency-drill ignores it;
+  probe-design reports `turn_truncated`.
+- If **a design carve dies with `[model-stream] stream idle >Nms label=…`**: the
+  border's idle watchdog (ruling #58) fired — no frame arrived for N ms. N is
+  `MODEL_STREAM_IDLE_TIMEOUT_MS` from decompose-runner.js, passed as
+  `idleTimeoutMs`. The turn threw `StreamIdleTimeoutError` and wrote NO token_usage
+  row (by ruling). It re-arms on every raw frame, so a long tool-JSON carve is safe.
+- If **`[model-stream] ignoring unknown Anthropic …` appears**: Anthropic sent an
+  event, block or delta type the border does not translate. It is ignored (the turn
+  still works). Decide whether Summit needs it, and add it in model-stream.js only.
+- If **ttft_ms reads null on a turn that clearly streamed**: the consumer must compute
+  it from `turn.firstContentAt` (text or tool JSON, never thinking).

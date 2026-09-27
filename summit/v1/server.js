@@ -31,6 +31,8 @@ const crypto = require('crypto');
 const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
 const threeAgent = require('./lib/three-agent.js');
+// The ONE place that reads Anthropic's stream format. See lib/model-stream.js.
+const modelStream = require('./lib/model-stream.js');
 const probeChat = require('./lib/probe-chat.js');
 const fluencyDrill = require('./lib/fluency-drill.js');
 const fluencySpeed = require('./lib/fluency-speed-runtime.js');
@@ -1366,6 +1368,45 @@ async function callModel(systemPrompt, messages, options = {}) {
     ? { maxRetries: options.maxRetries }
     : undefined;
   return anthropicClient.messages.create(requestBody, requestOptions);
+}
+
+// ============================================================
+// streamModel — callModel, handed back as a Summit TURN (the model-stream border).
+// ============================================================
+// Same arguments as callModel. Resolves to `{ read(), usage, firstContentAt, stats }`
+// whose read() yields Summit's own events (text / thinking / tool / done) — never the
+// SDK object, never Anthropic's event types. Consumers migrated to this in stage 1 of
+// the border refactor (2026-09-26): probe-chat, probe-v2, fluency-drill,
+// curriculum-designer, probe-design-chat. /api/chat still reads callModel's raw
+// stream until stage 2.
+//
+// AUDIT: options.idleTimeoutMs arms the border's idle watchdog (ruling #58) and
+// options.endpoint labels its log line; callModel ignores both, so passing them
+// through changes nothing about the request itself.
+const _openModelTurn = modelStream.makeStreamModel(callModel);
+async function streamModel(systemPrompt, messages, options = {}) {
+  // Test-only Prober mock, gated on the end_probe tool exactly as callModel's is, so
+  // it can never touch the /api/chat conversational path (A1/A3 don't pass that tool).
+  if (process.env.TEST_MOCK_ANTHROPIC === '1'
+      && Array.isArray(options.tools)
+      && options.tools.some((t) => t && t.name === 'end_probe')) {
+    return _mockProberTurn(messages);
+  }
+  return _openModelTurn(systemPrompt, messages, options);
+}
+
+// The Prober mock as Summit events — the border's own shape, so a mock-mode run
+// exercises exactly the consumer code a real turn does, minus the SDK.
+function _mockProberTurn(messages) {
+  const last = messages[messages.length - 1];
+  const wantEnd = !!(last && typeof last.content === 'string' && last.content.includes('__END_PROBE__'));
+  const events = [
+    { type: 'text', text: '[mock prober] ' },
+    { type: 'text', text: wantEnd ? "that's everything I need; results coming." : "what's the consumer surplus here?" },
+  ];
+  if (wantEnd) events.push({ type: 'tool', id: 'toolu_mock_end_probe', name: 'end_probe', input: {} });
+  events.push({ type: 'done', stopReason: wantEnd ? 'tool_use' : 'end_turn', usage: null });
+  return modelStream.turnFromEvents(events);
 }
 
 // AUDIT: getGameplanTool returns the Anthropic tool-use definition for
@@ -13528,6 +13569,7 @@ module.exports = {
                        // scoring attempts and the learner gets no card at all)
   callModelWithTool,
   callModel,
+  streamModel, // the model-stream border's entry point (lib/model-stream.js)
   startSseHeartbeat, // exported for unit tests (SSE keepalive during long synthesis)
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
   resolveProberPrompt, // exported for unit tests (two-mode probe → Prober prompt selection)
