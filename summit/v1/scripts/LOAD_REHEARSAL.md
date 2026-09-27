@@ -129,8 +129,8 @@ made no `wsl` calls. That produced a spectacular fake result (0/150 completed,
 ## What this run does NOT cover
 
 - **Mock mode returns instantly.** Every timeout, lease-expiry and queue-depth bug
-  that needs a call to actually take seconds is invisible here. The Ollama tier
-  (`LLM_PROVIDER=ollama`, also free) is where those live, and it has not been run.
+  that needs a call to actually take seconds is invisible here. Those need a
+  real-model run, which has not been done.
 - **`token_usage` is not exercised.** `TEST_MOCK_ANTHROPIC=1` routes those writes
   to CSV (the #227 guard), so the per-insert `trg_token_usage_is_internal`
   trigger — a plausible bottleneck — never fired.

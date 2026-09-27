@@ -27,8 +27,6 @@
 // =====================================================================
 'use strict';
 
-const { providerTag } = require('./llm-provider.js');
-
 // Where a generation died. Coarse on purpose — the value has to be assignable from
 // a catch block that often knows very little, and a taxonomy nobody can apply
 // correctly is worse than four buckets everybody can.
@@ -99,10 +97,9 @@ function recordGenerationFailure(deps, {
       endpoint,
       agent,
       model,
-      // Same convention as migration 077: NULL means Anthropic. Read from the
-      // environment here rather than threaded through every call site, exactly as
-      // db.js does for messages — one request is served by one provider.
-      provider: providerTag(),
+      // Same convention as migration 077: NULL means Anthropic. Always NULL since the
+      // local Ollama provider was deleted (2026-09-26, ruling #59); the column stays.
+      provider: null,
       phase,
       errorName,
       errorMessage,

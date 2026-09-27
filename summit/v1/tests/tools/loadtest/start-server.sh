@@ -25,7 +25,7 @@
 # also routes token_usage writes to CSV instead of the database (the #227 guard
 # in token-usage.js). So this tier does NOT exercise the per-insert
 # trg_token_usage_is_internal trigger, which is one of the plausible bottlenecks.
-# Measuring that needs the Ollama tier.
+# Measuring that needs a real-model run.
 #
 # Usage:  bash tests/tools/loadtest/start-server.sh
 

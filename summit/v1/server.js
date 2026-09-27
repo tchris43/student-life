@@ -30,7 +30,6 @@ const officeparser = require('officeparser');
 const crypto = require('crypto');
 const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
-const llmProvider = require('./lib/llm-provider.js');
 const threeAgent = require('./lib/three-agent.js');
 const probeChat = require('./lib/probe-chat.js');
 const fluencyDrill = require('./lib/fluency-drill.js');
@@ -1170,19 +1169,9 @@ const ANTHROPIC_CLIENT_OPTION_KEYS = Object.keys(ANTHROPIC_CLIENT_OPTIONS);
 
 // Only create the Anthropic client if we have a real API key
 let anthropicClient = null;
-// AUDIT: The local-provider swap happens HERE, at client construction, so every
-// consumer of anthropicClient is covered by one seam — including the four that
-// call messages.create directly (A4 scoring, /api/session/summary, the
-// continuation summary, score-test) and any added later. Inert unless
-// LLM_PROVIDER=ollama; Render never sets it.
-//
-// AUDIT: Deliberately NOT gated on hasApiKey(). A local Ollama run has no
-// ANTHROPIC_API_KEY at all, and several endpoints treat a null client as
-// "API not configured" and 503 — so gating this would make the free path
-// require a dummy paid-provider key to boot.
-if (llmProvider.isOllama()) {
-  anthropicClient = llmProvider.ollamaClient();
-} else if (hasApiKey()) {
+// (The local Ollama provider that used to be swapped in here was deleted
+// 2026-09-26, ruling #59. Anthropic is the only provider.)
+if (hasApiKey()) {
   anthropicClient = new Anthropic(ANTHROPIC_CLIENT_OPTIONS);
 }
 
@@ -1362,10 +1351,6 @@ async function callModel(systemPrompt, messages, options = {}) {
     requestBody.output_config = options.output_config;
   }
 
-  // AUDIT: No local-provider branch needed here. anthropicClient is itself the
-  // Ollama shim when LLM_PROVIDER=ollama (see its construction above), so this
-  // call routes correctly under both providers with no change.
-  //
   // AUDIT: options.maxRetries is a PER-REQUEST override of the client's retry
   // budget (SDK default 2), and it is opt-in on purpose. Only /api/chat passes
   // it. Every other caller of callModel sits inside its own retry loop -- the
@@ -1960,11 +1945,6 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
   //   and only the finished message is returned — the caller never sees a chunk.
   //   Forced tool_choice streams fine; the tool_use block is assembled from
   //   input_json_delta events by the SDK, not by us.
-  // AUDIT: Under LLM_PROVIDER=ollama both branches below resolve through the
-  // shim client and return the same assembled Message, so no local-provider
-  // special case is needed. Note Ollama has no tool_choice equivalent: a FORCED
-  // tool call is a request, not a guarantee. Callers that require the tool must
-  // tolerate its absence — A2's Ajv-validate-and-retry path already does.
   // AUDIT: per-call idle timeout, OPT-IN (2026-09-04). Omitted unless the caller passes
   // options.idleTimeoutMs, so every existing call site is byte-identical and untouched.
   //
@@ -2102,7 +2082,7 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
       // healthy-but-slow generation keeps re-arming and is never cut short.
       // AUDIT: if the SDK ever stops emitting this event the watchdog fires on every
       // call — which is why it is opt-in and why its failure is retryable rather than
-      // fatal. The Ollama shim's stream() has no emitter at all, so it is skipped.
+      // fatal. A stream with no emitter (a wrapped or mocked SDK) is skipped.
       if (typeof stream.on === 'function') {
         // Stamp BEFORE re-arming, so lastEventMs is the moment the last frame actually
         // arrived rather than the moment the next window opened. The two differ by
