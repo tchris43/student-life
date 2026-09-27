@@ -189,29 +189,32 @@ test('idle watchdog: a stream that goes silent is aborted and read() throws Stre
   // half-assembled tool input.
 });
 
-test('idle watchdog: a slow stream that keeps talking is never cut short', { timeout: 5000 }, async () => {
-  // Frames 25ms apart against a 60ms budget: every frame re-arms the timer, and the
-  // whole turn (well over 60ms) completes. The tool JSON arrives as many frames but
-  // surfaces as ONE event — liveness must be counted per frame, not per event.
-  const text = sseOf(turnEvents({ tools: [{ name: 'decompose_source', json: ['{"a"', ':', '1', ',"b"', ':', '2}'] }], stop: 'tool_use' }));
+test('idle watchdog: a slow stream that keeps talking is never cut short', { timeout: 10000 }, async () => {
+  // ~45 frames 10ms apart against a 250ms budget: every frame re-arms the timer, and
+  // the whole turn (~450ms, well past one budget) completes. The tool JSON arrives as
+  // 40 frames but surfaces as ONE event — liveness must be counted per frame, not per
+  // event. (Generous budget vs. gap so a loaded CI box cannot fake a stall.)
+  const digits = Array.from({ length: 40 }, (_, i) => String(i % 10));
+  const json = ['{"n":"', ...digits, '"}'];
+  const text = sseOf(turnEvents({ tools: [{ name: 'decompose_source', json }], stop: 'tool_use' }));
   const frames = text.split('\n\n').filter(Boolean).map((f) => `${f}\n\n`);
   const controller = new AbortController();
   const body = new ReadableStream({
     async start(c) {
       for (const f of frames) {
-        await new Promise((r) => setTimeout(r, 25));
+        await new Promise((r) => setTimeout(r, 10));
         c.enqueue(new TextEncoder().encode(f));
       }
       c.close();
     },
   });
-  const turn = openTurn(Stream.fromSSEResponse(new Response(body), controller), { idleMs: 60 });
+  const turn = openTurn(Stream.fromSSEResponse(new Response(body), controller), { idleMs: 250 });
   const events = await drain(turn);
-  assert.deepEqual(events.find((e) => e.type === 'tool').input, { a: 1, b: 2 });
+  assert.deepEqual(events.find((e) => e.type === 'tool').input, { n: digits.join('') });
   assert.equal(turn.stats.idleFired, false);
-  assert.ok(turn.stats.streamedMs > 60, `the turn outlived one idle window (${turn.stats.streamedMs}ms)`);
+  assert.ok(turn.stats.streamedMs > 250, `the turn outlived one idle window (${turn.stats.streamedMs}ms)`);
   // COUNTER-EXAMPLE: arm the timer once per turn (or once per Summit event) and this
-  // healthy carve is killed at 60ms.
+  // healthy carve is killed at 250ms.
 });
 
 test('idle watchdog: not armed unless asked for — a silent stream just waits', { timeout: 5000 }, async () => {

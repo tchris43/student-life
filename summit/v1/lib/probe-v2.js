@@ -1852,7 +1852,7 @@ function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeVal
 // (reusing runScoringTrigger — same path as the finish button).
 //
 // deps: { isValidSessionId, getSessionMeta, getPayload(materialId), loadProberPrompt,
-//         callModel, streamTokens(stream,res,toolName)→{fullResponse,toolDetected},
+//         streamModel, streamTokens(turn,res,toolName)→{fullResponse,toolDetected},
 //         persist({sessionId,messages,fullResponse,systemPromptChars}),
 //         runScoringTrigger, scoringDeps, newEndId? }
 // ── AFTER-THE-TURN CLASSIFIER (feedback 47) ─────────────────────────────────
@@ -1938,7 +1938,7 @@ async function _classifyProbeTurn(deps, { sessionId, principleList, learnerTurn,
 }
 
 async function handleProbeV2Chat(req, res, deps) {
-  const { isValidSessionId, getSessionMeta, getPayload, getProbeConfig, loadProberPrompt, callModel,
+  const { isValidSessionId, getSessionMeta, getPayload, getProbeConfig, loadProberPrompt, streamModel,
     streamTokens, persist, runScoringTrigger: trigger, scoringDeps, newEndId } = deps;
   const { messages, sessionId } = req.body || {};
 
@@ -2066,7 +2066,9 @@ ${CLOSING_PROBLEM_NOTICE}`;
     if (scanStateLine) modelMessages.push({ role: 'user', content: scanStateLine });
     const proberModel = process.env.PROBER_MODEL || 'claude-sonnet-4-6';
     const proberStartedAt = Date.now();
-    const stream = await callModel(systemPrompt, modelMessages, {
+    // streamModel resolves to a model-stream TURN (lib/model-stream.js) — Summit's own
+    // events, never the SDK object — drained by streamTokens below.
+    const turn = await streamModel(systemPrompt, modelMessages, {
       // AUDIT: was 'claude-haiku-4-5' until 2026-08-12, but callModel IGNORED
       // options.model, so every Prober/Gap-Finder session actually ran on
       // process.env.MODEL — token_usage records claude-sonnet-4-6 for every
@@ -2136,7 +2138,7 @@ ${CLOSING_PROBLEM_NOTICE}`;
     // detectSupplied: Gap-Finder ONLY. The deep Prober and Pre-Test pressure-test
     // a single mandate and legitimately reference the scenario; this gate is
     // calibrated on Gap-Finder turns and would misfire there.
-    const firstResult = await streamTokens(stream, res, END_PROBE_TOOL.name, {
+    const firstResult = await streamTokens(turn, res, END_PROBE_TOOL.name, {
       endpoint: 'probe-prober',
       sessionId,
       startedAt: proberStartedAt,
@@ -2168,12 +2170,12 @@ ${CLOSING_PROBLEM_NOTICE}`;
         { role: 'assistant', content: result.suppliedTurn.discarded },
         { role: 'user', content: suppliedContent.regenerateNote(result.suppliedTurn.matched) },
       ]);
-      const retryStream = await callModel(systemPrompt, retryMessages, {
+      const retryTurn = await streamModel(systemPrompt, retryMessages, {
         model: proberModel,
         tools: [END_PROBE_TOOL],
         max_tokens: 2048,
       });
-      const retried = await streamTokens(retryStream, res, END_PROBE_TOOL.name, {
+      const retried = await streamTokens(retryTurn, res, END_PROBE_TOOL.name, {
         endpoint: 'probe-prober-supplied-retry',
         sessionId,
         startedAt: Date.now(),
@@ -2201,12 +2203,12 @@ ${CLOSING_PROBLEM_NOTICE}`;
     // silent close, and retrying it would re-open a scan the model just ended.
     if (!String(result.fullResponse || '').trim() && !result.toolDetected) {
       console.warn(`[probe-v2] empty prober turn for ${sessionId} — retrying without probe_meta`);
-      const retryStream = await callModel(systemPrompt, modelMessages, {
+      const retryTurn = await streamModel(systemPrompt, modelMessages, {
         model: proberModel,
         tools: [END_PROBE_TOOL],
         max_tokens: 2048,
       });
-      result = await streamTokens(retryStream, res, END_PROBE_TOOL.name, {
+      result = await streamTokens(retryTurn, res, END_PROBE_TOOL.name, {
         endpoint: 'probe-prober-retry',
         sessionId,
         startedAt: Date.now(),

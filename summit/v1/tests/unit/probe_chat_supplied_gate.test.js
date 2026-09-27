@@ -12,11 +12,13 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { streamWithToolDetection } = require('../../lib/probe-chat');
+const { openTurn } = require('../../lib/model-stream');
 
-// Fake the Anthropic SDK Stream the way probe-chat consumes it: toReadableStream()
-// then getReader(), where each chunk decodes to ONE complete JSON event.
+// A minimal SDK-Stream double (one JSON event per chunk), opened through the REAL
+// model-stream border — streamWithToolDetection reads turns, not SDK objects, since
+// 2026-09-26. The real-SDK version of these streams lives in tests/contracts/.
 function fakeStream(events) {
-  return {
+  return openTurn({
     toReadableStream() {
       const encoder = new TextEncoder();
       let i = 0;
@@ -27,7 +29,7 @@ function fakeStream(events) {
         },
       });
     },
-  };
+  });
 }
 
 const textDeltas = (chunks) => chunks.map((t) => ({ type: 'content_block_delta', delta: { type: 'text_delta', text: t } }));

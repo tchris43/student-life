@@ -1217,44 +1217,9 @@ function loadSystemPrompt() {
 // hangs inside Express 5 route handlers on Node 24. The create() variant
 // returns a raw Stream whose toReadableStream() works reliably.
 // If Node or the SDK is upgraded, test whether messages.stream() works again.
-// Streaming mock for the Probe v2 Prober (test only). One JSON event per chunk —
-// the SDK re-frames each event, and streamWithToolDetection JSON.parses each chunk.
-function _mockProberStream(messages) {
-  const last = messages[messages.length - 1];
-  const wantEnd = !!(last && typeof last.content === 'string' && last.content.includes('__END_PROBE__'));
-  /** @type {any[]} */
-  const events = [
-    { type: 'content_block_delta', delta: { type: 'text_delta', text: '[mock prober] ' } },
-    { type: 'content_block_delta', delta: { type: 'text_delta', text: wantEnd ? "that's everything I need; results coming." : "what's the consumer surplus here?" } },
-  ];
-  if (wantEnd) {
-    events.push({ type: 'content_block_start', content_block: { type: 'tool_use', name: 'end_probe' } });
-    events.push({ type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: '{}' } });
-    events.push({ type: 'content_block_stop' });
-  }
-  events.push({ type: 'message_delta', delta: { stop_reason: wantEnd ? 'tool_use' : 'end_turn' } });
-  return {
-    toReadableStream() {
-      const enc = new TextEncoder();
-      return new ReadableStream({
-        start(controller) {
-          for (const e of events) controller.enqueue(enc.encode(JSON.stringify(e)));
-          controller.close();
-        },
-      });
-    },
-  };
-}
-
 async function callModel(systemPrompt, messages, options = {}) {
-  // Tool-aware streaming mock for the Probe v2 Prober — gated on the end_probe
-  // tool so it NEVER affects the main /api/chat conversational path (A1/A3 don't
-  // pass that tool). Lets an integration test exercise the funnel with no real call.
-  if (process.env.TEST_MOCK_ANTHROPIC === '1'
-      && Array.isArray(options.tools)
-      && options.tools.some((t) => t && t.name === 'end_probe')) {
-    return _mockProberStream(messages);
-  }
+  // (The Probe v2 Prober's test mock moved to streamModel below, 2026-09-26 — the
+  // Prober reads turns now, not this raw stream.)
   // AUDIT: options.model was IGNORED here until 2026-08-12, so every caller that
   // passed one silently ran on process.env.MODEL instead. callModelWithTool has
   // always honored it (see its resolution order), so half the codebase's model
@@ -3327,7 +3292,7 @@ app.post('/api/chat', async (req, res) => {
         return probeChat.handleProbeChat(req, res, {
           db,
           isValidSessionId,
-          callModel,
+          streamModel,
           PROBE_REPORT_TOOL_SCHEMA,
           MARK_GAP_CLOSED_TOOL_SCHEMA,
           validateProbeReportFn,
@@ -3586,7 +3551,7 @@ app.post('/api/chat', async (req, res) => {
           return probeChat.handleProbeChat(req, res, {
             db,
             isValidSessionId,
-            callModel,
+            streamModel,
             PROBE_REPORT_TOOL_SCHEMA,
             MARK_GAP_CLOSED_TOOL_SCHEMA,
             validateProbeReportFn,
@@ -10591,7 +10556,7 @@ function buildProberDeps(req) {
       mode !== undefined ? mode : (req.body && req.body.probeMode),
       (agent) => loadActivePromptFor(browserOptedIntoDrafts(req), agent),
     ),
-    callModel,
+    streamModel,
     streamTokens: probeChat.streamWithToolDetection,
     persist: async ({ sessionId, messages, fullResponse, systemPromptChars, probeMode }) => {
       let consent = false;
