@@ -1,7 +1,7 @@
 // @covers C5 (seeded from risk_register.md — claim not yet confirmed by a human)
 // Tests for the Fluency drill runtime (Spec C — Drill Runtime, TD1+TD2).
 //
-// The module takes INJECTED deps (callModel, db), so the whole runtime is
+// The module takes INJECTED deps (streamModel, db), so the whole runtime is
 // testable in-process with plain fakes — no global mock-anthropic needed. A
 // fake Anthropic stream feeds streamDrillTurn / runDrill the exact SDK event
 // shapes; a fake res captures SSE writes; a spy db records helper calls.
@@ -27,12 +27,14 @@ const {
 // Fakes
 // ---------------------------------------------------------------
 
-// Fake Anthropic stream: yields one JSON event per reader.read(), matching
-// anthropicStream.toReadableStream().getReader() + TextDecoder in streamDrillTurn.
+// Fake Anthropic stream: one JSON event per reader.read(), opened through the REAL
+// model-stream border — streamDrillTurn reads turns, not SDK objects, since
+// 2026-09-26. The real-SDK version of the drill's streams is in tests/contracts/.
+const { openTurn } = require('../../lib/model-stream.js');
 function fakeStream(events) {
   const enc = new TextEncoder();
   let i = 0;
-  return {
+  return openTurn({
     toReadableStream() {
       return {
         getReader() {
@@ -45,7 +47,7 @@ function fakeStream(events) {
         },
       };
     },
-  };
+  });
 }
 
 // Build the event list for one streamed turn.
@@ -430,7 +432,7 @@ test('runDrill: tool turn then end_turn → tool executed (resolved), text conca
     turnEvents('Next?', []),
   ]);
   const res = fakeRes();
-  const text = await runDrill({ db: dbSpy, callModel }, res, { sessionId: 'sess1', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX });
+  const text = await runDrill({ db: dbSpy, streamModel: callModel }, res, { sessionId: 'sess1', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX });
   assert.equal(text, 'Good. Next?');
   assert.equal(dbSpy.calls.length, 1);
   assert.equal(dbSpy.calls[0].name, 'appendFluencyRep');
@@ -448,7 +450,7 @@ test('runDrill: all tool_results returned in ONE user message', async () => {
     ]),
     turnEvents('ok', []),
   ]);
-  await runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX });
+  await runDrill({ db: dbSpy, streamModel: callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX });
   const secondCallMsgs = callModel.seen[1].messages;
   const lastUser = secondCallMsgs[secondCallMsgs.length - 1];
   assert.equal(lastUser.role, 'user');
@@ -464,7 +466,7 @@ test('runDrill: a throwing tool is fault-isolated → drill continues, {ok:false
     turnEvents('', [{ index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_key":"p1","assistance_level":"none","outcome":"pass"}' }]),
     turnEvents('kept going', []),
   ]);
-  const text = await muteConsole(() => runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX }));
+  const text = await muteConsole(() => runDrill({ db: dbSpy, streamModel: callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX }));
   assert.equal(text, 'kept going');
   const lastUser = callModel.seen[1].messages[callModel.seen[1].messages.length - 1];
   assert.equal(lastUser.content[0].content, JSON.stringify({ ok: false }));
@@ -478,7 +480,7 @@ test('runDrill: MAX_TOOL_HOPS caps a runaway tool loop', async () => {
     calls += 1;
     return Promise.resolve(fakeStream(turnEvents('', [{ index: 0, id: `t${calls}`, name: 'log_rep', inputStr: '{"node_key":"p1","assistance_level":"none","outcome":"pass"}' }])));
   };
-  await muteConsole(() => runDrill({ db: dbSpy, callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX }));
+  await muteConsole(() => runDrill({ db: dbSpy, streamModel: callModel }, fakeRes(), { sessionId: 's', systemPrompt: 'P', messages: [{ role: 'user', content: 'hi' }], nodeIndex: NIDX }));
   assert.equal(calls, MAX_TOOL_HOPS); // stops at the ceiling, does not hang
 });
 
@@ -494,7 +496,7 @@ test.afterEach(() => {
 });
 
 function baseDeps(dbm) {
-  return { db: dbm || ctxDb({ nodes: [] }), callModel: queuedCallModel([turnEvents('hello', [])]), isValidSessionId: () => true };
+  return { db: dbm || ctxDb({ nodes: [] }), streamModel: queuedCallModel([turnEvents('hello', [])]), isValidSessionId: () => true };
 }
 
 test('handleFluencyDrill: missing messages → 400', async () => {

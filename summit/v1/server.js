@@ -10698,7 +10698,7 @@ app.get('/api/probe/v2/:sessionId/spine', async (req, res) => {
 app.post('/api/fluency/drill', async (req, res) => {
   return fluencyDrill.handleFluencyDrill(req, res, {
     db,
-    callModel,
+    streamModel,
     isValidSessionId,
     // Admin dev-draft override (cookie-gated): only an opted-in browser gets the
     // draft; learners keep the published prompt. Lets Scott test drill edits live.
