@@ -223,6 +223,26 @@ Do the routing *for* Taylor. Handing him a ruling he then has to relay to Scott 
 
 *(`/build-gaps` is the Taylor-authored front-loading skill; `/scott-todo-gaps` is the same move pointed at a Scott-authored todo. Both carry the mandatory-stop list from the front-loading rule in `../CLAUDE.md`.)*
 
+### Outside-code borders — three questions before handing over (Origin: Taylor 2026-09-26)
+
+*(Cross-project rule kept here for version control, same as the ceremony rule; promote
+it up if `projects/` ever gets a git history.)*
+
+Any change that calls an outside service or SDK, reads its result, or adds something
+that wraps other code (monitoring, retries, middleware) gets a one-line answer to each
+of these before Claude calls it done:
+
+1. If the format of this result changes, how many places break? (The answer should be
+   one: the border.)
+2. What happens if this request runs twice?
+3. What did the test actually run against? If it was a fake, what could the real thing
+   send that the fake never does?
+
+**Origin:** Sentry's default `Anthropic_AI` integration swapped the SDK stream for an
+object without `toReadableStream()`, and every streaming turn died in production
+(2026-09-22, risk register L19). Four files each read the raw SDK object themselves,
+and the gate ran with a fake model and Sentry off, so no test could see it.
+
 ### Prompt edits — technique first, replay-tested, then edited (Origin: Taylor 2026-08-07)
 
 **Applies to every edit of an agent prompt** (`summit/v1/prompts/*.md` and the `prompt_drafts` equivalents). Prompts are the IP; a prompt edit is a Drive-tier change to product behavior, and "it reads better now" is not evidence it works. Four steps, in order:
