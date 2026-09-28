@@ -168,7 +168,8 @@ function depsFor(over = {}) {
     loadPrompt: () => 'ARCHITECT PROMPT',
     // The re-compile is a separate concern with its own tests; stub it to a turn that
     // says nothing so these tests observe the RE-CARVE, not the Architect.
-    callModel: async () => (async function* () { /* silent turn */ }()),
+    // A silent model turn (the border's test-mock shape).
+    streamModel: async () => require('../../lib/model-stream.js').turnFromEvents([{ type: 'done', stopReason: 'end_turn', usage: null }]),
     db: {
       getProbeMaterialSourceText: async () => 'SOURCE TEXT',
       replaceProbePayload: async (mid, uid, p) => { written.payload = p; return true; },

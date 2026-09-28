@@ -3049,7 +3049,8 @@ function buildProbeDesignDeps(req) {
   return {
     db,
     isValidSessionId,
-    callModel,
+    // Streamed conversational turns, as model-stream TURNS (lib/model-stream.js).
+    streamModel,
     // The SCOPED RE-CARVE needs a forced-tool, non-streaming call to the Decomposer —
     // a different shape from the streamed conversational turns above, and the same
     // wrapper the at-creation carve uses. Injected rather than imported inside the

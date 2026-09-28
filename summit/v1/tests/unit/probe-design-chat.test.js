@@ -43,7 +43,32 @@ function fakeRes() {
   };
 }
 
-async function* streamOf(parts) { for (const p of parts) yield p; }
+// A model TURN over these Anthropic events, opened through the REAL border
+// (lib/model-stream.js) — consumeTurn reads turns since 2026-09-26. The helpers below
+// write events without block indexes or content_block_stop, so this numbers each
+// block and closes it where the next one opens (and at the end), the way Anthropic
+// frames a turn. Real-SDK versions of these streams: tests/contracts/.
+const { openTurn } = require('../../lib/model-stream.js');
+function streamOf(parts) {
+  const framed = [];
+  let index = -1;
+  const close = () => { if (index >= 0) framed.push({ type: 'content_block_stop', index }); };
+  for (const p of parts) {
+    if (p.type === 'content_block_start') { close(); index += 1; framed.push({ ...p, index }); }
+    else if (p.type === 'content_block_delta') {
+      if (index < 0) { index = 0; framed.push({ type: 'content_block_start', index, content_block: { type: 'text' } }); }
+      framed.push({ ...p, index });
+    } else framed.push(p);
+  }
+  close();
+  const enc = new TextEncoder();
+  return openTurn({
+    toReadableStream: () => new ReadableStream({
+      start(c) { for (const e of framed) c.enqueue(enc.encode(`${JSON.stringify(e)}
+`)); c.close(); },
+    }),
+  });
+}
 
 const textDelta = (t) => ({ type: 'content_block_delta', delta: { type: 'text_delta', text: t } });
 const toolStart = (name) => ({ type: 'content_block_start', content_block: { type: 'tool_use', name } });
@@ -158,7 +183,7 @@ function baseDeps(over = {}) {
       getProbeMaterialSourceText: async () => 'SOURCE TEXT',
       replaceProbePayload: async () => true,
     },
-    callModel: async () => streamOf([textDelta('How long do you have?')]),
+    streamModel: async () => streamOf([textDelta('How long do you have?')]),
     ...over,
   };
 }
@@ -222,7 +247,7 @@ test('the mint call matches db.mintProbeDesignSession real signature', async () 
 
 test('intake_complete advances the phase and says so on the wire', async () => {
   const deps = baseDeps({
-    callModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfinder","coverage":"load_bearing","minutes_estimate":15}')]),
+    streamModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfinder","coverage":"load_bearing","minutes_estimate":15}')]),
   });
   let movedTo = null;
   deps.db.updateSessionPhase = async ({ phase }) => { movedTo = phase; return true; };
@@ -240,7 +265,7 @@ test('a TOOL-ONLY turn never persists an empty assistant message', async () => {
   // start testing the Architect instead.
   const recorded = [];
   const deps = baseDeps({
-    callModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfinder","coverage":"load_bearing","minutes_estimate":15}')]),
+    streamModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfinder","coverage":"load_bearing","minutes_estimate":15}')]),
   });
   deps.db.recordChatExchange = async (a) => { recorded.push(a); return true; };
   await chat.handleProbeDesignChat(REQ({ messages: [{ role: 'user', content: '15 minutes' }] }), fakeRes(), deps);
@@ -278,7 +303,7 @@ test('the persist uses the field names db._writeExchange actually reads', async 
 
 test('a truncated tool call surfaces as truncation, not as more conversation', async () => {
   const deps = baseDeps({
-    callModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfin')]),
+    streamModel: async () => streamOf([toolStart('intake_complete'), jsonDelta('{"probe_mode":"gapfin')]),
   });
   const res = fakeRes();
   await chat.handleProbeDesignChat(REQ(), res, deps);
@@ -344,7 +369,7 @@ test('a correction does NOT publish — it runs another Architect pass', async (
 });
 
 test('a handler throw becomes a clean SSE error, never an unhandled rejection', async () => {
-  const deps = baseDeps({ callModel: async () => { throw new Error('provider down'); } });
+  const deps = baseDeps({ streamModel: async () => { throw new Error('provider down'); } });
   const res = fakeRes();
   await assert.doesNotReject(() => chat.handleProbeDesignChat(REQ(), res, deps));
   assert.ok(res.events.some((e) => e.type === 'error' && e.error === 'handler_failed'));
@@ -379,7 +404,7 @@ const VALID_PLAN = {
 test('a displayed plan is STASHED so a later confirm can find it', async () => {
   let written = null;
   const deps = baseDeps({
-    callModel: async () => streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]),
+    streamModel: async () => streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]),
   });
   deps.db.getSessionMeta = async () => ({ phase: PHASES.ARCHITECT, materialId: 'm1' });
   deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: { mode: 'gapfinder' } });
@@ -394,7 +419,7 @@ test('a displayed plan is STASHED so a later confirm can find it', async () => {
 
 test('a stash that fails still shows the plan — losing the turn is worse', async () => {
   const deps = baseDeps({
-    callModel: async () => streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]),
+    streamModel: async () => streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]),
   });
   deps.db.getSessionMeta = async () => ({ phase: PHASES.ARCHITECT, materialId: 'm1' });
   deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: {} });
@@ -411,7 +436,7 @@ test('the full round trip: display, stash, confirm, publish', async () => {
   let published = false;
   let closed = null;
   const deps = baseDeps({
-    callModel: async () => streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]),
+    streamModel: async () => streamOf([toolStart('propose_scan'), jsonDelta(JSON.stringify(VALID_PLAN))]),
   });
   deps.db.getSessionMeta = async () => ({ phase: PHASES.ARCHITECT, materialId: 'm1' });
   deps.db.getProbeMaterialConfig = async () => ({ payload: VALID_CARVE, status: 'ready', probeConfig: stored });
@@ -462,7 +487,7 @@ test('a first turn always sends the model at least one message', async () => {
   // The exact 400 the dispatch bug produced. Asserted at the handler so a future
   // refactor that empties the context is caught here rather than by a professor.
   let sent = null;
-  const deps = baseDeps({ callModel: async (_sys, msgs) => { sent = msgs; return streamOf([textDelta('hi')]); } });
+  const deps = baseDeps({ streamModel: async (_sys, msgs) => { sent = msgs; return streamOf([textDelta('hi')]); } });
   await chat.handleProbeDesignChat(REQ(), fakeRes(), deps);
   assert.ok(Array.isArray(sent) && sent.length >= 1, 'messages: at least one message is required');
   assert.equal(sent[0].role, 'user');
@@ -473,7 +498,7 @@ test('a first turn with NO client messages still carries the carve context', asy
   // The professor has not typed anything yet — the opening context is the whole
   // message list, and it is what makes the turn legal.
   let sent = null;
-  const deps = baseDeps({ callModel: async (_sys, msgs) => { sent = msgs; return streamOf([textDelta('hi')]); } });
+  const deps = baseDeps({ streamModel: async (_sys, msgs) => { sent = msgs; return streamOf([textDelta('hi')]); } });
   await chat.handleProbeDesignChat({ user_id: 'p', body: { sessionId: 's1', materialId: 'm1' } }, fakeRes(), deps);
   assert.equal(sent.length, 1);
   assert.ok(/Principles:/.test(sent[0].content));
@@ -494,7 +519,7 @@ test('a first turn with NO client messages still carries the carve context', asy
 test('settling the Intake runs the ARCHITECT in the same turn', async () => {
   let call = 0;
   const deps = baseDeps({
-    callModel: async () => {
+    streamModel: async () => {
       call += 1;
       if (call === 1) {
         return streamOf([toolStart('intake_complete'),
@@ -515,7 +540,7 @@ test("what the Intake settled reaches the Architect, not an empty context", asyn
   let architectSaw = null;
   let call = 0;
   const deps = baseDeps({
-    callModel: async (_sys, msgs) => {
+    streamModel: async (_sys, msgs) => {
       call += 1;
       if (call === 1) {
         return streamOf([toolStart('intake_complete'),
@@ -537,7 +562,7 @@ test('the settled intake is stashed so a RESUMED session still has it', async ()
   const writes = [];
   let call = 0;
   const deps = baseDeps({
-    callModel: async () => {
+    streamModel: async () => {
       call += 1;
       if (call === 1) {
         return streamOf([toolStart('intake_complete'),
@@ -558,7 +583,7 @@ test('an Architect that fails after a good Intake reports it, rather than going 
   // with the professor holding nothing and no explanation.
   let call = 0;
   const deps = baseDeps({
-    callModel: async () => {
+    streamModel: async () => {
       call += 1;
       if (call === 1) {
         return streamOf([toolStart('intake_complete'),

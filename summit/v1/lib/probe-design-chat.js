@@ -16,7 +16,7 @@
 // Same reasoning Scott's note gives for the Decomposer: the project design handler
 // carries a credit gate, a repair-unit read, a decompose map-reduce state machine and
 // the #187 cost-loop guard. None of it applies to a probe, and restructuring it would
-// put all of it at risk to buy nothing. This reuses the primitives — callModel, the
+// put all of it at risk to buy nothing. This reuses the primitives — streamModel, the
 // SSE shape, the persist path — and owns a plain two-phase loop.
 //
 // ==== THE PUBLISH IS THE IRREVERSIBLE STEP ====
@@ -83,42 +83,43 @@ const TOOL_BY_PHASE = {
   [PHASES.ARCHITECT]: PROPOSE_SCAN_TOOL,
 };
 
-// Consume a streamed turn into { prose, toolName, toolInput, stopReason }. Forwards
-// text deltas to the browser as they arrive; the tool JSON is assembled silently,
+// Consume one model TURN (lib/model-stream.js) into { prose, toolName, toolInput,
+// stopReason, toolJsonSeen }. Forwards text to the browser as it arrives; tool calls
+// arrive from the border already assembled and are NEVER written to the stream,
 // because a professor watching a scan plan stream in as raw JSON is exactly the
 // "never render the JSON" failure one layer down.
-async function consumeTurn(stream, res) {
+async function consumeTurn(turn, res) {
   let prose = '';
-  let toolName = null;
-  let toolJson = '';
   let stopReason = null;
-  for await (const event of stream) {
-    if (event.type === 'content_block_start' && event.content_block?.type === 'tool_use') {
-      toolName = event.content_block.name;
-    } else if (event.type === 'content_block_delta') {
-      if (event.delta?.type === 'text_delta') {
-        prose += event.delta.text;
-        writeSse(res, { type: 'delta', text: event.delta.text });
-      } else if (event.delta?.type === 'input_json_delta') {
-        toolJson += event.delta.partial_json || '';
-      }
-    } else if (event.type === 'message_delta' && event.delta?.stop_reason) {
-      stopReason = event.delta.stop_reason;
+  const tools = [];
+  for (let ev = await turn.read(); ev !== null; ev = await turn.read()) {
+    if (ev.type === 'text') {
+      prose += ev.text;
+      writeSse(res, { type: 'delta', text: ev.text });
+    } else if (ev.type === 'tool') {
+      tools.push(ev);
+    } else if (ev.type === 'done') {
+      stopReason = ev.stopReason;
     }
   }
+  const last = tools.length ? tools[tools.length - 1] : null;
+  // A truncated tool call arrives flagged unparseable or incomplete, not as an error.
+  // Reporting it as "no tool" would make a truncation look like a model that simply
+  // chose to keep chatting — so toolJsonSeen stays true and toolInput stays null, and
+  // the caller reports turn_truncated.
+  //
+  // AUDIT: TWO tool calls in one turn also land here (toolInput null), as they did
+  // before the border, when their JSON was concatenated and never parsed. So an
+  // Architect that emits propose_scan AND recarve_flag together is reported as
+  // turn_truncated. Pinned; whether that is intended is on Taylor's decision list.
   let toolInput = null;
-  if (toolName && toolJson) {
-    // A truncated tool call arrives as unparseable JSON, not as an error. Swallowing
-    // the parse failure and reporting "no tool" would make a truncation look like a
-    // model that simply chose to keep chatting.
-    try { toolInput = JSON.parse(toolJson); } catch (_) { toolInput = null; }
-  }
-  return { prose, toolName, toolInput, stopReason, toolJsonSeen: toolJson.length > 0 };
+  if (tools.length === 1 && !last.error) toolInput = last.input;
+  return { prose, toolName: last ? last.name : null, toolInput, stopReason, toolJsonSeen: tools.length > 0 };
 }
 
 // handleProbeDesignChat — one turn of the session.
 //
-// deps: { db, callModel, loadPrompt, isValidSessionId, logger? }
+// deps: { db, streamModel, loadPrompt, isValidSessionId, logger? }
 async function handleProbeDesignChat(req, res, deps) {
   const logger = deps.logger || console;
   const { sessionId, materialId, messages, reply } = req.body || {};
@@ -216,7 +217,7 @@ async function handleProbeDesignChat(req, res, deps) {
       modelMessages.pop();
     }
 
-    const stream = await deps.callModel(systemPrompt, modelMessages, {
+    const modelTurn = await deps.streamModel(systemPrompt, modelMessages, {
       // THE ARCHITECT GETS TWO TOOLS; the Intake gets one. Before this the Architect
       // was handed propose_scan alone, so `recarve_flag` -- which decideDesignTurn has
       // always branched on -- could never be emitted by anything at all. The handler
@@ -228,7 +229,7 @@ async function handleProbeDesignChat(req, res, deps) {
       max_tokens: 16000,
       endpoint: `probe_design_${phase === PHASES.INTAKE ? 'intake' : 'architect'}`,
     });
-    const turn = await consumeTurn(stream, res);
+    const turn = await consumeTurn(modelTurn, res);
 
     // BUDGET AS BUTTONS, computed server-side (Taylor 2026-09-01: "it should give me
     // two buttons rather than text box").
@@ -497,12 +498,12 @@ async function runArchitectPass(res, deps, { sessionId, mid, userId, carve, mate
     writeSse(res, { type: 'error', error: 'prompt_not_published', agent: PROMPT_BY_PHASE[PHASES.ARCHITECT] });
     return null;
   }
-  const stream = await deps.callModel(
+  const modelTurn = await deps.streamModel(
     systemPrompt,
     [{ role: 'user', content: buildArchitectContext(carve, { designSettled: settled }) }],
     { tools: [PROPOSE_SCAN_TOOL, probeRecarve.RECARVE_FLAG_TOOL], max_tokens: 16000, endpoint: 'probe_design_architect' },
   );
-  const turn = await consumeTurn(stream, res);
+  const turn = await consumeTurn(modelTurn, res);
   if (turn.toolJsonSeen && !turn.toolInput) {
     writeSse(res, { type: 'error', error: 'turn_truncated' });
     return null;
