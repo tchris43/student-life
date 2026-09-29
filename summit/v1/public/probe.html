@@ -1155,8 +1155,11 @@
     .rep .pane-scroll{overflow-y:auto; overflow-x:hidden; flex:1 1 auto;}
     .rep .pane-scroll .messages{min-height:100%; overflow:visible;}
     .rep .message{scroll-margin:24px;}
+    /* Highlighter yellow + ink, not accent-soft + inherit: inside a learner bubble
+       (navy, white text) the old pair rendered white-on-near-white — unreadable
+       (Taylor, pilot walk 2026-09-29). Ink is set explicitly for the same reason. */
     .rep .message mark{
-      background:var(--su-accent-soft); color:inherit; border-radius:3px; padding:0 2px;
+      background:var(--wash); color:var(--su-ink, #0F1B2D); border-radius:3px; padding:0 2px;
     }
     .rep .message.user.hit{box-shadow:0 0 0 2px var(--su-accent), 0 6px 18px color-mix(in srgb, var(--su-accent) 22%, transparent);}
     .rep .message.user.flash{animation:rep-land 1.4s ease-out 1;}
@@ -1524,7 +1527,7 @@
            touches the chat and report screens too, so it is its own change. -->
       <div class="card">
         <h1>A quick probe</h1>
-        <p>A probe is a short conversation that asks you questions instead of giving you answers — it finds where your reasoning breaks, not what you can recall. Answer as best you can; there’s no grade.</p>
+        <p>A probe is a short conversation that asks you questions instead of giving you answers — it finds where your reasoning breaks, not what you can recall. Answer as best you can; there’s no grade. We won’t reveal if you were right or wrong until the end.</p>
         <div id="startState" class="state-msg"></div>
         <!-- The learner does NOT choose the probe mode (Taylor 2026-07-29). This
              screen is the ASSIGNED-probe entry (a published material reached by the
@@ -2184,12 +2187,13 @@
       const past = $('turnPast'); const btn = $('historyToggle');
       if (!past || !btn) return;
       const n = past.querySelectorAll('.message.user').length;
-      if (n === 0) { btn.hidden = true; past.hidden = true; return; }
-      btn.hidden = false;
-      const open = btn.getAttribute('aria-expanded') === 'true';
-      btn.textContent = (open ? '▾ ' : '▸ ') + 'Earlier in this probe — '
-        + n + (n === 1 ? ' exchange' : ' exchanges');
-      past.hidden = !open;
+      // Taylor, pilot walk 2026-09-29: no collapsed "Earlier in this probe" toggle —
+      // the history is simply there, above the current question, and scrolls. The
+      // toggle markup stays (hidden) so the rest of this file needs no change.
+      // AUDIT: relies on the scroll-to-bottom after each turn (search
+      // `m.scrollTop = m.scrollHeight`) to keep the CURRENT question in view.
+      btn.hidden = true;
+      past.hidden = n === 0;
     }
 
     function toggleHistory() {
