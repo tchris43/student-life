@@ -124,19 +124,37 @@ test('fluency: two tool calls in one turn both run, in order, and return in ONE 
   assert.deepEqual(r.res.sse.find((e) => e.type === 'tool'), { type: 'tool', names: ['log_rep', 'log_rep'] });
 });
 
-test('fluency: a tool call whose JSON does not parse runs with an EMPTY input', async () => {
-  // Today a parse failure becomes {} — the dispatcher then answers unknown_node, and
-  // the model is told so rather than the turn dying.
+// RULING #64 (2026-09-27, refines #57) CHANGED THIS PIN. It used to assert that an
+// unparseable call runs with an EMPTY input ({}). log_rep carries data, so now a
+// truncated call fails the turn visibly and runs NOTHING — not even the complete call
+// beside it — and the loop does not continue.
+test('fluency: a truncated data-carrying tool call fails the turn visibly and runs nothing (#64)', async () => {
   const r = await drill([
-    sdkStream(turnEvents({ text: null, tools: [{ name: 'log_rep', id: 'toolu_bad', json: ['{"node_key": "n1'] }], stop: 'tool_use' })),
-    sdkStream(turnEvents({ text: ['Carry on.'] })),
+    sdkStream(turnEvents({
+      text: ['Logging that. '],
+      tools: [
+        { name: 'log_rep', id: 'toolu_ok', json: ['{"node_key":"n1","assistance_level":"none","outcome":"pass"}'] },
+        { name: 'log_rep', id: 'toolu_bad', json: ['{"node_key": "n1'] },
+      ],
+      stop: 'tool_use',
+    })),
+    sdkStream(turnEvents({ text: ['(must never be requested)'] })),
+  ]);
+  assert.equal(r.rec.reps.length, 0, 'nothing from a cut-off batch is written');
+  assert.equal(r.rec.modelCalls.length, 1, 'the loop does not continue');
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
+  assert.equal(r.text, 'Logging that. ');
+  // COUNTER-EXAMPLE: run the unparseable call with {} (the pre-#64 behavior) and the
+  // complete call is written and the loop continues (verified 2026-09-27).
+});
+
+// RULING #64 (2026-09-27): new pin, the cut-off variant.
+test('fluency: a stream that ends inside a data-carrying tool call also fails the turn (#64)', async () => {
+  const r = await drill([
+    sdkStream(turnEvents({ text: ['Logging. '], tools: [{ name: 'log_rep', json: ['{"node_key":'], stop: false }] })),
   ]);
   assert.equal(r.rec.reps.length, 0);
-  const follow = r.rec.modelCalls[1].messages;
-  assert.deepEqual(follow[1].content[0], { type: 'tool_use', id: 'toolu_bad', name: 'log_rep', input: {} });
-  assert.deepEqual(JSON.parse(follow[2].content[0].content), { ok: false, error: 'unknown_node' });
-  // COUNTER-EXAMPLE: pass null through as the input and the rebuilt turn carries
-  // input:null, which Anthropic rejects on the follow-up.
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
 });
 
 test('fluency: stop_reason end_turn ends the loop even when a tool block arrived', async () => {

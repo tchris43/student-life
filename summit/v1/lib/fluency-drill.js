@@ -500,10 +500,21 @@ async function buildDrillContext(deps, { scope }) {
 // call to this function is ONE billed Anthropic turn, and runDrill can make
 // several per learner turn (the tool-hop loop), so the row is written here —
 // per hop — rather than once per drill. Before this the drill recorded nothing.
+// Ruling #64 helpers: the drill's tool schemas by name, and the shared rule.
+const { takesNoArguments } = require('./model-stream.js');
+function drillToolSchema(name) {
+  const t = DRILL_TOOLS.find((x) => x.name === name);
+  // An UNKNOWN tool name is treated as data-carrying: safer to fail the turn than
+  // to let an unrecognised truncated call through.
+  return t ? t.input_schema : { required: ['unknown_tool'] };
+}
+
 async function streamDrillTurn(turn, res, usageMeta = null) {
   let fullText = '';
   let stopReason = null;
   const toolUses = [];
+  // Ruling #64: truncated calls to tools that carry data. Non-empty = the turn fails.
+  const truncated = [];
 
   try {
     for (let ev = await turn.read(); ev !== null; ev = await turn.read()) {
@@ -511,9 +522,17 @@ async function streamDrillTurn(turn, res, usageMeta = null) {
         fullText += ev.text;
         writeSse(res, { type: 'token', content: ev.text });
       } else if (ev.type === 'tool') {
-        // AUDIT: a call the stream ENDED inside ('incomplete') is dropped, exactly as
-        // before the border: it has no complete input to execute, and the turn's
-        // stop_reason is not tool_use, so the loop ends on it anyway.
+        // RULING #64 (refines #57): a TRUNCATED call ('incomplete' or 'unparseable')
+        // to a tool whose input carries data never runs — runDrill fails the turn
+        // visibly instead. Until 2026-09-27 an unparseable one ran with {} and an
+        // incomplete one was silently dropped. Decided from the tool's schema.
+        if (ev.error && !takesNoArguments(drillToolSchema(ev.name))) {
+          console.error(`[fluency-drill] truncated ${ev.name} call (${ev.error})`);
+          truncated.push(ev.name);
+          continue;
+        }
+        // A no-argument tool: an incomplete call is dropped (nothing to run), an
+        // unparseable one runs with {}.
         if (ev.error === 'incomplete') continue;
         if (ev.error === 'unparseable') {
           // AUDIT: an unparseable input runs as {} (the dispatcher then answers
@@ -531,7 +550,7 @@ async function streamDrillTurn(turn, res, usageMeta = null) {
     recordStreamUsage();
   }
 
-  return { fullText, toolUses, stopReason };
+  return { fullText, toolUses, stopReason, truncated };
 
   // AUDIT: fire-and-forget cost capture (migration 066). Hoisted and called from
   // a `finally` so a hop whose stream dies mid-drain still writes its row —
@@ -541,6 +560,9 @@ async function streamDrillTurn(turn, res, usageMeta = null) {
   function recordStreamUsage() {
     const u = turn.usage;
     if (!usageMeta || !usageMeta.endpoint || !u || !u.model) return;
+    // The border cancelled this request itself (a stall or a frame that was not JSON):
+    // no output count ever arrived, and a row would read as a cheap success. No row.
+    if (turn.stats && turn.stats.aborted) return;
     try {
       tokenUsage.recordTokenUsage({
         sessionId: usageMeta.sessionId || null,
@@ -591,12 +613,20 @@ async function runDrill(deps, res, { sessionId, systemPrompt, messages, nodeInde
     // eslint-disable-next-line no-await-in-loop
     // One row per HOP (migration 066) — each hop is a separate billed call, so
     // a drill that takes three hops must not read as one call in the cost table.
-    const { fullText, toolUses, stopReason } = await streamDrillTurn(turn, res, {
+    const { fullText, toolUses, stopReason, truncated } = await streamDrillTurn(turn, res, {
       endpoint: 'fluency-drill',
       sessionId,
       startedAt: hopStartedAt,
     });
     textAll += fullText;
+
+    // Ruling #64: a truncated data-carrying tool call fails the turn visibly and runs
+    // NOTHING from it — not even the other, complete calls in the same turn, because
+    // the model's batch was cut off and is not a complete set of intentions.
+    if (truncated && truncated.length) {
+      writeSse(res, { type: 'error', error: 'turn_truncated' });
+      return textAll;
+    }
 
     if (stopReason !== 'tool_use' || toolUses.length === 0) return textAll; // agent done
 

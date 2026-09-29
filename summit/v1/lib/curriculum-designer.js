@@ -449,7 +449,7 @@ function persistDesignExchange(deps, { sessionId, messages, fullResponse, system
 // Since 2026-09-26 the idle watchdog lives INSIDE the model-stream border (ruling
 // #58), so the error class does too. Re-exported here because the handler's catch
 // names it and existing tests import it from this module.
-const { StreamIdleTimeoutError } = require('./model-stream.js');
+const { StreamIdleTimeoutError, takesNoArguments } = require('./model-stream.js');
 
 // -----------------------------------------------------------------------------
 // streamWithToolDetection — drain one model TURN (lib/model-stream.js), forward text
@@ -522,13 +522,15 @@ async function streamWithToolDetection(turn, res, expectedToolName, usageMeta = 
     //
     // Scoped to the idle abort ONLY. Any other mid-stream throw still records.
     const stats = turn.stats;
-    if (!stats.idleFired) recordStreamUsage();
+    // `aborted` covers the idle stall AND a frame the border could not parse — both
+    // are the border cancelling the request, and both skip the row for the same reason.
+    if (!stats.aborted) recordStreamUsage();
     // The margin report, for a WATCHED stream that SURVIVED: the only honest evidence
     // for moving DECOMPOSE_IDLE_TIMEOUT_MS is how close a run that WORKED came to the
     // window. Suppressed on an abort — maxGapMs never includes the silence that
     // killed the stream, so it would read as comfortable headroom on the one run that
     // blew straight through the window. The border logs the abort itself.
-    if (usageMeta && usageMeta.idleBudgetMs && !stats.idleFired) {
+    if (usageMeta && usageMeta.idleBudgetMs && !stats.aborted) {
       console.log(
         `[curriculum-designer] stream stats endpoint=${usageMeta.endpoint || expectedToolName}`
         + ` max_gap=${stats.maxGapMs}ms idle_budget=${usageMeta.idleBudgetMs}ms events=${stats.events}`
@@ -1857,7 +1859,15 @@ async function handleDesignChat(req, res, deps) {
       // 'elicit' (F-S3/F4) → architect still clarifying; nothing to persist.
     } else {
       // ── INTAKE: intake_complete → flip phase → signal handoff ──
-      if (result.toolDetected) {
+      // RULING #64 (refines #57): a TRUNCATED tool call may move session state only if
+      // the tool takes no arguments. intake_complete takes none today (a pure signal),
+      // so a cut-off one still hands over; if it ever gains a required field, a
+      // truncated call fails the turn visibly instead. Decided from the schema.
+      if (result.toolDetected && result.toolInputParsed === null
+          && !takesNoArguments(tool.input_schema)) {
+        console.error(`[curriculum-designer] truncated ${expectedToolName} call — failing the turn session=${sessionId}`);
+        writeSse(res, { type: 'error', error: 'turn_truncated' });
+      } else if (result.toolDetected) {
         // F-S3 ordering: flip phase FIRST; only signal handoff if the write
         // succeeds — never strand the learner between agents.
         try {

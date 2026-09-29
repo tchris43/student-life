@@ -167,12 +167,16 @@ test('streamDrillTurn: text-only end_turn → no tools', async () => {
   assert.equal(out.fullText, 'done');
 });
 
+// RULING #64 (2026-09-27, refines #57) CHANGED THIS TEST. It used to assert the
+// malformed call ran with input {}. log_rep carries data, so a truncated call is now
+// reported as truncated and NOT queued to run (runDrill then fails the turn visibly).
 // CE: not guarding JSON.parse → a malformed tool input throws and kills the stream.
-test('streamDrillTurn: malformed tool input → input {} , no throw', async () => {
+test('streamDrillTurn: malformed tool input → reported truncated, not run, no throw (#64)', async () => {
   const res = fakeRes();
   const evts = turnEvents('', [{ index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_id":' }]);
   const out = await muteConsole(() => streamDrillTurn(fakeStream(evts), res));
-  assert.deepEqual(out.toolUses[0].input, {});
+  assert.deepEqual(out.toolUses, []);
+  assert.deepEqual(out.truncated, ['log_rep']);
 });
 
 // =================================================================

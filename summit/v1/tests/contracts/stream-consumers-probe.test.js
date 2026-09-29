@@ -53,8 +53,10 @@ function probeChatHarness({ phase = 'probe_triage', streams, probeReport = null,
     isValidSessionId: () => true,
     callModel,
     streamModel: streamModelFrom(callModel),
-    PROBE_REPORT_TOOL_SCHEMA: { type: 'object' },
-    MARK_GAP_CLOSED_TOOL_SCHEMA: { type: 'object' },
+    // The REQUIRED lists mirror server.js's real schemas: ruling #64 decides whether a
+    // truncated call may advance from exactly this field.
+    PROBE_REPORT_TOOL_SCHEMA: { type: 'object', required: ['gaps'], properties: { gaps: { type: 'string' } } },
+    MARK_GAP_CLOSED_TOOL_SCHEMA: { type: 'object', required: ['close_summary'], properties: { close_summary: { type: 'string' } } },
     validateProbeReportFn: validate,
     validateMarkGapClosedFn: validate,
     db: {
@@ -133,7 +135,10 @@ test('probe-chat: a complete produce_probe_report ends triage and stores the rep
   // COUNTER-EXAMPLE: drop the tool-input accumulation and the report is null → no phase change.
 });
 
-test('probe-chat: a produce_probe_report whose JSON does not parse moves nothing and shows no error', async () => {
+// RULING #64 (2026-09-27, refines #57) CHANGED THIS PIN. It used to assert "shows no
+// error": the turn silently moved nothing. Now a truncated call to a tool that carries
+// data fails the turn VISIBLY and still moves nothing.
+test('probe-chat: a produce_probe_report whose JSON does not parse moves nothing and FAILS THE TURN visibly (#64)', async () => {
   const r = await runProbeChat({
     streams: [sdkStream(turnEvents({
       text: ['Let me put that together.'],
@@ -143,15 +148,17 @@ test('probe-chat: a produce_probe_report whose JSON does not parse moves nothing
   });
   assert.deepEqual(r.rec.phases, []);
   assert.deepEqual(r.rec.reports, []);
-  assert.ok(!r.res.sse.some((e) => e.type === 'error'), 'no error frame for an unparsed report');
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'), 'the learner is told the turn failed');
   assert.equal(tokensOf(r.res), 'Let me put that together.');
-  // COUNTER-EXAMPLE: treat a parse failure as {} and setProbeReport receives an empty report.
+  // COUNTER-EXAMPLE: treat a parse failure as {} and setProbeReport receives an empty
+  // report; drop the #64 gate and the error frame disappears (verified 2026-09-27).
 });
 
-test('probe-chat: a stream that ENDS mid-way through produce_probe_report moves nothing', async () => {
+// RULING #64 (2026-09-27) CHANGED THIS PIN: it now also requires a visible error.
+test('probe-chat: a stream that ENDS mid-way through produce_probe_report moves nothing and FAILS THE TURN (#64)', async () => {
   // The body closes cleanly after the tool block opened but before it finished — no
-  // content_block_stop, no message_delta. Today the tool counts as "detected" with no
-  // parsed input, and this phase requires both, so nothing moves.
+  // content_block_stop, no message_delta. produce_probe_report carries data (`gaps`
+  // is required), so under #64 the turn fails visibly and nothing moves.
   const r = await runProbeChat({
     streams: [sdkStream(turnEvents({
       text: ['Summarizing now.'],
@@ -160,8 +167,24 @@ test('probe-chat: a stream that ENDS mid-way through produce_probe_report moves 
   });
   assert.deepEqual(r.rec.phases, []);
   assert.deepEqual(r.rec.reports, []);
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
   assert.equal(r.rec.exchanges[0].assistantContent, 'Summarizing now.');
   // COUNTER-EXAMPLE: parse the half-received input at end-of-stream and this stores a report.
+});
+
+// RULING #64 (2026-09-27): the same rule on the taste loop's data-carrying tool. New pin.
+test('probe-chat: a truncated mark_gap_closed fails the turn visibly and does NOT close the taste (#64)', async () => {
+  const r = await runProbeChat({
+    phase: 'taste_loop',
+    probeReport: { gaps: 'elasticity' },
+    streams: [sdkStream(turnEvents({
+      text: ['You have it now.'],
+      tools: [{ name: 'mark_gap_closed', json: ['{"close_summary": "built'], stop: false }],
+    }))],
+  });
+  assert.deepEqual(r.rec.phases, []);
+  assert.ok(!r.res.sse.some((e) => e.type === 'taste_complete'));
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
 });
 
 test('probe-chat: mark_gap_closed in the taste loop closes the taste and tells the client', async () => {
@@ -230,6 +253,30 @@ test('probe-chat: a mid-stream API error fails the turn loudly and STILL bills w
   assert.equal(r.usage[0].outputTokens, 0);
   assert.equal(r.rec.failures.length, 1, 'the failed turn is recorded');
   // COUNTER-EXAMPLE: record usage only after a clean drain and this row disappears.
+});
+
+// Ruled 2026-09-27 (same posture as the idle abort): a frame the border cannot parse
+// cancels the request and writes NO cost row — the output count never arrived.
+// Hand-built stream on purpose: SDK 0.80 never emits a non-JSON frame.
+test('probe-chat: a stream frame that is not JSON fails the turn and writes NO token_usage row', async () => {
+  let aborted = false;
+  const odd = {
+    controller: { abort() { aborted = true; } },
+    toReadableStream: () => new ReadableStream({
+      start(c) {
+        const enc = new TextEncoder();
+        c.enqueue(enc.encode(JSON.stringify({ type: 'message_start', message: { model: 'claude-x', usage: { input_tokens: 50 } } }) + '\n'));
+        c.enqueue(enc.encode(JSON.stringify({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Hi' } }) + '\n'));
+        c.enqueue(enc.encode('not json at all\n'));
+      },
+    }),
+  };
+  const r = await runProbeChat({ streams: [odd] });
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'handler_failed'));
+  assert.equal(aborted, true, 'the request is cancelled');
+  assert.equal(r.usage.length, 0, 'no cost row for a turn the border aborted');
+  // COUNTER-EXAMPLE: drop the stats.aborted guard in recordStreamUsage and a row with
+  // output_tokens 0 appears — a cheap-looking success for a broken call.
 });
 
 // ── probe-v2 harness (drains through the REAL streamWithToolDetection) ──────────────
@@ -302,7 +349,9 @@ test('probe-v2: an end_probe with unparseable input STILL ends the scan', async 
   // COUNTER-EXAMPLE: require a parsed input before counting the tool and this scan never ends.
 });
 
-test('probe-v2: a stream that ends mid-way through end_probe STILL ends the scan (today)', async () => {
+// RULING #64 (2026-09-27) CONFIRMS THIS PIN: end_probe takes no arguments (its schema
+// requires nothing), so it is a pure signal and a truncated one may still end the scan.
+test('probe-v2: a stream that ends mid-way through end_probe STILL ends the scan (#64: no-argument tool)', async () => {
   // SESSION-STATE PIN. The body closes cleanly after end_probe's block opened, with no
   // content_block_stop. Today the tool counts from the moment its block STARTS, so the
   // scan ends and scoring runs. Ruling #57 says a tool surfaces once, when its block

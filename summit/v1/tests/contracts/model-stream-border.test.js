@@ -37,7 +37,7 @@ const {
   recordedSse, sseOf, turnEvents, errorFrame, sdkStream, quietly,
 } = require('./helpers/stream-fakes.js');
 const {
-  openTurn, turnFromEvents, makeStreamModel, StreamIdleTimeoutError, NO_READABLE_STREAM,
+  openTurn, turnFromEvents, makeStreamModel, StreamIdleTimeoutError, NO_READABLE_STREAM, takesNoArguments,
 } = require('../../lib/model-stream.js');
 
 async function drain(turn) {
@@ -90,6 +90,13 @@ test('the border check: a wrapped SDK object with no toReadableStream() fails at
   assert.throws(() => openTurn(wrapped), { message: NO_READABLE_STREAM });
   assert.throws(() => openTurn(null), { message: NO_READABLE_STREAM });
   assert.match(NO_READABLE_STREAM, /something is wrapping the SDK/);
+  // Anthropic has already accepted this request, so the border cancels it before
+  // throwing — otherwise an L19-style outage bills every learner retry in full.
+  // (Ruled 2026-09-27, same posture as the idle abort.)
+  let aborted = false;
+  const wrappedWithHandle = { controller: { abort() { aborted = true; } } };
+  assert.throws(() => openTurn(wrappedWithHandle), { message: NO_READABLE_STREAM });
+  assert.equal(aborted, true, 'the in-flight request is cancelled before the throw');
   // COUNTER-EXAMPLE: drop the check and this dies later as "Cannot read properties of
   // undefined (reading 'getReader')" — the L19 symptom nobody could read.
 });
@@ -254,6 +261,50 @@ test('a frame that is not JSON fails the turn loudly instead of being skipped', 
     }),
   };
   await assert.rejects(() => openTurn(odd).read(), /stream frame was not JSON .* framing changed/);
+});
+
+test('a non-JSON frame CANCELS the request and marks the turn aborted, so no cost row is written', async () => {
+  // Ruled 2026-09-27 (same posture as the idle abort): nothing will read the rest of
+  // this stream, so it must stop generating; and its output count never arrives, so
+  // consumers skip the token_usage row when turn.stats.aborted is true.
+  let aborted = false;
+  const odd = {
+    controller: { abort() { aborted = true; } },
+    toReadableStream: () => new ReadableStream({
+      start(c) {
+        c.enqueue(new TextEncoder().encode(JSON.stringify({ type: 'message_start', message: { model: 'm', usage: { input_tokens: 9 } } }) + '\n'));
+        c.enqueue(new TextEncoder().encode('garbage\n'));
+      },
+    }),
+  };
+  const turn = openTurn(odd);
+  await assert.rejects(() => turn.read(), /not JSON/);
+  assert.equal(aborted, true, 'the request is cancelled');
+  assert.equal(turn.stats.aborted, true, 'consumers can see the border aborted it');
+  assert.equal(turn.usage.inputTokens, 9, 'usage so far stays readable for diagnostics');
+  // COUNTER-EXAMPLE: throw without cancelling and `aborted` stays false — the model
+  // keeps generating, billed, behind a turn nobody is reading.
+});
+
+test('the idle abort also marks the turn aborted', { timeout: 5000 }, async () => {
+  const turn = openTurn(sdkStream(turnEvents({ text: ['a'], endEarly: true }), { stall: true }), { idleMs: 40 });
+  await quietly(async () => { try { for (;;) { if ((await turn.read()) === null) break; } } catch (_) { /* expected */ } });
+  assert.equal(turn.stats.aborted, true);
+});
+
+// ── ruling #64 ──────────────────────────────────────────────────────────────────────
+
+test('takesNoArguments (#64): only a tool whose schema requires nothing may advance on a truncated call', () => {
+  // Pure signals — a truncated call may still move session state.
+  assert.equal(takesNoArguments({ type: 'object', required: [], properties: { note: { type: 'string' } } }), true, 'end_probe');
+  assert.equal(takesNoArguments({ type: 'object', properties: {} }), true, "the designer's intake_complete");
+  assert.equal(takesNoArguments(undefined), true);
+  // Data-carrying — a truncated call must fail the turn.
+  assert.equal(takesNoArguments({ type: 'object', required: ['gaps'] }), false, 'produce_probe_report');
+  assert.equal(takesNoArguments({ type: 'object', required: ['probe_mode', 'coverage', 'minutes_estimate'] }), false, "probe-design's intake_complete");
+  // COUNTER-EXAMPLE: decide by tool NAME (e.g. name === 'intake_complete') and the two
+  // intake_complete tools — one a pure signal, one carrying the plan — get the same
+  // answer, which is wrong for one of them.
 });
 
 test('several events batched into ONE chunk all decode', async () => {

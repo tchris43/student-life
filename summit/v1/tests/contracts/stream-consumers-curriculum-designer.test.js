@@ -107,7 +107,9 @@ test('designer intake: intake_complete flips the session to the Architect and si
   assert.ok(r.res.sse.some((e) => e.type === 'intake_complete'));
 });
 
-test('designer intake: a stream that ends mid-way through intake_complete STILL flips the phase (today)', async () => {
+// RULING #64 (2026-09-27) CONFIRMS THIS PIN: the designer's intake_complete takes no
+// arguments, so it is a pure signal and a truncated one may still hand over.
+test('designer intake: a stream that ends mid-way through intake_complete STILL flips the phase (#64: no-argument tool)', async () => {
   // SESSION-STATE PIN. Today the intake branch reads only "was the tool detected", and
   // detection happens when the tool block STARTS. Ruling #57 surfaces a tool when its
   // block ends; if the border reads a block cut off by the stream closing as "never

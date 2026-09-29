@@ -1781,12 +1781,22 @@ until stage 2. Contract: `tests/contracts/model-stream-border.test.js`.
   `toReadableStream()` stopped emitting one JSON event per line (0.80 does
   `JSON.stringify(event) + '
 '`). Check the SDK version first.
+- If **a turn fails with `turn_truncated`**: a tool call arrived cut off (the stream
+  ended inside it) or with JSON that did not parse, and that tool's input carries data
+  (its schema has `required` fields). Ruling #64: such a call fails the turn visibly and
+  moves nothing. Gate: `takesNoArguments()` in lib/model-stream.js, applied in
+  probe-chat (both phases), probe-v2, curriculum-designer (intake) and fluency-drill;
+  probe-design reports it for any truncated tool. Frequent occurrences mean
+  max_tokens is too low or the stream is being cut.
 - If **a Probe scan ends, or the Designer hands off to the Architect, on a turn whose
-  tool call looks cut off**: expected today. A tool block the stream ENDED inside
-  surfaces as `{ type:'tool', error:'incomplete', input:null }`, and probe-v2
-  (end_probe) and curriculum-designer (intake_complete) still count it — preserved
-  from before the border, pending Taylor's ruling. fluency-drill ignores it;
-  probe-design reports `turn_truncated`.
+  tool call looks cut off**: expected. end_probe and the designer's intake_complete
+  take NO arguments, so under #64 a truncated one still counts. If either tool gains
+  a required field, this stops automatically (the rule reads the schema).
+- If **a token_usage row seems missing for a failed turn**: check for
+  `[model-stream] stream idle` or `stream frame was not JSON` — both are the border
+  cancelling the request itself (`turn.stats.aborted`), and consumers write NO row for
+  them, by ruling: the output count never arrived, so a row would read as a cheap
+  success. The wrapped-SDK check also cancels before throwing and writes no row.
 - If **a design carve dies with `[model-stream] stream idle >Nms label=…`**: the
   border's idle watchdog (ruling #58) fired — no frame arrived for N ms. N is
   `MODEL_STREAM_IDLE_TIMEOUT_MS` from decompose-runner.js, passed as

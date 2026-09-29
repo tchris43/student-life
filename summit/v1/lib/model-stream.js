@@ -33,8 +33,9 @@
 //   turn.firstContentAt  ms timestamp of the first CONTENT-BEARING delta (text or
 //                        tool JSON, never thinking), or null. Consumers turn it into
 //                        ttft_ms (migration 067).
-//   turn.stats           { events, maxGapMs, streamedMs, idleFired } — the idle
-//                        watchdog's own numbers.
+//   turn.stats           { events, maxGapMs, streamedMs, idleFired, aborted } — the
+//                        watchdog's numbers; `aborted` = the border cancelled the
+//                        request itself (stall or bad frame): write NO cost row.
 //
 // IDLE WATCHDOG (ruling #58): openTurn(sdkStream, { idleMs }). Re-armed on every raw
 // frame that arrives — NOT on every Summit event, because a forced-tool carve streams
@@ -85,6 +86,12 @@ function openTurn(sdkStream, options = {}) {
   // the old failure was "Cannot read properties of undefined" five frames deep in
   // whichever consumer happened to run first.
   if (!sdkStream || typeof sdkStream.toReadableStream !== 'function') {
+    // AUDIT: by now Anthropic has ACCEPTED the request (callModel resolved), so it
+    // is generating and billing. Cancel it before throwing — the same posture as the
+    // idle abort — so an outage like L19 does not bill every learner retry in full.
+    // No turn exists, so no consumer can write a cost row for it (ruled 2026-09-27,
+    // same as the idle abort: no row beats a wrong row).
+    cancelRequest(sdkStream);
     throw new Error(NO_READABLE_STREAM);
   }
   const idleMs = Number.isFinite(options.idleMs) && options.idleMs > 0 ? options.idleMs : null;
@@ -106,7 +113,10 @@ function openTurn(sdkStream, options = {}) {
     cacheCreationInputTokens: null,
     cacheReadInputTokens: null,
   };
-  const stats = { events: 0, maxGapMs: 0, streamedMs: 0, idleFired: false };
+  // `aborted`: the border cancelled this request itself (idle stall, or a frame
+  // that was not JSON). Consumers write NO token_usage row for an aborted turn — the
+  // output count never arrived, so a row would read as a cheap success.
+  const stats = { events: 0, maxGapMs: 0, streamedMs: 0, idleFired: false, aborted: false };
   const startedMs = Date.now();
   let lastFrameMs = startedMs;
   let firstContentAt = null;
@@ -125,6 +135,7 @@ function openTurn(sdkStream, options = {}) {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         stats.idleFired = true;
+        stats.aborted = true;
         stats.streamedMs = lastFrameMs - startedMs;
         console.error(
           `[model-stream] stream idle >${idleMs}ms label=${label}`
@@ -266,6 +277,14 @@ function openTurn(sdkStream, options = {}) {
           // turn LOUDLY rather than skipping — a skipped frame is a silently lost
           // piece of the answer. The line itself is not echoed (learner content).
           const err = new Error(`model-stream: a stream frame was not JSON (${line.length} chars) — has the SDK's toReadableStream() framing changed?`);
+          // Cancel the request before throwing, like the idle abort: nothing will
+          // read the rest of this stream, so letting it generate only bills.
+          stats.aborted = true;
+          cancelRequest(sdkStream);
+          try {
+            const c = reader.cancel();
+            if (c && typeof c.catch === 'function') c.catch(() => {});
+          } catch (_) { /* released */ }
           finished = true;
           failed = err;
           throw err;
@@ -301,7 +320,7 @@ function turnFromEvents(events, { usage = null } = {}) {
     },
     get usage() { return { ...u }; },
     get firstContentAt() { return firstContentAt; },
-    get stats() { return { events: 0, maxGapMs: 0, streamedMs: 0, idleFired: false }; },
+    get stats() { return { events: 0, maxGapMs: 0, streamedMs: 0, idleFired: false, aborted: false }; },
   };
 }
 
@@ -317,8 +336,31 @@ function makeStreamModel(callModel) {
   };
 }
 
+/** Cancel an in-flight SDK request, if it exposes the SDK's own abort handle. */
+function cancelRequest(sdkStream) {
+  try {
+    if (sdkStream && sdkStream.controller && typeof sdkStream.controller.abort === 'function') {
+      sdkStream.controller.abort();
+    }
+  } catch (_) { /* already settled */ }
+}
+
+/**
+ * Ruling #64 (refines #57): may a tool call that arrived TRUNCATED — the border
+ * flagged it 'incomplete' or 'unparseable' — still move session state? Only when the
+ * tool takes no arguments, i.e. it is a pure signal like end_probe. Decided from the
+ * tool's own input_schema (no required properties), never from a list of names, so a
+ * tool that later gains a required field stops advancing on a truncation by itself.
+ * A truncated call to any tool whose input carries data must fail the turn visibly.
+ */
+function takesNoArguments(inputSchema) {
+  if (!inputSchema || typeof inputSchema !== 'object') return true;
+  return !Array.isArray(inputSchema.required) || inputSchema.required.length === 0;
+}
+
 module.exports = {
   openTurn,
+  takesNoArguments,
   turnFromEvents,
   makeStreamModel,
   StreamIdleTimeoutError,

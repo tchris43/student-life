@@ -257,6 +257,8 @@ const neutralOpener = require('./neutral-opener.js');
 // buffer (measured: every real violation's stem lands well inside it), so it adds
 // no latency and no second buffering stage.
 const suppliedContent = require('./supplied-content.js');
+// Ruling #64: may a truncated tool call still move session state? Only a no-argument one.
+const { takesNoArguments } = require('./model-stream.js');
 const OPENER_WINDOW = 60;
 
 async function streamWithToolDetection(turn, res, expectedToolName, usageMeta = null, detectSupplied = false) {
@@ -381,6 +383,9 @@ async function streamWithToolDetection(turn, res, expectedToolName, usageMeta = 
   function recordStreamUsage() {
     const u = turn.usage;
     if (!usageMeta || !usageMeta.endpoint || !u || !u.model) return;
+    // The border cancelled this request itself (a stall or a frame that was not JSON):
+    // no output count ever arrived, and a row would read as a cheap success. No row.
+    if (turn.stats && turn.stats.aborted) return;
     try {
       tokenUsage.recordTokenUsage({
         sessionId: usageMeta.sessionId || null,
@@ -598,6 +603,19 @@ async function runProbeTriagePhase(req, res, deps, { sessionId, messages, consen
     systemPromptChars: systemPrompt.length, agent: 'agent3', consent, testerName,
   });
 
+  // RULING #64 (refines #57): a TRUNCATED call to a tool whose input carries data —
+  // the border flagged it 'unparseable' or 'incomplete', so no parsed input arrived —
+  // fails the turn VISIBLY and advances nothing. Before 2026-09-27 this path moved
+  // nothing but said nothing either, so the learner saw a turn that simply stopped.
+  // A no-argument tool (a pure signal) would be allowed through; decided from the
+  // schema, never from the name.
+  if (result.toolDetected && result.toolInputParsed === null
+      && !takesNoArguments(probeReportTool.input_schema)) {
+    console.error(`[probe-chat] truncated produce_probe_report call — failing the turn session=${sessionId}`);
+    writeSse(res, { type: 'error', error: 'turn_truncated' });
+    return;
+  }
+
   if (result.toolDetected && result.toolInputParsed) {
     const isValid = deps.validateProbeReportFn(result.toolInputParsed);
     if (!isValid) {
@@ -698,6 +716,19 @@ Select the FIRST distinct gap from the report above. Work on ONLY that gap this 
     sessionId, messages, fullResponse: result.fullResponse,
     systemPromptChars: systemPrompt.length, agent: 'agent3', consent, testerName,
   });
+
+  // RULING #64 (refines #57): a TRUNCATED call to a tool whose input carries data —
+  // the border flagged it 'unparseable' or 'incomplete', so no parsed input arrived —
+  // fails the turn VISIBLY and advances nothing. Before 2026-09-27 this path moved
+  // nothing but said nothing either, so the learner saw a turn that simply stopped.
+  // A no-argument tool (a pure signal) would be allowed through; decided from the
+  // schema, never from the name.
+  if (result.toolDetected && result.toolInputParsed === null
+      && !takesNoArguments(markGapClosedTool.input_schema)) {
+    console.error(`[probe-chat] truncated mark_gap_closed call — failing the turn session=${sessionId}`);
+    writeSse(res, { type: 'error', error: 'turn_truncated' });
+    return;
+  }
 
   if (result.toolDetected && result.toolInputParsed) {
     const isValid = deps.validateMarkGapClosedFn(result.toolInputParsed);

@@ -1871,6 +1871,8 @@ function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeVal
 // and the cap unenforced, with only console.error as the signal — the same
 // fail-soft trade already documented on migration 076.
 const suppliedContent = require('./supplied-content.js');
+// Ruling #64: may a truncated tool call still move session state? Only a no-argument one.
+const { takesNoArguments } = require('./model-stream.js');
 const EOL_LIST = String.fromCharCode(10);  // newline for the principle list
 const CLASSIFY_PROMPT = `You are labelling one turn of a diagnostic scan for bookkeeping. You are not talking to anyone.
 
@@ -2292,6 +2294,18 @@ ${CLOSING_PROBLEM_NOTICE}`;
     // Counter runs AFTER the learner already has their answer. Fire-and-forget:
     // never awaited, so it cannot delay or fail the turn.
     _updateProbeCounter(result.fullResponse).catch((e) => console.error(`[probe-v2] counter: ${e.message}`));
+
+    // RULING #64 (2026-09-27, refines #57): a TRUNCATED end_probe (cut off, or its JSON
+    // did not parse) may still end the scan ONLY because end_probe takes no arguments —
+    // it is a pure signal. Decided from its schema, not its name: if end_probe ever
+    // gains a required field, a truncated call fails the turn visibly here instead of
+    // triggering scoring.
+    if (result.toolDetected && result.toolInputParsed === null
+        && !takesNoArguments(END_PROBE_TOOL.input_schema)) {
+      console.error(`[probe-v2] truncated end_probe call — failing the turn ${sessionId}`);
+      _writeSse(res, { type: 'error', error: 'turn_truncated' });
+      return;   // finally still emits `done` and closes the stream
+    }
 
     // ✅ COLD-READ VERIFIED 2026-07-13 — end_probe→scoring handoff + emit-before-trigger ordering
     if (result.toolDetected) {
