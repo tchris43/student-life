@@ -322,6 +322,46 @@ test('#68: a proposal discarded on the CHAINED pass (#67) clears the stored plan
   // Intake stash and stays publishable.
 });
 
+// #68 (gap found by intent-check 2026-09-29): a NEW design session supersedes a plan
+// left pending by an earlier, abandoned session on the same material.
+test('#68: an abandoned session\'s plan does not survive into a new session', async () => {
+  const r = await run([
+    sdkStream(turnEvents({ text: null, tools: [{ name: 'intake_complete', json: ['{\"probe_mode\":\"gapfinder\",\"coverage\":\"load_bearing\",\"minutes_estimate\":15}'] }], stop: 'tool_use' })),
+    sdkStream(turnEvents({ text: ['Which principles matter most to you?'] })),
+  ], { probeConfig: { pending_scan_plan: STALE } });
+  const last = r.rec.configs[r.rec.configs.length - 1];
+  assert.ok(last && !('pending_scan_plan' in last), 'no stale plan in the final stored config');
+  assert.ok(!r.rec.configs.some((c) => c && c.pending_scan_plan), 'and it is never re-stored along the way');
+  assert.deepEqual(last.pending_intake, { probe_mode: 'gapfinder', coverage: 'load_bearing', minutes_estimate: 15 });
+  // COUNTER-EXAMPLE: the Intake stash spreading the old config — the old plan is
+  // written straight back and a later "yes" publishes it.
+});
+
+test('#68: a RESUMED Intake session\'s stash also drops a stale plan', async () => {
+  const r = await run([
+    sdkStream(turnEvents({ text: null, tools: [{ name: 'intake_complete', json: ['{\"probe_mode\":\"gapfinder\",\"coverage\":\"load_bearing\",\"minutes_estimate\":15}'] }], stop: 'tool_use' })),
+    sdkStream(turnEvents({ text: ['Which principles matter most to you?'] })),
+  ], { session: { phase: PHASES.INTAKE, materialId: 'm1' }, probeConfig: { pending_scan_plan: STALE } });
+  assert.ok(!r.rec.configs.some((c) => c && c.pending_scan_plan));
+});
+
+test('#68: a chained re-carve failure AFTER the Intake stash keeps pending_intake', async () => {
+  // The #67 path clears the pending plan. It must build from the config the stash just
+  // wrote, not from the copy read at the start of the request — or it wipes the
+  // professor's settled Intake.
+  const r = await run([
+    sdkStream(turnEvents({ text: null, tools: [{ name: 'intake_complete', json: ['{\"probe_mode\":\"gapfinder\",\"coverage\":\"load_bearing\",\"minutes_estimate\":15}'] }], stop: 'tool_use' })),
+    sdkStream(turnEvents({ text: null, tools: [{ name: 'recarve_flag', json: ['{"missing":"x"}'] }], stop: 'tool_use' })),
+  ], { session: { phase: PHASES.INTAKE, materialId: 'm1' }, probeConfig: { pending_scan_plan: STALE } });
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
+  const last = r.rec.configs[r.rec.configs.length - 1];
+  assert.deepEqual(last.pending_intake, { probe_mode: 'gapfinder', coverage: 'load_bearing', minutes_estimate: 15 }, 'the settled Intake survives');
+  assert.ok(!('pending_scan_plan' in last));
+  // COUNTER-EXAMPLE: leave material.probeConfig stale after the stash and the clear
+  // rewrites the config without pending_intake — a resumed session loses the
+  // professor's choices.
+});
+
 test('probe design: a mid-stream API error ends the turn with handler_failed', async () => {
   const r = await run([sdkStream(sseOf(turnEvents({ text: ['Half'], endEarly: true })) + errorFrame())]);
   assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'handler_failed'));

@@ -180,6 +180,11 @@ async function handleProbeDesignChat(req, res, deps) {
       await deps.db.mintProbeDesignSession({
         sessionId, userId: req.user_id, materialId: mid, phase: PHASES.INTAKE,
       });
+      // #68: a NEW design session supersedes any plan left pending by an earlier,
+      // abandoned session on the same material. Without this, the Intake stash below
+      // (which spreads the stored config) would carry that old plan forward and a
+      // later "yes" could publish it.
+      await clearPendingPlan(deps, { mid, userId: req.user_id, material, logger, why: 'a new design session started' });
     }
 
     const systemPrompt = deps.loadPrompt(PROMPT_BY_PHASE[phase]);
@@ -322,9 +327,14 @@ async function handleProbeDesignChat(req, res, deps) {
       const settled = decision.plan || null;
       if (settled) {
         try {
-          await deps.db.setProbeConfig(mid, req.user_id, {
-            ...(material.probeConfig || {}), pending_intake: settled,
-          });
+          // #68: the stash never carries a pending plan forward — a freshly settled
+          // Intake supersedes it — and the in-memory copy is updated after the write,
+          // so a later clearPendingPlan in this request builds from THIS config and
+          // cannot wipe pending_intake by rewriting from a stale copy.
+          const stashed = { ...(material.probeConfig || {}), pending_intake: settled };
+          delete stashed.pending_scan_plan;
+          await deps.db.setProbeConfig(mid, req.user_id, stashed);
+          material.probeConfig = stashed;
         } catch (err) {
           logger.error(`[probe-design] could not stash the intake result material=${mid}: ${err.message}`);
         }
