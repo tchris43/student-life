@@ -30,8 +30,9 @@ const officeparser = require('officeparser');
 const crypto = require('crypto');
 const db = require('./db.js');
 const tokenUsage = require('./token-usage.js');
-const llmProvider = require('./lib/llm-provider.js');
 const threeAgent = require('./lib/three-agent.js');
+// The ONE place that reads Anthropic's stream format. See lib/model-stream.js.
+const modelStream = require('./lib/model-stream.js');
 const probeChat = require('./lib/probe-chat.js');
 const fluencyDrill = require('./lib/fluency-drill.js');
 const fluencySpeed = require('./lib/fluency-speed-runtime.js');
@@ -1170,19 +1171,9 @@ const ANTHROPIC_CLIENT_OPTION_KEYS = Object.keys(ANTHROPIC_CLIENT_OPTIONS);
 
 // Only create the Anthropic client if we have a real API key
 let anthropicClient = null;
-// AUDIT: The local-provider swap happens HERE, at client construction, so every
-// consumer of anthropicClient is covered by one seam — including the four that
-// call messages.create directly (A4 scoring, /api/session/summary, the
-// continuation summary, score-test) and any added later. Inert unless
-// LLM_PROVIDER=ollama; Render never sets it.
-//
-// AUDIT: Deliberately NOT gated on hasApiKey(). A local Ollama run has no
-// ANTHROPIC_API_KEY at all, and several endpoints treat a null client as
-// "API not configured" and 503 — so gating this would make the free path
-// require a dummy paid-provider key to boot.
-if (llmProvider.isOllama()) {
-  anthropicClient = llmProvider.ollamaClient();
-} else if (hasApiKey()) {
+// (The local Ollama provider that used to be swapped in here was deleted
+// 2026-09-26, ruling #59. Anthropic is the only provider.)
+if (hasApiKey()) {
   anthropicClient = new Anthropic(ANTHROPIC_CLIENT_OPTIONS);
 }
 
@@ -1226,44 +1217,9 @@ function loadSystemPrompt() {
 // hangs inside Express 5 route handlers on Node 24. The create() variant
 // returns a raw Stream whose toReadableStream() works reliably.
 // If Node or the SDK is upgraded, test whether messages.stream() works again.
-// Streaming mock for the Probe v2 Prober (test only). One JSON event per chunk —
-// the SDK re-frames each event, and streamWithToolDetection JSON.parses each chunk.
-function _mockProberStream(messages) {
-  const last = messages[messages.length - 1];
-  const wantEnd = !!(last && typeof last.content === 'string' && last.content.includes('__END_PROBE__'));
-  /** @type {any[]} */
-  const events = [
-    { type: 'content_block_delta', delta: { type: 'text_delta', text: '[mock prober] ' } },
-    { type: 'content_block_delta', delta: { type: 'text_delta', text: wantEnd ? "that's everything I need; results coming." : "what's the consumer surplus here?" } },
-  ];
-  if (wantEnd) {
-    events.push({ type: 'content_block_start', content_block: { type: 'tool_use', name: 'end_probe' } });
-    events.push({ type: 'content_block_delta', delta: { type: 'input_json_delta', partial_json: '{}' } });
-    events.push({ type: 'content_block_stop' });
-  }
-  events.push({ type: 'message_delta', delta: { stop_reason: wantEnd ? 'tool_use' : 'end_turn' } });
-  return {
-    toReadableStream() {
-      const enc = new TextEncoder();
-      return new ReadableStream({
-        start(controller) {
-          for (const e of events) controller.enqueue(enc.encode(JSON.stringify(e)));
-          controller.close();
-        },
-      });
-    },
-  };
-}
-
 async function callModel(systemPrompt, messages, options = {}) {
-  // Tool-aware streaming mock for the Probe v2 Prober — gated on the end_probe
-  // tool so it NEVER affects the main /api/chat conversational path (A1/A3 don't
-  // pass that tool). Lets an integration test exercise the funnel with no real call.
-  if (process.env.TEST_MOCK_ANTHROPIC === '1'
-      && Array.isArray(options.tools)
-      && options.tools.some((t) => t && t.name === 'end_probe')) {
-    return _mockProberStream(messages);
-  }
+  // (The Probe v2 Prober's test mock moved to streamModel below, 2026-09-26 — the
+  // Prober reads turns now, not this raw stream.)
   // AUDIT: options.model was IGNORED here until 2026-08-12, so every caller that
   // passed one silently ran on process.env.MODEL instead. callModelWithTool has
   // always honored it (see its resolution order), so half the codebase's model
@@ -1362,10 +1318,6 @@ async function callModel(systemPrompt, messages, options = {}) {
     requestBody.output_config = options.output_config;
   }
 
-  // AUDIT: No local-provider branch needed here. anthropicClient is itself the
-  // Ollama shim when LLM_PROVIDER=ollama (see its construction above), so this
-  // call routes correctly under both providers with no change.
-  //
   // AUDIT: options.maxRetries is a PER-REQUEST override of the client's retry
   // budget (SDK default 2), and it is opt-in on purpose. Only /api/chat passes
   // it. Every other caller of callModel sits inside its own retry loop -- the
@@ -1381,6 +1333,45 @@ async function callModel(systemPrompt, messages, options = {}) {
     ? { maxRetries: options.maxRetries }
     : undefined;
   return anthropicClient.messages.create(requestBody, requestOptions);
+}
+
+// ============================================================
+// streamModel — callModel, handed back as a Summit TURN (the model-stream border).
+// ============================================================
+// Same arguments as callModel. Resolves to `{ read(), usage, firstContentAt, stats }`
+// whose read() yields Summit's own events (text / thinking / tool / done) — never the
+// SDK object, never Anthropic's event types. Consumers migrated to this in stage 1 of
+// the border refactor (2026-09-26): probe-chat, probe-v2, fluency-drill,
+// curriculum-designer, probe-design-chat. /api/chat still reads callModel's raw
+// stream until stage 2.
+//
+// AUDIT: options.idleTimeoutMs arms the border's idle watchdog (ruling #58) and
+// options.endpoint labels its log line; callModel ignores both, so passing them
+// through changes nothing about the request itself.
+const _openModelTurn = modelStream.makeStreamModel(callModel);
+async function streamModel(systemPrompt, messages, options = {}) {
+  // Test-only Prober mock, gated on the end_probe tool exactly as callModel's is, so
+  // it can never touch the /api/chat conversational path (A1/A3 don't pass that tool).
+  if (process.env.TEST_MOCK_ANTHROPIC === '1'
+      && Array.isArray(options.tools)
+      && options.tools.some((t) => t && t.name === 'end_probe')) {
+    return _mockProberTurn(messages);
+  }
+  return _openModelTurn(systemPrompt, messages, options);
+}
+
+// The Prober mock as Summit events — the border's own shape, so a mock-mode run
+// exercises exactly the consumer code a real turn does, minus the SDK.
+function _mockProberTurn(messages) {
+  const last = messages[messages.length - 1];
+  const wantEnd = !!(last && typeof last.content === 'string' && last.content.includes('__END_PROBE__'));
+  const events = [
+    { type: 'text', text: '[mock prober] ' },
+    { type: 'text', text: wantEnd ? "that's everything I need; results coming." : "what's the consumer surplus here?" },
+  ];
+  if (wantEnd) events.push({ type: 'tool', id: 'toolu_mock_end_probe', name: 'end_probe', input: {} });
+  events.push({ type: 'done', stopReason: wantEnd ? 'tool_use' : 'end_turn', usage: null });
+  return modelStream.turnFromEvents(events);
 }
 
 // AUDIT: getGameplanTool returns the Anthropic tool-use definition for
@@ -1960,11 +1951,6 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
   //   and only the finished message is returned — the caller never sees a chunk.
   //   Forced tool_choice streams fine; the tool_use block is assembled from
   //   input_json_delta events by the SDK, not by us.
-  // AUDIT: Under LLM_PROVIDER=ollama both branches below resolve through the
-  // shim client and return the same assembled Message, so no local-provider
-  // special case is needed. Note Ollama has no tool_choice equivalent: a FORCED
-  // tool call is a request, not a guarantee. Callers that require the tool must
-  // tolerate its absence — A2's Ajv-validate-and-retry path already does.
   // AUDIT: per-call idle timeout, OPT-IN (2026-09-04). Omitted unless the caller passes
   // options.idleTimeoutMs, so every existing call site is byte-identical and untouched.
   //
@@ -2102,7 +2088,7 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
       // healthy-but-slow generation keeps re-arming and is never cut short.
       // AUDIT: if the SDK ever stops emitting this event the watchdog fires on every
       // call — which is why it is opt-in and why its failure is retryable rather than
-      // fatal. The Ollama shim's stream() has no emitter at all, so it is skipped.
+      // fatal. A stream with no emitter (a wrapped or mocked SDK) is skipped.
       if (typeof stream.on === 'function') {
         // Stamp BEFORE re-arming, so lastEventMs is the moment the last frame actually
         // arrived rather than the moment the next window opened. The two differ by
@@ -3063,7 +3049,8 @@ function buildProbeDesignDeps(req) {
   return {
     db,
     isValidSessionId,
-    callModel,
+    // Streamed conversational turns, as model-stream TURNS (lib/model-stream.js).
+    streamModel,
     // The SCOPED RE-CARVE needs a forced-tool, non-streaming call to the Decomposer —
     // a different shape from the streamed conversational turns above, and the same
     // wrapper the at-creation carve uses. Injected rather than imported inside the
@@ -3085,10 +3072,11 @@ function buildDesignerDeps(req) {
   return {
     db,
     isValidSessionId,
-    callModel,
+    // The interactive design turns read model-stream TURNS (lib/model-stream.js).
+    streamModel,
     // #256: the headless at-creation decompose is NOT streamed (there is no client to
     // stream to), so it needs the non-streaming forced-tool call. The interactive design
-    // turns keep using callModel above.
+    // turns use streamModel above.
     callModelWithTool,
     PROPOSE_CURRICULUM_TOOL_SCHEMA: MASTER_GAMEPLAN_SCHEMA,
     validateMaster: masterGameplanSchema.validateMaster,
@@ -3306,7 +3294,7 @@ app.post('/api/chat', async (req, res) => {
         return probeChat.handleProbeChat(req, res, {
           db,
           isValidSessionId,
-          callModel,
+          streamModel,
           PROBE_REPORT_TOOL_SCHEMA,
           MARK_GAP_CLOSED_TOOL_SCHEMA,
           validateProbeReportFn,
@@ -3565,7 +3553,7 @@ app.post('/api/chat', async (req, res) => {
           return probeChat.handleProbeChat(req, res, {
             db,
             isValidSessionId,
-            callModel,
+            streamModel,
             PROBE_REPORT_TOOL_SCHEMA,
             MARK_GAP_CLOSED_TOOL_SCHEMA,
             validateProbeReportFn,
@@ -10570,7 +10558,7 @@ function buildProberDeps(req) {
       mode !== undefined ? mode : (req.body && req.body.probeMode),
       (agent) => loadActivePromptFor(browserOptedIntoDrafts(req), agent),
     ),
-    callModel,
+    streamModel,
     streamTokens: probeChat.streamWithToolDetection,
     persist: async ({ sessionId, messages, fullResponse, systemPromptChars, probeMode }) => {
       let consent = false;
@@ -10712,7 +10700,7 @@ app.get('/api/probe/v2/:sessionId/spine', async (req, res) => {
 app.post('/api/fluency/drill', async (req, res) => {
   return fluencyDrill.handleFluencyDrill(req, res, {
     db,
-    callModel,
+    streamModel,
     isValidSessionId,
     // Admin dev-draft override (cookie-gated): only an opted-in browser gets the
     // draft; learners keep the published prompt. Lets Scott test drill edits live.
@@ -13548,6 +13536,7 @@ module.exports = {
                        // scoring attempts and the learner gets no card at all)
   callModelWithTool,
   callModel,
+  streamModel, // the model-stream border's entry point (lib/model-stream.js)
   startSseHeartbeat, // exported for unit tests (SSE keepalive during long synthesis)
   selectAgent1Prompt, // exported for unit tests (returning-session prompt selection)
   resolveProberPrompt, // exported for unit tests (two-mode probe → Prober prompt selection)

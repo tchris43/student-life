@@ -1852,7 +1852,7 @@ function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeVal
 // (reusing runScoringTrigger — same path as the finish button).
 //
 // deps: { isValidSessionId, getSessionMeta, getPayload(materialId), loadProberPrompt,
-//         callModel, streamTokens(stream,res,toolName)→{fullResponse,toolDetected},
+//         streamModel, streamTokens(turn,res,toolName)→{fullResponse,toolDetected},
 //         persist({sessionId,messages,fullResponse,systemPromptChars}),
 //         runScoringTrigger, scoringDeps, newEndId? }
 // ── AFTER-THE-TURN CLASSIFIER (feedback 47) ─────────────────────────────────
@@ -1871,6 +1871,8 @@ function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeVal
 // and the cap unenforced, with only console.error as the signal — the same
 // fail-soft trade already documented on migration 076.
 const suppliedContent = require('./supplied-content.js');
+// Ruling #64: may a truncated tool call still move session state? Only a no-argument one.
+const { takesNoArguments } = require('./model-stream.js');
 const EOL_LIST = String.fromCharCode(10);  // newline for the principle list
 const CLASSIFY_PROMPT = `You are labelling one turn of a diagnostic scan for bookkeeping. You are not talking to anyone.
 
@@ -1938,7 +1940,7 @@ async function _classifyProbeTurn(deps, { sessionId, principleList, learnerTurn,
 }
 
 async function handleProbeV2Chat(req, res, deps) {
-  const { isValidSessionId, getSessionMeta, getPayload, getProbeConfig, loadProberPrompt, callModel,
+  const { isValidSessionId, getSessionMeta, getPayload, getProbeConfig, loadProberPrompt, streamModel,
     streamTokens, persist, runScoringTrigger: trigger, scoringDeps, newEndId } = deps;
   const { messages, sessionId } = req.body || {};
 
@@ -2066,7 +2068,9 @@ ${CLOSING_PROBLEM_NOTICE}`;
     if (scanStateLine) modelMessages.push({ role: 'user', content: scanStateLine });
     const proberModel = process.env.PROBER_MODEL || 'claude-sonnet-4-6';
     const proberStartedAt = Date.now();
-    const stream = await callModel(systemPrompt, modelMessages, {
+    // streamModel resolves to a model-stream TURN (lib/model-stream.js) — Summit's own
+    // events, never the SDK object — drained by streamTokens below.
+    const turn = await streamModel(systemPrompt, modelMessages, {
       // AUDIT: was 'claude-haiku-4-5' until 2026-08-12, but callModel IGNORED
       // options.model, so every Prober/Gap-Finder session actually ran on
       // process.env.MODEL — token_usage records claude-sonnet-4-6 for every
@@ -2136,7 +2140,7 @@ ${CLOSING_PROBLEM_NOTICE}`;
     // detectSupplied: Gap-Finder ONLY. The deep Prober and Pre-Test pressure-test
     // a single mandate and legitimately reference the scenario; this gate is
     // calibrated on Gap-Finder turns and would misfire there.
-    const firstResult = await streamTokens(stream, res, END_PROBE_TOOL.name, {
+    const firstResult = await streamTokens(turn, res, END_PROBE_TOOL.name, {
       endpoint: 'probe-prober',
       sessionId,
       startedAt: proberStartedAt,
@@ -2168,12 +2172,12 @@ ${CLOSING_PROBLEM_NOTICE}`;
         { role: 'assistant', content: result.suppliedTurn.discarded },
         { role: 'user', content: suppliedContent.regenerateNote(result.suppliedTurn.matched) },
       ]);
-      const retryStream = await callModel(systemPrompt, retryMessages, {
+      const retryTurn = await streamModel(systemPrompt, retryMessages, {
         model: proberModel,
         tools: [END_PROBE_TOOL],
         max_tokens: 2048,
       });
-      const retried = await streamTokens(retryStream, res, END_PROBE_TOOL.name, {
+      const retried = await streamTokens(retryTurn, res, END_PROBE_TOOL.name, {
         endpoint: 'probe-prober-supplied-retry',
         sessionId,
         startedAt: Date.now(),
@@ -2201,12 +2205,12 @@ ${CLOSING_PROBLEM_NOTICE}`;
     // silent close, and retrying it would re-open a scan the model just ended.
     if (!String(result.fullResponse || '').trim() && !result.toolDetected) {
       console.warn(`[probe-v2] empty prober turn for ${sessionId} — retrying without probe_meta`);
-      const retryStream = await callModel(systemPrompt, modelMessages, {
+      const retryTurn = await streamModel(systemPrompt, modelMessages, {
         model: proberModel,
         tools: [END_PROBE_TOOL],
         max_tokens: 2048,
       });
-      result = await streamTokens(retryStream, res, END_PROBE_TOOL.name, {
+      result = await streamTokens(retryTurn, res, END_PROBE_TOOL.name, {
         endpoint: 'probe-prober-retry',
         sessionId,
         startedAt: Date.now(),
@@ -2290,6 +2294,18 @@ ${CLOSING_PROBLEM_NOTICE}`;
     // Counter runs AFTER the learner already has their answer. Fire-and-forget:
     // never awaited, so it cannot delay or fail the turn.
     _updateProbeCounter(result.fullResponse).catch((e) => console.error(`[probe-v2] counter: ${e.message}`));
+
+    // RULING #64 (2026-09-27, refines #57): a TRUNCATED end_probe (cut off, or its JSON
+    // did not parse) may still end the scan ONLY because end_probe takes no arguments —
+    // it is a pure signal. Decided from its schema, not its name: if end_probe ever
+    // gains a required field, a truncated call fails the turn visibly here instead of
+    // triggering scoring.
+    if (result.toolDetected && result.toolInputParsed === null
+        && !takesNoArguments(END_PROBE_TOOL.input_schema)) {
+      console.error(`[probe-v2] truncated end_probe call — failing the turn ${sessionId}`);
+      _writeSse(res, { type: 'error', error: 'turn_truncated' });
+      return;   // finally still emits `done` and closes the stream
+    }
 
     // ✅ COLD-READ VERIFIED 2026-07-13 — end_probe→scoring handoff + emit-before-trigger ordering
     if (result.toolDetected) {

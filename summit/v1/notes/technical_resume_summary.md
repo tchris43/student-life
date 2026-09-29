@@ -23,9 +23,9 @@ Summit is not a single chat wrapper — it is a pipeline of **25+ distinct promp
 
 Three independent **Server-Sent Events** endpoints stream model output token-by-token to the browser. Standardized the streaming contract across five call sites as "an object exposing `toReadableStream()` whose chunks are JSON-serialized Anthropic event objects" — which is what made the provider abstraction below possible without touching any consumer.
 
-### 1.3 Provider abstraction — Anthropic ⇄ local Ollama
+### 1.3 Provider abstraction — removed
 
-`lib/llm-provider.js` (~320 lines): a shim that translates an already-constructed Anthropic request body into Ollama's `/api/chat` shape and translates the response back into Anthropic's event shape, so **no call site knows which provider is live.** Activated only by `LLM_PROVIDER=ollama`, so production is untouched by construction. Provider-specific fields (`cache_control`, `thinking`, `output_config`) are explicitly dropped rather than mistranslated. Purpose: run the whole system locally at zero API cost for plumbing tests.
+A local-Ollama provider shim (`lib/llm-provider.js`) existed from 2026-08-13 and was deleted 2026-09-26: it was unused, and it forced every stream consumer to keep speaking raw Anthropic events. Anthropic is the only provider; `lib/model-stream.js` is the one place that reads its stream format.
 
 ### 1.4 Cost and performance instrumentation
 

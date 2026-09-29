@@ -420,8 +420,9 @@ test('approve: draft on a design_architect session → 200 promoted (two-call sp
 //    bearing state-machine spots the split introduced.)
 // =====================================================================
 
-// streamWithToolDetection reads anthropicStream.toReadableStream() and JSON.parses
-// each chunk as one re-framed SDK event. Emit one event per chunk.
+// An SDK-Stream double: one JSON event per chunk, the way SDK 0.80's toReadableStream()
+// frames them. Opened through the real border by designerDeps' streamModel.
+const { openTurn } = require('../../lib/model-stream.js');
 function makeStream(events) {
   const enc = new TextEncoder();
   return {
@@ -466,7 +467,8 @@ function designerDeps({ session, stream, flipFails }) {
     isValidSessionId: () => true,
     validateMaster: () => ({ valid: true }),
     PROPOSE_CURRICULUM_TOOL_SCHEMA: { type: 'object', properties: {} },
-    callModel: async (_sys, messages, opts) => { rec.modelSystem = _sys; rec.modelMessages = messages; rec.modelTools = opts.tools; return stream; },
+    // The handler reads model-stream TURNS; the fake SDK stream goes through the REAL border.
+    streamModel: async (_sys, messages, opts) => { rec.modelSystem = _sys; rec.modelMessages = messages; rec.modelTools = opts.tools; return openTurn(stream); },
     db: {
       isEnabled: () => true,
       getSessionMeta: async () => session,
@@ -526,8 +528,8 @@ test('handleDesignChat[architect]: probe findings injected into the Architect co
   // was snake_case until 2026-07-29, which let the field-name bug pass here too.
   deps.db.listProjectMemories = async () => ([{ memoryText: 'Probe diagnostic findings:\nElasticity is shaky.' }]);
   let capturedSys = '';
-  const inner = deps.callModel;
-  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  const inner = deps.streamModel;
+  deps.streamModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
   await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
   assert.ok(capturedSys.includes('learner_diagnostic'), 'architect context carries the diagnostic field');
   assert.ok(capturedSys.includes('Elasticity is shaky'), 'architect context carries the probe findings text');
@@ -549,8 +551,8 @@ test('handleDesignChat[architect]: diagnostic read failure → retried, then mar
   let reads = 0;
   deps.db.listProjectMemories = async () => { reads += 1; return null; }; // null === DB error
   let capturedSys = '';
-  const inner = deps.callModel;
-  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  const inner = deps.streamModel;
+  deps.streamModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
   await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
   assert.equal(reads, 2, 'a failed diagnostic read is retried once before degrading');
   assert.ok(capturedSys.includes(firstSessionProbe.PROBE_DIAGNOSTIC_UNAVAILABLE),
@@ -573,8 +575,8 @@ test('handleDesignChat[architect]: successful read with no probe memory → diag
   });
   deps.db.listProjectMemories = async () => ([{ memoryText: 'unrelated session note' }]);
   let capturedSys = '';
-  const inner = deps.callModel;
-  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  const inner = deps.streamModel;
+  deps.streamModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
   await handleDesignChat(designReq([{ role: 'user', content: 'go' }]), makeRes(), deps);
   assert.equal(capturedSys.includes(firstSessionProbe.PROBE_DIAGNOSTIC_UNAVAILABLE), false,
     'a clean read with no probe memory is a real absence, not an unavailable diagnostic');
@@ -594,8 +596,8 @@ test('handleDesignChat[intake]: probe PRESENCE injected, findings text never is'
   });
   deps.db.listProjectMemories = async () => ([{ memoryText: 'Probe diagnostic findings:\nElasticity is shaky.' }]);
   let capturedSys = '';
-  const inner = deps.callModel;
-  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  const inner = deps.streamModel;
+  deps.streamModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
   await handleDesignChat(designReq(), makeRes(), deps);
   assert.match(capturedSys, /"diagnostic_present":\s*true/, 'intake must know a probe ran');
   assert.equal(capturedSys.includes('Elasticity is shaky'), false,
@@ -617,8 +619,8 @@ test('handleDesignChat[intake]: clean read, no probe memory → flag omitted (ne
   });
   deps.db.listProjectMemories = async () => ([{ memoryText: 'unrelated session note' }]);
   let capturedSys = '';
-  const inner = deps.callModel;
-  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  const inner = deps.streamModel;
+  deps.streamModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
   await handleDesignChat(designReq(), makeRes(), deps);
   assert.equal(capturedSys.includes('diagnostic_present'), false,
     'no probe memory → the flag is absent, not false');
@@ -636,8 +638,8 @@ test('handleDesignChat[intake]: diagnostic read failure → field omitted, never
   });
   deps.db.listProjectMemories = async () => null; // null === DB error
   let capturedSys = '';
-  const inner = deps.callModel;
-  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  const inner = deps.streamModel;
+  deps.streamModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
   await handleDesignChat(designReq(), makeRes(), deps);
   assert.equal(capturedSys.includes('diagnostic_present'), false,
     'an unreadable diagnostic must omit the flag, not report false');
@@ -659,8 +661,8 @@ test('handleDesignChat[intake]: the learner_diagnostic field stays Architect-onl
   // was snake_case until 2026-07-29, which let the field-name bug pass here too.
   deps.db.listProjectMemories = async () => ([{ memoryText: 'Probe diagnostic findings:\nElasticity is shaky.' }]);
   let capturedSys = '';
-  const inner = deps.callModel;
-  deps.callModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
+  const inner = deps.streamModel;
+  deps.streamModel = async (sys, messages, opts) => { capturedSys = sys; return inner(sys, messages, opts); };
   await handleDesignChat(designReq(), makeRes(), deps);
   assert.ok(!capturedSys.includes('learner_diagnostic'), 'intake context must not include the diagnostic field');
 });

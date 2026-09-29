@@ -12,11 +12,17 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { streamWithToolDetection } = require('../../lib/probe-chat');
+const { openTurn } = require('../../lib/model-stream');
 
-// Fake the Anthropic SDK Stream the way probe-chat consumes it: toReadableStream()
-// then getReader(), where each chunk decodes to ONE complete JSON event.
+// RULING #70 (2026-09-29): the "suppression covers the rest of the turn" test were deleted here — each assertion is covered by a
+// contract pin in tests/contracts/stream-consumers-probe.test.js (the gapfinder supplied-content pin). The tests left in this file make an assertion no
+// contract pin makes, so they stay.
+
+// A minimal SDK-Stream double (one JSON event per chunk), opened through the REAL
+// model-stream border — streamWithToolDetection reads turns, not SDK objects, since
+// 2026-09-26. The real-SDK version of these streams lives in tests/contracts/.
 function fakeStream(events) {
-  return {
+  return openTurn({
     toReadableStream() {
       const encoder = new TextEncoder();
       let i = 0;
@@ -27,7 +33,7 @@ function fakeStream(events) {
         },
       });
     },
-  };
+  });
 }
 
 const textDeltas = (chunks) => chunks.map((t) => ({ type: 'content_block_delta', delta: { type: 'text_delta', text: t } }));
@@ -58,19 +64,6 @@ test('a supplied-content opener never reaches the socket', async () => {
   assert.strictEqual(out.fullResponse, '', 'a suppressed turn contributes nothing to the transcript');
   // Counter-example: emit the buffer before checking it and the learner reads the
   // answer, which no downstream retry can take back.
-});
-
-test('suppression covers the REST of the turn, not just the opener', async () => {
-  const res = fakeRes();
-  const tail = 'x'.repeat(500);
-  const out = await streamWithToolDetection(
-    fakeStream(textDeltas(['The material describes a specific deployment pattern here. ', tail])),
-    res, 'end_probe', null, true,
-  );
-  assert.ok(out.suppliedTurn);
-  assert.strictEqual(tokensOf(res), '', 'nothing after the opener may leak either');
-  // The sentence after "the material describes X" is still built on the giveaway,
-  // so half a condemned turn is not better than none.
 });
 
 test('a clean turn streams normally with the gate on', async () => {

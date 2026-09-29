@@ -51,7 +51,7 @@ function fakeRes() {
 const deps = {
   db,
   isValidSessionId: () => true,
-  callModel: server.callModel,
+  streamModel: server.streamModel, // probe-design reads model-stream turns since 2026-09-26
   loadPrompt: (agent) => {
     try { return require('fs').readFileSync(require('path').join(__dirname, '..', 'prompts', agent + '.md'), 'utf8'); }
     catch (_) { return null; }

@@ -491,112 +491,95 @@ async function buildDrillContext(deps, { scope }) {
 // -----------------------------------------------------------------------------
 // Step 2 — the tool-dispatch loop.
 //
-// streamDrillTurn: consume ONE Anthropic streamed turn, forward text as SSE
-// tokens, and accumulate EVERY tool_use block BY INDEX (id + name + streamed
-// input_json_delta, parsed at content_block_stop). Returns all tool_uses so the
-// loop can execute them and continue.
+// streamDrillTurn: drain ONE model turn (lib/model-stream.js), forward text as SSE
+// tokens, and collect EVERY tool call (id + name + parsed input) so the loop can
+// execute them and continue. The border assembles each call; this function only
+// decides what the drill does with it.
 // -----------------------------------------------------------------------------
 // usageMeta (migration 066, optional): { endpoint, sessionId, startedAt }. Each
 // call to this function is ONE billed Anthropic turn, and runDrill can make
 // several per learner turn (the tool-hop loop), so the row is written here —
 // per hop — rather than once per drill. Before this the drill recorded nothing.
-async function streamDrillTurn(anthropicStream, res, usageMeta = null) {
-  const reader = anthropicStream.toReadableStream().getReader();
-  const decoder = new TextDecoder();
+// Ruling #64 helpers: the drill's tool schemas by name, and the shared rule.
+const { takesNoArguments } = require('./model-stream.js');
+function drillToolSchema(name) {
+  const t = DRILL_TOOLS.find((x) => x.name === name);
+  // An UNKNOWN tool name is treated as data-carrying: safer to fail the turn than
+  // to let an unrecognised truncated call through.
+  return t ? t.input_schema : { required: ['unknown_tool'] };
+}
+
+async function streamDrillTurn(turn, res, usageMeta = null) {
   let fullText = '';
   let stopReason = null;
-  const blocks = {}; // content_block index → { id, name, inputRaw }
   const toolUses = [];
-  // Billing buckets — default 0 (a missing cache field must not write a null).
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let cacheCreateTokens = 0;
-  let cacheReadTokens = 0;
-  let usageModel = null;
-
-  // Migration 067: time-to-first-token. First content-bearing delta of either
-  // kind — text on a prose turn, tool JSON on a tool-only turn. NOT thinking:
-  // it never reaches the learner, so it isn't when their wait ended.
-  let ttftMs = null;
-  const stampTtft = () => {
-    // `=== null`, not falsy — a 0ms stamp is real and must not be re-stamped.
-    if (ttftMs === null && typeof usageMeta?.startedAt === 'number') {
-      ttftMs = Date.now() - usageMeta.startedAt;
-    }
-  };
+  // Ruling #64: truncated calls to tools that carry data. Non-empty = the turn fails.
+  const truncated = [];
 
   try {
-    while (true) {
-    // eslint-disable-next-line no-await-in-loop
-    const { done, value } = await reader.read();
-    if (done) break;
-    let evt;
-    try { evt = JSON.parse(decoder.decode(value, { stream: true })); } catch (e) { continue; }
-
-    if (evt.type === 'content_block_start' && evt.content_block && evt.content_block.type === 'tool_use') {
-      blocks[evt.index] = { id: evt.content_block.id, name: evt.content_block.name, inputRaw: '' };
-    } else if (evt.type === 'content_block_delta' && evt.delta && evt.delta.type === 'text_delta') {
-      stampTtft();
-      fullText += evt.delta.text;
-      writeSse(res, { type: 'token', content: evt.delta.text });
-    } else if (evt.type === 'content_block_delta' && evt.delta && evt.delta.type === 'input_json_delta') {
-      stampTtft();
-      const b = blocks[evt.index];
-      if (b) b.inputRaw += evt.delta.partial_json || '';
-    } else if (evt.type === 'content_block_stop') {
-      const b = blocks[evt.index];
-      if (b) {
-        let input = {};
-        try {
-          input = JSON.parse(b.inputRaw || '{}');
-        } catch (e) {
-          console.error(`[fluency-drill] tool input parse failed name=${b.name} raw=${b.inputRaw}`);
+    for (let ev = await turn.read(); ev !== null; ev = await turn.read()) {
+      if (ev.type === 'text') {
+        fullText += ev.text;
+        writeSse(res, { type: 'token', content: ev.text });
+      } else if (ev.type === 'tool') {
+        // RULING #64 (refines #57): a TRUNCATED call ('incomplete' or 'unparseable')
+        // to a tool whose input carries data never runs — runDrill fails the turn
+        // visibly instead. Until 2026-09-27 an unparseable one ran with {} and an
+        // incomplete one was silently dropped. Decided from the tool's schema.
+        if (ev.error && !takesNoArguments(drillToolSchema(ev.name))) {
+          console.error(`[fluency-drill] truncated ${ev.name} call (${ev.error})`);
+          truncated.push(ev.name);
+          continue;
         }
-        toolUses.push({ id: b.id, name: b.name, input });
+        // A no-argument tool: an incomplete call is dropped (nothing to run), an
+        // unparseable one runs with {}.
+        if (ev.error === 'incomplete') continue;
+        if (ev.error === 'unparseable') {
+          // AUDIT: an unparseable input runs as {} (the dispatcher then answers
+          // unknown_node and the model is told so) — the pre-border behavior, and the
+          // follow-up request needs an OBJECT here: Anthropic rejects input:null.
+          console.error(`[fluency-drill] tool input parse failed name=${ev.name}`);
+        }
+        toolUses.push({ id: ev.id, name: ev.name, input: ev.input || {} });
+      } else if (ev.type === 'done') {
+        stopReason = ev.stopReason;
       }
-    } else if (evt.type === 'message_delta') {
-      if (evt.delta && evt.delta.stop_reason) stopReason = evt.delta.stop_reason;
-      // Cumulative output_tokens arrives here at stream end (migration 066).
-      if (evt.usage && typeof evt.usage.output_tokens === 'number') {
-        outputTokens = evt.usage.output_tokens;
-      }
-    } else if (evt.type === 'message_start' && evt.message && evt.message.usage) {
-      const u = evt.message.usage;
-      inputTokens = u.input_tokens || 0;
-      cacheCreateTokens = u.cache_creation_input_tokens || 0;
-      cacheReadTokens = u.cache_read_input_tokens || 0;
-      if (evt.message.model) usageModel = evt.message.model;
-    }
     }
   } finally {
     // Runs on normal completion AND on a mid-stream throw.
     recordStreamUsage();
   }
 
-  return { fullText, toolUses, stopReason };
+  return { fullText, toolUses, stopReason, truncated };
 
   // AUDIT: fire-and-forget cost capture (migration 066). Hoisted and called from
   // a `finally` so a hop whose stream dies mid-drain still writes its row —
   // Anthropic bills what it already generated. A telemetry failure must never
-  // break a drill rep the learner is mid-way through. Guarded on usageModel so a
-  // call that died before message_start writes nothing rather than an all-zero row.
+  // break a drill rep the learner is mid-way through. Guarded on the model having
+  // been reported so a call that died before message_start writes nothing.
   function recordStreamUsage() {
-    if (!usageMeta || !usageMeta.endpoint || !usageModel) return;
+    const u = turn.usage;
+    if (!usageMeta || !usageMeta.endpoint || !u || !u.model) return;
+    // The border cancelled this request itself (a stall or a frame that was not JSON):
+    // no output count ever arrived, and a row would read as a cheap success. No row.
+    if (turn.stats && turn.stats.aborted) return;
     try {
       tokenUsage.recordTokenUsage({
         sessionId: usageMeta.sessionId || null,
         endpoint: usageMeta.endpoint,
-        model: usageModel,
-        inputTokens,
-        outputTokens,
-        cacheCreationInputTokens: cacheCreateTokens,
-        cacheReadInputTokens: cacheReadTokens,
+        model: u.model,
+        inputTokens: u.inputTokens || 0,
+        outputTokens: u.outputTokens || 0,
+        cacheCreationInputTokens: u.cacheCreationInputTokens || 0,
+        cacheReadInputTokens: u.cacheReadInputTokens || 0,
         latencyMs: typeof usageMeta.startedAt === 'number'
           ? Date.now() - usageMeta.startedAt
           : null,
-        // Migration 067. Already a delta (stamped mid-drain) — do NOT recompute
-        // from startedAt here; that would silently make it equal latencyMs.
-        ttftMs,
+        // Migration 067: first CONTENT-BEARING delta (text, or tool JSON on a
+        // tool-only turn; never thinking), as stamped by the border.
+        ttftMs: (turn.firstContentAt != null && typeof usageMeta.startedAt === 'number')
+          ? turn.firstContentAt - usageMeta.startedAt
+          : null,
       });
     } catch (err) {
       console.error('[fluency-drill] token usage write failed:', err.message);
@@ -623,19 +606,27 @@ async function runDrill(deps, res, { sessionId, systemPrompt, messages, nodeInde
     // eslint-disable-next-line no-await-in-loop
     const hopStartedAt = Date.now();
     // eslint-disable-next-line no-await-in-loop
-    const stream = await deps.callModel(systemPrompt, convo, {
+    const turn = await deps.streamModel(systemPrompt, convo, {
       tools: DRILL_TOOLS,
       tool_choice: { type: 'auto' },
     });
     // eslint-disable-next-line no-await-in-loop
     // One row per HOP (migration 066) — each hop is a separate billed call, so
     // a drill that takes three hops must not read as one call in the cost table.
-    const { fullText, toolUses, stopReason } = await streamDrillTurn(stream, res, {
+    const { fullText, toolUses, stopReason, truncated } = await streamDrillTurn(turn, res, {
       endpoint: 'fluency-drill',
       sessionId,
       startedAt: hopStartedAt,
     });
     textAll += fullText;
+
+    // Ruling #64: a truncated data-carrying tool call fails the turn visibly and runs
+    // NOTHING from it — not even the other, complete calls in the same turn, because
+    // the model's batch was cut off and is not a complete set of intentions.
+    if (truncated && truncated.length) {
+      writeSse(res, { type: 'error', error: 'turn_truncated' });
+      return textAll;
+    }
 
     if (stopReason !== 'tool_use' || toolUses.length === 0) return textAll; // agent done
 
@@ -746,7 +737,7 @@ function isDeterministicDrill() {
 
 // -----------------------------------------------------------------------------
 // handleFluencyDrill — entry point (mirror handleProbeChat). The caller is a
-// thin app.post that injects { db, callModel, isValidSessionId }.
+// thin app.post that injects { db, streamModel, isValidSessionId }.
 // -----------------------------------------------------------------------------
 async function handleFluencyDrill(req, res, deps) {
   const { messages, sessionId, scope } = req.body || {};

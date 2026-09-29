@@ -350,8 +350,7 @@ test('a caller that asks for no watchdog gets the old behavior exactly', async (
     });
     assert.equal(seen[0].via, 'stream');
     // The mock's stream() has no .on() at all — proving the wrapper does not require an
-    // emitter when no watchdog was asked for. Seven other call sites depend on that, and
-    // so does the Ollama shim, whose stream() returns a bare { finalMessage }.
+    // emitter when no watchdog was asked for. Seven other call sites depend on that.
   } finally {
     __setMockAnthropicClient(null);
   }
@@ -360,10 +359,11 @@ test('a caller that asks for no watchdog gets the old behavior exactly', async (
 });
 
 test('a stream with no event emitter still runs when a watchdog was requested', () => {
-  // THE OLLAMA SHIM'S SHAPE. lib/llm-provider.js returns a bare { finalMessage } from
-  // stream() — no .on(), no .abort(). The decompose runner passes idleTimeoutMs
-  // unconditionally, so under LLM_PROVIDER=ollama the wrapper meets a watchdog request
-  // and a stream that cannot be watched, on every single carve.
+  // A WRAPPED OR MOCKED SDK STREAM. Something between us and the SDK (a mock, or a
+  // monitoring wrapper like the one behind L19) can hand back a bare { finalMessage }
+  // from stream() — no .on(), no .abort(). The decompose runner passes idleTimeoutMs
+  // unconditionally, so the wrapper then meets a watchdog request and a stream that
+  // cannot be watched, on every single carve.
   const bare = { finalMessage: async () => finishedMessage() };
   __setMockAnthropicClient({ messages: { stream: () => bare, async create() { throw new Error('wrong transport'); } } });
   return callModelWithTool('system', [{ role: 'user', content: 'go' }], TOOL, {
@@ -373,7 +373,7 @@ test('a stream with no event emitter still runs when a watchdog was requested', 
       'an unwatchable stream must degrade to the old unwatched behavior, not throw');
   }).finally(() => __setMockAnthropicClient(null));
   // COUNTER-EXAMPLE: drop the `typeof stream.on === 'function'` guard and this throws
-  // TypeError — which under LLM_PROVIDER=ollama would break every local carve, and the
+  // TypeError — which would break every carve behind such a wrapper, and the
   // symptom (reason 'model_failed') would point at the model rather than at the wiring.
 });
 

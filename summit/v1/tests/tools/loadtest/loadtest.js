@@ -18,7 +18,7 @@
 // WHAT MOCK MODE CANNOT SEE -- state this whenever quoting a result. Mock
 // replies return instantly, which hides every timeout, lease-expiry and
 // queue-depth bug that only appears when a call actually takes seconds. Those
-// need the Ollama tier (LLM_PROVIDER=ollama), which is also free.
+// need a real-model run.
 //
 // USAGE
 //   1. node tests/tools/loadtest/seed.js --students=150
@@ -431,7 +431,7 @@ async function main() {
   }
   console.log('');
   console.log('Remember: mock mode returns instantly. Timeout, lease-expiry and');
-  console.log('queue-depth bugs need the Ollama tier before any of this is complete.');
+  console.log('queue-depth bugs need a real-model run before any of this is complete.');
 }
 
 main().catch((err) => {

@@ -8,7 +8,7 @@
 //   - end_probe fired → runScoringTrigger (reuse the back-half) + phase_transition.
 //   - gates: 404 (owner), 409 (non-active phase), probe_not_ready (null payload).
 //
-// Streaming (callModel/streamTokens) + persist are injected, so the handler is
+// Streaming (streamModel/streamTokens) + persist are injected, so the handler is
 // testable with a fake SSE-capturing res.
 //
 // Run: node --test tests/unit/probe-v2-prober.test.js
@@ -56,14 +56,14 @@ function makeRes() {
 }
 
 function makeDeps(overrides = {}) {
-  const calls = { callModel: [], persist: [], runScoringTrigger: [] };
+  const calls = { streamModel: [], persist: [], runScoringTrigger: [] };
   const deps = Object.assign(
     {
       isValidSessionId: () => true,
       getSessionMeta: async () => ({ userId: 'u1', phase: 'probe_v2_active', materialId: 'm1' }),
       getPayload: async () => ({ seeds: [{ answer: 'A' }] }),
       loadProberPrompt: () => 'PROBER PROMPT',
-      callModel: async (sys, messages, opts) => { calls.callModel.push({ sys, messages, opts }); return { __stream: true }; },
+      streamModel: async (sys, messages, opts) => { calls.streamModel.push({ sys, messages, opts }); return { __stream: true }; },
       streamTokens: async () => ({ fullResponse: 'agent text', toolDetected: false }),
       persist: async (args) => { calls.persist.push(args); },
       runScoringTrigger: async (sd, args) => { calls.runScoringTrigger.push(args); return { scored: true }; },
@@ -160,18 +160,18 @@ test('buildProberMessages is byte-identical to today when config is absent/empty
 
 test('handleProbeV2Chat fetches + injects probe_config (and works without the dep)', async () => {
   // With getProbeConfig → the config reaches buildProberMessages (visible in the
-  // model messages the fake callModel captures).
+  // model messages the fake streamModel captures).
   const { deps, calls } = makeDeps({ getProbeConfig: async () => ({ gapfinder_priority: 'focus on hypothesis testing' }) });
   const res = makeRes();
   await handleProbeV2Chat(makeReq(), res, deps);
-  const firstMsgBlocks = calls.callModel[0].messages[0].content;
+  const firstMsgBlocks = calls.streamModel[0].messages[0].content;
   assert.match(firstMsgBlocks[0].text, /focus on hypothesis testing/);
 
   // Without the dep (older deps object) → no throw, no config block (today's behavior).
   const { deps: bare, calls: c2 } = makeDeps(); // makeDeps has no getProbeConfig
   const res2 = makeRes();
   await handleProbeV2Chat(makeReq(), res2, bare);
-  assert.equal(c2.callModel[0].messages[0].content.length, 1, 'no config block without the dep');
+  assert.equal(c2.streamModel[0].messages[0].content.length, 1, 'no config block without the dep');
 });
 
 // ── #185 W22b — bridge_value is sealed except for a process-focused Gap-Finder ──
@@ -270,14 +270,14 @@ test('handleProbeV2Chat: EVERY mode strips the bridge premise', async () => {
   const pt = makeDeps({ getPayload: async () => withBridge });
   const req1 = { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode: 'pretest' } };
   await handleProbeV2Chat(req1, makeRes(), pt.deps);
-  const ptPayloadBlock = payloadBlockOf(pt.calls.callModel[0]);
+  const ptPayloadBlock = payloadBlockOf(pt.calls.streamModel[0]);
   assert.doesNotMatch(ptPayloadBlock, /\$15 per unit/, 'Pre-Test must not receive the bridge premise');
 
   // Gap-Finder → ALSO stripped as of 2026-08-13 (was the one mode that kept it)
   const gf = makeDeps({ getPayload: async () => withBridge });
   const req2 = { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode: 'gapfinder' } };
   await handleProbeV2Chat(req2, makeRes(), gf.deps);
-  const gfPayloadBlock = payloadBlockOf(gf.calls.callModel[0]);
+  const gfPayloadBlock = payloadBlockOf(gf.calls.streamModel[0]);
   assert.doesNotMatch(gfPayloadBlock, /\$15 per unit/, 'Gap-Finder must not receive the bridge premise either');
 });
 
@@ -299,7 +299,7 @@ test('the Gap-Finder receives NO seed instruction tail; the deep Prober and Pre-
       { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode } },
       makeRes(), h.deps,
     );
-    return payloadBlockOf(h.calls.callModel[0]);
+    return payloadBlockOf(h.calls.streamModel[0]);
   };
 
   assert.doesNotMatch(await blockFor('gapfinder'), /Before coding/,
@@ -321,7 +321,7 @@ test('the Gap-Finder receives NO seed rubric; the deep Prober and Pre-Test still
       { user_id: 'u1', body: { sessionId: 'probe-v2-session-001', messages: [{ role: 'user', content: 'a' }], probeMode } },
       makeRes(), h.deps,
     );
-    return payloadBlockOf(h.calls.callModel[0]);
+    return payloadBlockOf(h.calls.streamModel[0]);
   };
 
   const gf = await send('gapfinder');
@@ -367,7 +367,7 @@ test('chat: payload missing → SSE probe_not_ready, no model call', async () =>
   const res = makeRes();
   await handleProbeV2Chat(makeReq(), res, deps);
   assert.ok(res._sse.some((e) => e.type === 'error' && e.error === 'probe_not_ready'));
-  assert.equal(calls.callModel.length, 0);
+  assert.equal(calls.streamModel.length, 0);
 });
 
 // ── happy path: firewall on persist ───────────────────────────────────
@@ -377,7 +377,7 @@ test('chat: payload injected to the MODEL but NOT to persist (firewall both ways
   const req = makeReq();
   await handleProbeV2Chat(req, res, deps);
   // payload IS the model's first message
-  const modelMsgs = calls.callModel[0].messages;
+  const modelMsgs = calls.streamModel[0].messages;
   assert.equal(modelMsgs[0].role, 'user');
   assert.ok(modelMsgs[0].content[0].text.includes('seeds') || modelMsgs[0].content[0].text.includes('answer'));
   // persist got the CLIENT messages (no payload) + the prober response
@@ -442,7 +442,7 @@ test('a supplied-content turn is discarded and regenerated; the learner sees onl
     'FIREWALL: the discarded turn must never reach the transcript the Scorer reads');
 
   // The retry prompt must NAME the violation — a bare "try again" reproduces it.
-  const retryMessages = calls.callModel[1].messages;
+  const retryMessages = calls.streamModel[1].messages;
   const note = retryMessages[retryMessages.length - 1];
   assert.equal(note.role, 'user');
   assert.match(note.content, /The technique is/, 'quotes what tripped it');

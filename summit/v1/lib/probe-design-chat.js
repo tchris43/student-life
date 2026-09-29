@@ -16,7 +16,7 @@
 // Same reasoning Scott's note gives for the Decomposer: the project design handler
 // carries a credit gate, a repair-unit read, a decompose map-reduce state machine and
 // the #187 cost-loop guard. None of it applies to a probe, and restructuring it would
-// put all of it at risk to buy nothing. This reuses the primitives — callModel, the
+// put all of it at risk to buy nothing. This reuses the primitives — streamModel, the
 // SSE shape, the persist path — and owns a plain two-phase loop.
 //
 // ==== THE PUBLISH IS THE IRREVERSIBLE STEP ====
@@ -83,42 +83,54 @@ const TOOL_BY_PHASE = {
   [PHASES.ARCHITECT]: PROPOSE_SCAN_TOOL,
 };
 
-// Consume a streamed turn into { prose, toolName, toolInput, stopReason }. Forwards
-// text deltas to the browser as they arrive; the tool JSON is assembled silently,
+// Consume one model TURN (lib/model-stream.js) into { prose, toolName, toolInput,
+// stopReason, toolJsonSeen }. Forwards text to the browser as it arrives; tool calls
+// arrive from the border already assembled and are NEVER written to the stream,
 // because a professor watching a scan plan stream in as raw JSON is exactly the
 // "never render the JSON" failure one layer down.
-async function consumeTurn(stream, res) {
+async function consumeTurn(turn, res) {
   let prose = '';
-  let toolName = null;
-  let toolJson = '';
   let stopReason = null;
-  for await (const event of stream) {
-    if (event.type === 'content_block_start' && event.content_block?.type === 'tool_use') {
-      toolName = event.content_block.name;
-    } else if (event.type === 'content_block_delta') {
-      if (event.delta?.type === 'text_delta') {
-        prose += event.delta.text;
-        writeSse(res, { type: 'delta', text: event.delta.text });
-      } else if (event.delta?.type === 'input_json_delta') {
-        toolJson += event.delta.partial_json || '';
-      }
-    } else if (event.type === 'message_delta' && event.delta?.stop_reason) {
-      stopReason = event.delta.stop_reason;
+  const tools = [];
+  for (let ev = await turn.read(); ev !== null; ev = await turn.read()) {
+    if (ev.type === 'text') {
+      prose += ev.text;
+      writeSse(res, { type: 'delta', text: ev.text });
+    } else if (ev.type === 'tool') {
+      tools.push(ev);
+    } else if (ev.type === 'done') {
+      stopReason = ev.stopReason;
     }
   }
-  let toolInput = null;
-  if (toolName && toolJson) {
-    // A truncated tool call arrives as unparseable JSON, not as an error. Swallowing
-    // the parse failure and reporting "no tool" would make a truncation look like a
-    // model that simply chose to keep chatting.
-    try { toolInput = JSON.parse(toolJson); } catch (_) { toolInput = null; }
+  // RULING #65 (2026-09-27): the Architect sometimes emits propose_scan AND
+  // recarve_flag in the same turn. Act on the recarve_flag and DISCARD the proposal —
+  // the professor named material the carve never held, so any plan built on the
+  // current carve is already stale. Only when BOTH calls arrived complete; a truncated
+  // one keeps the #64 path below. Every other pair of calls keeps today's behavior.
+  if (tools.length === 2 && tools.every((t) => !t.error)) {
+    const names = tools.map((t) => t.name).sort().join('+');
+    if (names === 'propose_scan+recarve_flag') {
+      const flag = tools.find((t) => t.name === 'recarve_flag');
+      return { prose, toolName: flag.name, toolInput: flag.input, stopReason, toolJsonSeen: true };
+    }
   }
-  return { prose, toolName, toolInput, stopReason, toolJsonSeen: toolJson.length > 0 };
+  const last = tools.length ? tools[tools.length - 1] : null;
+  // A truncated tool call arrives flagged unparseable or incomplete, not as an error.
+  // Reporting it as "no tool" would make a truncation look like a model that simply
+  // chose to keep chatting — so toolJsonSeen stays true and toolInput stays null, and
+  // the caller reports turn_truncated.
+  //
+  // AUDIT: any OTHER two tool calls in one turn also land here (toolInput null), as
+  // they did before the border, when their JSON was concatenated and never parsed —
+  // reported as turn_truncated. propose_scan + recarve_flag is handled above (#65).
+  let toolInput = null;
+  if (tools.length === 1 && !last.error) toolInput = last.input;
+  return { prose, toolName: last ? last.name : null, toolInput, stopReason, toolJsonSeen: tools.length > 0 };
 }
 
 // handleProbeDesignChat — one turn of the session.
 //
-// deps: { db, callModel, loadPrompt, isValidSessionId, logger? }
+// deps: { db, streamModel, loadPrompt, isValidSessionId, logger? }
 async function handleProbeDesignChat(req, res, deps) {
   const logger = deps.logger || console;
   const { sessionId, materialId, messages, reply } = req.body || {};
@@ -154,7 +166,9 @@ async function handleProbeDesignChat(req, res, deps) {
       const d = decideDesignTurn({ phase, reply });
       if (d.action === 'publish') return await publishFromSession(res, deps, { mid, userId: req.user_id, sessionId, material, carve, logger });
       if (d.action === 'noop') { writeSse(res, { type: 'done' }); return res.end(); }
-      // a correction falls through into a fresh Architect pass
+      // a correction falls through into a fresh Architect pass — and the plan he just
+      // corrected stops being publishable NOW (#68), whatever the new pass does.
+      await clearPendingPlan(deps, { mid, userId: req.user_id, material, logger, why: 'the professor asked for a change' });
     }
 
     if (isFirstTurn) {
@@ -166,6 +180,11 @@ async function handleProbeDesignChat(req, res, deps) {
       await deps.db.mintProbeDesignSession({
         sessionId, userId: req.user_id, materialId: mid, phase: PHASES.INTAKE,
       });
+      // #68: a NEW design session supersedes any plan left pending by an earlier,
+      // abandoned session on the same material. Without this, the Intake stash below
+      // (which spreads the stored config) would carry that old plan forward and a
+      // later "yes" could publish it.
+      await clearPendingPlan(deps, { mid, userId: req.user_id, material, logger, why: 'a new design session started' });
     }
 
     const systemPrompt = deps.loadPrompt(PROMPT_BY_PHASE[phase]);
@@ -216,7 +235,7 @@ async function handleProbeDesignChat(req, res, deps) {
       modelMessages.pop();
     }
 
-    const stream = await deps.callModel(systemPrompt, modelMessages, {
+    const modelTurn = await deps.streamModel(systemPrompt, modelMessages, {
       // THE ARCHITECT GETS TWO TOOLS; the Intake gets one. Before this the Architect
       // was handed propose_scan alone, so `recarve_flag` -- which decideDesignTurn has
       // always branched on -- could never be emitted by anything at all. The handler
@@ -228,7 +247,7 @@ async function handleProbeDesignChat(req, res, deps) {
       max_tokens: 16000,
       endpoint: `probe_design_${phase === PHASES.INTAKE ? 'intake' : 'architect'}`,
     });
-    const turn = await consumeTurn(stream, res);
+    const turn = await consumeTurn(modelTurn, res);
 
     // BUDGET AS BUTTONS, computed server-side (Taylor 2026-09-01: "it should give me
     // two buttons rather than text box").
@@ -275,6 +294,10 @@ async function handleProbeDesignChat(req, res, deps) {
     // and it must not be read as "keep talking" — that loops forever at cost.
     if (turn.toolJsonSeen && !turn.toolInput) {
       logger.error(`[probe-design] unparseable tool JSON session=${sessionId} stop=${turn.stopReason}`);
+      // The prose already streamed to the professor is written down, like every other
+      // surface does on a failed turn (2026-09-29 [ASSUMED], coordinator default). The
+      // placeholder guarantees it is never an empty assistant message.
+      await persist(deps, { sessionId, phase, messages, reply, turn, logger });
       writeSse(res, { type: 'error', error: 'turn_truncated' });
       return res.end();
     }
@@ -304,9 +327,14 @@ async function handleProbeDesignChat(req, res, deps) {
       const settled = decision.plan || null;
       if (settled) {
         try {
-          await deps.db.setProbeConfig(mid, req.user_id, {
-            ...(material.probeConfig || {}), pending_intake: settled,
-          });
+          // #68: the stash never carries a pending plan forward — a freshly settled
+          // Intake supersedes it — and the in-memory copy is updated after the write,
+          // so a later clearPendingPlan in this request builds from THIS config and
+          // cannot wipe pending_intake by rewriting from a stale copy.
+          const stashed = { ...(material.probeConfig || {}), pending_intake: settled };
+          delete stashed.pending_scan_plan;
+          await deps.db.setProbeConfig(mid, req.user_id, stashed);
+          material.probeConfig = stashed;
         } catch (err) {
           logger.error(`[probe-design] could not stash the intake result material=${mid}: ${err.message}`);
         }
@@ -376,6 +404,29 @@ async function handleProbeDesignChat(req, res, deps) {
   }
 }
 
+// clearPendingPlan — RULING #68 (2026-09-29). The stored pending plan
+// (probe_config.pending_scan_plan) is cleared the moment a proposal is discarded, the
+// professor asks for a change, or a re-carve starts — on EVERY path — so a later "yes"
+// can never publish a plan he already rejected. Before this, a re-carve that came back
+// out of scope / unmet / with no source / unavailable left the old plan stored, and his
+// next "yes" published it.
+//
+// AUDIT: `material.probeConfig` is updated IN MEMORY too. Later writes in the same
+// request spread material.probeConfig ({...material.probeConfig, pending_intake}); if
+// only the database were cleared, one of those spreads would silently write the stale
+// plan straight back.
+// AUDIT: throws on a failed write. A plan we could not clear is still publishable, so
+// the turn must fail rather than carry on as if it were gone.
+async function clearPendingPlan(deps, { mid, userId, material, logger, why }) {
+  const cfg = (material && material.probeConfig) || {};
+  if (!cfg.pending_scan_plan) return;
+  const next = { ...cfg };
+  delete next.pending_scan_plan;
+  await deps.db.setProbeConfig(mid, userId, next);
+  material.probeConfig = next;
+  logger.warn(`[probe-design] cleared the pending plan material=${mid} (${why})`);
+}
+
 // runRecarveAndRecompile -- item 9, end to end. Recall the Decomposer for ONE flagged
 // gap, graft what comes back, and re-compile the plan against the widened carve.
 //
@@ -398,6 +449,9 @@ async function handleProbeDesignChat(req, res, deps) {
 // Everything else is a failure of ours and says so. Collapsing the two would tell a
 // professor his material lacks something when the call merely fell over.
 async function runRecarveAndRecompile(res, deps, { sessionId, mid, userId, carve, material, flag, logger }) {
+  // #68: a re-carve STARTING retires the current plan, before any outcome below —
+  // including unavailable / no_source / out_of_scope / unmet, which all return early.
+  await clearPendingPlan(deps, { mid, userId, material, logger, why: 're-carve started' });
   if (!deps.runScopedRecarve || !deps.callModelWithTool) {
     // A deployment that never wired the recall is a real state, and it must not be
     // reported as "the source does not cover it".
@@ -497,13 +551,34 @@ async function runArchitectPass(res, deps, { sessionId, mid, userId, carve, mate
     writeSse(res, { type: 'error', error: 'prompt_not_published', agent: PROMPT_BY_PHASE[PHASES.ARCHITECT] });
     return null;
   }
-  const stream = await deps.callModel(
+  const modelTurn = await deps.streamModel(
     systemPrompt,
     [{ role: 'user', content: buildArchitectContext(carve, { designSettled: settled }) }],
     { tools: [PROPOSE_SCAN_TOOL, probeRecarve.RECARVE_FLAG_TOOL], max_tokens: 16000, endpoint: 'probe_design_architect' },
   );
-  const turn = await consumeTurn(stream, res);
+  const turn = await consumeTurn(modelTurn, res);
   if (turn.toolJsonSeen && !turn.toolInput) {
+    // Written down like every other failed turn (2026-09-29 [ASSUMED]).
+    try {
+      await persist(deps, { sessionId, phase: PHASES.ARCHITECT, messages: [], reply: null, turn, logger });
+    } catch (_) { /* persist already swallows; belt and braces on the chained path */ }
+    writeSse(res, { type: 'error', error: 'turn_truncated' });
+    return null;
+  }
+  // RULING #67 (2026-09-28): this CHAINED pass (after the Intake settles, and after a
+  // re-carve recompile) has no re-carve handling — that is deferred to its own
+  // refactor. So a recarve_flag here, whether alone or as the propose_scan +
+  // recarve_flag pair that #65 resolves to a recarve on the main path, fails the turn
+  // VISIBLY instead of falling through to a silent no-op. The rule: a session-state
+  // path never no-ops on an event it cannot handle. The prose is written down like
+  // any failed turn (2026-09-29 [ASSUMED]), and any stored plan is retired (#68): a
+  // proposal was discarded here, so the last one is no longer what the Architect holds.
+  if (turn.toolName === 'recarve_flag') {
+    logger.warn(`[probe-design] recarve_flag on the chained Architect pass — failing the turn session=${sessionId}`);
+    try {
+      await persist(deps, { sessionId, phase: PHASES.ARCHITECT, messages: [], reply: null, turn, logger });
+    } catch (_) { /* persist already swallows */ }
+    await clearPendingPlan(deps, { mid, userId, material, logger, why: 'proposal discarded on the chained pass' });
     writeSse(res, { type: 'error', error: 'turn_truncated' });
     return null;
   }

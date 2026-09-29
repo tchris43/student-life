@@ -403,7 +403,7 @@ function loadPrices() {
 // guard is still adding each new id to model-prices.json explicitly.
 //
 // AUDIT: rung 3 remains silent. An id sharing NO prefix with any key -- an old
-// naming scheme, or a non-Anthropic provider id like Ollama's `qwen3:8b` --
+// naming scheme, or a non-Anthropic provider id like `qwen3:8b` --
 // still prices at the opus-4-6 fallback with no signal. That is the same class
 // of silent mispricing this fix removes for dated ids, just via a different miss.
 function ratesForModel(model, prices) {

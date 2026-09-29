@@ -1240,33 +1240,6 @@ Do not merge them and do not move either back into the scan.
   `onboarding/dashboard.html`) wrap the same control in a `<div hidden>`, which has no
   author `display` rule and therefore works. Only `professor.html` used a `<label>`.
 
-## Local Ollama provider (`LLM_PROVIDER=ollama`) — 2026-08-13
-
-Opt-in free local path (`npm run start:ollama`). Inert unless the flag is set
-exactly to `ollama`; Render never sets it. Seam is `lib/llm-provider.js`, swapped
-in ONCE where `anthropicClient` is constructed in `server.js` — every call site
-inherits it, so never add per-call-site provider branches.
-
-- If **prod messages stop persisting after a deploy**: check that `_writeExchange`
-  in `db.js` still OMITS the `provider` key when not on Ollama. Sending
-  `provider: null` to a database without migration 077 makes PostgREST reject the
-  whole insert, and the write is fire-and-forget — so it is SILENT transcript
-  loss, not an error. Same shape as migrations 033/047.
-- If **a local run 503s with "API not configured"**: the `anthropicClient`
-  construction is gated on `hasApiKey()` again. The Ollama branch must come
-  BEFORE that check — a free run has no `ANTHROPIC_API_KEY` at all.
-- If **a local session forgets the gameplan / early transcript mid-way**: `num_ctx`
-  is too small. Ollama's default window silently truncates from the FRONT with no
-  error. Raise `OLLAMA_NUM_CTX` (default 32768). It reads as "the local model is
-  dumb"; it is not.
-- If **intake never ends locally** (`end_intake` never fires): Ollama has no
-  `tool_choice`, so a forced tool call is a request, not a guarantee. Check the
-  model is tool-capable (`qwen3:8b` or similar) before suspecting the prompt.
-- If **local turns show up in Scott's research data**: migration 077 has not been
-  applied. The `consenting_sessions` / `consenting_scores` views exclude any
-  session with a non-NULL `messages.provider`.
-- If **local scores look like garbage**: expected. A local model against Agent 4's
-  schema degrades; the degradation guard fires. Local scoring proves WIRING only.
 
 ## Master-Decomposer prompt diff rig (`scripts/decompose_diff.js` — 2026-08-14)
 - If the report shows big differences between two runs of the SAME prompt: that is
@@ -1791,3 +1764,50 @@ Resend email.
 
 - If **every streaming turn fails with `anthropicStream.toReadableStream is not a function`** (probe, chat, fluency drill, curriculum designer all at once): something is wrapping the Anthropic SDK and handing back a different stream object. First suspect is Sentry's `Anthropic_AI` integration, which is added automatically whenever `tracesSampleRate` > 0. `sentryIntegrations()` in `instrument.js` filters it out; check that filter is still there and still named correctly (`require('@sentry/core').ANTHROPIC_AI_INTEGRATION_NAME`). Pinned by `tests/verify/streaming-turn-dies-under-sentry.test.js`.
 - If **you add any new tracing/APM/monitoring integration**: its default list may wrap other libraries the same way. The gate runs with Sentry off and a mock model, so it will NOT see it. Run one real turn with production settings before trusting it.
+
+## The model-stream border (lib/model-stream.js — 2026-09-26)
+
+The ONE place that reads Anthropic's streaming format. `streamModel(...)` (server.js)
+resolves to a turn; `turn.read()` yields `text` / `thinking` / `tool` / `done`, then
+null. Consumers: probe-chat (+ probe-v2 through it), fluency-drill,
+curriculum-designer, probe-design-chat. `/api/chat` still reads the raw SDK stream
+until stage 2. Contract: `tests/contracts/model-stream-border.test.js`.
+
+- If **every streaming turn fails with "Anthropic stream has no toReadableStream() —
+  something is wrapping the SDK"**: the border check fired. Something (a monitoring
+  integration, an SDK upgrade, a mock) replaced the SDK's stream object. See the
+  Sentry section above; check `instrument.js` and the `@anthropic-ai/sdk` version.
+- If **turns fail with "a stream frame was not JSON … framing changed"**: the SDK's
+  `toReadableStream()` stopped emitting one JSON event per line (0.80 does
+  `JSON.stringify(event) + '
+'`). Check the SDK version first.
+- If **a turn fails with `turn_truncated`**: a tool call arrived cut off (the stream
+  ended inside it) or with JSON that did not parse, and that tool's input carries data
+  (its schema has `required` fields). Ruling #64: such a call fails the turn visibly and
+  moves nothing. Gate: `takesNoArguments()` in lib/model-stream.js, applied in
+  probe-chat (both phases), probe-v2, curriculum-designer (intake) and fluency-drill;
+  probe-design reports it for any truncated tool. Frequent occurrences mean
+  max_tokens is too low or the stream is being cut.
+- If **a probe-design Architect turn proposed a scan but the professor saw a re-carve
+  instead**: expected (ruling #65). When propose_scan AND recarve_flag arrive complete in
+  one turn, `consumeTurn` acts on recarve_flag and discards the proposal. Any other two
+  tool calls in one turn are still `turn_truncated`.
+- If **a Probe scan ends, or the Designer hands off to the Architect, on a turn whose
+  tool call looks cut off**: expected. end_probe and the designer's intake_complete
+  take NO arguments, so under #64 a truncated one still counts. If either tool gains
+  a required field, this stops automatically (the rule reads the schema).
+- If **a token_usage row seems missing for a failed turn**: check for
+  `[model-stream] stream idle` or `stream frame was not JSON` — both are the border
+  cancelling the request itself (`turn.stats.aborted`), and consumers write NO row for
+  them, by ruling: the output count never arrived, so a row would read as a cheap
+  success. The wrapped-SDK check also cancels before throwing and writes no row.
+- If **a design carve dies with `[model-stream] stream idle >Nms label=…`**: the
+  border's idle watchdog (ruling #58) fired — no frame arrived for N ms. N is
+  `MODEL_STREAM_IDLE_TIMEOUT_MS` from decompose-runner.js, passed as
+  `idleTimeoutMs`. The turn threw `StreamIdleTimeoutError` and wrote NO token_usage
+  row (by ruling). It re-arms on every raw frame, so a long tool-JSON carve is safe.
+- If **`[model-stream] ignoring unknown Anthropic …` appears**: Anthropic sent an
+  event, block or delta type the border does not translate. It is ignored (the turn
+  still works). Decide whether Summit needs it, and add it in model-stream.js only.
+- If **ttft_ms reads null on a turn that clearly streamed**: the consumer must compute
+  it from `turn.firstContentAt` (text or tool JSON, never thinking).

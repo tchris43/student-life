@@ -222,31 +222,16 @@ function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemP
 // -----------------------------------------------------------------------------
 // streamWithToolDetection
 //
-// Consume an Anthropic streaming response, forward text tokens to the client
-// as SSE 'token' events, and accumulate the input of a named tool_use block
-// for post-stream side effects.
+// Drain one model TURN (lib/model-stream.js), forward text to the client as SSE
+// 'token' events, and collect the named tool call for post-stream side effects.
 //
-// Mirrors the existing /api/chat stream-consumption pattern from server.js
-// (see server.js around line 1797-1850 for the canonical version, including
-// end_intake flag + end_loop input_json accumulation).
-//
-// Returns: { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason }
-//   - fullResponse: concatenated text tokens
-//   - toolDetected: true if a content_block_start for `expectedToolName` fired
-//   - toolInputRaw: the streamed partial_json fragments joined
-//   - toolInputParsed: JSON.parse(toolInputRaw), or null if parse failed
-//   - stopReason: Anthropic's message_delta.stop_reason (end_turn, tool_use,
-//     max_tokens, etc.)
-//
-// AUDIT: This is a simplified version of the /api/chat streaming code. It
-// does NOT track per-token usage, does NOT handle the mock-mode short-circuit,
-// and does NOT enforce a clientDisconnected check on every iteration. Those
-// can be added in a follow-up batch once the happy path is verified.
-// AUDIT: Skipped concern — token usage tracking. Anthropic costs for Probe
-// sessions are real and worth observing; deferring to a follow-up batch
-// rather than slowing this one. Recommend extending to record on
-// message_start + message_delta events using token-usage.js's recordTokenUsage
-// helper (same pattern as /api/chat). Tagged TODO below.
+// Returns: { fullResponse, toolDetected, toolInputParsed, stopReason,
+//            openerStripped, toolCalls, suppliedTurn }
+//   - fullResponse: the text the learner actually saw
+//   - toolDetected: true if a call to `expectedToolName` arrived (even unparseable
+//     or cut off — see the AUDIT in the loop)
+//   - toolInputParsed: that call's parsed input, or null
+//   - stopReason: end_turn, tool_use, max_tokens, ...
 // -----------------------------------------------------------------------------
 
 // usageMeta (migration 066, optional): { endpoint, sessionId, startedAt }. When
@@ -272,21 +257,14 @@ const neutralOpener = require('./neutral-opener.js');
 // buffer (measured: every real violation's stem lands well inside it), so it adds
 // no latency and no second buffering stage.
 const suppliedContent = require('./supplied-content.js');
+// Ruling #64: may a truncated tool call still move session state? Only a no-argument one.
+const { takesNoArguments } = require('./model-stream.js');
 const OPENER_WINDOW = 60;
 
-async function streamWithToolDetection(anthropicStream, res, expectedToolName, usageMeta = null, detectSupplied = false) {
-
-  // AUDIT: callModel returns the Anthropic SDK Stream (messages.create
-  // {stream:true}), NOT a fetch Response — it has no `.body`. On Node 24,
-  // for-await on the SDK Stream stalls inside Express handlers, so the
-  // canonical workaround (server.js ~L1816) is toReadableStream() +
-  // getReader(), where each reader chunk decodes to ONE complete JSON event
-  // (the SDK re-frames it — no `data:`/`\n\n` SSE parsing needed). Mirror
-  // that exactly; the earlier `.body.getReader()` + SSE-text parse was the
-  // bug ("Cannot read properties of undefined (reading 'getReader')").
-  const readable = anthropicStream.toReadableStream();
-  const reader = readable.getReader();
-  const decoder = new TextDecoder();
+async function streamWithToolDetection(turn, res, expectedToolName, usageMeta = null, detectSupplied = false) {
+  // `turn` is a model-stream turn (lib/model-stream.js), from deps.streamModel. This
+  // function no longer knows anything about Anthropic's stream format: it reads
+  // Summit events (text / thinking / tool / done) and applies the Probe's own rules.
 
   let fullResponse = '';
   let toolDetected = false;
@@ -347,149 +325,84 @@ async function streamWithToolDetection(anthropicStream, res, expectedToolName, u
     openerBuf += text;
     if (openerBuf.length >= OPENER_WINDOW) flushOpener();
   }
-  let toolInputRaw = '';
   let toolInputParsed = null;
-  // Every tool block emitted this turn, keyed by name (probe_meta, end_probe).
+  // Every tool call this turn, keyed by name (probe_meta, end_probe). Only calls
+  // whose JSON parsed are recorded.
   const toolCalls = {};
-  let openToolName = null;
-  let openToolRaw = '';
   let stopReason = null;
-  // Billing buckets (migration 066) — default 0 so a missing cache field never
-  // writes a null into a cost column.
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let cacheCreateTokens = 0;
-  let cacheReadTokens = 0;
-  let usageModel = null;
-
-  // Migration 067: time-to-first-token. First content-bearing delta of either
-  // kind — the Prober's prose, or tool JSON on a turn that only calls a tool.
-  // NOT thinking: the learner never sees it, so it isn't when their wait ended.
-  let ttftMs = null;
-  const stampTtft = () => {
-    // `=== null`, not falsy — a 0ms stamp is real and must not be re-stamped.
-    if (ttftMs === null && typeof usageMeta?.startedAt === 'number') {
-      ttftMs = Date.now() - usageMeta.startedAt;
-    }
-  };
 
   try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const chunk = decoder.decode(value, { stream: true });
-
-      let evt;
-      try { evt = JSON.parse(chunk); }
-      catch (e) { continue; }
-
-    // Text deltas → forward to client as 'token' SSE
-    if (evt.type === 'content_block_delta' && evt.delta?.type === 'text_delta') {
-      stampTtft();
-      pushText(evt.delta.text);
-    }
-    // Tool-use start → mark detection
-    else if (evt.type === 'content_block_start'
-             && evt.content_block?.type === 'tool_use') {
-      // Capture EVERY tool block, not just the expected one. The Gap-Finder now
-      // emits probe_meta (principle_id + probe_type) alongside its prose so the
-      // runtime can count probes per principle; end_probe still drives the close.
-      openToolName = evt.content_block.name || null;
-      openToolRaw = '';
-      if (openToolName === expectedToolName) {
-        toolDetected = true;
-        toolInputRaw = '';
+    for (let ev = await turn.read(); ev !== null; ev = await turn.read()) {
+      if (ev.type === 'text') {
+        pushText(ev.text);
+      } else if (ev.type === 'tool') {
+        // AUDIT (ruling #57 + the session-state pin): a tool counts as DETECTED even
+        // when its JSON did not parse ('unparseable') or the stream ended inside it
+        // ('incomplete'). That is what this function always did — detection fired at
+        // the block's start — and probe-v2 ends a scan on detection alone. Whether an
+        // incomplete end_probe SHOULD end a scan is on Taylor's decision list.
+        if (ev.error === 'unparseable') {
+          // AUDIT: the tool NAME only. The raw JSON is model output about the
+          // learner's answer and `[probe-chat]` lines are forwarded to Sentry.
+          console.error(`[probe-chat] tool input parse failed (${ev.name})`);
+        } else if (!ev.error) {
+          // AUDIT: a malformed payload is recorded as ABSENT, never as {} — a silent
+          // empty object would read as "the model declared a principle" and quietly
+          // reset the probe counter.
+          toolCalls[ev.name] = ev.input;
+        }
+        if (ev.name === expectedToolName) {
+          toolDetected = true;
+          if (toolInputParsed === null) toolInputParsed = ev.error ? null : ev.input;
+        }
+      } else if (ev.type === 'done') {
+        stopReason = ev.stopReason;
       }
-    }
-    // Tool-use input streaming
-    else if (evt.type === 'content_block_delta'
-             && evt.delta?.type === 'input_json_delta'
-             && openToolName) {
-      stampTtft();
-      openToolRaw += evt.delta.partial_json || '';
-      if (openToolName === expectedToolName && toolInputParsed === null) {
-        toolInputRaw += evt.delta.partial_json || '';
-      }
-    }
-    // Tool-use input complete → parse
-    else if (evt.type === 'content_block_stop' && openToolName) {
-      // AUDIT: a malformed payload is recorded as ABSENT, never as {} — a silent
-      // empty object would read as "the model declared a principle" and quietly
-      // reset the probe counter, which is the failure this whole change exists to fix.
-      try {
-        toolCalls[openToolName] = JSON.parse(openToolRaw || '{}');
-      } catch (e) {
-        // AUDIT: e.NAME, never e.message. Node's JSON.parse embeds a ~20-char window of
-        // the offending source in its message, and the source here is A3's streamed tool
-        // input — model output about the learner's answer. `[probe-chat]` is forwarded to
-        // Sentry as of 2026-09-22 and DENY_MARKERS cannot see this shape (no `raw=`), so
-        // the redaction has to happen at the call site. The tool name is the diagnostic
-        // that actually matters; the fragment never was.
-        console.error(`[probe-chat] tool input parse failed (${openToolName}): ${e.name} len=${(openToolRaw || '').length}`);
-      }
-      if (openToolName === expectedToolName && toolInputParsed === null) {
-        toolInputParsed = toolCalls[openToolName] ?? null;
-      }
-      openToolName = null;
-      openToolRaw = '';
-    }
-    // Final stop reason (+ cumulative output tokens, migration 066)
-    else if (evt.type === 'message_delta') {
-      if (evt.delta?.stop_reason) stopReason = evt.delta.stop_reason;
-      if (typeof evt.usage?.output_tokens === 'number') outputTokens = evt.usage.output_tokens;
-    }
-    // Initial usage: input + cache buckets + the model that actually served
-    else if (evt.type === 'message_start' && evt.message?.usage) {
-      const u = evt.message.usage;
-      inputTokens = u.input_tokens || 0;
-      cacheCreateTokens = u.cache_creation_input_tokens || 0;
-      cacheReadTokens = u.cache_read_input_tokens || 0;
-      if (evt.message.model) usageModel = evt.message.model;
-      }
+      // 'thinking' is never shown to the learner and never persisted.
     }
   } finally {
     // Runs on normal completion AND on a mid-stream throw — see recordStreamUsage.
     recordStreamUsage();
   }
 
-
   // A turn shorter than OPENER_WINDOW never hit the flush threshold; flush it now
   // so the learner sees it (and so fullResponse is what they actually saw).
   flushOpener();
 
-  return { fullResponse, toolDetected, toolInputRaw, toolInputParsed, stopReason, openerStripped, toolCalls, suppliedTurn };
+  return { fullResponse, toolDetected, toolInputParsed, stopReason, openerStripped, toolCalls, suppliedTurn };
 
   // AUDIT: fire-and-forget after the stream drains — telemetry must never delay
-  // or break the learner's turn. Resolves the long-standing
-  // TODO(probe-batch-4-followup) above: Probe conversation turns are real billed
-  // traffic that recorded nothing, so probe cost read as scoring-only.
+  // or break the learner's turn. Probe conversation turns are real billed traffic.
   //
   // Declared as a hoisted function and called from a `finally` on the drain loop
   // so a MID-STREAM THROW still writes the row. Anthropic bills the tokens it
   // already generated, so a stream that dies partway is billed traffic — and
-  // those are exactly the turns worth costing. Guarded on message_start having
-  // arrived (usageModel set) so a call that died before any usage event doesn't
+  // those are exactly the turns worth costing. Guarded on the model having been
+  // reported (message_start) so a call that died before any usage event doesn't
   // write a meaningless all-zero row.
   function recordStreamUsage() {
-    // No meta → caller opted out of capture (preserves the old behavior for any
-    // unwired call site). No usageModel → the call died before message_start,
-    // so there is nothing billed to attribute; an all-zero row would be noise.
-    if (!usageMeta || !usageMeta.endpoint || !usageModel) return;
+    const u = turn.usage;
+    if (!usageMeta || !usageMeta.endpoint || !u || !u.model) return;
+    // The border cancelled this request itself (a stall or a frame that was not JSON):
+    // no output count ever arrived, and a row would read as a cheap success. No row.
+    if (turn.stats && turn.stats.aborted) return;
     try {
       tokenUsage.recordTokenUsage({
         sessionId: usageMeta.sessionId || null,
         endpoint: usageMeta.endpoint,
-        model: usageModel || process.env.MODEL || 'claude-opus-4-6',
-        inputTokens,
-        outputTokens,
-        cacheCreationInputTokens: cacheCreateTokens,
-        cacheReadInputTokens: cacheReadTokens,
+        model: u.model,
+        inputTokens: u.inputTokens || 0,
+        outputTokens: u.outputTokens || 0,
+        cacheCreationInputTokens: u.cacheCreationInputTokens || 0,
+        cacheReadInputTokens: u.cacheReadInputTokens || 0,
         latencyMs: typeof usageMeta.startedAt === 'number'
           ? Date.now() - usageMeta.startedAt
           : null,
-        // Migration 067. Already a delta (stamped mid-drain) — do NOT recompute
-        // from startedAt here; that would silently make it equal latencyMs.
-        ttftMs,
+        // Migration 067: time to the first CONTENT-BEARING delta (prose, or tool
+        // JSON on a tool-only turn; never thinking), as stamped by the border.
+        ttftMs: (turn.firstContentAt != null && typeof usageMeta.startedAt === 'number')
+          ? turn.firstContentAt - usageMeta.startedAt
+          : null,
       });
     } catch (err) {
       console.error('[probe-chat] token usage write failed:', err.message);
@@ -672,12 +585,12 @@ async function runProbeTriagePhase(req, res, deps, { sessionId, messages, consen
   };
 
   const turnStartedAt = Date.now();
-  const stream = await deps.callModel(systemPrompt, messages, {
+  const turn = await deps.streamModel(systemPrompt, messages, {
     tools: [probeReportTool],
     max_tokens: 4096,
   });
 
-  const result = await streamWithToolDetection(stream, res, TOOL_NAMES.PRODUCE_PROBE_REPORT, {
+  const result = await streamWithToolDetection(turn, res, TOOL_NAMES.PRODUCE_PROBE_REPORT, {
     endpoint: 'probe-chat',
     sessionId,
     startedAt: turnStartedAt,
@@ -689,6 +602,19 @@ async function runProbeTriagePhase(req, res, deps, { sessionId, messages, consen
     sessionId, messages, fullResponse: result.fullResponse,
     systemPromptChars: systemPrompt.length, agent: 'agent3', consent, testerName,
   });
+
+  // RULING #64 (refines #57): a TRUNCATED call to a tool whose input carries data —
+  // the border flagged it 'unparseable' or 'incomplete', so no parsed input arrived —
+  // fails the turn VISIBLY and advances nothing. Before 2026-09-27 this path moved
+  // nothing but said nothing either, so the learner saw a turn that simply stopped.
+  // A no-argument tool (a pure signal) would be allowed through; decided from the
+  // schema, never from the name.
+  if (result.toolDetected && result.toolInputParsed === null
+      && !takesNoArguments(probeReportTool.input_schema)) {
+    console.error(`[probe-chat] truncated produce_probe_report call — failing the turn session=${sessionId}`);
+    writeSse(res, { type: 'error', error: 'turn_truncated' });
+    return;
+  }
 
   if (result.toolDetected && result.toolInputParsed) {
     const isValid = deps.validateProbeReportFn(result.toolInputParsed);
@@ -771,7 +697,7 @@ Select the FIRST distinct gap from the report above. Work on ONLY that gap this 
   };
 
   const turnStartedAt = Date.now();
-  const stream = await deps.callModel(systemPrompt, messages, {
+  const turn = await deps.streamModel(systemPrompt, messages, {
     tools: [markGapClosedTool],
     max_tokens: 4096,
   });
@@ -779,7 +705,7 @@ Select the FIRST distinct gap from the report above. Work on ONLY that gap this 
   // 'probe-taste' kept distinct from 'probe-chat': the taste loop is a separate
   // phase with its own prompt and its own economics (it runs post-report, on a
   // single gap), so folding it into the triage bucket would blur both.
-  const result = await streamWithToolDetection(stream, res, TOOL_NAMES.MARK_GAP_CLOSED, {
+  const result = await streamWithToolDetection(turn, res, TOOL_NAMES.MARK_GAP_CLOSED, {
     endpoint: 'probe-taste',
     sessionId,
     startedAt: turnStartedAt,
@@ -790,6 +716,19 @@ Select the FIRST distinct gap from the report above. Work on ONLY that gap this 
     sessionId, messages, fullResponse: result.fullResponse,
     systemPromptChars: systemPrompt.length, agent: 'agent3', consent, testerName,
   });
+
+  // RULING #64 (refines #57): a TRUNCATED call to a tool whose input carries data —
+  // the border flagged it 'unparseable' or 'incomplete', so no parsed input arrived —
+  // fails the turn VISIBLY and advances nothing. Before 2026-09-27 this path moved
+  // nothing but said nothing either, so the learner saw a turn that simply stopped.
+  // A no-argument tool (a pure signal) would be allowed through; decided from the
+  // schema, never from the name.
+  if (result.toolDetected && result.toolInputParsed === null
+      && !takesNoArguments(markGapClosedTool.input_schema)) {
+    console.error(`[probe-chat] truncated mark_gap_closed call — failing the turn session=${sessionId}`);
+    writeSse(res, { type: 'error', error: 'turn_truncated' });
+    return;
+  }
 
   if (result.toolDetected && result.toolInputParsed) {
     const isValid = deps.validateMarkGapClosedFn(result.toolInputParsed);
