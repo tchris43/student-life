@@ -40,7 +40,7 @@ const SID = 'probe-contract-session-0001';
 
 // ── probe-chat harness ──────────────────────────────────────────────────────────────
 
-function probeChatHarness({ phase = 'probe_triage', streams, probeReport = null, validReport = true }) {
+function probeChatHarness({ phase = 'probe_triage', streams, probeReport = null, validReport = true, dropSchemas = false }) {
   const rec = { modelCalls: [], exchanges: [], phases: [], reports: [], events: [], failures: [] };
   const queue = streams.slice();
   const callModel = async (sys, messages, opts) => {
@@ -55,8 +55,8 @@ function probeChatHarness({ phase = 'probe_triage', streams, probeReport = null,
     streamModel: streamModelFrom(callModel),
     // The REQUIRED lists mirror server.js's real schemas: ruling #64 decides whether a
     // truncated call may advance from exactly this field.
-    PROBE_REPORT_TOOL_SCHEMA: { type: 'object', required: ['gaps'], properties: { gaps: { type: 'string' } } },
-    MARK_GAP_CLOSED_TOOL_SCHEMA: { type: 'object', required: ['close_summary'], properties: { close_summary: { type: 'string' } } },
+    PROBE_REPORT_TOOL_SCHEMA: dropSchemas ? undefined : { type: 'object', required: ['gaps'], properties: { gaps: { type: 'string' } } },
+    MARK_GAP_CLOSED_TOOL_SCHEMA: dropSchemas ? undefined : { type: 'object', required: ['close_summary'], properties: { close_summary: { type: 'string' } } },
     validateProbeReportFn: validate,
     validateMarkGapClosedFn: validate,
     db: {
@@ -185,6 +185,22 @@ test('probe-chat: a truncated mark_gap_closed fails the turn visibly and does NO
   assert.deepEqual(r.rec.phases, []);
   assert.ok(!r.res.sse.some((e) => e.type === 'taste_complete'));
   assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
+});
+
+// 2026-09-29 [ASSUMED], coordinator default: a MISSING tool schema fails closed —
+// it counts as data-carrying, so a truncated call still fails the turn visibly (#64).
+test('probe-chat: with the tool schema NOT wired, a truncated report still fails the turn (fail closed)', async () => {
+  const r = await runProbeChat({
+    dropSchemas: true,
+    streams: [sdkStream(turnEvents({
+      text: ['Summarizing now.'],
+      tools: [{ name: 'produce_probe_report', json: ['{"gaps": "x'], stop: false }],
+    }))],
+  });
+  assert.deepEqual(r.rec.phases, []);
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
+  // COUNTER-EXAMPLE: treat a missing schema as "takes no arguments" and the turn
+  // silently stops with no error — the gap #64 exists to close.
 });
 
 test('probe-chat: mark_gap_closed in the taste loop closes the taste and tells the client', async () => {

@@ -91,7 +91,7 @@ function openTurn(sdkStream, options = {}) {
     // idle abort — so an outage like L19 does not bill every learner retry in full.
     // No turn exists, so no consumer can write a cost row for it (ruled 2026-09-27,
     // same as the idle abort: no row beats a wrong row).
-    cancelRequest(sdkStream);
+    cancelRequest(sdkStream, options.label, 'wrapped SDK object');
     throw new Error(NO_READABLE_STREAM);
   }
   const idleMs = Number.isFinite(options.idleMs) && options.idleMs > 0 ? options.idleMs : null;
@@ -280,7 +280,7 @@ function openTurn(sdkStream, options = {}) {
           // Cancel the request before throwing, like the idle abort: nothing will
           // read the rest of this stream, so letting it generate only bills.
           stats.aborted = true;
-          cancelRequest(sdkStream);
+          cancelRequest(sdkStream, label, 'non-JSON frame');
           try {
             const c = reader.cancel();
             if (c && typeof c.catch === 'function') c.catch(() => {});
@@ -336,13 +336,25 @@ function makeStreamModel(callModel) {
   };
 }
 
-/** Cancel an in-flight SDK request, if it exposes the SDK's own abort handle. */
-function cancelRequest(sdkStream) {
-  try {
-    if (sdkStream && sdkStream.controller && typeof sdkStream.controller.abort === 'function') {
-      sdkStream.controller.abort();
-    }
-  } catch (_) { /* already settled */ }
+/**
+ * Cancel an in-flight SDK request through the SDK's own abort handle.
+ *
+ * AUDIT (2026-09-29 [ASSUMED], coordinator default): a stream object with NO usable
+ * `.controller` — e.g. a monitoring wrapper that hides it — cannot be cancelled from
+ * here, and the request keeps generating and billing. That is logged LOUDLY, naming
+ * the turn, and the caller still throws as before. Never skipped silently.
+ */
+function cancelRequest(sdkStream, label, why) {
+  const ctl = sdkStream && sdkStream.controller;
+  if (!ctl || typeof ctl.abort !== 'function') {
+    console.error(
+      `[model-stream] CANNOT CANCEL the in-flight request (${why}) label=${label || 'model-stream'}`
+      + ' — the stream object has no usable .controller; it will keep generating and billing until it ends',
+    );
+    return false;
+  }
+  try { ctl.abort(); } catch (_) { /* already settled */ }
+  return true;
 }
 
 /**
@@ -354,7 +366,12 @@ function cancelRequest(sdkStream) {
  * A truncated call to any tool whose input carries data must fail the turn visibly.
  */
 function takesNoArguments(inputSchema) {
-  if (!inputSchema || typeof inputSchema !== 'object') return true;
+  // FAIL CLOSED (2026-09-29 [ASSUMED], coordinator default for probe-chat, applied
+  // here so every consumer shares it): a MISSING schema — a tool whose definition was
+  // not wired through — counts as data-carrying, so a truncated call fails the turn
+  // rather than slipping through as a "pure signal". Matches fluency-drill's
+  // drillToolSchema. Every real tool passes its schema.
+  if (!inputSchema || typeof inputSchema !== 'object') return false;
   return !Array.isArray(inputSchema.required) || inputSchema.required.length === 0;
 }
 

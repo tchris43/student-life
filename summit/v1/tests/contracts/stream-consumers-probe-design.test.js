@@ -33,7 +33,7 @@ const { PHASES } = require('../../lib/probe-design-session.js');
 
 const INTAKE_INPUT = '{"probe_mode":"gapfinder","coverage":"load_bearing","minutes_estimate":15}';
 
-function harness(streams, { session = null } = {}) {
+function harness(streams, { session = null, probeConfig = {}, recarve = null, sourceText = 'SOURCE' } = {}) {
   const rec = { modelCalls: [], phases: [], exchanges: [], configs: [] };
   const queue = streams.slice();
   const callModel = async (sys, messages, opts) => {
@@ -51,23 +51,29 @@ function harness(streams, { session = null } = {}) {
       mintProbeDesignSession: async () => true,
       updateSessionPhase: async ({ phase }) => { rec.phases.push(phase); return true; },
       recordChatExchange: async (a) => { rec.exchanges.push(a); return true; },
-      getProbeMaterialConfig: async () => ({ payload: { decomposition: [], depth_target: 'd' }, status: 'ready', probeConfig: {}, title: 'M' }),
+      getProbeMaterialConfig: async () => ({ payload: { decomposition: [], depth_target: 'd' }, status: 'ready', probeConfig: { ...probeConfig }, title: 'M' }),
       setProbeConfig: async (m, u, c) => { rec.configs.push(c); return true; },
       publishProbeMaterial: async () => true,
-      getProbeMaterialSourceText: async () => 'SOURCE',
+      getProbeMaterialSourceText: async () => sourceText,
       replaceProbePayload: async () => true,
     },
   };
+  // The scoped re-carve, when a test wires one: `recarve` returns what
+  // runScopedRecarve would ({ ok:false, reason } or { ok:true, addition }).
+  if (recarve) {
+    deps.runScopedRecarve = async () => recarve();
+    deps.callModelWithTool = async () => ({ content: [] });
+  }
   return { deps, rec };
 }
 
-async function run(streams, { messages = [{ role: 'user', content: 'hello' }], session = null } = {}) {
-  const h = harness(streams, { session });
+async function run(streams, { messages = [{ role: 'user', content: 'hello' }], session = null, reply, ...opts } = {}) {
+  const h = harness(streams, { session, ...opts });
   const res = makeRes();
   const usage = captureTokenUsage();
   try {
     await quietly(() => chat.handleProbeDesignChat(
-      { user_id: 'prof1', body: { sessionId: 's1', materialId: 'm1', messages } }, res, h.deps,
+      { user_id: 'prof1', body: { sessionId: 's1', materialId: 'm1', messages, reply } }, res, h.deps,
     ));
     return { ...h, res, usage: usage.rows };
   } finally { usage.restore(); }
@@ -105,13 +111,17 @@ test('probe design: intake_complete advances to the Architect, which runs in the
   assert.deepEqual(deltas(r.res), ['Tell me which principles matter most.']);
 });
 
-test('probe design: a tool call cut off mid-JSON is turn_truncated and is not persisted', async () => {
+// CHANGED 2026-09-29 (coordinator default, finding 6 [ASSUMED]): this pin used to
+// assert the turn was NOT persisted. Now the prose the professor already saw is written
+// down, like every other surface does on a failed turn — still nothing advances.
+test('probe design: a tool call cut off mid-JSON is turn_truncated, advances nothing, and IS persisted', async () => {
   const r = await run([
     sdkStream(turnEvents({ text: ['Settling that now.'], tools: [{ name: 'intake_complete', json: ['{"probe_mode":"gapfin'], stop: false }] })),
   ]);
   assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
   assert.deepEqual(r.rec.phases, []);
-  assert.equal(r.rec.exchanges.length, 0);
+  assert.equal(r.rec.exchanges.length, 1, 'the prose already on screen is written down');
+  assert.equal(r.rec.exchanges[0].assistantContent, 'Settling that now.');
   // COUNTER-EXAMPLE: treat unparseable tool JSON as "no tool" and the turn is persisted
   // as chat — the professor re-sends and the session loops at cost.
 });
@@ -244,6 +254,72 @@ test('probe design (chained pass): a LONE recarve_flag also fails visibly (#67)'
   assert.ok(!r.res.sse.some((e) => e.type === 'recarve_requested'));
   assert.equal(r.res.sse[r.res.sse.length - 1].type, 'done');
   // COUNTER-EXAMPLE: the pre-#67 code — a lone recarve_flag here was dropped silently.
+});
+
+// ── RULING #68 (2026-09-29): a rejected plan can never be published by a later "yes" ──
+// The stored pending plan is cleared the moment a proposal is discarded, the professor
+// asks for a change, or a re-carve starts — on every path.
+const STALE = { scope: 'the plan he rejected' };
+const ARCH = { phase: PHASES.ARCHITECT, materialId: 'm1' };
+const cleared = (r) => r.rec.configs.some((c) => c && !('pending_scan_plan' in c));
+const restashedStale = (r) => r.rec.configs.some((c) => c && c.pending_scan_plan === STALE)
+  || r.rec.configs.some((c) => c && c.pending_scan_plan && c.pending_scan_plan.scope === STALE.scope);
+
+test('#68: a correction from the professor clears the stored plan before anything else', async () => {
+  const r = await run([sdkStream(turnEvents({ text: ['Which units matter most?'] }))],
+    { session: ARCH, probeConfig: { pending_scan_plan: STALE }, reply: 'no, drop unit 3' });
+  assert.ok(cleared(r), 'the rejected plan is removed from the stored config');
+  assert.ok(!restashedStale(r), 'and never written back');
+  // COUNTER-EXAMPLE: leave the stored plan in place on a correction and the next "yes"
+  // publishes the plan he just rejected.
+});
+
+for (const [label, opts] of [
+  ['unavailable (the re-carve is not wired)', {}],
+  ['no_source', { recarve: () => ({ ok: true }), sourceText: '' }],
+  ['out_of_scope', { recarve: () => ({ ok: false, reason: 'out_of_scope', detail: 'not in the source' }) }],
+  ['unmet (every attempt fails)', { recarve: () => ({ ok: false, reason: 'model_failed' }) }],
+]) {
+  test(`#68: a re-carve that comes back ${label} still clears the stored plan`, async () => {
+    const r = await run([
+      sdkStream(turnEvents({ text: null, tools: [{ name: 'recarve_flag', json: ['{"missing":"x"}'] }], stop: 'tool_use' })),
+    ], { session: ARCH, probeConfig: { pending_scan_plan: STALE }, ...opts });
+    assert.ok(r.res.sse.some((e) => e.type === 'recarve_requested'), 'the re-carve started');
+    assert.ok(r.res.sse.some((e) => /^recarve_(failed|out_of_scope)$/.test(e.type)), 'and did not succeed');
+    assert.ok(cleared(r), 'the stored plan is gone anyway');
+    assert.ok(!restashedStale(r));
+    // COUNTER-EXAMPLE: clear only after a successful graft (the pre-#68 code) and this
+    // outcome leaves the rejected plan publishable.
+  });
+}
+
+test('#68: the #65 pair (proposal discarded for a re-carve) clears the stored plan', async () => {
+  const r = await run([
+    sdkStream(turnEvents({
+      text: null,
+      tools: [
+        { name: 'propose_scan', json: ['{"scope":"new"}'] },
+        { name: 'recarve_flag', json: ['{"missing":"x"}'] },
+      ],
+      stop: 'tool_use',
+    })),
+  ], { session: ARCH, probeConfig: { pending_scan_plan: STALE } });
+  assert.ok(cleared(r));
+  assert.ok(!r.rec.configs.some((c) => c && c.pending_scan_plan), 'neither the old nor the discarded plan is stored');
+});
+
+test('#68: a proposal discarded on the CHAINED pass (#67) clears the stored plan', async () => {
+  const r = await run([
+    sdkStream(turnEvents({ text: null, tools: [{ name: 'intake_complete', json: ['{"probe_mode":"gapfinder","coverage":"load_bearing","minutes_estimate":15}'] }], stop: 'tool_use' })),
+    sdkStream(turnEvents({ text: null, tools: [{ name: 'recarve_flag', json: ['{"missing":"x"}'] }], stop: 'tool_use' })),
+  ], { probeConfig: { pending_scan_plan: STALE } });
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
+  // The Intake's pending_intake stash spreads the existing config first (pre-existing),
+  // so what matters is the FINAL stored state: no plan.
+  const last = r.rec.configs[r.rec.configs.length - 1];
+  assert.ok(last && !('pending_scan_plan' in last), 'the last write leaves no stored plan');
+  // COUNTER-EXAMPLE: no clear on the chained #67 path, and the stale plan survives the
+  // Intake stash and stays publishable.
 });
 
 test('probe design: a mid-stream API error ends the turn with handler_failed', async () => {

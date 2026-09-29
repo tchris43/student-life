@@ -166,7 +166,9 @@ async function handleProbeDesignChat(req, res, deps) {
       const d = decideDesignTurn({ phase, reply });
       if (d.action === 'publish') return await publishFromSession(res, deps, { mid, userId: req.user_id, sessionId, material, carve, logger });
       if (d.action === 'noop') { writeSse(res, { type: 'done' }); return res.end(); }
-      // a correction falls through into a fresh Architect pass
+      // a correction falls through into a fresh Architect pass — and the plan he just
+      // corrected stops being publishable NOW (#68), whatever the new pass does.
+      await clearPendingPlan(deps, { mid, userId: req.user_id, material, logger, why: 'the professor asked for a change' });
     }
 
     if (isFirstTurn) {
@@ -287,6 +289,10 @@ async function handleProbeDesignChat(req, res, deps) {
     // and it must not be read as "keep talking" — that loops forever at cost.
     if (turn.toolJsonSeen && !turn.toolInput) {
       logger.error(`[probe-design] unparseable tool JSON session=${sessionId} stop=${turn.stopReason}`);
+      // The prose already streamed to the professor is written down, like every other
+      // surface does on a failed turn (2026-09-29 [ASSUMED], coordinator default). The
+      // placeholder guarantees it is never an empty assistant message.
+      await persist(deps, { sessionId, phase, messages, reply, turn, logger });
       writeSse(res, { type: 'error', error: 'turn_truncated' });
       return res.end();
     }
@@ -388,6 +394,29 @@ async function handleProbeDesignChat(req, res, deps) {
   }
 }
 
+// clearPendingPlan — RULING #68 (2026-09-29). The stored pending plan
+// (probe_config.pending_scan_plan) is cleared the moment a proposal is discarded, the
+// professor asks for a change, or a re-carve starts — on EVERY path — so a later "yes"
+// can never publish a plan he already rejected. Before this, a re-carve that came back
+// out of scope / unmet / with no source / unavailable left the old plan stored, and his
+// next "yes" published it.
+//
+// AUDIT: `material.probeConfig` is updated IN MEMORY too. Later writes in the same
+// request spread material.probeConfig ({...material.probeConfig, pending_intake}); if
+// only the database were cleared, one of those spreads would silently write the stale
+// plan straight back.
+// AUDIT: throws on a failed write. A plan we could not clear is still publishable, so
+// the turn must fail rather than carry on as if it were gone.
+async function clearPendingPlan(deps, { mid, userId, material, logger, why }) {
+  const cfg = (material && material.probeConfig) || {};
+  if (!cfg.pending_scan_plan) return;
+  const next = { ...cfg };
+  delete next.pending_scan_plan;
+  await deps.db.setProbeConfig(mid, userId, next);
+  material.probeConfig = next;
+  logger.warn(`[probe-design] cleared the pending plan material=${mid} (${why})`);
+}
+
 // runRecarveAndRecompile -- item 9, end to end. Recall the Decomposer for ONE flagged
 // gap, graft what comes back, and re-compile the plan against the widened carve.
 //
@@ -410,6 +439,9 @@ async function handleProbeDesignChat(req, res, deps) {
 // Everything else is a failure of ours and says so. Collapsing the two would tell a
 // professor his material lacks something when the call merely fell over.
 async function runRecarveAndRecompile(res, deps, { sessionId, mid, userId, carve, material, flag, logger }) {
+  // #68: a re-carve STARTING retires the current plan, before any outcome below —
+  // including unavailable / no_source / out_of_scope / unmet, which all return early.
+  await clearPendingPlan(deps, { mid, userId, material, logger, why: 're-carve started' });
   if (!deps.runScopedRecarve || !deps.callModelWithTool) {
     // A deployment that never wired the recall is a real state, and it must not be
     // reported as "the source does not cover it".
@@ -516,6 +548,10 @@ async function runArchitectPass(res, deps, { sessionId, mid, userId, carve, mate
   );
   const turn = await consumeTurn(modelTurn, res);
   if (turn.toolJsonSeen && !turn.toolInput) {
+    // Written down like every other failed turn (2026-09-29 [ASSUMED]).
+    try {
+      await persist(deps, { sessionId, phase: PHASES.ARCHITECT, messages: [], reply: null, turn, logger });
+    } catch (_) { /* persist already swallows; belt and braces on the chained path */ }
     writeSse(res, { type: 'error', error: 'turn_truncated' });
     return null;
   }
@@ -524,10 +560,15 @@ async function runArchitectPass(res, deps, { sessionId, mid, userId, carve, mate
   // refactor. So a recarve_flag here, whether alone or as the propose_scan +
   // recarve_flag pair that #65 resolves to a recarve on the main path, fails the turn
   // VISIBLY instead of falling through to a silent no-op. The rule: a session-state
-  // path never no-ops on an event it cannot handle. Returned before persisting, the
-  // same as the truncated case above [ASSUMED].
+  // path never no-ops on an event it cannot handle. The prose is written down like
+  // any failed turn (2026-09-29 [ASSUMED]), and any stored plan is retired (#68): a
+  // proposal was discarded here, so the last one is no longer what the Architect holds.
   if (turn.toolName === 'recarve_flag') {
     logger.warn(`[probe-design] recarve_flag on the chained Architect pass — failing the turn session=${sessionId}`);
+    try {
+      await persist(deps, { sessionId, phase: PHASES.ARCHITECT, messages: [], reply: null, turn, logger });
+    } catch (_) { /* persist already swallows */ }
+    await clearPendingPlan(deps, { mid, userId, material, logger, why: 'proposal discarded on the chained pass' });
     writeSse(res, { type: 'error', error: 'turn_truncated' });
     return null;
   }

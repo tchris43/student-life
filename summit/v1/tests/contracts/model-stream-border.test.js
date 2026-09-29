@@ -263,6 +263,20 @@ test('a frame that is not JSON fails the turn loudly instead of being skipped', 
   await assert.rejects(() => openTurn(odd).read(), /stream frame was not JSON .* framing changed/);
 });
 
+test('a stream with NO usable .controller: one loud line naming the turn, then the same throw', async () => {
+  // 2026-09-29 [ASSUMED], coordinator default: the border cannot cancel what it has no
+  // handle on, and must never skip that silently — the request keeps billing.
+  const { value: err, logged } = await quietly(async () => {
+    try { openTurn({ async* [Symbol.asyncIterator]() {} }, { label: 'probe-prober' }); return null; } catch (e) { return e; }
+  });
+  assert.equal(err && err.message, NO_READABLE_STREAM, 'still throws exactly as before');
+  const loud = logged.filter(([level, line]) => level === 'error' && /CANNOT CANCEL/.test(line));
+  assert.equal(loud.length, 1, 'exactly one loud line');
+  assert.match(loud[0][1], /label=probe-prober/);
+  // COUNTER-EXAMPLE: `if (ctl) ctl.abort()` with no else — nothing is logged and the
+  // un-cancellable request bills in silence.
+});
+
 test('a non-JSON frame CANCELS the request and marks the turn aborted, so no cost row is written', async () => {
   // Ruled 2026-09-27 (same posture as the idle abort): nothing will read the rest of
   // this stream, so it must stop generating; and its output count never arrives, so
@@ -298,7 +312,8 @@ test('takesNoArguments (#64): only a tool whose schema requires nothing may adva
   // Pure signals — a truncated call may still move session state.
   assert.equal(takesNoArguments({ type: 'object', required: [], properties: { note: { type: 'string' } } }), true, 'end_probe');
   assert.equal(takesNoArguments({ type: 'object', properties: {} }), true, "the designer's intake_complete");
-  assert.equal(takesNoArguments(undefined), true);
+  // FAIL CLOSED (2026-09-29 [ASSUMED]): a missing schema counts as data-carrying.
+  assert.equal(takesNoArguments(undefined), false);
   // Data-carrying — a truncated call must fail the turn.
   assert.equal(takesNoArguments({ type: 'object', required: ['gaps'] }), false, 'produce_probe_report');
   assert.equal(takesNoArguments({ type: 'object', required: ['probe_mode', 'coverage', 'minutes_estimate'] }), false, "probe-design's intake_complete");
