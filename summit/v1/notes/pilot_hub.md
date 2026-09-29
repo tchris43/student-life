@@ -124,6 +124,25 @@ up for a demo on 2026-07-22 and was never contacted.
 
 ## BEFORE STUDENTS TOUCH IT
 
+- [ ] **A staging environment that runs production settings — OPEN, added 2026-09-26.**
+      Taylor: "don't forget about the staging env." Local + the gate is not enough: the
+      gate runs with Sentry OFF and a fake model, and the 2026-09-22 outage (every
+      streaming turn dead, risk register L19) was a production-settings-only bug that
+      no local run could see. **Gating RULED 2026-09-29 (rulings #66): staging gates
+      production** — staging deploys `main`; production deploys a `production` branch
+      promoted only after a staging smoke test. Rest of the shape [ASSUMED]: production
+      env vars, its own Supabase project (not the live one), test-mode Stripe keys. Not
+      built; steps in `notes/testing_system_setup.md` Phase 1, Scott's part in
+      `notes/testing_plan.md`.
+
+- [ ] **Tag or exclude the test rows already in production — OPEN, added 2026-09-29.**
+      Production carries a lot of Taylor's and Scott's own test sessions. Harmless
+      before the pilot, but once real students arrive they would inflate the
+      started / finished / paid numbers, show up in a real professor's class gap map,
+      and could count toward the 5-student misconceptions gate (a privacy rule). Needs
+      a way to mark internal accounts and have every pilot metric and professor view
+      skip them. Touches consent/privacy — surface the design before building.
+
 - [x] **The professor is OUT of the student's privacy decision — DONE 2026-08-27.**
       He set a "student score privacy" level on the create-probe form, which capped
       every student underneath it. That is trigger (d) in

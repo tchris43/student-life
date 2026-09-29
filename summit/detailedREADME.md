@@ -28,6 +28,40 @@ Scott built a working prototype as a Claude Project (Anthropic's built-in projec
 7. Server streams each token to the browser via Server-Sent Events (SSE)
 8. Browser displays each token as it arrives (real-time typing effect)
 
+## Target Architecture Map (Taylor, 2026-09-26)
+
+Where the code is heading, one border at a time via `/refactor`. Nothing here is a
+rewrite; each move ships on its own. Today almost everything lives in `v1/server.js`
+(13,574 lines, 111 routes), the smell Refactoring Guru calls **Divergent Change**.
+
+**The rule behind it: keep together what changes together.** Summit changes one
+feature at a time, so it splits by FEATURE (a station per feature), not by layer.
+
+**Stations** — each feature gets its own route file (`express.Router()`) next to its
+logic in `lib/`:
+- **probe** (23 routes) · **projects** (16) · **fluency** (10) — Taylor's three
+- courses (11) · account (`me`, `my-sessions`, `session`: 19) · prompts (7) ·
+  billing (Stripe checkout + webhook) · uploads · admin/ops — [ASSUMED], proposed
+  2026-09-26, not yet ruled
+
+**Doors** — every outside service enters through exactly ONE file, named after the
+service (Taylor's call). Stations never touch a vendor SDK directly.
+- `anthropic.js` — the model stream border (in progress: branch `model-stream-border`)
+  plus `callModelWithTool`; `ocr` and `decompose-runner` still call the SDK directly
+- `db.js` — Supabase (already mostly the only door, but 8,676 lines)
+- `stripe.js` — today spread across server.js, db.js, ops-log
+- `resend.js` — today spread across server.js, db.js, fluency-drill-deterministic, ops-alerts
+- `instrument.js` — Sentry (already one place)
+
+**Front door** — shared by every station, one place: auth (session → `req.user_id`),
+the admin password check, the terms-acceptance gate, error handling, request logging.
+Moving any route that checks login or payment is a mandatory stop: its gate gets
+pinned by tests before it moves.
+
+**Order:** finish the model-stream border → write the probe station's behavior
+scenarios (from the pilot walk script in `v1/notes/pilot_hub.md`) → move the probe
+routes out of server.js behind those scenarios → next station.
+
 ## Key Architecture Decisions
 
 ### Who is responsible for finishing a probe score (decided 2026-08-28, Taylor)
