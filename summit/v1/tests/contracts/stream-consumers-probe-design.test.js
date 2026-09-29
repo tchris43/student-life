@@ -212,6 +212,40 @@ test('probe design: a TRUNCATED propose_scan beside a clean recarve_flag is stil
   // off a turn whose other call was cut off.
 });
 
+// RULING #67 (2026-09-28): the CHAINED Architect pass (run straight after the Intake
+// settles) has no re-carve handling, so a recarve_flag there — as the #65 pair, or
+// alone — fails the turn visibly. It must never fall through to a silent no-op.
+test('probe design (chained pass): propose_scan + recarve_flag fails VISIBLY as turn_truncated (#67)', async () => {
+  const r = await run([
+    sdkStream(turnEvents({ text: null, tools: [{ name: 'intake_complete', json: ['{\"probe_mode\":\"gapfinder\",\"coverage\":\"load_bearing\",\"minutes_estimate\":15}'] }], stop: 'tool_use' })),
+    sdkStream(turnEvents({
+      text: ['Here is the scan, and one gap to add.'],
+      tools: [
+        { name: 'propose_scan', json: ['{"scope":"s"}'] },
+        { name: 'recarve_flag', json: ['{"missing":"x"}'] },
+      ],
+      stop: 'tool_use',
+    })),
+  ]);
+  assert.equal(r.rec.modelCalls.length, 2, 'the chained Architect pass ran');
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'), 'the failure is visible');
+  assert.ok(!r.res.sse.some((e) => e.type === 'plan'), 'no plan shown');
+  assert.ok(!r.res.sse.some((e) => e.type === 'recarve_requested'), 'no re-carve on this path');
+  // COUNTER-EXAMPLE: drop the #67 guard and the pair falls through to decideDesignTurn's
+  // 'recarve', which this pass does not handle — no error, no plan, a silent dead end.
+});
+
+test('probe design (chained pass): a LONE recarve_flag also fails visibly (#67)', async () => {
+  const r = await run([
+    sdkStream(turnEvents({ text: null, tools: [{ name: 'intake_complete', json: ['{\"probe_mode\":\"gapfinder\",\"coverage\":\"load_bearing\",\"minutes_estimate\":15}'] }], stop: 'tool_use' })),
+    sdkStream(turnEvents({ text: null, tools: [{ name: 'recarve_flag', json: ['{"missing":"x"}'] }], stop: 'tool_use' })),
+  ]);
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
+  assert.ok(!r.res.sse.some((e) => e.type === 'recarve_requested'));
+  assert.equal(r.res.sse[r.res.sse.length - 1].type, 'done');
+  // COUNTER-EXAMPLE: the pre-#67 code — a lone recarve_flag here was dropped silently.
+});
+
 test('probe design: a mid-stream API error ends the turn with handler_failed', async () => {
   const r = await run([sdkStream(sseOf(turnEvents({ text: ['Half'], endEarly: true })) + errorFrame())]);
   assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'handler_failed'));

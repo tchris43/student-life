@@ -519,6 +519,18 @@ async function runArchitectPass(res, deps, { sessionId, mid, userId, carve, mate
     writeSse(res, { type: 'error', error: 'turn_truncated' });
     return null;
   }
+  // RULING #67 (2026-09-28): this CHAINED pass (after the Intake settles, and after a
+  // re-carve recompile) has no re-carve handling — that is deferred to its own
+  // refactor. So a recarve_flag here, whether alone or as the propose_scan +
+  // recarve_flag pair that #65 resolves to a recarve on the main path, fails the turn
+  // VISIBLY instead of falling through to a silent no-op. The rule: a session-state
+  // path never no-ops on an event it cannot handle. Returned before persisting, the
+  // same as the truncated case above [ASSUMED].
+  if (turn.toolName === 'recarve_flag') {
+    logger.warn(`[probe-design] recarve_flag on the chained Architect pass — failing the turn session=${sessionId}`);
+    writeSse(res, { type: 'error', error: 'turn_truncated' });
+    return null;
+  }
   const d = decideDesignTurn({
     phase: PHASES.ARCHITECT, toolName: turn.toolName, toolInput: turn.toolInput, prose: turn.prose, carve,
   });
