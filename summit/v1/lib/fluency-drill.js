@@ -219,6 +219,15 @@ function buildDispatch(deps, ctx) {
     [TOOL_NAMES.LOG_REP]: (i) => withNode(i, (node) => db.appendFluencyRep({
       nodeId: node.id,
       drillSessionId: sid,
+      // RULING #69 (2026-09-29): the rep's identity is WHAT THE ATTEMPT IS — this
+      // drill session, this node, and the learner turn it answers. appendFluencyRep
+      // upserts on migration 084's unique index (drill_session_id, node_id,
+      // turn_index) with ignoreDuplicates, so a resend of the same learner turn after
+      // a truncated turn (#64) cannot bank the same rep twice. Earlier writes are
+      // never undone; the first write stands.
+      // AUDIT: OMITTED when the caller passed no turn, so appendFluencyRep takes its old
+      // un-keyed insert path and every existing caller's arguments are unchanged.
+      ...(Number.isInteger(ctx.turnIndex) ? { turnIndex: ctx.turnIndex } : {}),
       assistanceLevel: i.assistance_level,
       latencyMs: i.latency_ms ?? null,
       outcome: i.outcome,
@@ -591,14 +600,14 @@ async function streamDrillTurn(turn, res, usageMeta = null) {
 // tools, executes them (fault-isolated), returns ALL tool_results in ONE user
 // message, and continues until the agent stops calling tools or MAX_TOOL_HOPS.
 // Returns the concatenated agent text (for persistence).
-async function runDrill(deps, res, { sessionId, systemPrompt, messages, nodeIndex }) {
+async function runDrill(deps, res, { sessionId, systemPrompt, messages, nodeIndex, turnIndex }) {
   // AUDIT (OPEN INTENT — Taylor 2026-07-02, unresolved): mid-turn logging. This
   // loop executes each tool the instant the agent calls it and CONTINUES the
   // conversation (≥2 model calls per logged turn). Whether logging stays mid-turn
   // or becomes terminal (log, end the turn, no continuation) is a "feel" decision
   // Taylor deferred — may change. If it flips to terminal, the loop stops round-
   // tripping and returns after the first tool batch.
-  const dispatch = buildDispatch(deps, { sessionId, nodeIndex });
+  const dispatch = buildDispatch(deps, { sessionId, nodeIndex, turnIndex });
   const convo = messages.slice();
   let textAll = '';
 
@@ -872,7 +881,11 @@ async function handleFluencyDrill(req, res, deps) {
       return undefined;
     }
 
-    const fullResponse = await runDrill(deps, res, { sessionId, systemPrompt, messages, nodeIndex });
+    // #69: the learner turn this request answers = how many learner messages the
+    // client has sent so far. A resend of a failed turn replays the same history (the
+    // client drops a failed turn from it), so it carries the same number.
+    const learnerTurn = messages.filter((m) => m && m.role === 'user').length;
+    const fullResponse = await runDrill(deps, res, { sessionId, systemPrompt, messages, nodeIndex, turnIndex: learnerTurn });
     persistDrillExchange(deps, {
       sessionId, messages, fullResponse, systemPromptChars: systemPrompt.length, consent: consentResearch,
     });

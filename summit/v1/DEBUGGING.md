@@ -1796,6 +1796,12 @@ until stage 2. Contract: `tests/contracts/model-stream-border.test.js`.
   tool call looks cut off**: expected. end_probe and the designer's intake_complete
   take NO arguments, so under #64 a truncated one still counts. If either tool gains
   a required field, this stops automatically (the rule reads the schema).
+- If **the LLM fluency drill seems to have "lost" a rep after a resend**: expected
+  (ruling #69). log_rep writes carry turn_index = the number of learner messages the
+  client sent, and appendFluencyRep upserts on migration 084's index
+  (drill_session_id, node_id, turn_index) ignoring duplicates — the FIRST write for
+  that node on that learner turn stands. drill.html drops a failed (error-frame) turn
+  from its history so a resend carries the same number.
 - If **a token_usage row seems missing for a failed turn**: check for
   `[model-stream] stream idle` or `stream frame was not JSON` — both are the border
   cancelling the request itself (`turn.stats.aborted`), and consumers write NO row for
