@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <script src="/supabase-config.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Summit — Probe</title>
   <!-- Build stamp. Three rounds of "the fix did not ship" were a stale document,
@@ -32,8 +33,8 @@
        later send. See the module header for the 2026-08-27 walk that produced it. -->
   <script src="/probe-resume-messages.js"></script>
   <script>
-    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
-    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const SUPABASE_URL = (window.SUMMIT_SUPABASE || {}).url;
+    const SUPABASE_ANON_KEY = (window.SUMMIT_SUPABASE || {}).anonKey;
     window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
     window.authedFetch = async function authedFetch(url, options) {
       const opts = options || {};

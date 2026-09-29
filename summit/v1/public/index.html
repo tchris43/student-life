@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <script src="/supabase-config.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Summit — Learning Through Struggle</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
@@ -105,7 +106,7 @@
        DOM-paint. Server-side middleware does the REAL JWT validation; if the
        stored token is stale/forged, server returns 401 and the existing
        fetch-error handler at index.html:L771 redirects again.
-       Project ref `fqrbvnmkwabruuxeeyge` matches SUPABASE_URL. -->
+       The project ref comes from /supabase-config.js, the same source as SUPABASE_URL. -->
   <script>
     try {
       // Public Demo Mode (/?demo=1): a guest demo session has no login, so skip
@@ -113,7 +114,7 @@
       // public LANDING (not signin — the landing offers Try-a-demo + login + signup).
       const __gateParams = new URLSearchParams(window.location.search);
       window.__demoMode = __gateParams.get('demo') === '1';
-      const authKey = 'sb-fqrbvnmkwabruuxeeyge-auth-token';
+      const authKey = 'sb-' + (window.SUMMIT_SUPABASE || {}).ref + '-auth-token';
       if (!window.__demoMode && !localStorage.getItem(authKey)) {
         window.location.replace('/intro.html');
       } else if (!window.__demoMode && localStorage.getItem(authKey)) {
@@ -135,11 +136,11 @@
        and `window.authedFetch` are defined before any inline body script runs. -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script>
-    // AUDIT: Hardcoded URL + anon key, same as paywall.html. Anon key is
-    // public-by-design (it's in every Supabase JS-client bundle). Production
-    // cleanup: inject via server-side template if values ever need rotation.
-    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
-    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    // URL + anon key come from /supabase-config.js (the server's own SUPABASE_URL),
+    // so this page and the server always name the same project. The anon key is
+    // public by design. See lib/supabase-public-config.js.
+    const SUPABASE_URL = (window.SUMMIT_SUPABASE || {}).url;
+    const SUPABASE_ANON_KEY = (window.SUMMIT_SUPABASE || {}).anonKey;
     window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     // AUDIT: Wrapped fetch that attaches the user's JWT as a Bearer token on

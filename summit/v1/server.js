@@ -8,6 +8,7 @@ require('./instrument.js'); // Sentry MUST be the first require — it instrumen
 require('./lib/ops-log.js').install(require('@sentry/node'));
 const { isFlagOn, isFlagOff } = require('./lib/feature-flags.js');  // one flag reader: 1/true/yes/on all mean on
 const { doorFlags, extraProbeModes } = require('./lib/door-flags.js');
+const { renderSupabaseConfigScript, resolvePublicSupabaseConfig } = require('./lib/supabase-public-config.js');
 // Load environment variables from .env FIRST — before any require or constant
 // reads process.env. (Bug 2026-07-21: CURRICULUM_DESIGNER_ENABLED was read at
 // module-eval below, but dotenv.config() ran after it, so the .env value was
@@ -1075,6 +1076,19 @@ function unusableSourceReason(text, filename) {
   }
   return null;
 }
+
+// GET /supabase-config.js — which Supabase project the browser signs in to, taken from
+// this server's own SUPABASE_URL so page and server can never name different projects.
+// Every page loads it first thing in <head>. See lib/supabase-public-config.js.
+// AUDIT: must stay ABOVE express.static and must stay public (no auth) — the sign-in
+// page itself needs it before anyone is signed in.
+// AUDIT: no-store, because a cached copy from before an env change would pin the browser
+// to the old project — the exact mismatch this route exists to prevent.
+app.get('/supabase-config.js', (req, res) => {
+  res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(renderSupabaseConfigScript());
+});
 
 // Serve static files (index.html, intro.html, etc.) from the public folder
 // HTML is served with no-cache (2026-08-20). Not a performance decision: three
@@ -13303,6 +13317,12 @@ if (require.main === module) {
   assertNoBackdoorsInProduction();
   app.listen(PORT, () => {
     console.log(`Summit v1 server running on http://localhost:${PORT}`);
+    const browserSupabase = resolvePublicSupabaseConfig();
+    if (browserSupabase.error) {
+      console.error(`[boot] browser sign-in is BROKEN: ${browserSupabase.error}. Every page will fail to create its Supabase client.`);
+    } else {
+      console.log(`[boot] browser signs in to Supabase project ${browserSupabase.ref}`);
+    }
     if (!hasApiKey()) {
       console.log('');
       console.log('⚠  No API key configured. The chat will show setup instructions.');

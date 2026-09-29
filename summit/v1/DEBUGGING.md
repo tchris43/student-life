@@ -1811,3 +1811,8 @@ until stage 2. Contract: `tests/contracts/model-stream-border.test.js`.
   still works). Decide whether Summit needs it, and add it in model-stream.js only.
 - If **ttft_ms reads null on a turn that clearly streamed**: the consumer must compute
   it from `turn.firstContentAt` (text or tool JSON, never thinking).
+
+## Which Supabase project the browser signs in to (/supabase-config.js — 2026-09-29)
+- If sign-in works but every action then says "please sign in": the browser and the server name different Supabase projects. Open `/supabase-config.js` on that host and compare its `ref` with the server's `SUPABASE_URL` — `lib/supabase-public-config.js` is the only source, so a mismatch means a page stopped loading the script or a cached copy survived (the route sends `no-store`).
+- If every page errors with "supabaseUrl is required": `SUPABASE_URL` names a non-production project and `SUPABASE_ANON_KEY` is unset, so the config is deliberately `null`. The boot log says `[boot] browser sign-in is BROKEN`. Set the anon key; never fall back to production's.
+- A new page that builds a Supabase client must load `<script src="/supabase-config.js"></script>` before it — `tests/verify/staging-signin-wrong-project.test.js` fails otherwise.

@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <script src="/supabase-config.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Updated terms — Summit</title>
   <!-- The re-acceptance screen (2026-08-28). decideLanding sends an existing user
@@ -75,8 +76,8 @@
 
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
   <script>
-    const SUPABASE_URL = 'https://fqrbvnmkwabruuxeeyge.supabase.co';
-    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImZxcmJ2bm1rd2FicnV1eGVleWdlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc1MTcyOTYsImV4cCI6MjA5MzA5MzI5Nn0.Bc3wkuNdIx6AI32ez8VzJLMQVjYOG-ATkDZ0ADPpqK8';
+    const SUPABASE_URL = (window.SUMMIT_SUPABASE || {}).url;
+    const SUPABASE_ANON_KEY = (window.SUMMIT_SUPABASE || {}).anonKey;
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
     const DOC_META = {

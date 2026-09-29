@@ -14,21 +14,33 @@ exercised before real users hit them.
 1. ~~Rule the open decision~~ **RULED 2026-09-28 (#66): staging gates production.** Staging
    auto-deploys `main`; production deploys from a `production` branch, promoted only after a
    staging smoke test passes.
-2. **[TAYLOR] Create a Supabase project `summit-staging`.** Check your plan's free-project
-   limit first. You already run several projects.
-3. **[CLAUDE] Copy the SCHEMA only, never the data.** Dump production's schema (tables,
-   functions, triggers, grants, RLS policies) and apply it to staging. No real student
-   rows cross over: FERPA and the consent rulings apply. Replaying all 112 migration
-   files in order is the fallback, but some assume state that only production has.
-4. **[CLAUDE] Verify staging matches production:** a table/column/function diff, plus
-   the `handle_new_auth_user` trigger and the grants (see
-   `project_supabase_data_api_grant_change`).
+2. ~~Create the Supabase project~~ **DONE 2026-09-29.** Project ref
+   `omtuezwefqknkeucvdta`, us-west-2 (same region as prod), in the "Summit" org, now on
+   Pro. Dashboard name is `Student_life` until renamed. Pooler host is `aws-0-us-west-2`
+   (prod is `aws-1`).
+3. ~~Copy the schema~~ **DONE 2026-09-29.** `pg_dump --schema-only --schema=public` of
+   prod, loaded with `psql -1` (all-or-nothing). No data crossed. Two adjustments: the
+   `on_auth_user_created` trigger on `auth.users` was added by hand (a public-only dump
+   skips it), and the `research_readonly` role was created NOLOGIN first, matching prod.
+   Dropped: `ALTER DEFAULT PRIVILEGES FOR ROLE supabase_admin` (not allowed to postgres;
+   staging already has identical defaults). The migration files can NOT rebuild the
+   schema: base tables like `sessions`/`messages` were never in them.
+4. ~~Verify~~ **DONE 2026-09-29.** Identical counts: 42 tables, 3 views, 18 functions,
+   117 indexes, 133 constraints, 1263 grants, RLS on all 42, both triggers; column
+   fingerprint (name, type, default, nullability) md5-matches prod. 0 data rows.
+   AUDIT: any future migration must now be applied to BOTH projects, or staging drifts.
 5. **[TAYLOR] Supabase Auth settings on staging:** site URL and redirect URLs set to the
    staging web address. I'll list the exact values once Render gives you the URL.
-6. **[TAYLOR] Create a second Render web service** from the same repo, `summit-staging`.
-   Which branch it deploys depends on step 1.
-7. **[TAYLOR + CLAUDE] Staging environment variables.** Copy production's, then change
-   these. Claude writes the exact list; you paste it in.
+6. ~~Create the Render service~~ **DONE 2026-09-29.** `summit-staging`, free instance,
+   deploys `main`, https://summit-staging-qgb7.onrender.com. `/api/health` reports
+   `db: ok`. Free tier sleeps after 15 min idle and has 512 MB, so a large-PDF memory
+   failure on staging may be the machine, not a bug.
+   **NOT YET GATING:** production (`summit`) still deploys `main` directly. Staging only
+   gates production once production is switched to a `production` branch (ruling #66).
+7. ~~Environment variables~~ **DONE 2026-09-29, except Stripe.** Applied with
+   `scripts/staging-env-sync.js --from summit --apply` (rules in `notes/staging_env.md`).
+   Stripe test-mode keys, prices and webhook are still unset, so checkout does not work on
+   staging yet. Original intent, kept for reference:
    - `SUPABASE_URL` / `SUPABASE_SERVICE_KEY` → the staging project
    - Stripe → **test-mode** keys, and a test webhook pointing at the staging URL
    - `ADMIN_PASSWORD` / `OPS_PASSWORD` → different from production
