@@ -515,7 +515,9 @@
               <p class="su-error" id="home-join-error" role="alert"></p>
             </div>
           </form>
-          <p style="margin:0; font-size:14px; color:var(--su-mid);">
+          <!-- Paid entry (2026-09-29): the picker behind this link is the paid product,
+               so it is gated like "My projects" by /account-menu.js below. -->
+          <p id="home-begin-line" data-menu-id="projects" style="margin:0; font-size:14px; color:var(--su-mid);">
             Not here for a probe?
             <button type="button" class="su-link" id="begin-btn">Start something else</button>
           </p>
@@ -837,6 +839,13 @@
         return data && data.session ? data.session.access_token : null;
       },
     );
+    // The "Start something else" line lives outside the dropdown, so it needs its
+    // own pass (2026-09-29 pilot walk). AUDIT: a second /api/me/menu fetch — cheap,
+    // and it keeps account-menu.js single-root.
+    gateAccountMenu(document.getElementById('home-begin-line'), async () => {
+      const { data } = await client.auth.getSession();
+      return data && data.session ? data.session.access_token : null;
+    });
 
     function escapeHtml(s) {
       if (s == null) return '';
