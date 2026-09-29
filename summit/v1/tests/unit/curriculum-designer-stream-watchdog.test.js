@@ -47,6 +47,10 @@ function streamWithToolDetection(stream, res, toolName, usageMeta = null, option
 
 const TOOL_NAME = 'decompose_source';
 
+// RULING #70 (2026-09-29): three watchdog tests (request cancelled, slow live stream survives, unarmed by default) were deleted here — each assertion is covered by a
+// contract pin in tests/contracts/model-stream-border.test.js and stream-consumers-curriculum-designer.test.js. The tests left in this file make an assertion no
+// contract pin makes, so they stay.
+
 // A `res` double. streamWithToolDetection only ever writes SSE frames to it.
 function makeRes() {
   const frames = [];
@@ -127,64 +131,6 @@ test('a stream that goes silent mid-carve throws StreamIdleTimeoutError', async 
   // back { toolDetected: true, toolInputParsed: null, stopReason: null }, which
   // classifyDesignTurn reads as a model failure. Verified by making that edit and
   // watching the assertion go red, then restoring it.
-});
-
-test('the underlying request is actually cancelled, not just abandoned', async () => {
-  // An abandoned Opus turn keeps generating and keeps billing. The timer firing is
-  // worthless if it does not stop the call.
-  const stream = makeStream({ events: CARVE_EVENTS.slice(0, 2), gapMs: 5, stallAfter: true });
-  const res = makeRes();
-
-  await assert.rejects(
-    streamWithToolDetection(stream, res, TOOL_NAME, null, { idleTimeoutMs: 60 }),
-    StreamIdleTimeoutError,
-  );
-  assert.equal(stream.wasAborted(), true, 'controller.abort() must fire — otherwise the carve bills on');
-
-  // COUNTER-EXAMPLE, RUN 2026-09-15: remove the `anthropicStream.controller.abort()` line
-  // and this assertion goes red (wasAborted() stays false) while the test above still
-  // passes — which is why the two are separate tests. Restored after watching it fail.
-});
-
-test('a slow but LIVE stream is never cut short — every chunk re-arms the watchdog', async () => {
-  // Six frames at 10ms against a 45ms idle budget: total elapsed time far exceeds the
-  // budget, but there is never 45ms of silence. This is the healthy long carve — 187.9s
-  // of model time on the real Isaiah 53 run — and it must survive.
-  const stream = makeStream({ events: CARVE_EVENTS, gapMs: 10 });
-  const res = makeRes();
-
-  const result = await streamWithToolDetection(
-    stream, res, TOOL_NAME, { endpoint: 'architect-decompose' }, { idleTimeoutMs: 45 },
-  );
-
-  assert.equal(stream.wasAborted(), false, 'a stream that keeps talking must never be aborted');
-  assert.equal(result.toolDetected, true);
-  assert.deepEqual(result.toolInputParsed, { ok: true });
-  assert.equal(result.stopReason, 'tool_use');
-
-  // COUNTER-EXAMPLE, RUN 2026-09-15: arm the timer ONCE outside readNextChunk (an
-  // overall deadline rather than an idle one) instead of per-read. This test then fails
-  // with a StreamIdleTimeoutError at ~45ms — which at production values means aborting
-  // every carve that runs longer than the budget, i.e. all of them. Restored after
-  // watching it fail.
-});
-
-test('no idleTimeoutMs leaves the old unwatched behavior exactly as it was', async () => {
-  // The re-commit call site (~L1601) and every future caller pass no options at all.
-  // A watchdog that armed itself by default would change a path nobody asked to change.
-  const stream = makeStream({ events: CARVE_EVENTS, gapMs: 1 });
-  const res = makeRes();
-
-  const result = await streamWithToolDetection(stream, res, TOOL_NAME);
-
-  assert.equal(result.toolDetected, true);
-  assert.deepEqual(result.toolInputParsed, { ok: true });
-  assert.equal(stream.wasAborted(), false);
-
-  // COUNTER-EXAMPLE: make the watchdog unconditional (default idleMs to the runner's
-  // value) and the intake/propose turns start paying for a timer sized by carve
-  // evidence — see the AUDIT at the decompose call site for why that rationale does
-  // not transfer.
 });
 
 test('a frame that cannot be parsed still counts as liveness', async () => {

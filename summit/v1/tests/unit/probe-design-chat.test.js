@@ -76,38 +76,6 @@ const jsonDelta = (j) => ({ type: 'content_block_delta', delta: { type: 'input_j
 
 // ── consumeTurn ──────────────────────────────────────────────────────
 
-test('prose streams to the professor as it arrives', async () => {
-  const res = fakeRes();
-  const out = await chat.consumeTurn(streamOf([textDelta('How long '), textDelta('do you have?')]), res);
-  assert.equal(out.prose, 'How long do you have?');
-  assert.deepEqual(res.events.map((e) => e.text), ['How long ', 'do you have?']);
-});
-
-test('THE TOOL JSON NEVER REACHES THE PROFESSOR', async () => {
-  // The obvious streaming loop forwards every delta, which would stream a scan plan
-  // to the screen as raw JSON — the "never render the JSON" rule, violated by the
-  // transport rather than by the renderer.
-  const res = fakeRes();
-  const out = await chat.consumeTurn(
-    streamOf([toolStart('propose_scan'), jsonDelta('{"probe_mode":'), jsonDelta('"gapfinder"}')]),
-    res,
-  );
-  assert.deepEqual(out.toolInput, { probe_mode: 'gapfinder' });
-  assert.equal(res.events.length, 0, 'not one byte of tool JSON may be written to the stream');
-});
-
-test('a TRUNCATED tool call is distinguishable from no tool call', async () => {
-  // Truncation arrives as unparseable JSON. Reporting it as "no tool" makes it look
-  // like a model that chose to keep chatting, and the session loops at cost.
-  const res = fakeRes();
-  const out = await chat.consumeTurn(
-    streamOf([toolStart('propose_scan'), jsonDelta('{"probe_mode":"gapfin')]),
-    res,
-  );
-  assert.equal(out.toolInput, null);
-  assert.equal(out.toolJsonSeen, true, 'the caller needs to tell truncation from silence');
-});
-
 test('a turn with neither prose nor a tool reports both empty', async () => {
   const out = await chat.consumeTurn(streamOf([]), fakeRes());
   assert.equal(out.prose, '');

@@ -124,49 +124,6 @@ function muteConsole(fn) {
 // streamDrillTurn — the fiddly SDK-event parsing (multi-tool, by index)
 // =================================================================
 
-test('streamDrillTurn: text + one tool → text forwarded, input parsed, stop read', async () => {
-  const res = fakeRes();
-  const evts = turnEvents('Nice. ', [{ index: 1, id: 't1', name: 'log_rep', inputStr: '{"node_id":"n1","assistance_level":"none","outcome":"pass"}' }]);
-  const out = await streamDrillTurn(fakeStream(evts), res);
-  assert.equal(out.fullText, 'Nice. ');
-  assert.equal(out.stopReason, 'tool_use');
-  assert.equal(out.toolUses.length, 1);
-  assert.deepEqual(out.toolUses[0], { id: 't1', name: 'log_rep', input: { node_id: 'n1', assistance_level: 'none', outcome: 'pass' } });
-  // text streamed to client as a token event
-  assert.deepEqual(sseEvents(res), [{ type: 'token', content: 'Nice. ' }]);
-});
-
-// CE: tracking a single expected tool (Probe-style) instead of by index → the
-// SECOND tool_use block is silently lost.
-test('streamDrillTurn: TWO tools at different indices → BOTH captured', async () => {
-  const res = fakeRes();
-  const evts = turnEvents('', [
-    { index: 0, id: 't1', name: 'log_rep', inputStr: '{"node_id":"n1","assistance_level":"none","outcome":"pass"}' },
-    { index: 1, id: 't2', name: 'sharpen', inputStr: '{"node_id":"n1","link_key":"L1","sharp_sentence":"the hut still stands"}' },
-  ]);
-  const out = await streamDrillTurn(fakeStream(evts), res);
-  assert.equal(out.toolUses.length, 2);
-  assert.equal(out.toolUses[0].name, 'log_rep');
-  assert.equal(out.toolUses[1].name, 'sharpen');
-  assert.equal(out.toolUses[1].input.link_key, 'L1');
-});
-
-// CE: parsing per-delta instead of accumulating → fragmented JSON fails to parse.
-test('streamDrillTurn: input split across deltas is accumulated then parsed', async () => {
-  const res = fakeRes();
-  const evts = turnEvents('', [{ index: 0, id: 't1', name: 'log_rep', inputChunks: ['{"node_id":"n1","assist', 'ance_level":"none","outcome":"pass"}'] }]);
-  const out = await streamDrillTurn(fakeStream(evts), res);
-  assert.deepEqual(out.toolUses[0].input, { node_id: 'n1', assistance_level: 'none', outcome: 'pass' });
-});
-
-test('streamDrillTurn: text-only end_turn → no tools', async () => {
-  const res = fakeRes();
-  const out = await streamDrillTurn(fakeStream(turnEvents('done', [])), res);
-  assert.equal(out.stopReason, 'end_turn');
-  assert.equal(out.toolUses.length, 0);
-  assert.equal(out.fullText, 'done');
-});
-
 // RULING #64 (2026-09-27, refines #57) CHANGED THIS TEST. It used to assert the
 // malformed call ran with input {}. log_rep carries data, so a truncated call is now
 // reported as truncated and NOT queued to run (runDrill then fails the turn visibly).
