@@ -202,7 +202,6 @@
       cursor.className = 'cursor';
       bubble.appendChild(cursor);
       let fullResponse = '';
-      let turnErrored = false; // #69: an error frame arrived this turn
 
       try {
         const response = await authedFetch('/api/fluency/drill', {
@@ -251,18 +250,13 @@
               renderMarkdown(bubble, fullResponse);
               stageEl.scrollTop = 0; // read the finished turn from the top
             } else if (data.type === 'error') {
-              turnErrored = true;
               if (cursor.parentNode) cursor.remove();
               setTurn('error', 'Something went wrong — try sending again.');
             }
           }
         }
-        // #69: a turn that ended in an error frame (e.g. a truncated tool call, #64) is
-        // dropped from history like one where nothing came back, so the learner's resend
-        // replays the SAME learner-turn number and a rep already logged for it is not
-        // banked twice. The partial prose was on screen; it is not context for the model.
-        if (fullResponse && !turnErrored) conversationHistory.push({ role: 'assistant', content: fullResponse });
-        else conversationHistory.pop(); // nothing (usable) came back — drop the dangling user turn
+        if (fullResponse) conversationHistory.push({ role: 'assistant', content: fullResponse });
+        else conversationHistory.pop(); // nothing came back — drop the dangling user turn
       } catch (err) {
         if (cursor.parentNode) cursor.remove();
         conversationHistory.pop();
