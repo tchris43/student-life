@@ -6077,7 +6077,11 @@ async function getMostRecentProbeWithGaps(userId) {
     .from('sessions')
     .select('session_id')
     .eq('user_id', userId)                 // <- ownership boundary (AC1)
-    .not('probe_report', 'is', null)       // <- "with gaps" = a report exists
+    // A report exists in EITHER shape: probe_report (the old probe) or
+    // probe_student_report (probe v2, the pilot's probe). v2 never writes
+    // probe_report, so filtering on it alone made every v2 report "have no gaps"
+    // and the create-a-project button always 422'd (pilot walk 2026-09-29).
+    .or('probe_report.not.is.null,probe_student_report.not.is.null')
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -6114,7 +6118,10 @@ async function getOwnedProbeWithGaps(userId, sessionId) {
     .select('session_id')
     .eq('user_id', userId)                 // <- ownership boundary (AC1)
     .eq('session_id', sessionId)
-    .not('probe_report', 'is', null)       // <- "has gaps" = a report exists
+    // Either report shape — see getMostRecentProbeWithGaps. AUDIT: the RPC names
+    // the project from probe_report.topic, so a v2-seeded project falls back to
+    // "Your Summit project" until the RPC learns the v2 shape.
+    .or('probe_report.not.is.null,probe_student_report.not.is.null')
     .maybeSingle();
   if (error) {
     console.error(`[db] getOwnedProbeWithGaps failed user=${userId} session=${sessionId}:`, error.message);

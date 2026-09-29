@@ -3191,14 +3191,8 @@
       });
       document.querySelectorAll('.rep .g').forEach((r, i) => r.classList.toggle('on', i === repAt));
 
-      const last = repAt === repNotes.length - 1;
       document.getElementById('repPrev').disabled = repAt === 0;
-      const next = document.getElementById('repNext');
-      next.disabled = last;
-      // Naming the next note is what makes "Next" worth pressing.
-      next.innerHTML = last
-        ? 'Last note'
-        : 'Next <span class="nx">&middot; ' + gvEsc(repNotes[repAt + 1].label || '') + ' &rarr;</span>';
+      repPaintNext();
 
       document.querySelectorAll('.rep .message').forEach((m) => m.classList.remove('hit'));
       if (n.quote_turn) {
@@ -3367,11 +3361,37 @@
         + '</div></div></div>';
     }
 
+    // THE OFFER AT THE END OF THE NOTES (Taylor, pilot walk 2026-09-29: "I also want
+    // it at the bottom when I am looking through misconceptions"). On the last note
+    // the Next button stops being a dead "Last note" and becomes the same offer the
+    // result screen shows — no new box, because this view is fixed-height and its
+    // layout has broken three times. repEndCta is set by showReportCta once it knows
+    // whether the viewer pays; until then the button stays "Last note".
+    let repEndCta = null;   // { label, go } or null
+    function repPaintNext() {
+      const next = document.getElementById('repNext');
+      if (!next) return;
+      const last = repAt === repNotes.length - 1;
+      if (last && repEndCta) {
+        next.disabled = false;
+        next.innerHTML = gvEsc(repEndCta.label);
+        return;
+      }
+      next.disabled = last;
+      // Naming the next note is what makes "Next" worth pressing.
+      next.innerHTML = last
+        ? 'Last note'
+        : 'Next <span class="nx">&middot; ' + gvEsc(repNotes[repAt + 1].label || '') + ' &rarr;</span>';
+    }
+
     function repWire() {
       document.querySelectorAll('.rep .tab').forEach((t) => {
         t.addEventListener('click', () => repShowPanel(t.getAttribute('data-panel')));
       });
-      document.getElementById('repNext').addEventListener('click', () => repGoTo(repAt + 1));
+      document.getElementById('repNext').addEventListener('click', () => {
+        if (repAt === repNotes.length - 1 && repEndCta) { repEndCta.go(); return; }
+        repGoTo(repAt + 1);
+      });
       document.getElementById('repPrev').addEventListener('click', () => repGoTo(repAt - 1));
       document.getElementById('repFixMore').addEventListener('click', () => {
         const f = document.getElementById('repFix');
@@ -3892,6 +3912,8 @@
         // Project probe → continue into the project's next session (gameplan builds there).
         $('projectCta').style.display = '';
         $('nextSessionBtn').onclick = () => { window.location.href = '/?projectId=' + encodeURIComponent(projectId); };
+        repEndCta = { label: 'Continue your project →', go: () => $('nextSessionBtn').click() };
+        repPaintNext();
         return;
       }
       let isPaying = false;
@@ -3905,11 +3927,17 @@
       if (chooseReportCta(projectId, isPaying) === 'seed') {
         $('seedCta').style.display = '';
         $('seedProjectBtn').onclick = seedProjectFromThisProbe;
+        // AUDIT: from the notes view a seed failure's message lands in the result
+        // screen's #seedCtaError, which is not on screen there — the button just
+        // resets. Acceptable while the seed lookup is fixed; revisit if it fails.
+        repEndCta = { label: 'Create a project from these gaps →', go: seedProjectFromThisProbe };
       } else {
         // Standalone probe → the paid path (#8). Replaces the auto free-Summit
         // button. To restore the free-session button, show summitCta here.
         $('emailCta').style.display = '';
+        repEndCta = { label: 'Continue with Summit →', go: () => { window.location.href = '/onboarding/paywall.html'; } };
       }
+      repPaintNext();
     }
     function renderIncomplete() {
       clearScoring();
