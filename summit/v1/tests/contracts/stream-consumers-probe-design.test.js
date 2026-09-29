@@ -10,8 +10,8 @@
 //   * a tool call cut off mid-JSON is reported as turn_truncated and NOT persisted —
 //     reading it as "the model chose to chat" would loop forever at cost
 //   * a tool-only turn persists a placeholder, never an empty assistant message
-//   * TWO tool calls in one turn are also reported as turn_truncated (today's quirk:
-//     the two JSON inputs are concatenated and never parse)
+//   * propose_scan + recarve_flag in one turn runs the recarve and discards the
+//     proposal (ruling #65); any other two tool calls are still turn_truncated
 //   * this path writes NO token_usage rows (pre-existing: these calls are billed but
 //     uncounted)
 //
@@ -124,20 +124,92 @@ test('probe design: a tool call whose JSON is malformed (block closed) is also t
   assert.deepEqual(r.rec.phases, []);
 });
 
-test('probe design: TWO tool calls in one Architect turn are reported as turn_truncated (today)', async () => {
+// RULING #65 (2026-09-27) CHANGED THIS PIN. It used to assert that propose_scan +
+// recarve_flag in one Architect turn was reported as turn_truncated. Now the
+// recarve_flag is acted on and the proposal discarded, with no error.
+test('probe design: propose_scan AND recarve_flag in one Architect turn → the recarve runs, the proposal is discarded (#65)', async () => {
   const r = await run([
     sdkStream(turnEvents({
       text: null,
       tools: [
         { name: 'propose_scan', json: ['{"scope":"s"}'] },
+        { name: 'recarve_flag', json: ['{"missing":"condition variables"}'] },
+      ],
+      stop: 'tool_use',
+    })),
+  ], { session: { phase: PHASES.ARCHITECT, materialId: 'm1' } });
+  assert.ok(!r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'), 'no turn_truncated');
+  assert.deepEqual(r.res.sse.find((e) => e.type === 'recarve_requested'),
+    { type: 'recarve_requested', detail: { missing: 'condition variables' } });
+  assert.ok(!r.res.sse.some((e) => e.type === 'plan'), 'the proposal is never shown');
+  assert.ok(!r.rec.configs.some((c) => c && c.pending_scan_plan), 'the proposal is never stashed');
+  // COUNTER-EXAMPLE: fall back to "two calls → turn_truncated" and the first assertion
+  // goes red; act on the LAST call instead of recarve_flag and, with the calls in the
+  // other order, the proposal is displayed.
+});
+
+test('probe design: the same pair in the OTHER order also recarves (#65)', async () => {
+  const r = await run([
+    sdkStream(turnEvents({
+      text: null,
+      tools: [
+        { name: 'recarve_flag', json: ['{"missing":"x"}'] },
+        { name: 'propose_scan', json: ['{"scope":"s"}'] },
+      ],
+      stop: 'tool_use',
+    })),
+  ], { session: { phase: PHASES.ARCHITECT, materialId: 'm1' } });
+  assert.ok(r.res.sse.some((e) => e.type === 'recarve_requested'));
+  assert.ok(!r.res.sse.some((e) => e.type === 'plan'));
+});
+
+test('probe design: any OTHER two tool calls in one turn are still turn_truncated (#65 is narrow)', async () => {
+  const r = await run([
+    sdkStream(turnEvents({
+      text: null,
+      tools: [
+        { name: 'propose_scan', json: ['{"scope":"a"}'] },
+        { name: 'propose_scan', json: ['{"scope":"b"}'] },
+      ],
+      stop: 'tool_use',
+    })),
+  ], { session: { phase: PHASES.ARCHITECT, materialId: 'm1' } });
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
+  assert.equal(r.rec.configs.length, 0);
+});
+
+test('probe design: the pair with a TRUNCATED recarve_flag is still turn_truncated (#64 wins)', async () => {
+  const r = await run([
+    sdkStream(turnEvents({
+      text: null,
+      tools: [
+        { name: 'propose_scan', json: ['{"scope":"s"}'] },
+        { name: 'recarve_flag', json: ['{"missing":'] },
+      ],
+      stop: 'tool_use',
+    })),
+  ], { session: { phase: PHASES.ARCHITECT, materialId: 'm1' } });
+  assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
+  assert.ok(!r.res.sse.some((e) => e.type === 'recarve_requested'));
+});
+
+test('probe design: a TRUNCATED propose_scan beside a clean recarve_flag is still turn_truncated (#64 wins over #65)', async () => {
+  // #65 only applies when BOTH calls arrived complete; a cut-off data-carrying call
+  // fails the turn under #64 even when its sibling is clean.
+  const r = await run([
+    sdkStream(turnEvents({
+      text: null,
+      tools: [
+        { name: 'propose_scan', json: ['{"scope":'] },
         { name: 'recarve_flag', json: ['{"missing":"x"}'] },
       ],
       stop: 'tool_use',
     })),
   ], { session: { phase: PHASES.ARCHITECT, materialId: 'm1' } });
   assert.ok(r.res.sse.some((e) => e.type === 'error' && e.error === 'turn_truncated'));
-  assert.equal(r.rec.exchanges.length, 0);
-  assert.equal(r.rec.configs.length, 0, 'nothing stashed, nothing re-carved');
+  assert.ok(!r.res.sse.some((e) => e.type === 'recarve_requested'));
+  // COUNTER-EXAMPLE: drop the "both complete" condition from #65 and the recarve runs
+  // off a turn whose other call was cut off.
 });
 
 test('probe design: a mid-stream API error ends the turn with handler_failed', async () => {

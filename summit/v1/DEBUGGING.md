@@ -1788,6 +1788,10 @@ until stage 2. Contract: `tests/contracts/model-stream-border.test.js`.
   probe-chat (both phases), probe-v2, curriculum-designer (intake) and fluency-drill;
   probe-design reports it for any truncated tool. Frequent occurrences mean
   max_tokens is too low or the stream is being cut.
+- If **a probe-design Architect turn proposed a scan but the professor saw a re-carve
+  instead**: expected (ruling #65). When propose_scan AND recarve_flag arrive complete in
+  one turn, `consumeTurn` acts on recarve_flag and discards the proposal. Any other two
+  tool calls in one turn are still `turn_truncated`.
 - If **a Probe scan ends, or the Designer hands off to the Architect, on a turn whose
   tool call looks cut off**: expected. end_probe and the designer's intake_complete
   take NO arguments, so under #64 a truncated one still counts. If either tool gains

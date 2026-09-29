@@ -102,16 +102,27 @@ async function consumeTurn(turn, res) {
       stopReason = ev.stopReason;
     }
   }
+  // RULING #65 (2026-09-27): the Architect sometimes emits propose_scan AND
+  // recarve_flag in the same turn. Act on the recarve_flag and DISCARD the proposal —
+  // the professor named material the carve never held, so any plan built on the
+  // current carve is already stale. Only when BOTH calls arrived complete; a truncated
+  // one keeps the #64 path below. Every other pair of calls keeps today's behavior.
+  if (tools.length === 2 && tools.every((t) => !t.error)) {
+    const names = tools.map((t) => t.name).sort().join('+');
+    if (names === 'propose_scan+recarve_flag') {
+      const flag = tools.find((t) => t.name === 'recarve_flag');
+      return { prose, toolName: flag.name, toolInput: flag.input, stopReason, toolJsonSeen: true };
+    }
+  }
   const last = tools.length ? tools[tools.length - 1] : null;
   // A truncated tool call arrives flagged unparseable or incomplete, not as an error.
   // Reporting it as "no tool" would make a truncation look like a model that simply
   // chose to keep chatting — so toolJsonSeen stays true and toolInput stays null, and
   // the caller reports turn_truncated.
   //
-  // AUDIT: TWO tool calls in one turn also land here (toolInput null), as they did
-  // before the border, when their JSON was concatenated and never parsed. So an
-  // Architect that emits propose_scan AND recarve_flag together is reported as
-  // turn_truncated. Pinned; whether that is intended is on Taylor's decision list.
+  // AUDIT: any OTHER two tool calls in one turn also land here (toolInput null), as
+  // they did before the border, when their JSON was concatenated and never parsed —
+  // reported as turn_truncated. propose_scan + recarve_flag is handled above (#65).
   let toolInput = null;
   if (tools.length === 1 && !last.error) toolInput = last.input;
   return { prose, toolName: last ? last.name : null, toolInput, stopReason, toolJsonSeen: tools.length > 0 };
