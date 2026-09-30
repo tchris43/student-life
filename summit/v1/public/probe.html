@@ -671,6 +671,18 @@
     #resultScreen .report:not(:has(.rep)):not(:has(.arr)),
     #resultScreen .scoring-row,
     #resultScreen > .card > h1 { max-width: 70ch; }
+    /* Rate your experience (2026-09-30). */
+    .rate-box { max-width: 70ch; margin: 8px 0 16px; padding: 12px 0; border-top: 1px solid var(--su-rule, #e2e2e6); border-bottom: 1px solid var(--su-rule, #e2e2e6); }
+    .rate-q { margin: 0 0 8px; font-size: 14px; color: var(--su-ink, #1d1d1f); }
+    .rate-faces { display: flex; gap: 8px; margin-bottom: 8px; }
+    .rate-face { font-size: 26px; line-height: 1; padding: 6px 10px; background: none; border: 1px solid var(--su-rule, #d2d2d7); border-radius: 4px; cursor: pointer; }
+    .rate-face[aria-pressed="true"] { border-color: var(--su-accent, #1f3a60); box-shadow: inset 0 0 0 1px var(--su-accent, #1f3a60); }
+    #rateText { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 14px; padding: 8px; border: 1px solid var(--su-rule, #d2d2d7); border-radius: 4px; resize: vertical; margin-bottom: 8px; }
+    .rate-send { font: inherit; font-size: 14px; padding: 6px 14px; border: none; border-radius: 4px; background: var(--su-accent, #1f3a60); color: #fff; cursor: pointer; }
+    .rate-send:disabled { opacity: 0.45; cursor: default; }
+    .rate-done { margin: 0; font-size: 14px; color: var(--su-mid, #555); }
+    #resultScreen:has(.rep) #rateBox { display: none; }
+    .rate-box [hidden] { display: none !important; }
 
     /* ── THE FALLBACK PROSE MUST FIT THE SCREEN (2026-08-28) ─────────────────
        Walk 2026-08-26 blocker 5, re-seen on the 2026-08-27 walk. Taylor:
@@ -1683,6 +1695,21 @@
       <h1>What surfaced</h1>
       <!-- #3: spinner sits beside the status text so "scoring" reads as active work, not a dead screen. -->
       <div class="scoring-row"><div class="spinner" id="resultSpinner" style="display:none"></div><div id="resultState" class="state-msg" style="padding:8px 0"></div></div>
+      <!-- Rate your experience (2026-09-30, Taylor, CS111 pilot). Shown while the
+           report is scored, so the wait has something in it. Posts to /api/rating;
+           the text is optional. Hidden on the stepper walkthrough (.rep), whose
+           fixed-viewport layout has no room for it. -->
+      <div class="rate-box" id="rateBox">
+        <p class="rate-q" id="rateQ">How would you rate your experience?</p>
+        <div class="rate-faces" role="group" aria-labelledby="rateQ">
+          <button type="button" class="rate-face" data-rating="happy" aria-pressed="false" aria-label="Good">&#x1F642;</button>
+          <button type="button" class="rate-face" data-rating="mid" aria-pressed="false" aria-label="Okay">&#x1F610;</button>
+          <button type="button" class="rate-face" data-rating="sad" aria-pressed="false" aria-label="Bad">&#x1F641;</button>
+        </div>
+        <textarea id="rateText" rows="2" maxlength="2000" placeholder="Anything you want to tell us? (optional)"></textarea>
+        <button type="button" class="rate-send" id="rateSend" disabled>Send</button>
+        <p class="rate-done" id="rateDone" hidden>Thanks &mdash; that helps.</p>
+      </div>
       <div class="report" id="report"></div>
       <!-- WHAT WAS SENT, stated once (auto-report, 2026-09-01). NOT a control.
            This used to be the change-your-mind surface: three rungs, a saved state,
@@ -2708,6 +2735,39 @@
 
     // #3: spinner + status line move together.
     function setScoring(text) { stopScoringCycle(); $('resultSpinner').style.display = ''; $('resultState').textContent = text; }
+    // ── Rate your experience (2026-09-30) ─────────────────────────────
+    // One send per page load. A failed send says so and leaves the box usable —
+    // the endpoint itself answers 200 even when its DB write fails.
+    (function wireRating() {
+      const box = $('rateBox');
+      if (!box) return;
+      let chosen = null;
+      const faces = box.querySelectorAll('.rate-face');
+      faces.forEach((btn) => btn.addEventListener('click', () => {
+        chosen = btn.getAttribute('data-rating');
+        faces.forEach((f) => f.setAttribute('aria-pressed', f === btn ? 'true' : 'false'));
+        $('rateSend').disabled = false;
+      }));
+      $('rateSend').addEventListener('click', async () => {
+        if (!chosen) return;
+        const send = $('rateSend');
+        send.disabled = true; send.textContent = 'Sending…';
+        try {
+          const res = await window.authedFetch('/api/rating', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ rating: chosen, text: $('rateText').value }),
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          box.querySelector('.rate-faces').hidden = true;
+          $('rateText').hidden = true; send.hidden = true;
+          $('rateDone').hidden = false;
+        } catch (e) {
+          send.disabled = false; send.textContent = 'Couldn’t send — try again';
+        }
+      });
+    })();
+
     function clearScoring() { stopScoringCycle(); $('resultSpinner').style.display = 'none'; }
 
     // #3b: cycle the scoring status line through stages so a long Scorer call (Opus,

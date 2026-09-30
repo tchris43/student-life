@@ -726,6 +726,21 @@ const feedbackLimiter = rateLimit({
 });
 app.use('/api/feedback', feedbackLimiter);
 
+// The result-screen face rating (2026-09-30, CS111 pilot) gets its OWN, looser limit.
+// feedbackLimiter's 5 per 10 min per IP is right for a free-text inbox and wrong for
+// a classroom: sixty students behind one campus IP would be refused after five.
+// AUDIT: the abuse surface is rows in user_reports plus one email per rating that
+// carries text — 300 per IP per 10 min bounds both.
+const ratingLimiter = rateLimit({
+  windowMs: 10 * 60 * 1000,
+  max: 300,
+  skip: () => process.env.SUMMIT_TEST_AUTH === '1' && process.env.NODE_ENV !== 'production',
+  message: { error: 'Thanks — please try again in a few minutes.' },
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+app.use('/api/rating', ratingLimiter);
+
 
 // AUDIT: Stricter limiter for the admin prompt editor. skipSuccessfulRequests means
 // only failed responses (401 wrong password, 500 errors) count against the budget —
@@ -12648,7 +12663,7 @@ async function notifyFeedbackEmail({ kind, message, page, who }) {
       body: JSON.stringify({
         from,
         to: [to],
-        subject: `Summit ${kind === 'idea' ? 'idea' : 'bug report'} — ${who}`,
+        subject: `Summit ${kind === 'rating' ? 'rating' : kind === 'idea' ? 'idea' : 'bug report'} — ${who}`,
         text: `From: ${who}\nPage: ${page || 'unknown'}\nKind: ${kind}\n\n${message}`,
       }),
       signal: controller.signal,
@@ -12704,6 +12719,60 @@ app.post('/api/feedback', async (req, res) => {
   // and showing a user an error for feedback teaches them not to send any. The
   // failure is loud in the server log, which is where it belongs.
   if (!stored) console.error('[feedback] report NOT persisted — email path only');
+  return res.json({ success: true });
+});
+
+// ── Rate your experience (2026-09-30, Taylor, CS111 pilot) ───────────────────
+//
+// The happy / mid / sad face on the probe result screen, plus an optional line of
+// text. Rides the same inbox as /api/feedback (user_reports, migration 107) rather
+// than a new table, so it shipped without a migration on two databases mid-pilot.
+// Ratings are told apart by page = 'probe-rating':
+//
+//   select created_at, email, message from user_reports
+//   where page = 'probe-rating' order by created_at desc;
+//
+// [ASSUMED] stored as kind 'idea' — the table's CHECK allows only bug|idea. A real
+// `rating` column is the follow-up if this outlives the pilot.
+// AUDIT: PII, same posture as /api/feedback — the email comes from AUTH only, and
+// the email alert fires ONLY when the learner typed something, so a class of 200
+// face-only ratings does not become 200 emails.
+const EXPERIENCE_RATINGS = { happy: '🙂 happy', mid: '😐 mid', sad: '🙁 sad' };
+
+app.post('/api/rating', async (req, res) => {
+  const body = req.body || {};
+  const rating = typeof body.rating === 'string' && Object.prototype.hasOwnProperty.call(EXPERIENCE_RATINGS, body.rating)
+    ? body.rating : null;
+  if (!rating) return res.status(400).json({ success: false, error: 'rating_required' });
+
+  const text = typeof body.text === 'string' ? body.text.trim() : '';
+  const head = `Rating: ${EXPERIENCE_RATINGS[rating]}`;
+  // 4000 is migration 107's CHECK cap on message, counted for the whole row.
+  const message = (text ? `${head}
+
+${text}` : head).slice(0, 4000);
+  const userAgent = (req.headers['user-agent'] || '').slice(0, 300) || null;
+
+  let email = null;
+  if (req.user_id && db.isEnabled()) email = await db.getUserEmail(req.user_id);
+
+  let stored = false;
+  try {
+    stored = await db.addUserReport({
+      kind: 'idea', message, page: 'probe-rating', userId: req.user_id || null, email, userAgent,
+    });
+  } catch (err) {
+    console.error('[rating] store failed:', err.message);
+  }
+  if (!stored) console.error('[rating] rating NOT persisted');
+
+  if (text) {
+    notifyFeedbackEmail({
+      kind: 'rating', message, page: 'probe-rating',
+      who: email || (req.user_id ? `user ${req.user_id}` : 'a signed-out visitor'),
+    }).catch((err) => console.error('[rating] email alert failed:', err.message));
+  }
+  // 200 even when the write failed — same reasoning as /api/feedback.
   return res.json({ success: true });
 });
 
