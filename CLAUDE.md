@@ -143,6 +143,26 @@ in there but he could not act on it without doing the reconstruction himself.
 *(The generic build workflow — Drive/Delegated, intent-verification, front-loading, the
 gate stack — is in `../CLAUDE.md`. Below are the Summit-only additions.)*
 
+### Staging first — pushing to `main` is NOT shipping to users (Origin: Taylor 2026-09-30)
+
+**Everything reaches staging before it reaches production. No exceptions for "quick" fixes.**
+
+- `git push origin main` deploys to **staging** only (https://summit-staging-qgb7.onrender.com).
+- Production (https://summitproficiency.com) deploys from the **`production`** branch (ruling #66).
+  Confirmed by timing on 2026-09-30: prod picked up each change only after `production`
+  moved, never after `main` alone.
+- **Promotion is a separate, explicit step:** smoke-test the change ON STAGING (the page or
+  endpoint that changed actually serves the new behavior), then
+  `git push origin origin/main:refs/heads/production`, then confirm prod serves it.
+- **Promotion needs Taylor's go for that change** — "push it" means main/staging;
+  "promote it" or "ship to prod" means production. When unsure which he meant, push to
+  `main` and ask before promoting. Say in one line what the staging check was.
+- **Promote exactly what was checked.** Fetch first and look at `production..origin/main`:
+  another session may have pushed to `main` since the staging check. Promoting a commit
+  nobody smoke-tested is the failure this rule exists to stop — name any extra commit.
+- Staging has **no data** (schema only, ruling #66), so a feature that needs real material
+  must be exercised with material created on staging. DB migrations still go to BOTH.
+
 ### Ceremony is deleted — act, then report (Origin: Taylor 2026-09-01)
 
 *(Lives here rather than in `../CLAUDE.md` because that file is not under version
