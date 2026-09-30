@@ -107,3 +107,19 @@ test('R5: long text is truncated to the cap', async (t) => {
   assert.equal(res.status, 200);
   assert.ok(rows[0].message.length <= 4000, `message is ${rows[0].message.length} chars`);
 });
+
+// R6 (2026-09-30, Taylor: "that same feedback input after they see the score
+// report"). Two boxes now — one while scoring, one under the report — and a rating
+// given AFTER seeing the score answers a different question. CE: storing both under
+// one tag makes "did the score change how they felt" unanswerable.
+test('R6: a rating from under the report is tagged apart from one given while scoring', async (t) => {
+  const rows = [];
+  capture(rows);
+  t.after(restoreDb);
+  await rate({ rating: 'happy', stage: 'report' });
+  await rate({ rating: 'happy', stage: 'scoring' });
+  await rate({ rating: 'happy' });
+  await rate({ rating: 'happy', stage: 'nonsense' });
+  assert.deepEqual(rows.map((r) => r.page),
+    ['probe-rating-report', 'probe-rating', 'probe-rating', 'probe-rating']);
+});
