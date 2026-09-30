@@ -166,11 +166,28 @@ function pickConcept(p) {
   return { id: p.id, label: conceptName(p.label) };
 }
 
+// hierarchyRows — the payload's concept rows in the legacy {id, label, depends_on}
+// shape, whichever carve shape the material was built with.
+//
+// WHY (todo #366, 2026-09-30): probe carves now store `decomposition[]` keyed by
+// `unit_id`, with no `principle_hierarchy` at all. The rail read only the old field,
+// so on every new-shape material it listed zero concepts and the header fell back to
+// the house "Most probes cover 7–10" line — on a six-concept probe. The Prober
+// declares `unit_id`s in probe_state, so mapping unit_id -> id lines the two up.
+// AUDIT: a third payload shape would silently empty the rail again — the verify test
+// concept-count-note.test.js pins both shapes this reads today.
+function hierarchyRows(payload) {
+  if (payload && Array.isArray(payload.principle_hierarchy)) return payload.principle_hierarchy;
+  if (payload && Array.isArray(payload.decomposition)) {
+    return payload.decomposition.map((u) => (u && typeof u === 'object')
+      ? { id: u.unit_id, label: u.label, depends_on: u.depends_on }
+      : null);
+  }
+  return [];
+}
+
 function conceptsFrom(payload) {
-  const raw = payload && Array.isArray(payload.principle_hierarchy)
-    ? payload.principle_hierarchy
-    : [];
-  return raw.map(pickConcept).filter(Boolean);
+  return hierarchyRows(payload).map(pickConcept).filter(Boolean);
 }
 
 // mergeSeen — accumulate the ids the scan has actually visited.
@@ -254,7 +271,7 @@ function buildMap(payload, seenIds, currentId) {
   const all = conceptsFrom(payload);
   if (all.length === 0) return { nodes: [], edges: [] };
 
-  const raw = Array.isArray(payload.principle_hierarchy) ? payload.principle_hierarchy : [];
+  const raw = hierarchyRows(payload);
   const known = new Set(all.map((c) => c.id));
   const labelOf = new Map(all.map((c) => [c.id, c.label]));
 
@@ -397,7 +414,7 @@ function shapeSessionSpine({ payload, probeState, onTransfer: onTransferIn = fal
   if (all.length === 0) {
     return {
       concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {},
-      probes: 0, cap: CAP, scanTarget: target, remaining: 0, covered: 0, typical: TYPICAL_SCAN,
+      probes: 0, cap: CAP, scanTarget: target, remaining: 0, covered: 0, total: 0, typical: TYPICAL_SCAN,
       map: { nodes: [], edges: [] }, progress: null, onTransfer,
     };
   }
@@ -422,6 +439,9 @@ function shapeSessionSpine({ payload, probeState, onTransfer: onTransferIn = fal
     scanTarget: target,
     remaining,
     covered: covered.size,
+    // How many concepts THIS probe has — an upper bound on the walk, so the header
+    // never quotes the house 7–10 range on a six-concept probe (todo #366).
+    total: all.length,
     typical: TYPICAL_SCAN,
     map: buildMap(payload, seen, currentId),
     progress: null,   // see NO DENOMINATOR above
@@ -469,7 +489,7 @@ async function handleProbeV2Spine(req, res, deps) {
   // and forgotten here reaches the browser as `undefined` on exactly the sessions
   // nobody tests — which is how `onTransfer` needs to be present on BOTH.
   const EMPTY = { concepts: [], currentId: null, closedIds: [], closedCount: 0, closedIn: {},
-    probes: 0, cap: CAP, scanTarget: null, remaining: 0, covered: 0, typical: TYPICAL_SCAN,
+    probes: 0, cap: CAP, scanTarget: null, remaining: 0, covered: 0, total: 0, typical: TYPICAL_SCAN,
     map: { nodes: [], edges: [] }, progress: null, onTransfer: false };
   if (!meta.materialId) return res.status(200).json(EMPTY);
 

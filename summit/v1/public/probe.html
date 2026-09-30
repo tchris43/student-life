@@ -2067,9 +2067,14 @@
       // learner asking "how much longer" deserves an answer. Once they are past the
       // usual range it stops predicting rather than predicting wrongly.
       const tp = spine.typical;
+      // THIS probe's own size. When it is smaller than the house range, the range is a
+      // false promise ("7–10" on a six-concept probe, todo #366) — state the real count.
+      const total = Number(spine.total) || 0;
       let note;
       if (onClosing) {
         note = 'One problem, then your report.';
+      } else if (total > 0 && tp && tp.low && total < tp.low) {
+        note = 'This probe has ' + total + (total === 1 ? ' concept.' : ' concepts.');
       } else if (tp && tp.low && covered < tp.high) {
         note = 'Most probes cover ' + tp.low + '\u2013' + tp.high + ' concepts.';
       } else if (tp && tp.high && covered >= tp.high) {
@@ -3798,16 +3803,16 @@
                   fix: partH('.rep .fix'), bites: partH('.rep .bites'),
                   innerHeight: window.innerHeight,
                 });
+                // Console only. This used to prepend the numbers to the student's
+                // report, and students saw it on phone widths (todo #366).
                 if (Math.abs(a.y - b.y) > 8) {
-                  const note = document.createElement('div');
-                  note.className = 'mc-err';
-                  note.innerHTML = '<b>The split stacked.</b> work y=' + Math.round(a.y)
-                    + ' w=' + Math.round(a.width) + ' &middot; session y=' + Math.round(b.y)
-                    + ' w=' + Math.round(b.width) + ' &middot; innerWidth=' + window.innerWidth
-                    + ' &middot; sameParent=' + (w.parentElement === l.parentElement)
-                    + ' &middot; cols=' + getComputedStyle(l.parentElement).gridTemplateColumns;
-                  $('report').prepend(note);
-                  console.warn('[probe] split stacked', note.textContent);
+                  console.warn('[probe] split stacked', {
+                    workY: Math.round(a.y), workW: Math.round(a.width),
+                    sessionY: Math.round(b.y), sessionW: Math.round(b.width),
+                    innerWidth: window.innerWidth,
+                    sameParent: w.parentElement === l.parentElement,
+                    cols: getComputedStyle(l.parentElement).gridTemplateColumns,
+                  });
                 }
               });
             };
