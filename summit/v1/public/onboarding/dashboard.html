@@ -981,7 +981,10 @@
         const sessions = await fetchMySessions();
         const recency = (x) => new Date(x.lastActivity || x.createdAt);
         const probes = sessions.filter(isProbeSession);
-        const active = probes.filter((x) => x.phase === 'probe_v2_active').sort((a, b) => recency(b) - recency(a));
+        // probe_v2_scoring belongs with the unfinished ones (pilot walk 2026-09-29):
+        // it was in neither list, so a probe being scored VANISHED from the
+        // dashboard until scoring finished. probeStatusLabel already names it.
+        const active = probes.filter((x) => x.phase === 'probe_v2_active' || x.phase === 'probe_v2_scoring').sort((a, b) => recency(b) - recency(a));
         const finished = probes.filter((x) => x.phase === 'probe_v2_report').sort((a, b) => recency(b) - recency(a));
         const rows = active.concat(finished);
         // The "Nothing mapped yet" first-run card was REMOVED 2026-09-19 (Taylor).
