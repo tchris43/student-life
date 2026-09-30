@@ -12729,8 +12729,8 @@ app.post('/api/feedback', async (req, res) => {
 // than a new table, so it shipped without a migration on two databases mid-pilot.
 // Ratings are told apart by page = 'probe-rating':
 //
-//   select created_at, email, message from user_reports
-//   where page = 'probe-rating' order by created_at desc;
+//   select created_at, page, email, message from user_reports
+//   where page like 'probe-rating%' order by created_at desc;
 //
 // [ASSUMED] stored as kind 'idea' — the table's CHECK allows only bug|idea. A real
 // `rating` column is the follow-up if this outlives the pilot.
@@ -12746,7 +12746,12 @@ app.post('/api/rating', async (req, res) => {
   if (!rating) return res.status(400).json({ success: false, error: 'rating_required' });
 
   const text = typeof body.text === 'string' ? body.text.trim() : '';
-  const head = `Rating: ${EXPERIENCE_RATINGS[rating]}`;
+  // WHICH BOX (2026-09-30): 'report' = the box under the score report, asked after
+  // the learner has seen their result; anything else = the box shown while scoring.
+  // Kept apart so a rating given with the score in view can be compared to one given
+  // before it. Unknown values fall to the scoring tag rather than 400ing a rating.
+  const ratingPage = body.stage === 'report' ? 'probe-rating-report' : 'probe-rating';
+  const head = `Rating${body.stage === 'report' ? ' (after report)' : ''}: ${EXPERIENCE_RATINGS[rating]}`;
   // 4000 is migration 107's CHECK cap on message, counted for the whole row.
   const message = (text ? `${head}
 
@@ -12759,7 +12764,7 @@ ${text}` : head).slice(0, 4000);
   let stored = false;
   try {
     stored = await db.addUserReport({
-      kind: 'idea', message, page: 'probe-rating', userId: req.user_id || null, email, userAgent,
+      kind: 'idea', message, page: ratingPage, userId: req.user_id || null, email, userAgent,
     });
   } catch (err) {
     console.error('[rating] store failed:', err.message);
@@ -12768,7 +12773,7 @@ ${text}` : head).slice(0, 4000);
 
   if (text) {
     notifyFeedbackEmail({
-      kind: 'rating', message, page: 'probe-rating',
+      kind: 'rating', message, page: ratingPage,
       who: email || (req.user_id ? `user ${req.user_id}` : 'a signed-out visitor'),
     }).catch((err) => console.error('[rating] email alert failed:', err.message));
   }
