@@ -99,6 +99,79 @@ function safeReason(reason) {
   return typeof reason === 'string' && REASON_SLUG.test(reason) ? reason : null;
 }
 
+// -----------------------------------------------------------------------------
+// Plain language — what the operator reads on a phone (2026-09-30)
+// -----------------------------------------------------------------------------
+//
+// The first live email said "decomposer in request — Error (HTTP 400)" six times
+// when the real news was "the Anthropic account is out of credits". These turn
+// each item into one plain sentence, with the old technical line kept underneath
+// as the lookup handle.
+//
+// PRIVACY: the raw provider error message is read ONLY to pick a slug from this
+// fixed list. The message itself never reaches the snapshot or the email — only
+// one of these sentences does, so nothing new leaves for Resend.
+const FAILURE_CAUSES = {
+  credits_exhausted:
+    'Anthropic account is OUT OF CREDITS — every AI call fails until it is topped up (console.anthropic.com → Billing).',
+  bad_api_key:
+    'Anthropic rejected the API key — every AI call fails until ANTHROPIC_API_KEY on Render is fixed.',
+  rate_limited: 'Hit the Anthropic rate limit (too many calls at once). Usually clears on its own.',
+  anthropic_overloaded: 'Anthropic is overloaded (their side). Usually clears within minutes.',
+  anthropic_server_error: 'Anthropic had a server error (their side).',
+  bad_model_output: 'The AI replied with broken output that Summit could not read.',
+  timeout: 'The AI call timed out.',
+  network: 'Could not reach Anthropic (network error).',
+  code_bug: 'A bug in Summit\'s own code crashed this step.',
+  request_rejected: 'Anthropic refused the request as malformed — likely a Summit bug.',
+  unknown: 'Unrecognised error — see /ops.html for details.',
+};
+
+// Causes that take the whole site down rather than one learner. These lead the
+// subject line, because they are the ones worth acting on from a phone.
+const OUTAGE_CAUSES = new Set(['credits_exhausted', 'bad_api_key']);
+const OUTAGE_SUBJECT = {
+  credits_exhausted: 'Anthropic credits ran out',
+  bad_api_key: 'Anthropic API key rejected',
+};
+
+// Message first, status second: the credits failure is an HTTP 400, which would
+// otherwise read as "request_rejected".
+// AUDIT: matches Anthropic's error wording as of 2026-09. If they reword the
+// credit-balance message it falls through to request_rejected — still an alert,
+// just a less helpful one.
+function classifyFailureCause({ statusCode, errorName, message } = {}) {
+  const msg = typeof message === 'string' ? message : '';
+  const status = Number(statusCode) || null;
+  if (/credit balance is too low/i.test(msg)) return 'credits_exhausted';
+  if (status === 401 || /authentication_error|invalid x-api-key|api key is invalid/i.test(msg)) return 'bad_api_key';
+  if (status === 429 || /rate_limit/i.test(msg)) return 'rate_limited';
+  if (status === 529 || /overloaded/i.test(msg)) return 'anthropic_overloaded';
+  if (status && status >= 500) return 'anthropic_server_error';
+  if (errorName === 'SyntaxError' || /in JSON at position|Unexpected token|Unexpected end of JSON/i.test(msg)) {
+    return 'bad_model_output';
+  }
+  if (/timed? ?out|ETIMEDOUT|AbortError|aborted/i.test(msg) || errorName === 'AbortError') return 'timeout';
+  if (/ECONNRESET|ENOTFOUND|ECONNREFUSED|fetch failed|socket hang up/i.test(msg)) return 'network';
+  if (errorName === 'TypeError' || errorName === 'ReferenceError' || errorName === 'RangeError') return 'code_bug';
+  if (status === 400) return 'request_rejected';
+  return 'unknown';
+}
+
+function plainAgent(agent) {
+  if (agent === 'decomposer') return 'processing an uploaded material';
+  if (typeof agent === 'string' && agent.startsWith('probe_v2:')) return "a learner's probe chat";
+  return agent ? `the ${agent} agent` : 'an unknown step';
+}
+
+function plainAge(minutes) {
+  const m = Number(minutes);
+  if (!Number.isFinite(m)) return 'unknown time';
+  if (m < 60) return `${Math.round(m)}m`;
+  if (m < 48 * 60) return `${Math.round(m / 60)}h`;
+  return `${Math.round(m / 1440)}d`;
+}
+
 // A stranded session is identified by the session alone: it is the same trouble
 // however long it has been stuck, so the minutes ticking up must NOT re-alert.
 // If it resolves and the same session strands again later, the key has been
@@ -130,10 +203,16 @@ function failureKey(row) {
 // collectAlertable — snapshot in, alertable items out. Pure.
 // -----------------------------------------------------------------------------
 
-// Returns { items, unreadable } where each item is { key, signal, line }.
+// Returns { items, unreadable } where each item is { key, signal, plain, detail,
+// line }. `plain` is the sentence the operator reads; `detail` is the technical
+// lookup line; `line` joins both (kept for callers that want one string).
 // `unreadable` names the sections whose read failed, which are reported in the
 // log but never alerted on: a broken panel is the page's job to show, and
 // alerting on it would fire on every Supabase blip.
+function makeItem(key, signal, plain, detail) {
+  return { key, signal, plain, detail, line: `${plain} [${detail}]` };
+}
+
 function collectAlertable(snapshot) {
   const items = [];
   const unreadable = [];
@@ -151,13 +230,11 @@ function collectAlertable(snapshot) {
     if (signal === 'stranded') {
       const threshold = section.thresholdMinutes;
       for (const row of rows) {
-        items.push({
-          key: strandedKey(row),
-          signal,
-          line:
-            `stranded scoring: session ${row.sessionId} — ${row.minutesStuck}m ` +
+        items.push(makeItem(strandedKey(row), signal,
+          `A learner finished but their score never came back — they have been waiting ${plainAge(row.minutesStuck)}.`,
+          `stranded scoring: session ${row.sessionId} — ${row.minutesStuck}m ` +
             `(threshold ${threshold}m)${row.noLeaseStamp ? ', NO lease stamp' : ''}`,
-        });
+        ));
       }
     } else if (signal === 'carves') {
       for (const row of rows) {
@@ -165,26 +242,31 @@ function collectAlertable(snapshot) {
         // flight. Those rows are on the page and must not alert.
         const alertable = row.status === 'failed' || row.hung === true;
         if (!alertable) continue;
-        items.push({
-          key: carveKey(row),
-          signal,
+        items.push(makeItem(carveKey(row), signal,
+          row.hung
+            ? `An uploaded material has been stuck processing for ${plainAge(row.minutesOld)} — whoever uploaded it is still waiting.`
+            : `An uploaded material could not be processed (${plainAge(row.minutesOld)} ago) — whoever uploaded it got an error.`,
           // No `title` — see the privacy note in the header.
-          line:
-            `carve ${row.hung ? 'hung' : 'failed'}: ${row.kind} ${row.id} ` +
+          `carve ${row.hung ? 'hung' : 'failed'}: ${row.kind} ${row.id} ` +
             `(status ${row.status}, ${row.minutesOld}m old` +
             `${safeReason(row.reason) ? `, reason ${safeReason(row.reason)}` : ''})`,
-        });
+        ));
       }
     } else if (signal === 'failures') {
       for (const row of rows) {
-        items.push({
-          key: failureKey(row),
-          signal,
-          line:
-            `generation failure: ${row.agent || 'unknown agent'} in ${row.phase || 'unknown phase'} ` +
+        // db.readGenerationFailures classifies with the full message; a row
+        // without a known `cause` falls back to what status + class alone say.
+        const cause = Object.prototype.hasOwnProperty.call(FAILURE_CAUSES, row.cause)
+          ? row.cause
+          : classifyFailureCause({ statusCode: row.statusCode, errorName: row.error });
+        const item = makeItem(failureKey(row), signal,
+          `${FAILURE_CAUSES[cause]} Happened during ${plainAgent(row.agent)}.`,
+          `generation failure: ${row.agent || 'unknown agent'} in ${row.phase || 'unknown phase'} ` +
             `— ${row.error || 'unnamed error'}${row.statusCode ? ` (HTTP ${row.statusCode})` : ''} ` +
-            `on session ${row.sessionId}`,
-        });
+            `on session ${row.sessionId || 'none'}`,
+        );
+        item.cause = cause;
+        items.push(item);
       }
     }
   }
@@ -304,18 +386,20 @@ function countBySignal(items) {
   return counts;
 }
 
-const SIGNAL_LABEL = {
-  stranded: 'stranded',
-  carves: 'carve',
-  failures: 'generation failure',
+// Plain phrases for the subject and section headers, singular/plural.
+const SIGNAL_PHRASE = {
+  stranded: (n) => `${n} learner${n === 1 ? '' : 's'} stuck waiting for a score`,
+  carves: (n) => `${n} upload${n === 1 ? '' : 's'} not processing`,
+  failures: (n) => `${n} AI call${n === 1 ? '' : 's'} failed`,
 };
 
 function buildSubject(items) {
   const counts = countBySignal(items);
-  const parts = ALERTING_SIGNALS.filter((s) => counts[s]).map(
-    (s) => `${counts[s]} ${SIGNAL_LABEL[s]}${counts[s] === 1 ? '' : 's'}`,
-  );
-  return `Summit ops: ${parts.join(', ')}`;
+  const parts = ALERTING_SIGNALS.filter((s) => counts[s]).map((s) => SIGNAL_PHRASE[s](counts[s]));
+  // A site-wide outage leads, so the phone preview says what to fix.
+  const outage = items.find((i) => OUTAGE_CAUSES.has(i.cause));
+  const lead = outage ? `${OUTAGE_SUBJECT[outage.cause]} — ` : '';
+  return `Summit alert: ${lead}${parts.join(', ')}`;
 }
 
 function buildBody(items, unreadable = [], heldBackCount = 0) {
@@ -323,8 +407,21 @@ function buildBody(items, unreadable = [], heldBackCount = 0) {
   for (const signal of ALERTING_SIGNALS) {
     const forSignal = items.filter((i) => i.signal === signal);
     if (forSignal.length === 0) continue;
-    lines.push(`${SIGNAL_LABEL[signal].toUpperCase()} (${forSignal.length} new)`);
-    for (const i of forSignal) lines.push(`  ${i.line}`);
+    lines.push(`${SIGNAL_PHRASE[signal](forSignal.length).toUpperCase()} (new)`);
+    // Identical items (the same failure retried on the same session) collapse
+    // into one entry with a count — six copies of one line hid the news.
+    const groups = new Map();
+    for (const i of forSignal) {
+      const plain = i.plain || i.line;
+      const groupKey = `${plain}\n${i.detail || ''}`;
+      const g = groups.get(groupKey) || { plain, detail: i.detail, count: 0 };
+      g.count += 1;
+      groups.set(groupKey, g);
+    }
+    for (const g of groups.values()) {
+      lines.push(`• ${g.count > 1 ? `${g.count}× ` : ''}${g.plain}`);
+      if (g.detail) lines.push(`    ${g.detail}`);
+    }
     lines.push('');
   }
   if (heldBackCount > 0) {
@@ -473,6 +570,8 @@ module.exports = {
   startOpsAlerts,
   decide,
   collectAlertable,
+  classifyFailureCause,
+  FAILURE_CAUSES,
   buildSubject,
   buildBody,
   normalizeState,

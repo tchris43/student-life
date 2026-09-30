@@ -521,12 +521,16 @@ test('real trouble sends one email naming every new problem', async () => {
   assert.equal(sent.length, 1);
 
   const { subject, text } = sent[0];
-  assert.equal(subject, 'Summit ops: 1 stranded, 1 carve, 1 generation failure');
-  assert.match(text, /STRANDED \(1 new\)/);
+  assert.equal(
+    subject,
+    'Summit alert: 1 learner stuck waiting for a score, 1 upload not processing, 1 AI call failed',
+  );
+  assert.match(text, /1 LEARNER STUCK WAITING FOR A SCORE/);
   assert.match(text, /sess_1/);
-  assert.match(text, /CARVE \(1 new\)/);
+  assert.match(text, /1 UPLOAD NOT PROCESSING/);
   assert.match(text, /mat_7/);
-  assert.match(text, /GENERATION FAILURE \(1 new\)/);
+  assert.match(text, /1 AI CALL FAILED/);
+  assert.match(text, /Anthropic is overloaded/); // the 529 in plain words
   assert.match(text, /APIError/);
   assert.match(text, /HTTP 529/);
   assert.match(text, /ops\.html/);
@@ -774,4 +778,62 @@ test('the interval never holds the process open', () => {
     timeout: 5000,
   });
   assert.match(out, /EXITED/);
+});
+
+// -----------------------------------------------------------------------------
+// Plain language (2026-09-30) — the first live email read "decomposer in request
+// — Error (HTTP 400)" six times when the news was "credits ran out".
+// Messages below are the real ones from generation_failures on 2026-09-29.
+// -----------------------------------------------------------------------------
+
+const { classifyFailureCause, FAILURE_CAUSES } = require('../../lib/ops-alerts.js');
+
+// COUNTER-EXAMPLE: check `status === 400` before the credit-balance message ->
+// credits_exhausted reads as request_rejected -> red.
+test('last night\'s real errors each get the right plain cause', () => {
+  const cases = [
+    [{ statusCode: 400, errorName: 'Error', message: '400 {"type":"error","error":{"type":"invalid_request_error","message":"Your credit balance is too low to access the Anthropic API."}}' }, 'credits_exhausted'],
+    [{ statusCode: 401, errorName: 'Error', message: '401 {"type":"error","error":{"type":"authentication_error","message":"API key is invalid."}}' }, 'bad_api_key'],
+    [{ statusCode: null, errorName: 'Error', message: 'Expected double-quoted property name in JSON at position 22980 (line 1 column 22981)' }, 'bad_model_output'],
+    [{ statusCode: null, errorName: 'TypeError', message: 'x.toReadableStream is not a function' }, 'code_bug'],
+    [{ statusCode: 529, errorName: 'APIError', message: 'Overloaded' }, 'anthropic_overloaded'],
+    [{ statusCode: 400, errorName: 'Error', message: 'messages: text content blocks must be non-empty' }, 'request_rejected'],
+    [{}, 'unknown'],
+  ];
+  for (const [input, expected] of cases) assert.equal(classifyFailureCause(input), expected, JSON.stringify(input));
+});
+
+// PRIVACY: only a fixed sentence may leave for Resend, never provider text.
+// COUNTER-EXAMPLE: return `msg.slice(0, 60)` for unknown errors -> red.
+test('the classifier only ever returns a slug from the fixed list', () => {
+  const weird = ['Chelsea wrote: my midterm', '', null, 42, 'x'.repeat(5000)];
+  for (const message of weird) {
+    const slug = classifyFailureCause({ message, statusCode: 418, errorName: 'Weird' });
+    assert.ok(Object.prototype.hasOwnProperty.call(FAILURE_CAUSES, slug), `got ${slug}`);
+  }
+});
+
+// COUNTER-EXAMPLE: drop the grouping in buildBody -> six bullet lines -> red.
+test('an outage leads the subject and repeated failures collapse to one line with a count', async () => {
+  const snap = quietSnapshot();
+  snap.failures.rows = [1, 2, 3, 4, 5, 6].map((n) =>
+    failureRow({
+      at: `2026-09-15T17:5${n}:00.000Z`,
+      sessionId: null,
+      agent: 'decomposer',
+      phase: 'request',
+      error: 'Error',
+      statusCode: 400,
+      cause: 'credits_exhausted',
+    }),
+  );
+  const { deps, sent } = harness({ snapshot: snap, state: EMPTY_STATE });
+  await runOpsAlertCheck(deps, { now: Date.parse('2026-09-15T18:00:00.000Z') });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].subject, 'Summit alert: Anthropic credits ran out — 6 AI calls failed');
+  const bullets = sent[0].text.split('\n').filter((l) => l.startsWith('•'));
+  assert.equal(bullets.length, 1);
+  assert.match(bullets[0], /^• 6× Anthropic account is OUT OF CREDITS/);
+  assert.match(bullets[0], /processing an uploaded material/);
+  assert.match(sent[0].text, /on session none/);
 });

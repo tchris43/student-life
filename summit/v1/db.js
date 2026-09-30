@@ -8150,7 +8150,7 @@ async function readGenerationFailures(client) {
   const since = new Date(Date.now() - 24 * 3600000).toISOString();
   const { data, error } = await client
     .from('generation_failures')
-    .select('id, created_at, session_id, endpoint, agent, phase, error_name, status_code, attempt')
+    .select('id, created_at, session_id, endpoint, agent, phase, error_name, error_message, status_code, attempt')
     .gte('created_at', since)
     .order('created_at', { ascending: false })
     .limit(50);
@@ -8161,6 +8161,10 @@ async function readGenerationFailures(client) {
   const rows = data || [];
   const byPhase = {};
   for (const r of rows) byPhase[r.phase || 'unknown'] = (byPhase[r.phase || 'unknown'] || 0) + 1;
+  // error_message is read ONLY to classify into a fixed plain-language slug for
+  // the ops alert email. The message itself is deliberately NOT put on the row:
+  // this snapshot feeds an email to an external service (see lib/ops-alerts.js).
+  const { classifyFailureCause } = require('./lib/ops-alerts.js');
   return {
     windowHours: 24,
     count: rows.length,
@@ -8174,6 +8178,7 @@ async function readGenerationFailures(client) {
       error: r.error_name,
       statusCode: r.status_code,
       attempt: r.attempt,
+      cause: classifyFailureCause({ statusCode: r.status_code, errorName: r.error_name, message: r.error_message }),
     })),
   };
 }
