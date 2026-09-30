@@ -10559,9 +10559,14 @@ function buildProberDeps(req) {
     } : {}),
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
+    // The Prober's view of the material. A new-shape carve is converted here — without
+    // it the Prober saw no principles and no seed problems at all, only depth_target,
+    // and invented its own questions (verify test probe-invents-its-own-questions).
+    // AUDIT: the Scorer's getPayload (buildProbeScoringDeps) stays RAW on purpose — it
+    // reads the full answer key and already scores new carves correctly.
     getPayload: async (materialId) => {
       const r = await db.getProbePayload(materialId);
-      return r && r.payload;
+      return r && probeLegacyView.payloadForProber(r.payload, r.config);
     },
     // #185: the material's prof-set probe-mode config, injected into the mode's
     // context (dark). Fail-soft null on DB miss.

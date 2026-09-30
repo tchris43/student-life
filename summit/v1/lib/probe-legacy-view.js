@@ -150,4 +150,47 @@ function deriveLegacyProbeView(payload, opts = {}) {
   };
 }
 
-module.exports = { deriveLegacyProbeView, isNewCarveShape };
+// payloadForProber — what the live Prober (Gap-Finder / Pre-Test / base) is handed.
+//
+// WHY (CS111 pilot 2026-09-30, verify test probe-invents-its-own-questions): the chat
+// path passed the STORED payload straight to sealProberPayload, which reads only the
+// old `principle_hierarchy` + `seeds`. On every new-shape carve the model therefore
+// saw `{"seeds":[], depth_target}` and nothing else, and invented its own questions.
+// This is the call site #344 item 3 always needed.
+//
+// forProber: true — scoring_path canonicals and leaf canonical_texts never cross;
+// sealProberPayload still strips seed/extension answers after this. The professor's
+// confirmed scan (probe_config.scan_plan.scan) orders the seeds when there is one.
+// An old-shape payload is returned AS-IS (same object), so nothing carved before the
+// cutover changes.
+function payloadForProber(payload, probeConfig) {
+  if (!isNewCarveShape(payload)) return payload;
+  const plan = probeConfig && probeConfig.scan_plan;
+  const scan = plan && Array.isArray(plan.scan) && plan.scan.length ? plan.scan : undefined;
+  return deriveLegacyProbeView(payload, { forProber: true, scan });
+}
+
+// principleLabelsFor — { principle_id: label } for the professor report, either shape.
+//
+// WHY (same day): db.getProbeReportsForMaterial read `principle_hierarchy` only, so on
+// new-shape carves every student's scores were dropped as "unknown principle" and
+// the professor saw a named student with 0 of 0 topics. The Scorer keys its scores
+// by NODE (unit_id), so a new carve's labels are its nodes — not the recall leaves
+// deriveLegacyProbeView flattens in beside them, which would turn "6 of 6" into
+// "6 of 43".
+function principleLabelsFor(payload) {
+  const labels = {};
+  if (isNewCarveShape(payload)) {
+    for (const node of payload.decomposition) {
+      if (node && typeof node.unit_id === 'string') {
+        labels[node.unit_id] = typeof node.label === 'string' ? node.label : node.unit_id;
+      }
+    }
+    return labels;
+  }
+  const hierarchy = (payload && Array.isArray(payload.principle_hierarchy)) ? payload.principle_hierarchy : [];
+  for (const p of hierarchy) if (p && p.id) labels[p.id] = p.label;
+  return labels;
+}
+
+module.exports = { deriveLegacyProbeView, isNewCarveShape, payloadForProber, principleLabelsFor };
