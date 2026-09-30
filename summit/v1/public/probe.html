@@ -51,7 +51,10 @@
     /* Fixed-viewport shell so the chat screen gets a real internal scroll region
        (like index.html) instead of the page growing top-down. */
     html, body { height: 100%; }
-    body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; background: #f5f5f7; margin: 0; }
+    /* 100dvh after 100vh (pilot walk 2026-09-29): on a phone 100vh is the height
+       WITHOUT the browser's URL bar, so the answer box sat under it. dvh is the
+       visible height; browsers without it keep the 100vh line. */
+    body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; background: #f5f5f7; margin: 0; }
     .probe-main { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; }
 
     /* start / result screens: centered card in a scrollable region. */
@@ -2570,7 +2573,7 @@
     async function sendTurn(text) {
       if (busy || !text.trim()) return;
       if (transferPending) { await sendTransferAnswer(text); return; }
-      busy = true; $('sendBtn').disabled = true; $('input').value = '';
+      busy = true; $('sendBtn').disabled = true; $('input').value = ''; clearDraft();
       addMsg('user', text);
       messages.push({ role: 'user', content: text });
       try {
@@ -2645,7 +2648,7 @@
     // The learner's one answer. No reply is rendered and none exists server-side:
     // "Got it — that's everything" is the whole of Summit's last turn.
     async function sendTransferAnswer(text) {
-      busy = true; $('sendBtn').disabled = true; $('input').value = '';
+      busy = true; $('sendBtn').disabled = true; $('input').value = ''; clearDraft();
       // Back to one column BEFORE the answer is appended: the split pane exists to
       // hold a problem being answered, and the turn is over.
       $('chatScreen').removeAttribute('data-mode');
@@ -4254,7 +4257,7 @@
         // disclosed_mode — so a probe that shares nothing shows no control at all.
         shareMode = (j.disclosure && j.disclosure.mode) || 'none';
         disclosureNotice = (j.disclosure && j.disclosure.notice) || null;
-        hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
+        hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine(); restoreDraft();
         // No share control here any more — the ask moved to the result screen, where
         // the learner has actually seen what they would be sharing (2026-08-27).
         // Kick off — the Prober opens the diagnostic.
@@ -4378,7 +4381,7 @@
         // diagnostic on it, which is what the empty-transcript branch below does.
         freshBegin.onclick = async () => {
           setModeButtonsDisabled(true);
-          hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
+          hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine(); restoreDraft();
           busy = true; $('sendBtn').disabled = true;
           messages.push({ role: 'user', content: 'Begin.' });
           await streamTurn();
@@ -4387,7 +4390,7 @@
         return;
       }
 
-      hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine();
+      hide($('startScreen')); show($('chatScreen')); $('input').focus(); refreshSpine(); restoreDraft();
 
       // The close outranks the scan. Replay whatever history there is, then hand the
       // problem back — even with NO persisted turns, because an unanswered close is
@@ -4550,6 +4553,33 @@
       if (!materialId) { $('startState').textContent = 'No probe specified.'; $('startState').className = 'state-msg err'; setModeButtonsDisabled(true); }
       $('beginBtn').addEventListener('click', () => begin());
     }
+    // DRAFT SURVIVES A REFRESH (pilot walk 2026-09-29: "I refreshed after typing and
+    // it deleted my words"). The unsent answer is kept in sessionStorage per probe
+    // session, restored when the chat opens, cleared on send. sessionStorage, not
+    // localStorage: it should not outlive the tab. AUDIT: storage can throw (private
+    // mode, blocked site data) — every access is guarded, and losing the draft is
+    // the old behavior, not a new failure.
+    function draftKey() { return sessionId ? 'probeDraft:' + sessionId : null; }
+    function saveDraft() {
+      const k = draftKey(); if (!k) return;
+      try {
+        const v = $('input').value || '';
+        if (v.trim()) sessionStorage.setItem(k, v); else sessionStorage.removeItem(k);
+      } catch (e) { /* storage unavailable — keep going without drafts */ }
+    }
+    function restoreDraft() {
+      const k = draftKey(); if (!k) return;
+      try {
+        const v = sessionStorage.getItem(k);
+        if (v && !($('input').value || '').trim()) $('input').value = v;
+      } catch (e) { /* storage unavailable */ }
+    }
+    function clearDraft() {
+      const k = draftKey(); if (!k) return;
+      try { sessionStorage.removeItem(k); } catch (e) { /* storage unavailable */ }
+    }
+    $('input').addEventListener('input', saveDraft);
+
     // Rich composer: contenteditable block editor with a + code-block button.
     // Augments #input with a textarea-compatible facade (.value/.focus) so the
     // existing $('input').value / .focus() call sites work unchanged.
