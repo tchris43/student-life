@@ -9,9 +9,9 @@
 // hamburger dropdown that carry a data-menu-id. This line sits in the page body,
 // untagged, so the gate never sees it.
 //
-// THE CONTRACT: the "Start something else" line is gated exactly like "My
-// projects" — shown only to accounts /api/me/menu reports as paying, hidden on any
-// failure (account-menu.js fails closed).
+// THE CONTRACT (revised Taylor 2026-09-30): the line is REMOVED for every account.
+// The 09-29 fix gated it to paying accounts; Taylor ruled during the CS111 pilot that
+// the dashboard should not offer it at all.
 //
 // HONEST FLOOR: static check of the markup + wiring, not the pixels. A page that
 // tags the line but whose CSS overrides display would still show it; the manual
@@ -27,21 +27,16 @@ const path = require('path');
 const html = fs.readFileSync(
   path.join(__dirname, '..', '..', 'public', 'onboarding', 'dashboard.html'), 'utf8');
 
-test('the "Start something else" line carries a gated menu id', () => {
-  // COUNTER-EXAMPLE: the pre-fix markup — `<p style=...>Not here for a probe?` with
-  // no data-menu-id, which account-menu.js leaves visible for every account.
-  const line = /<p[^>]*>\s*Not here for a probe\?/.exec(html);
-  assert.ok(line, 'could not find the "Not here for a probe?" line');
-  assert.ok(line[0].includes('data-menu-id="projects"'),
-    'the line is untagged, so a free account is offered the paid session picker');
+test('the dashboard no longer offers "Start something else"', () => {
+  // COUNTER-EXAMPLE: the 2026-09-29 markup — the line still present, only gated.
+  assert.ok(!/Not here for a probe\?/.test(html), 'the "Not here for a probe?" line is still on the page');
+  assert.ok(!/id="begin-btn"/.test(html), 'the "Start something else" button is still on the page');
 });
 
-test('the dashboard runs the gate over that line, not only the dropdown', () => {
-  // COUNTER-EXAMPLE: tagging the line but only ever calling
-  // gateAccountMenu(document.getElementById('menu-dropdown'), …) — the tag is
-  // outside that root, so nothing hides it.
-  const idMatch = /<p[^>]*?\sid="([^"]+)"[^>]*>\s*Not here for a probe\?/.exec(html);
-  assert.ok(idMatch, 'the line needs an id so the gate can be pointed at it');
-  const call = new RegExp(`gateAccountMenu\\(\\s*document\\.getElementById\\('${idMatch[1]}'\\)`);
-  assert.ok(call.test(html), `gateAccountMenu is never run over #${idMatch[1]}`);
+test('nothing still wires the removed button', () => {
+  // COUNTER-EXAMPLE: deleting the markup but leaving
+  // document.getElementById('begin-btn').addEventListener(...) — that throws on
+  // null and kills every dashboard script after it.
+  assert.ok(!/getElementById\('begin-btn'\)/.test(html), 'a script still reaches for #begin-btn');
+  assert.ok(!/getElementById\('home-begin-line'\)/.test(html), 'a script still reaches for #home-begin-line');
 });
