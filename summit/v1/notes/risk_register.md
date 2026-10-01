@@ -166,7 +166,6 @@ becomes work where the row is `◐` or `⬜`.** That subset is the real list:
 | L11 | SSE death mid-answer | Failure-mode dry-run |
 | L12 | Anthropic outage — user path untested | Failure-mode dry-run |
 | L13 | Supabase outage — nothing found | Failure-mode dry-run |
-| L24 | A project made from a probe ("create a project from these gaps") carries none of the probe's gaps | Session 1 opens "what are you here to learn?" and the plan is designed blind — hit by a real BYU professor 2026-09-30 | **Silent** | ✅ `seeded-project-forgets-probe-gaps.test.js` — red 2/6 → green 6/6 2026-09-30. Seed now writes the same `Probe diagnostic findings:` memory the course path writes (lib/seed-carry.js), once, and names the project from the material TITLE — never its text (usually another account's exam). Residual: the Intake only gets `diagnostic_present`, which Scott's intake prompt does not read yet | **A** |
 | S1 | Closed tab stays unscored | Design decision, then code |
 | S6 | Scorer degrades silently, no assertion | Assert on `score->'_degraded'` — **still open.** NOT the same as oracle S-6 (score meaningfulness), which IS now pinned by `score-meaningfulness.test.js`. Two different things with confusingly similar names |
 | S9 | No stopping rule for success | Prompt work — Drive tier |
