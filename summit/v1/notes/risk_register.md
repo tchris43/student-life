@@ -83,7 +83,6 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | S8 | Rubric version drifts from the prompt that produced it | Scores incomparable across time | **Silent** | ✅ `rubric-version-contract.test.js` | **B** |
 | S9 | Gap-Finder burns the whole scan budget on ground the learner owns | Long session, little value | Silent | ⬜ no stopping-rule-for-success test | **A** |
 | S10 | The Prober moves past a wrong answer without a follow-up, and the Scorer then credits it | The report says they understood something they got wrong — seen on a real CS111 pilot student 2026-10-01 (summed list printed as the indexed values; report credited it) | **Silent** | ⬜ no assertion; feedback registry 10-01. Prober is Scott's prompt; Scorer is a placeholder | **A** |
-| S11 | The report names content that is not in the learner's material | A CS111 report cited `mido.Something` (2026-10-01) — reads as wrong to a student or professor | **Silent** | ⬜ undiagnosed — rubric bleed from another carve vs. scorer invention | **B** |
 
 ---
 
