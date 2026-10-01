@@ -1695,25 +1695,12 @@
       <h1>What surfaced</h1>
       <!-- #3: spinner sits beside the status text so "scoring" reads as active work, not a dead screen. -->
       <div class="scoring-row"><div class="spinner" id="resultSpinner" style="display:none"></div><div id="resultState" class="state-msg" style="padding:8px 0"></div></div>
-      <!-- Rate your experience (2026-09-30, Taylor, CS111 pilot). Shown while the
-           report is scored, so the wait has something in it. Posts to /api/rating;
-           the text is optional. Hidden on the stepper walkthrough (.rep), whose
-           fixed-viewport layout has no room for it. -->
-      <div class="rate-box" id="rateBox">
-        <p class="rate-q" id="rateBoxQ">How would you rate your experience?</p>
-        <div class="rate-faces" role="group" aria-labelledby="rateBoxQ">
-          <button type="button" class="rate-face" data-rating="happy" aria-pressed="false" aria-label="Good">&#x1F642;</button>
-          <button type="button" class="rate-face" data-rating="mid" aria-pressed="false" aria-label="Okay">&#x1F610;</button>
-          <button type="button" class="rate-face" data-rating="sad" aria-pressed="false" aria-label="Bad">&#x1F641;</button>
-        </div>
-        <textarea class="rate-text" rows="2" maxlength="2000" placeholder="Anything you want to tell us? (optional)"></textarea>
-        <button type="button" class="rate-send" disabled>Send</button>
-        <p class="rate-done" hidden>Thanks &mdash; that helps.</p>
-      </div>
       <div class="report" id="report"></div>
-      <!-- The same rating, asked again UNDER the report (2026-09-30, Taylor) — a rating
-           given with the score in view answers a different question. Revealed by
-           renderReport; posts stage 'report'. -->
+      <!-- Rate your experience (2026-09-30, Taylor, CS111 pilot). Asked ONLY under the
+           score report — not while scoring (Taylor 2026-09-30: "doesn't happen during
+           scoring, but only after scoring at the score report"). Revealed by
+           renderReport; posts stage 'report'. Hidden on the stepper walkthrough (.rep),
+           whose fixed-viewport layout has no room for it. -->
       <div class="rate-box" id="rateBoxReport" hidden>
         <p class="rate-q" id="rateBoxReportQ">Now that you’ve seen your results, how would you rate your experience?</p>
         <div class="rate-faces" role="group" aria-labelledby="rateBoxReportQ">
@@ -2752,9 +2739,7 @@
     // ── Rate your experience (2026-09-30) ─────────────────────────────
     // One send per page load. A failed send says so and leaves the box usable —
     // the endpoint itself answers 200 even when its DB write fails.
-    // One send per box per page load. A failed send says so and leaves the box
-    // usable — the endpoint itself answers 200 even when its DB write fails.
-    // `stage` tells the server which box: 'scoring' or 'report' (tagged apart).
+    // `stage` is 'report': the server tags it apart from the retired scoring-time box.
     function wireRatingBox(box, stage) {
       if (!box) return;
       let chosen = null;
@@ -2763,11 +2748,9 @@
       const text = box.querySelector('.rate-text');
       faces.forEach((btn) => btn.addEventListener('click', () => {
         chosen = btn.getAttribute('data-rating');
-        box.dataset.touched = '1';
         faces.forEach((f) => f.setAttribute('aria-pressed', f === btn ? 'true' : 'false'));
         send.disabled = false;
       }));
-      text.addEventListener('input', () => { box.dataset.touched = '1'; });
       send.addEventListener('click', async () => {
         if (!chosen) return;
         send.disabled = true; send.textContent = 'Sending…';
@@ -2787,14 +2770,10 @@
         }
       });
     }
-    wireRatingBox($('rateBox'), 'scoring');
     wireRatingBox($('rateBoxReport'), 'report');
 
-    // Report is up: show the box under it, and retire the scoring box unless the
-    // learner is mid-way through it (a half-typed note is never thrown away).
+    // Report is up: show the rating box under it. It is never shown while scoring.
     function showReportRating() {
-      const scoringBox = $('rateBox');
-      if (scoringBox && (!scoringBox.dataset.touched || scoringBox.dataset.sent)) scoringBox.hidden = true;
       const after = $('rateBoxReport');
       if (after) after.hidden = false;
     }
