@@ -6130,6 +6130,61 @@ async function getOwnedProbeWithGaps(userId, sessionId) {
   return data || null;
 }
 
+// What a seeded project carries over from its probe (L24, 2026-09-30): the
+// learner-facing report + gap classes (→ the findings memory the design path
+// reads) and the material's TITLE (→ the project name). Returns
+// { userId, studentReport, gapClasses, materialTitle } or null.
+//
+// FIREWALL: never probe_prof_report, never probe_payload, never source_text. The
+// material is usually a professor's exam owned by ANOTHER account — its text in a
+// learner's project would hand the tutor the questions. The title is already shown
+// to the learner on the probe screen, so it discloses nothing new.
+// AUDIT: userId is returned so the caller can re-check ownership; this read is not
+// owner-scoped itself because the material belongs to someone else.
+async function getProbeCarryForSeed(sessionId) {
+  const client = getClient();
+  if (!client || !sessionId) return null;
+  const { data, error } = await client
+    .from('sessions')
+    // probe_principle_gaps is read for its learner-facing NAMES only — they label the
+    // gap-class lines (see below). It is the student-safe score list, not the payload.
+    .select('user_id, probe_student_report, probe_gap_classes, probe_principle_gaps, material_id')
+    .eq('session_id', sessionId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeCarryForSeed failed: ${error.message}`);
+  if (!data) return null;
+  let materialTitle = null;
+  if (data.material_id) {
+    const { data: mat, error: mErr } = await client
+      .from('probe_materials')
+      .select('title')
+      .eq('material_id', data.material_id)
+      .maybeSingle();
+    // A missing title only costs the rename — never fail the carry over it.
+    if (mErr) console.error(`[db] getProbeCarryForSeed title read failed material=${data.material_id}:`, mErr.message);
+    materialTitle = (mat && typeof mat.title === 'string' && mat.title.trim()) || null;
+  }
+  // LABELS (intent-check 2026-09-30): the course path labels each gap class from the
+  // payload's principle_hierarchy (lib/probe-v2.js:337), because a bare id is opaque
+  // to the Architect (Taylor 2026-07-28). The payload is off-limits here, so the label
+  // comes from the stored gap NAMES the learner already saw on their report.
+  // No match → label null → buildProbeMemoryText falls back to the bare id.
+  const nameById = new Map(
+    (Array.isArray(data.probe_principle_gaps) ? data.probe_principle_gaps : [])
+      .filter((g) => g && typeof g.principle_id === 'string' && typeof g.name === 'string')
+      .map((g) => [g.principle_id, g.name]),
+  );
+  const gapClasses = Array.isArray(data.probe_gap_classes)
+    ? data.probe_gap_classes.map((g) => ({ ...g, label: (g && nameById.get(g.principle_id)) || null }))
+    : null;
+  return {
+    userId: data.user_id,
+    studentReport: data.probe_student_report ?? null,
+    gapClasses,
+    materialTitle,
+  };
+}
+
 // Atomically create a paid Project seeded from a probe (spec AC1 / AC-F8).
 // Wraps the seed_project_from_probe RPC: one transaction → atomic, and the
 // idx_projects_seeded_from UNIQUE index makes a double-call find-or-return
@@ -8665,6 +8720,7 @@ module.exports = {
   getMostRecentProbeWithGaps,
   getOwnedProbeWithGaps,
   seedProjectFromProbe,
+  getProbeCarryForSeed,
   // Cohort routing (migration 020)
   getBypassCodeMetadata,
   setExperimentCohort,

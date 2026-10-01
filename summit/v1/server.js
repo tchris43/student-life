@@ -49,6 +49,7 @@ const probeV2 = require('./lib/probe-v2.js');
 const probeSpine = require('./lib/probe-spine.js');
 const ocr = require('./lib/ocr.js');   // page selection + scanned-source OCR (migration 090)
 const firstSessionProbe = require('./lib/first-session-probe.js');
+const seedCarry = require('./lib/seed-carry.js');
 const misconceptionCards = require('./lib/misconception-cards.js');
 const conceptTagger = require('./lib/concept-tagger.js');
 // 2026-08-31: the professor's carve had no failure record — see runDecomposeJob.
@@ -8659,10 +8660,30 @@ app.post('/api/projects/seed-from-probe', async (req, res) => {
       return res.status(422).json({ error: 'no_probe_data' });
     }
     const result = await db.seedProjectFromProbe(req.user_id, probe.session_id);
+
+    // L24 (2026-09-30): put the probe's findings ON the project, or the design
+    // path has nothing to read and session 1 opens as if no probe ran.
+    // AUDIT: a carry failure is logged, never returned — the project exists either
+    // way, and the find-or-return seed means the next call (reload, re-click)
+    // retries the carry. A 500 here would strand a paid learner with a project
+    // they can't reach.
+    let topic = result.topic;
+    try {
+      const carried = await seedCarry.carryProbeIntoSeededProject({
+        db,
+        userId: req.user_id,
+        projectId: result.projectId,
+        probeSessionId: probe.session_id,
+        topic: result.topic,
+      });
+      topic = carried.topic;
+    } catch (carryErr) {
+      console.error(`[seed-from-probe] carry failed user=${req.user_id} project=${result.projectId}:`, carryErr.message);
+    }
     return res.json({
       projectId: result.projectId,
       sessionId: result.sessionId,
-      topic: result.topic,
+      topic,
     });
   } catch (err) {
     console.error(`[seed-from-probe] failed user=${req.user_id}:`, err.message);
