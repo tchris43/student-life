@@ -4024,7 +4024,18 @@
     }
 
     async function onStartPaid() {
-      logExperimentEvent('click_start', {});
+      // Tagged so a conversion funnel can tell these clicks (which land on a
+      // code-only page and cannot pay) from the pre-2026-09-30 ones that opened
+      // Stripe Checkout.
+      logExperimentEvent('click_start', { sales: 'closed' });
+      // Sales closed 2026-09-30 (pricing.js SELLING = false): this used to open
+      // Stripe Checkout directly. It now goes to the paywall, which shows only
+      // the access-code path while sales are closed and both when they reopen,
+      // so this page never has to know which. The checkout code below is kept
+      // for when sales reopen — delete this redirect to restore it.
+      window.location.href = '/onboarding/paywall.html';
+      return;
+      // eslint-disable-next-line no-unreachable
       let res;
       try {
         res = await authedFetch('/api/stripe/create-checkout', {

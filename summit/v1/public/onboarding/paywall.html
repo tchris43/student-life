@@ -135,7 +135,11 @@
            end-of-body script fills from public/lib/pricing.js. -->
       <div class="su-pagehead" style="padding-left:0; padding-right:0;">
         <h1 id="hero-title">Keep learning with Summit</h1>
-        <p class="subtitle" id="hero-subtitle">Full access to Summit &mdash; <strong data-su-price></strong>.</p>
+        <!-- Two subtitles, one shown — pricing.js's SELLING switch picks. The
+             "on" copy ships `hidden` so a missing pricing.js shows the
+             access-code line, never an empty price. -->
+        <p class="subtitle" id="hero-subtitle" data-su-selling="on" hidden>Full access to Summit &mdash; <strong data-su-price></strong>.</p>
+        <p class="subtitle" id="hero-subtitle-closed" data-su-selling="off">Full access to Summit is by access code during the beta. If you’ve been given one, enter it below.</p>
       </div>
 
     <!-- Subscribe — the HEADLINE path, and first in DOM order (Taylor ruled
@@ -213,7 +217,13 @@
     //
     // ?stripe=1 no longer does anything. Old links still land here correctly;
     // the param is simply ignored.
-    document.getElementById('stripe-card').classList.remove('hidden');
+    //
+    // UNLESS SALES ARE CLOSED (pricing.js SELLING = false, Taylor 2026-09-30):
+    // then the Subscribe card stays hidden and a code is the only way in.
+    // Fail-closed — no pricing.js means no Subscribe card.
+    if (window.SummitPricing && window.SummitPricing.selling) {
+      document.getElementById('stripe-card').classList.remove('hidden');
+    }
 
     // Fill every [data-su-price] before the page is painted. This runs at the
     // end of <body>, so the nodes exist and nothing has been drawn yet.

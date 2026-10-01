@@ -1785,10 +1785,24 @@
            second checkout call site would be a second thing to keep correct. -->
       <div id="emailCta" style="display:none; margin-top:24px; border-top:1px solid #e5e5e5; padding-top:20px;">
         <div style="font-weight:600; margin-bottom:6px;">Want to close these gaps?</div>
-        <div class="file-hint" style="margin-bottom:10px;">Full access to Summit is <span data-su-price></span>. Cancel anytime.</div>
+        <!-- Sales open/closed copy — pricing.js's SELLING switch picks one
+             (closed since 2026-09-30: access code only). The "on" block ships
+             `hidden` so a missing pricing.js never shows an empty price. The
+             button is shared: paywall.html shows whichever paths are open. -->
+        <div data-su-selling="on" hidden>
+          <div class="file-hint" style="margin-bottom:10px;">Full access to Summit is <span data-su-price></span>. Cancel anytime.</div>
+        </div>
+        <div data-su-selling="off">
+          <div class="file-hint" style="margin-bottom:10px;">Full access to Summit is by access code during the beta.</div>
+        </div>
         <a class="btn" id="subscribeCtaBtn" href="/onboarding/paywall.html"
            style="display:inline-block; text-decoration:none;">Continue with Summit →</a>
-        <div class="file-hint" style="margin-top:8px;">Have a beta access code? You can redeem it there too.</div>
+        <div data-su-selling="on" hidden>
+          <div class="file-hint" style="margin-top:8px;">Have a beta access code? You can redeem it there too.</div>
+        </div>
+        <div data-su-selling="off">
+          <div class="file-hint" style="margin-top:8px;">Have an access code? You can redeem it there.</div>
+        </div>
       </div>
       <!-- Always-present escape so the result screen is never a dead-end (incomplete
            probes don't reveal the Summit CTA above). -->
