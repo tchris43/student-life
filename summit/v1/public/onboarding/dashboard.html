@@ -1916,9 +1916,16 @@
       }
 
       label.textContent = 'Full access';
-      body.innerHTML = 'Unlimited sessions'
-        + (priceLabel ? ' for ' + priceLabel : '') + '. '
-        + '<a class="su-link" href="/onboarding/paywall.html">See what’s included</a>';
+      // Sales closed (pricing.js SELLING = false, 2026-09-30): no price, and
+      // the link names the only way in. Fail-closed when pricing.js is missing.
+      if (window.SummitPricing && window.SummitPricing.selling) {
+        body.innerHTML = 'Unlimited sessions'
+          + (priceLabel ? ' for ' + priceLabel : '') + '. '
+          + '<a class="su-link" href="/onboarding/paywall.html">See what’s included</a>';
+      } else {
+        body.innerHTML = 'Full access is by access code during the beta. '
+          + '<a class="su-link" href="/onboarding/paywall.html">Enter a code</a>';
+      }
       wrap.classList.remove('hidden');
     }
     loadSubscriptionStrip();

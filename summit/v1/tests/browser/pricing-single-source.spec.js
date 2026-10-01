@@ -9,6 +9,11 @@
 // Together they say: exactly one source, and it reaches the page.
 
 const { test, expect } = require('@playwright/test');
+const { openSales } = require('./helpers/sales');
+
+// The price only renders while sales are open (pricing.js SELLING, closed
+// 2026-09-30), so this plumbing check runs against an opened copy.
+test.beforeEach(async ({ page }) => { await openSales(page); });
 
 // Currency-shaped, not the literal figure. Pinning "$7.99" here would make a
 // legitimate price change fail a test that is about plumbing, and the first

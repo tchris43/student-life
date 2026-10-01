@@ -33,9 +33,27 @@
     perPeriod: '$7.99/month',
   });
 
+  // THE SALES SWITCH. false = the subscription is not offered anywhere; the only
+  // way into full Summit is an access code we hand out (Taylor, 2026-09-30).
+  // Every subscribe surface reads this one value — paywall.html's Subscribe
+  // card, the probe report CTA, the dashboard strip — so reopening sales is
+  // flipping this to true. Existing subscribers are untouched either way: their
+  // Manage-subscription link does not read it.
+  //
+  // AUDIT: this is DISPLAY only. POST /api/stripe/create-checkout still works
+  // for anyone who calls it directly — closing sales hides the door, it does
+  // not lock it. Fail-closed by markup: a page whose copy depends on this keeps
+  // the "on" variant `hidden` until apply() runs, so a missing pricing.js shows
+  // the access-code copy, never a price.
+  var SELLING = false;
+
   // Fills every [data-su-price] element in `root`. The attribute's value names
   // a PRICE key and defaults to perPeriod, so the common case is bare
   // <strong data-su-price></strong>.
+  //
+  // Also resolves [data-su-selling]: "on" elements show only while SELLING,
+  // "off" elements only while not. "on" elements must ship with the `hidden`
+  // attribute so they stay hidden if this file never loads.
   //
   // AUDIT: call this from the page's own end-of-body script, BEFORE first
   // paint. A DOMContentLoaded handler would paint an empty box first, and on
@@ -43,6 +61,11 @@
   // this page can show.
   function apply(root) {
     var scope = root || document;
+    var gated = scope.querySelectorAll('[data-su-selling]');
+    for (var g = 0; g < gated.length; g++) {
+      var wantsSelling = gated[g].getAttribute('data-su-selling') === 'on';
+      gated[g].hidden = wantsSelling !== SELLING;
+    }
     var nodes = scope.querySelectorAll('[data-su-price]');
     for (var i = 0; i < nodes.length; i++) {
       var key = nodes[i].getAttribute('data-su-price') || 'perPeriod';
@@ -58,7 +81,7 @@
     return PRICE[key || 'perPeriod'];
   }
 
-  window.SummitPricing = Object.freeze({ PRICE: PRICE, apply: apply, label: label });
+  window.SummitPricing = Object.freeze({ PRICE: PRICE, apply: apply, label: label, selling: SELLING });
 
   // Auto-apply once the document is parsed, so a page whose price sits inside a
   // container that is hidden at load (probe.html's post-report CTA, the

@@ -26,6 +26,13 @@
 //   - No actual Stripe API calls — fully isolated test
 
 const { test, expect } = require('@playwright/test');
+const { openSales } = require('./helpers/sales');
+
+// Every test in this file exercises the Subscribe path, which is hidden while
+// sales are closed (pricing.js SELLING = false, 2026-09-30). They run against
+// an opened copy so the checkout wiring stays guarded for when sales reopen.
+// The CLOSED state is pinned in sales-closed.spec.js.
+test.beforeEach(async ({ page }) => { await openSales(page); });
 
 // Project ref for Summit's Supabase — must match SUPABASE_URL in paywall.html.
 // If this changes (different project), update both this file and paywall.html.
