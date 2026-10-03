@@ -12,7 +12,8 @@
 const { test, expect, needProbe } = require('../helpers/fixtures');
 const W = require('../helpers/world');
 
-const unique = (label) => `${label} ${Math.random().toString(36).slice(2, 7)}`;
+// Letters only: a digit in a student's name would satisfy "the row shows a score".
+const unique = (label) => `${label} ${Array.from({ length: 5 }, () => 'abcdefghjkmnpqrstuvwxyz'[Math.floor(Math.random() * 23)]).join('')}`;
 const SCORE = /\d{1,3}\s*(%|\/\s*100|out of 100)/;
 const SCORE_ALL = /(\d{1,3})\s*(?:%|\/\s*100|out of 100)/g;
 const nameBox = (page) => page.getByRole('textbox', { name: /name your professor knows you by/i });
@@ -30,8 +31,8 @@ test('subscribed student creates project with gaps', async ({ browser, world, sh
   await W.finishProbe(test, student.page);
   await W.waitForReport(student.page);
 
-  const create = student.page.getByRole('button', { name: /create a project from my gaps/i })
-    .or(student.page.getByRole('link', { name: /create a project from my gaps/i }));
+  const create = student.page.getByRole('button', { name: /create a project from (my|these) gaps/i })
+    .or(student.page.getByRole('link', { name: /create a project from (my|these) gaps/i }));
   await expect(create.first(), 'report offers "create a project from my gaps"').toBeVisible();
   await create.first().click();
 
@@ -102,7 +103,7 @@ test('scoring completes after the tab closes', async ({ browser, world, sharedPr
   await expect(async () => {
     await again.goto(probe.url);
     await expect(again.getByText(SCORE).first()).toBeVisible({ timeout: 5_000 });
-  }, 'reopening the probe shows a finished score').toPass({ timeout: 3 * 60_000, intervals: [10_000] });
+  }, 'reopening the probe shows a finished score').toPass({ timeout: 90_000, intervals: [10_000] });
 });
 
 test('report shows scores and gaps on an understandable scale', async ({ browser, world, sharedProbe }) => {
@@ -136,10 +137,9 @@ test('student is asked for feedback and a rating', async ({ browser, world, shar
   await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Fay Feedback'));
   await W.finishProbe(test, page);
   await W.waitForReport(page);
-  await expect(page.getByText(/feedback/i).first(), 'the student is asked for feedback').toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(/rate|rating|how was/i).first(), 'the student is asked to rate the experience').toBeVisible();
-  const ratingControl = page.getByRole('radio').or(page.getByRole('button', { name: /^\s*[1-5]\s*$|star/i }));
-  await expect(ratingControl.first(), 'there is something to click to rate it').toBeVisible();
+  await expect(page.getByRole('group', { name: /rate/i }).first(), 'the student is asked to rate the experience').toBeVisible({ timeout: 60_000 });
+  await expect(page.getByRole('group', { name: /rate/i }).first().getByRole('button').first(), 'there is something to click to rate it').toBeVisible();
+  await expect(page.getByRole('textbox', { name: /feedback|tell us|comment/i }).first(), 'the student is asked for feedback').toBeVisible();
 });
 
 test('reopening a finished probe points to the dashboard', async ({ browser, world, sharedProbe }) => {
@@ -191,13 +191,14 @@ test('AI error tells the student what to do', async ({ browser, world, sharedPro
 });
 
 test('Reynolds sees names, scores and a gaps graph', async ({ browser, world }) => {
+  test.setTimeout(10 * 60_000); // five students take a whole probe each
   const prof = await W.newPerson(test, browser, world, { label: 'reynolds', role: 'Instructor' });
   const probe = await W.publishProbe(test, prof.page, { title: unique('Reynolds probe') });
   const graph = () => prof.page.getByRole('img', { name: /gap/i }).or(prof.page.getByRole('figure')).or(prof.page.locator('svg, canvas'));
 
   const names = [];
   for (let i = 1; i <= 5; i++) {
-    const studentName = unique(`Student${i} Pilot`);
+    const studentName = unique(`Student ${'ABCDE'[i - 1]}`); // no digits: the row check looks for a score number
     names.push(studentName);
     const s = await W.newPerson(test, browser, world, { label: `cls${i}` });
     await W.beginAndGetFirstQuestion(test, s.page, probe.url, studentName);
@@ -306,7 +307,7 @@ test('an hour of silence, then an answer, continues the probe', async ({ browser
   // limit kept on the server is not exercised.
   await page.clock.install();
   await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Hal Hour'));
-  await page.clock.fastForward('61:00');
+  await page.clock.fastForward('01:01:00');
   const reply = await W.answer(page, 'range(a, b) starts at a and stops before b.');
   expect(reply, 'after an hour of silence the answer gets a reply').not.toBeNull();
   await expect(page, 'the student was not sent to log in').not.toHaveURL(/signin/);

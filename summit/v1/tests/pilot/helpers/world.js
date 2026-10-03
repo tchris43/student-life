@@ -90,7 +90,7 @@ async function assertRemoteIsNotProduction(request) {
  * Locally the fake sign-in service is installed; remotely the real one is used.
  */
 async function newBrowserFor(browser, world, { viewport, isMobile } = {}) {
-  const context = await browser.newContext({ baseURL: BASE_URL, viewport, isMobile, hasTouch: !!isMobile });
+  const context = await browser.newContext({ baseURL: BASE_URL, viewport, isMobile, hasTouch: !!isMobile, permissions: ['clipboard-read', 'clipboard-write'] });
   let auth = null;
   if (USE_FAKE_AUTH) auth = await installFakeAuth(context, world);
   const page = await context.newPage();
@@ -171,22 +171,32 @@ async function publishProbe(test, profPage, { title = `Pilot probe ${Date.now().
   const res = await createResponse;
   if (res && res.status() >= 500) setupSkip(test, `creating a probe returned HTTP ${res.status()} (local server has no database? set PILOT_DB_URL + PILOT_DB_SERVICE_KEY + PILOT_DB_ANON_KEY for staging, or PILOT_BASE_URL)`);
 
-  // The link is whatever the instructor would copy. Look for a URL on this site in
-  // the page text or in a link, for up to 5 minutes (the decomposer runs first).
-  const deadline = Date.now() + 5 * 60_000;
-  while (Date.now() < deadline) {
-    const text = await profPage.locator('body').innerText();
-    const fromText = (text.match(new RegExp(PROBE_LINK.source, 'g')) || []).find((u) => u.startsWith(BASE_URL));
-    if (fromText) return { url: fromText, title, decomposeMs: Date.now() - started };
-    const fields = profPage.getByRole('textbox');
-    for (let i = 0; i < await fields.count(); i++) {
-      const v = await fields.nth(i).inputValue().catch(() => '');
-      if (v.startsWith(BASE_URL)) return { url: v, title, decomposeMs: Date.now() - started };
-    }
-    if (/could not|failed|error/i.test(text) && Date.now() - started > 10_000) break;
-    await profPage.waitForTimeout(2_000);
-  }
-  setupSkip(test, 'published a probe but never saw a probe link on the instructor screen');
+  // Building takes a while; the probe then shows "ready to publish" with a Publish
+  // button on its own card. Press it like an instructor would.
+  const card = profPage.locator('div')
+    .filter({ has: profPage.getByText(title, { exact: true }) })
+    .filter({ has: profPage.getByRole('button', { name: 'Publish' }) })
+    .last();
+  const publish = card.getByRole('button', { name: 'Publish' });
+  await publish.waitFor({ timeout: 6 * 60_000 }).catch(() => setupSkip(test, 'the probe never became ready to publish'));
+  profPage.once('dialog', (d) => d.accept());
+  await publish.click();
+  const confirm = profPage.getByRole('button', { name: /^(publish|confirm|yes)/i }).filter({ hasNot: card });
+  await confirm.first().click({ timeout: 3_000 }).catch(() => {});
+
+  // The student link is what "Copy student link" puts on the clipboard. (The page also
+  // has "Preview as student", which is the INSTRUCTOR's preview — never use that.)
+  const publishedCard = profPage.locator('div')
+    .filter({ has: profPage.getByText(title, { exact: true }) })
+    .filter({ has: profPage.getByRole('button', { name: 'Copy student link' }) })
+    .last();
+  const copy = publishedCard.getByRole('button', { name: 'Copy student link' });
+  await copy.waitFor({ timeout: 60_000 }).catch(() => setupSkip(test, 'after Publish, no "Copy student link" button appeared'));
+  await copy.click();
+  await profPage.waitForTimeout(500);
+  const copied = (await profPage.evaluate(() => navigator.clipboard.readText()).catch(() => '')).trim();
+  if (copied.startsWith('http')) return { url: copied, title, decomposeMs: Date.now() - started };
+  setupSkip(test, '"Copy student link" did not put a link on the clipboard');
 }
 
 // ── Taking a probe ────────────────────────────────────────────────────────────
@@ -203,8 +213,11 @@ async function begin(page, name = 'Alex Whitmore') {
 
 /** Where the student types an answer, once the conversation is open. */
 function answerBox(page) {
+  // AUDIT (finding 2026-10-02): the probe's answer box is an unlabeled editable area,
+  // not a textbox, so neither a screen reader nor getByRole can name it. Fall back to
+  // "the editable area on the page" until it gets a role and label.
   return page.getByRole('textbox', { name: /answer|message|reply|response/i })
-    .or(page.getByPlaceholder(/answer|message|reply|type/i))
+    .or(page.locator('[contenteditable="true"]'))
     .last();
 }
 
@@ -213,29 +226,61 @@ async function screenText(page) {
   return (await page.locator('main').innerText().catch(() => '')) || (await page.locator('body').innerText());
 }
 
-/** Wait until the screen has text that was not there before, and return just that part. */
+/**
+ * Wait until the screen shows lines that were not there before, and return them.
+ * Compares LINES, not length: Begin replaces the long intro with a short question.
+ * Counts repeats, so the same question asked twice still counts as new.
+ */
 async function waitForNewText(page, before, { timeout = 90_000 } = {}) {
+  const lines = (t) => t.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
   const deadline = Date.now() + timeout;
-  let last = before;
+  let last = null;
   while (Date.now() < deadline) {
     await page.waitForTimeout(1_000);
-    const now = await screenText(page);
-    // Settled = grew since `before` and stopped changing for a second.
-    if (now !== before && now === last && now.length > before.length) return now.slice(before.length).trim() || now;
-    last = now;
+    const budget = new Map();
+    for (const l of lines(before)) budget.set(l, (budget.get(l) || 0) + 1);
+    const fresh = lines(await screenText(page)).filter((l) => {
+      const left = budget.get(l) || 0;
+      if (left > 0) { budget.set(l, left - 1); return false; }
+      return true;
+    }).join(' | ');
+    // Settled = something new, unchanged for a second (the reply may stream in).
+    if (fresh && fresh === last) return fresh;
+    last = fresh;
   }
-  return null;
+  return last || null;
 }
 
 /** Type an answer and send it. Returns the new text that appears after it. */
 async function answer(page, text, opts) {
-  const before = await screenText(page);
   const box = answerBox(page);
-  await box.fill(text);
-  const send = page.getByRole('button', { name: /send|submit|answer/i });
-  if (await send.count()) await send.last().click();
-  else await box.press('Enter');
-  return waitForNewText(page, before + text, opts);
+  await box.waitFor({ timeout: 30_000 });
+  const before = await screenText(page);
+  // Type it like a person (the box is an editable area that reacts to key presses),
+  // then press Send once Summit enables it.
+  await box.click();
+  await page.keyboard.type(text);
+  const send = page.getByRole('button', { name: 'Send', exact: true });
+  // Summit's reply is whatever comes back from the request the Send press makes. The
+  // screen alone can't say "a new reply arrived": only the latest question stays
+  // visible, and the mock AI asks the same question every time.
+  const timeout = (opts && opts.timeout) || 90_000;
+  const replied = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().startsWith(BASE_URL) && r.url().includes('/api/'), { timeout })
+    .then((r) => r.finished().then(() => r.status()))
+    .catch(() => null);
+  if (await send.count()) {
+    await expect(send).toBeEnabled({ timeout: 30_000 });
+    await send.click();
+  } else {
+    await page.keyboard.press('Enter');
+  }
+  const status = await replied;
+  if (status === null || status >= 400) return null;
+  await page.waitForTimeout(500); // let the page draw the streamed reply
+  const fresh = await waitForNewText(page, [before, text].join('\n'), { timeout: 3_000 });
+  if (fresh) return fresh;
+  // Same text as before (repeat question): report the latest question on screen.
+  return (await page.locator('main p').filter({ visible: true }).last().innerText().catch(() => '')) || null;
 }
 
 /** Begin and wait for the first question. Skips as SETUP if the probe never opens. */
@@ -252,7 +297,7 @@ async function beginAndGetFirstQuestion(test, page, url, name) {
 
 /** Visible signs that a probe report is on screen. */
 function reportLocator(page) {
-  return page.getByText(/score|gap|results?/i).first();
+  return page.getByText(/score|gap|results?/i).filter({ visible: true }).first();
 }
 
 /**
@@ -261,7 +306,11 @@ function reportLocator(page) {
  */
 async function finishProbe(test, page, { maxTurns = 40 } = {}) {
   if (IS_MOCK_AI) {
-    await answer(page, `${MOCK_END_MARKER} I think that covers it.`);
+    // One answer gives "that was a short probe — not enough to map your understanding",
+    // with no report. Ten gives a full report (measured 2026-10-02).
+    const answers = Number(process.env.PILOT_MOCK_ANSWERS || 10);
+    for (let i = 0; i < answers; i++) await answer(page, `the loop stops before n, so range(3) is 0, 1, 2 (${i})`, { timeout: 30_000 });
+    await answer(page, `${MOCK_END_MARKER} I think that covers it.`, { timeout: 30_000 });
     return;
   }
   const { studentAnswer } = require('./sim-student');
@@ -274,14 +323,19 @@ async function finishProbe(test, page, { maxTurns = 40 } = {}) {
   }
 }
 
-async function waitForReport(page, timeout = 120_000) {
+async function waitForReport(page, timeout = 60_000) {
   await expect(reportLocator(page)).toBeVisible({ timeout });
 }
 
 /** The instructor opens the results for one probe. */
 async function openProbeResults(profPage, title) {
   await profPage.goto('/professor.html');
-  await profPage.getByText(title, { exact: false }).first().click();
+  const card = profPage.locator('div')
+    .filter({ has: profPage.getByText(title, { exact: true }) })
+    .filter({ has: profPage.getByRole('link', { name: 'View class report' }) })
+    .last();
+  await card.getByRole('link', { name: 'View class report' }).click();
+  await profPage.waitForLoadState('networkidle').catch(() => {});
 }
 
 module.exports = {

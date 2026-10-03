@@ -25,7 +25,21 @@ function needProbe(test, shared) {
 }
 
 const test = base.test.extend({
-  world: async ({}, use) => { await use(W.newWorld()); },
+  // On failure, attach what EVERY open page showed. Playwright's own snapshot picks
+  // one page, and with an instructor and a student open it usually picks the wrong one.
+  world: async ({ browser }, use, testInfo) => {
+    const before = new Set(browser.contexts());
+    await use(W.newWorld());
+    if (testInfo.status === testInfo.expectedStatus) return;
+    let i = 0;
+    for (const ctx of browser.contexts()) {
+      if (before.has(ctx)) continue;
+      for (const page of ctx.pages()) {
+        const snap = await page.locator('body').ariaSnapshot({ timeout: 3_000 }).catch(() => '(no snapshot)');
+        await testInfo.attach(`page-${++i}`, { body: `${page.url()}\n\n${snap}`, contentType: 'text/plain' });
+      }
+    }
+  },
 
   sharedProbe: [async ({ browser, playwright }, use) => {
     const request = await playwright.request.newContext();
