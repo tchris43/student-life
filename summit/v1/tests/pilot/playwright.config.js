@@ -25,8 +25,8 @@ module.exports = defineConfig({
   fullyParallel: true,
   workers: process.env.PILOT_WORKERS ? Number(process.env.PILOT_WORKERS) : 2,
   retries: 0,
-  reporter: [['list'], ['json', { outputFile: 'test-results/pilot-results.json' }]],
-  outputDir: 'test-results/pilot',
+  reporter: [['list'], ['json', { outputFile: '../../test-results/pilot-results.json' }]],
+  outputDir: '../../test-results/pilot',
   use: { baseURL: BASE_URL, trace: 'retain-on-failure', ...devices['Desktop Chrome'] },
   projects,
   webServer: IS_LOCAL ? {
