@@ -13,6 +13,10 @@ the test could not build its world (the reason says what was missing).
 
 ## Where it runs
 
+Put settings and keys in `summit/v1/.env.pilot` (gitignored). The paid tiers default to
+deployed staging; the free tier runs a local mock-AI server, on the staging database
+when `PILOT_DB_*` is set. Run the paid AI tier after a prompt change.
+
 | Setting | Effect |
 |---|---|
 | *(nothing)* | Starts its own server on port 3089 (`PILOT_PORT`), mock AI, fake sign-in, **no database**. Only flows that need no probe can run. |

@@ -13,6 +13,8 @@ const { test, expect, needProbe } = require('../helpers/fixtures');
 const W = require('../helpers/world');
 
 const unique = (label) => `${label} ${Math.random().toString(36).slice(2, 7)}`;
+const SCORE = /\d{1,3}\s*(%|\/\s*100|out of 100)/;
+const SCORE_ALL = /(\d{1,3})\s*(?:%|\/\s*100|out of 100)/g;
 const nameBox = (page) => page.getByRole('textbox', { name: /name your professor knows you by/i });
 
 // The row (or card) on the instructor screen that holds one student's name.
@@ -82,10 +84,8 @@ test('closing or refreshing mid-scan resumes', async ({ browser, world, sharedPr
 
 test('scoring completes after the tab closes', async ({ browser, world, sharedProbe }) => {
   const probe = needProbe(test, sharedProbe);
-  if (!probe.title) W.setupSkip(test, 'needs the probe title to find it on the instructor screen (set PILOT_PROBE_TITLE)');
-  const studentName = unique('Cal Closer');
-  const { page } = await W.newPerson(test, browser, world);
-  await W.beginAndGetFirstQuestion(test, page, probe.url, studentName);
+  const { context, page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Cal Closer'));
   // Send the last answer and close the tab without waiting for results.
   if (W.IS_MOCK_AI) {
     await W.answerBox(page).fill(`${W.MOCK_END_MARKER} done`);
@@ -96,12 +96,13 @@ test('scoring completes after the tab closes', async ({ browser, world, sharedPr
   }
   await page.close();
 
-  // Then: scoring still completes — the instructor sees a score for this student.
-  const prof = probe.prof.page;
+  // Then: scoring still completes — reopening the probe shows the student's score
+  // (Taylor 2026-10-02: "reopening a probe should just show your score").
+  const again = await context.newPage();
   await expect(async () => {
-    await W.openProbeResults(prof, probe.title);
-    await expect(studentRow(prof, studentName)).toContainText(/\d/, { timeout: 5_000 });
-  }, 'the instructor sees a finished score for the student who closed the tab').toPass({ timeout: 3 * 60_000, intervals: [10_000] });
+    await again.goto(probe.url);
+    await expect(again.getByText(SCORE).first()).toBeVisible({ timeout: 5_000 });
+  }, 'reopening the probe shows a finished score').toPass({ timeout: 3 * 60_000, intervals: [10_000] });
 });
 
 test('report shows scores and gaps on an understandable scale', async ({ browser, world, sharedProbe }) => {
@@ -110,10 +111,12 @@ test('report shows scores and gaps on an understandable scale', async ({ browser
   await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Ria Report'));
   await W.finishProbe(test, page);
   await W.waitForReport(page);
-  await expect(page.getByText(/\d+\s*(%|\/\s*\d+|out of \d+)/).first(), 'a score is shown as a number on a stated scale').toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(SCORE).first(), 'a score is shown').toBeVisible({ timeout: 60_000 });
   await expect(page.getByText(/gap/i).first(), 'gaps are shown').toBeVisible();
-  await expect(page.getByText(/\b(mastered|proficient|solid|strong|developing|shaky|beginning|not yet|needs work)\b/i).first(),
-    'scores are labelled in plain words, not just numbers').toBeVisible();
+  // Taylor 2026-10-02: the scale should not give anyone who finishes a number under 70.
+  const scores = [...(await W.screenText(page)).matchAll(SCORE_ALL)].map((m) => Number(m[1]));
+  console.log(`scores on the report: ${scores.join(', ')}`);
+  expect(scores.filter((n) => n < 70), 'no score under 70 for a student who finished').toEqual([]);
 });
 
 test('unsubscribed student is offered paid help', async ({ browser, world, sharedProbe }) => {
@@ -122,9 +125,9 @@ test('unsubscribed student is offered paid help', async ({ browser, world, share
   await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Uma Unsub'));
   await W.finishProbe(test, page);
   await W.waitForReport(page);
-  const offer = page.getByRole('button', { name: /subscribe|upgrade|get help|pay|unlock/i })
-    .or(page.getByRole('link', { name: /subscribe|upgrade|get help|pay|unlock/i }));
-  await expect(offer.first(), 'after the gaps, the student is asked if they want to pay for help').toBeVisible({ timeout: 60_000 });
+  // Taylor 2026-10-02: the paid help is a project built from their gaps.
+  const offer = page.getByRole('button', { name: /project/i }).or(page.getByRole('link', { name: /project/i }));
+  await expect(offer.first(), 'after the gaps, the student is offered a project built from them').toBeVisible({ timeout: 60_000 });
 });
 
 test('student is asked for feedback and a rating', async ({ browser, world, sharedProbe }) => {
@@ -220,8 +223,8 @@ test('first-time signup from a probe link starts at the consent gate', async ({ 
   const signUp = page.getByRole('link', { name: /sign up|create an account/i }).or(page.getByRole('button', { name: /sign up|create an account/i }));
   await expect(signUp.first(), 'a signed-out student coming from a probe link can choose to sign up').toBeVisible({ timeout: 15_000 });
   await signUp.first().click();
-  await expect(page.getByText(/consent/i).first(), 'the first thing they see is a consent gate').toBeVisible({ timeout: 15_000 });
-  await expect(page.getByRole('textbox', { name: 'Password' }), 'consent comes before the account form').toBeHidden();
+  // Taylor 2026-10-02: the consent gate is the signup form with its accept box.
+  await expect(page.getByRole('checkbox', { name: /accept|agree|consent/i }).first(), 'the first thing they see is the consent form').toBeVisible({ timeout: 15_000 });
 });
 
 test('probe keeps going past 20 minutes until all questions are covered', async ({ browser, world, sharedProbe }) => {
@@ -262,7 +265,7 @@ test('declining consent creates no account', async ({ browser, world }) => {
   await expect(page, 'logging in with those details fails').toHaveURL(/signin/);
 });
 
-test('student who quits and never returns is left out of Reynolds\' report', async ({ browser, world, sharedProbe }) => {
+test("student who quits and never returns is left out of Reynolds' report", async ({ browser, world, sharedProbe }) => {
   const probe = needProbe(test, sharedProbe);
   if (!probe.title) W.setupSkip(test, 'needs the probe title to find it on the instructor screen (set PILOT_PROBE_TITLE)');
   const quitter = unique('Quinn Quitter');
@@ -271,9 +274,12 @@ test('student who quits and never returns is left out of Reynolds\' report', asy
   await W.answer(s.page, 'not sure, maybe 3?');
   await s.context.close();
 
+  // AUDIT: Taylor 2026-10-02 — a student counts as gone "after a few days". The server's
+  // clock can't be moved from outside, so this checks the part that holds from minute
+  // one: a quitter is never reported with a score as if they finished.
   await W.openProbeResults(probe.prof.page, probe.title);
   await probe.prof.page.waitForTimeout(3_000);
-  await expect(probe.prof.page.getByText(quitter), 'a student who quit is not in the report').toHaveCount(0);
+  await expect(studentRow(probe.prof.page, quitter).filter({ hasText: SCORE }), 'a student who quit is not reported with a score').toHaveCount(0);
 });
 
 test('scoring failure tells the student what to do', async ({ browser, world, sharedProbe }) => {

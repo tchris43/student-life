@@ -7,13 +7,21 @@
 // that builds its world and then sees the wrong thing FAILS. So red always means
 // "Summit did the wrong thing", never "the test environment was missing something".
 
+const path = require('path');
+// Local settings and keys live in summit/v1/.env.pilot (gitignored). Never commit keys.
+require('dotenv').config({ path: path.join(__dirname, '..', '..', '..', '.env.pilot'), quiet: true });
 const { expect } = require('@playwright/test');
 const { installFakeAuth, newUser } = require('./fake-auth');
 
 const PORT = Number(process.env.PILOT_PORT || 3089);
-const BASE_URL = (process.env.PILOT_BASE_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+const STAGING_URL = process.env.PILOT_STAGING_URL || 'https://summit-staging-qgb7.onrender.com';
+// The paid tiers (real model) run against deployed staging unless told otherwise;
+// the default code tier runs a local mock-AI server (on the staging database when
+// PILOT_DB_* is set).
+const LIVE_TIER = process.env.PILOT_AI === '1' || process.env.PILOT_MEASURE === '1';
+const BASE_URL = (process.env.PILOT_BASE_URL || (LIVE_TIER ? STAGING_URL : `http://localhost:${PORT}`)).replace(/\/$/, '');
 /** True when the suite started its own server on this machine. */
-const IS_LOCAL = !process.env.PILOT_BASE_URL;
+const IS_LOCAL = new URL(BASE_URL).hostname === 'localhost';
 /** True when the AI is the canned test double (only possible on a local server). */
 const IS_MOCK_AI = IS_LOCAL && process.env.PILOT_AI !== '1' && process.env.PILOT_MEASURE !== '1';
 /**
