@@ -1,0 +1,327 @@
+// CS111 pilot — CODE flows. One test per flow in notes/specs/cs111_pilot_flows.md,
+// named with the flow's heading verbatim, in the file's order. Written from that file
+// alone: nothing here was decided by reading the app's code.
+//
+// These run against the mock AI, so they are deterministic. The flow file describes
+// what Summit SHOULD do, so red is expected on some of them — a red test is a pilot bug.
+// A test that could not build its world is skipped with a "SETUP:" reason instead.
+//
+// The AI-behavior flows (the four reasoning flows, off-topic redirect, finishing once
+// all question types are covered) live in ../ai/ and only run with PILOT_AI=1.
+
+const { test, expect, needProbe } = require('../helpers/fixtures');
+const W = require('../helpers/world');
+
+const unique = (label) => `${label} ${Math.random().toString(36).slice(2, 7)}`;
+const nameBox = (page) => page.getByRole('textbox', { name: /name your professor knows you by/i });
+
+// The row (or card) on the instructor screen that holds one student's name.
+function studentRow(profPage, studentName) {
+  return profPage.getByText(studentName, { exact: false }).first()
+    .locator('xpath=ancestor-or-self::*[self::tr or self::li or self::article or contains(@class,"row") or contains(@class,"card")][1]');
+}
+
+test('subscribed student creates project with gaps', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const student = await W.newSubscribedStudent(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, student.page, probe.url, unique('Sam Subscribed'));
+  await W.finishProbe(test, student.page);
+  await W.waitForReport(student.page);
+
+  const create = student.page.getByRole('button', { name: /create a project from my gaps/i })
+    .or(student.page.getByRole('link', { name: /create a project from my gaps/i }));
+  await expect(create.first(), 'report offers "create a project from my gaps"').toBeVisible();
+  await create.first().click();
+
+  // Then: the project designer has the gaps and shows the student just those gaps.
+  await expect(student.page.getByText(/gap/i).first(), 'project designer shows the gaps').toBeVisible({ timeout: 60_000 });
+});
+
+test('signed-out student is sent to log in', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newBrowserFor(browser, world);
+  await page.goto(probe.url);
+  await expect(page.getByRole('button', { name: /log in/i }).or(page.getByRole('link', { name: /log in/i })).first(),
+    'a signed-out student is asked to log in').toBeVisible({ timeout: 15_000 });
+  await expect(nameBox(page), 'the probe itself is not open to a signed-out student').toBeHidden();
+});
+
+test('logged-in student sees the first question', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  const firstQuestion = await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Lee First'));
+  expect(firstQuestion, 'something new appeared after Begin').not.toBeNull();
+  expect(firstQuestion, 'what appeared is a question').toMatch(/\?/);
+});
+
+test('probe link shows disclosure and asks for name', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  await page.goto(probe.url);
+  await expect(page.getByText(/professor will see/i).first(), 'the disclosure is shown').toBeVisible({ timeout: 15_000 });
+  await expect(nameBox(page), 'the student is asked for their name').toBeVisible();
+});
+
+test('closing or refreshing mid-scan resumes', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { context, page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Rae Refresh'));
+  const myAnswer = `range(3) gives 0, 1 and 2 because it stops before 3 (${Date.now().toString(36)})`;
+  await W.answer(page, myAnswer);
+
+  await page.reload();
+  await expect(page.getByText(myAnswer).first(), 'after a refresh, the earlier answer is still there').toBeVisible({ timeout: 20_000 });
+  await expect(nameBox(page), 'after a refresh, the student is not sent back to the start').toBeHidden();
+
+  await page.close();
+  const again = await context.newPage();
+  await again.goto(probe.url);
+  await expect(again.getByText(myAnswer).first(), 'after closing the tab and coming back, the earlier answer is still there').toBeVisible({ timeout: 20_000 });
+  await expect(W.answerBox(again), 'and they can keep answering').toBeVisible();
+});
+
+test('scoring completes after the tab closes', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  if (!probe.title) W.setupSkip(test, 'needs the probe title to find it on the instructor screen (set PILOT_PROBE_TITLE)');
+  const studentName = unique('Cal Closer');
+  const { page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, studentName);
+  // Send the last answer and close the tab without waiting for results.
+  if (W.IS_MOCK_AI) {
+    await W.answerBox(page).fill(`${W.MOCK_END_MARKER} done`);
+    await W.answerBox(page).press('Enter');
+    await page.waitForTimeout(1_500);
+  } else {
+    await W.finishProbe(test, page);
+  }
+  await page.close();
+
+  // Then: scoring still completes — the instructor sees a score for this student.
+  const prof = probe.prof.page;
+  await expect(async () => {
+    await W.openProbeResults(prof, probe.title);
+    await expect(studentRow(prof, studentName)).toContainText(/\d/, { timeout: 5_000 });
+  }, 'the instructor sees a finished score for the student who closed the tab').toPass({ timeout: 3 * 60_000, intervals: [10_000] });
+});
+
+test('report shows scores and gaps on an understandable scale', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Ria Report'));
+  await W.finishProbe(test, page);
+  await W.waitForReport(page);
+  await expect(page.getByText(/\d+\s*(%|\/\s*\d+|out of \d+)/).first(), 'a score is shown as a number on a stated scale').toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/gap/i).first(), 'gaps are shown').toBeVisible();
+  await expect(page.getByText(/\b(mastered|proficient|solid|strong|developing|shaky|beginning|not yet|needs work)\b/i).first(),
+    'scores are labelled in plain words, not just numbers').toBeVisible();
+});
+
+test('unsubscribed student is offered paid help', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Uma Unsub'));
+  await W.finishProbe(test, page);
+  await W.waitForReport(page);
+  const offer = page.getByRole('button', { name: /subscribe|upgrade|get help|pay|unlock/i })
+    .or(page.getByRole('link', { name: /subscribe|upgrade|get help|pay|unlock/i }));
+  await expect(offer.first(), 'after the gaps, the student is asked if they want to pay for help').toBeVisible({ timeout: 60_000 });
+});
+
+test('student is asked for feedback and a rating', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Fay Feedback'));
+  await W.finishProbe(test, page);
+  await W.waitForReport(page);
+  await expect(page.getByText(/feedback/i).first(), 'the student is asked for feedback').toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText(/rate|rating|how was/i).first(), 'the student is asked to rate the experience').toBeVisible();
+  const ratingControl = page.getByRole('radio').or(page.getByRole('button', { name: /^\s*[1-5]\s*$|star/i }));
+  await expect(ratingControl.first(), 'there is something to click to rate it').toBeVisible();
+});
+
+test('reopening a finished probe points to the dashboard', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Ozzy Again'));
+  await W.finishProbe(test, page);
+  await W.waitForReport(page);
+
+  await page.goto(probe.url);
+  await expect(page.getByText('You already completed this probe. Return to dashboard to start a new one?'),
+    'the exact already-completed message').toBeVisible({ timeout: 20_000 });
+  const back = page.getByRole('link', { name: /dashboard/i }).or(page.getByRole('button', { name: /dashboard/i }));
+  await expect(back.first(), 'a link back to the dashboard').toBeVisible();
+  await back.first().click();
+  await expect(page, 'the link goes to the dashboard').toHaveURL(/dashboard/i);
+});
+
+test('laptop-to-phone resumes', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const laptop = await W.newPerson(test, browser, world, { label: 'twodevice' });
+  await W.beginAndGetFirstQuestion(test, laptop.page, probe.url, unique('Tia Twodevice'));
+  const myAnswer = `the total resets every time so it ends as 6 (${Date.now().toString(36)})`;
+  await W.answer(laptop.page, myAnswer);
+
+  const phone = await W.newBrowserFor(browser, world, { viewport: { width: 390, height: 844 }, isMobile: true });
+  await W.logIn(phone.page, laptop.creds);
+  await phone.page.goto(probe.url);
+  await expect(phone.page.getByText(myAnswer).first(), 'on the phone, the laptop answer is there').toBeVisible({ timeout: 20_000 });
+  await expect(nameBox(phone.page), 'the phone does not restart the probe').toBeHidden();
+  await expect(W.answerBox(phone.page), 'the student can keep answering on the phone').toBeVisible();
+});
+
+test('AI error tells the student what to do', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Eve Error'));
+  // AUDIT: SIMULATED. The mock AI cannot be made to fail from outside, so the answer's
+  // request is answered with the error an overloaded model produces. This proves what
+  // the PAGE does with an AI error; it does not prove the server passes one through.
+  await page.route((u) => u.href.startsWith(W.BASE_URL) && u.pathname.startsWith('/api/'), (route) => (
+    route.request().method() === 'POST'
+      ? route.fulfill({ status: 529, contentType: 'application/json', body: JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }) })
+      : route.continue()
+  ));
+  await W.answerBox(page).fill('range(3) is 0, 1, 2 because it stops before 3');
+  await W.answerBox(page).press('Enter');
+  await expect(page.getByText(/wait|try again|retry|refresh|in a (moment|minute)|resend/i).first(),
+    'the student is told whether to wait or what to try').toBeVisible({ timeout: 45_000 });
+});
+
+test('Reynolds sees names, scores and a gaps graph', async ({ browser, world }) => {
+  const prof = await W.newPerson(test, browser, world, { label: 'reynolds', role: 'Instructor' });
+  const probe = await W.publishProbe(test, prof.page, { title: unique('Reynolds probe') });
+  const graph = () => prof.page.getByRole('img', { name: /gap/i }).or(prof.page.getByRole('figure')).or(prof.page.locator('svg, canvas'));
+
+  const names = [];
+  for (let i = 1; i <= 5; i++) {
+    const studentName = unique(`Student${i} Pilot`);
+    names.push(studentName);
+    const s = await W.newPerson(test, browser, world, { label: `cls${i}` });
+    await W.beginAndGetFirstQuestion(test, s.page, probe.url, studentName);
+    await W.finishProbe(test, s.page);
+    await W.waitForReport(s.page);
+    await s.context.close();
+
+    await W.openProbeResults(prof.page, probe.title);
+    await expect(studentRow(prof.page, studentName), `Reynolds sees student ${i} and their score`).toContainText(/\d/, { timeout: 30_000 });
+    if (i < 5) {
+      await expect(graph().first(), `with ${i} student(s) the gaps graph is still waiting`).toBeHidden();
+    }
+  }
+  for (const n of names) await expect(prof.page.getByText(n).first(), 'every student is listed').toBeVisible();
+  await expect(graph().first(), 'at 5 students the gaps graph appears').toBeVisible({ timeout: 30_000 });
+});
+
+test('first-time signup from a probe link starts at the consent gate', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newBrowserFor(browser, world);
+  await page.goto(probe.url);
+  const signUp = page.getByRole('link', { name: /sign up|create an account/i }).or(page.getByRole('button', { name: /sign up|create an account/i }));
+  await expect(signUp.first(), 'a signed-out student coming from a probe link can choose to sign up').toBeVisible({ timeout: 15_000 });
+  await signUp.first().click();
+  await expect(page.getByText(/consent/i).first(), 'the first thing they see is a consent gate').toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole('textbox', { name: 'Password' }), 'consent comes before the account form').toBeHidden();
+});
+
+test('probe keeps going past 20 minutes until all questions are covered', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  // AUDIT: only the BROWSER's clock moves. A time limit kept on the server is not
+  // exercised here — that would need 20 real minutes (see constraints/).
+  await page.clock.install();
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Tom Twenty'));
+  await page.clock.fastForward('21:00');
+  const reply = await W.answer(page, 'A for loop repeats once per item, so 3 items means 3 runs.');
+  expect(reply, 'after 20 minutes the probe still answers').not.toBeNull();
+  expect(reply, 'and asks another question instead of ending').toMatch(/\?/);
+  await expect(W.reportLocator(page).filter({ hasText: /score/i }), 'no report yet').toBeHidden();
+});
+
+test('declining consent creates no account', async ({ browser, world }) => {
+  const { page, auth } = await W.newBrowserFor(browser, world);
+  const creds = W.freshCredentials(test, 'decliner');
+  await page.goto('/onboarding/signup.html');
+  const decline = page.getByRole('button', { name: /decline|do not agree|don.t agree|no thanks/i });
+  if (await decline.count()) {
+    await decline.first().click();
+  } else {
+    await W.fillSignup(page, { ...creds, acceptTerms: false });
+    const create = page.getByRole('button', { name: 'Create account' });
+    if (await create.isEnabled()) await create.click();
+  }
+  await page.waitForTimeout(2_000);
+  if (auth) expect(auth.calls.filter((c) => c.path.endsWith('/signup')), 'no account was requested').toHaveLength(0);
+
+  // And the would-be account cannot log in.
+  await page.goto('/onboarding/signin.html');
+  await page.getByRole('textbox', { name: 'Email address' }).fill(creds.email);
+  await page.getByRole('textbox', { name: 'Password' }).fill(creds.password);
+  await page.getByRole('button', { name: 'Log in' }).click();
+  await page.waitForTimeout(3_000);
+  await expect(page, 'logging in with those details fails').toHaveURL(/signin/);
+});
+
+test('student who quits and never returns is left out of Reynolds\' report', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  if (!probe.title) W.setupSkip(test, 'needs the probe title to find it on the instructor screen (set PILOT_PROBE_TITLE)');
+  const quitter = unique('Quinn Quitter');
+  const s = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, s.page, probe.url, quitter);
+  await W.answer(s.page, 'not sure, maybe 3?');
+  await s.context.close();
+
+  await W.openProbeResults(probe.prof.page, probe.title);
+  await probe.prof.page.waitForTimeout(3_000);
+  await expect(probe.prof.page.getByText(quitter), 'a student who quit is not in the report').toHaveCount(0);
+});
+
+test('scoring failure tells the student what to do', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Sid Scorefail'));
+  // AUDIT: SIMULATED. The mock scorer always succeeds, so any request for results is
+  // answered with a server error. Proves what the PAGE says when scoring fails.
+  await page.route((u) => u.href.startsWith(W.BASE_URL) && /result|scor|report/i.test(u.pathname),
+    (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'scoring failed' }) }));
+  if (W.IS_MOCK_AI) {
+    await W.answerBox(page).fill(`${W.MOCK_END_MARKER} done`);
+    await W.answerBox(page).press('Enter');
+  } else {
+    await W.finishProbe(test, page);
+  }
+  await expect(page.getByText(/try again|refresh|come back|contact|email|we.ll (email|let you know)|retry/i).first(),
+    'the student is told what they can do about the failed scoring').toBeVisible({ timeout: 90_000 });
+});
+
+test('an hour of silence, then an answer, continues the probe', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  // AUDIT: only the BROWSER's clock moves (sign-in tokens, page timers). An idle
+  // limit kept on the server is not exercised.
+  await page.clock.install();
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Hal Hour'));
+  await page.clock.fastForward('61:00');
+  const reply = await W.answer(page, 'range(a, b) starts at a and stops before b.');
+  expect(reply, 'after an hour of silence the answer gets a reply').not.toBeNull();
+  await expect(page, 'the student was not sent to log in').not.toHaveURL(/signin/);
+  await expect(W.answerBox(page), 'the probe continues').toBeVisible();
+});
+
+test('closed probe link points to the dashboard', async ({ browser, world }) => {
+  const prof = await W.newPerson(test, browser, world, { label: 'closer', role: 'Instructor' });
+  const probe = await W.publishProbe(test, prof.page, { title: unique('Closed probe') });
+  await W.openProbeResults(prof.page, probe.title);
+  prof.page.on('dialog', (d) => d.accept());
+  const close = prof.page.getByRole('button', { name: /close|stop accepting|unpublish/i });
+  if (!(await close.count())) W.setupSkip(test, 'could not find a way to close a probe on the instructor screen');
+  await close.first().click();
+  const confirm = prof.page.getByRole('button', { name: /^(confirm|yes|close probe)$/i });
+  if (await confirm.count()) await confirm.first().click();
+
+  const s = await W.newPerson(test, browser, world);
+  await s.page.goto(probe.url);
+  await expect(s.page.getByText(/closed/i).first(), 'the student sees the link has been closed').toBeVisible({ timeout: 20_000 });
+  const back = s.page.getByRole('link', { name: /dashboard/i }).or(s.page.getByRole('button', { name: /dashboard/i }));
+  await expect(back.first(), 'with a link back to the dashboard').toBeVisible();
+});

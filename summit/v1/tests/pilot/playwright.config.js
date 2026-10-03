@@ -1,0 +1,53 @@
+// The CS111 pilot suite — one test per flow in notes/specs/cs111_pilot_flows.md.
+//
+// NOT PART OF THE DEPLOY GATE, on purpose. The flow file describes what Summit SHOULD
+// do, so many of these tests are red by design. Putting them in the gate would block
+// every push. Run them on demand: `npm run test:pilot` (see tests/pilot/README.md).
+//
+// THREE KINDS, three projects:
+//   code         deterministic, mock AI. Always runs.
+//   ai           real model judges real replies. Paid. Only with PILOT_AI=1.
+//   constraints  timings printed as actual vs target, never pass/fail. Only with PILOT_MEASURE=1.
+//
+// TARGET. With no PILOT_BASE_URL the suite starts its own server on PILOT_PORT (3089,
+// next to the gate's 3088) and never reuses a stranger's. Set PILOT_BASE_URL to run
+// the same tests against staging; it refuses production by host and by sign-in project.
+const { defineConfig, devices } = require('@playwright/test');
+const { BASE_URL, IS_LOCAL, IS_MOCK_AI } = require('./helpers/world');
+
+const PORT = new URL(BASE_URL).port;
+const projects = [{ name: 'code', testDir: './code', timeout: 4 * 60_000 }];
+if (process.env.PILOT_AI === '1') projects.push({ name: 'ai', testDir: './ai', timeout: 20 * 60_000 });
+if (process.env.PILOT_MEASURE === '1') projects.push({ name: 'constraints', testDir: './constraints', timeout: 45 * 60_000 });
+
+module.exports = defineConfig({
+  testDir: '.',
+  fullyParallel: true,
+  workers: process.env.PILOT_WORKERS ? Number(process.env.PILOT_WORKERS) : 2,
+  retries: 0,
+  reporter: [['list'], ['json', { outputFile: 'test-results/pilot-results.json' }]],
+  outputDir: 'test-results/pilot',
+  use: { baseURL: BASE_URL, trace: 'retain-on-failure', ...devices['Desktop Chrome'] },
+  projects,
+  webServer: IS_LOCAL ? {
+    command: 'node server.js',
+    cwd: require('path').join(__dirname, '..', '..'),
+    // PILOT_DB_* = a NON-production Supabase project (staging). Its real sign-in is then
+    // used instead of the fake one, so it needs all three values.
+    // AUDIT: SUPABASE_* are passed EXPLICITLY (blank unless PILOT_DB_* is set). An
+    // inherited .env points at the production database; dotenv never overrides a
+    // variable that is already set, even to ''. Leave these lines alone.
+    env: {
+      PORT,
+      TEST_MOCK_ANTHROPIC: IS_MOCK_AI ? '1' : '',
+      SUMMIT_TEST_AUTH: '1',
+      SENTRY_ENABLED: '0',
+      SUPABASE_URL: process.env.PILOT_DB_URL || '',
+      SUPABASE_SERVICE_KEY: process.env.PILOT_DB_SERVICE_KEY || '',
+      SUPABASE_ANON_KEY: process.env.PILOT_DB_ANON_KEY || '',
+    },
+    url: BASE_URL,
+    reuseExistingServer: false,
+    timeout: 60_000,
+  } : undefined,
+});
