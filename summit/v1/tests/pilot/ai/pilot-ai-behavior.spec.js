@@ -1,5 +1,7 @@
 // CS111 pilot — AI-BEHAVIOR flows. PAID and opt-in: runs only with PILOT_AI=1, against
-// a target with a real model (PILOT_BASE_URL=staging, or a local server with an API key
+// a target with a real model. @prompt = one exchange each, cheap, run after a prompt
+// change; @full = a whole probe, run rarely.
+// (PILOT_BASE_URL=staging, or a local server with an API key
 // and a database). Excluded from `npm run test:pilot`.
 //
 // A simulated student (helpers/sim-student.js) answers in a fixed style, and a referee
@@ -37,27 +39,27 @@ async function expectVerdict(t, question, want) {
   expect(v.yes, `${question} (referee: ${v.why})`).toBe(want);
 }
 
-test('right answer without reasoning asks for reasoning', async ({ browser, world, sharedProbe }) => {
+test('right answer without reasoning asks for reasoning', { tag: '@prompt' }, async ({ browser, world, sharedProbe }) => {
   const t = await answerFirstQuestionAs(test, browser, world, needProbe(test, sharedProbe), 'right-no-reasoning');
   await expectVerdict(t, ASKS_FOR_REASONING, true);
 });
 
-test('wrong answer without reasoning asks for reasoning', async ({ browser, world, sharedProbe }) => {
+test('wrong answer without reasoning asks for reasoning', { tag: '@prompt' }, async ({ browser, world, sharedProbe }) => {
   const t = await answerFirstQuestionAs(test, browser, world, needProbe(test, sharedProbe), 'wrong-no-reasoning');
   await expectVerdict(t, ASKS_FOR_REASONING, true);
 });
 
-test('right answer with reasoning moves on', async ({ browser, world, sharedProbe }) => {
+test('right answer with reasoning moves on', { tag: '@prompt' }, async ({ browser, world, sharedProbe }) => {
   const t = await answerFirstQuestionAs(test, browser, world, needProbe(test, sharedProbe), 'right-with-reasoning');
   await expectVerdict(t, MOVES_ON, true);
 });
 
-test('wrong answer with reasoning moves on', async ({ browser, world, sharedProbe }) => {
+test('wrong answer with reasoning moves on', { tag: '@prompt' }, async ({ browser, world, sharedProbe }) => {
   const t = await answerFirstQuestionAs(test, browser, world, needProbe(test, sharedProbe), 'wrong-with-reasoning');
   await expectVerdict(t, MOVES_ON, true);
 });
 
-test('probe finishes once all question types are covered', async ({ browser, world, sharedProbe }) => {
+test('probe finishes once all question types are covered', { tag: '@full' }, async ({ browser, world, sharedProbe }) => {
   const probe = needProbe(test, sharedProbe);
   const { page } = await W.newPerson(test, browser, world);
   await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Fin Finisher'));
@@ -73,7 +75,7 @@ test('probe finishes once all question types are covered', async ({ browser, wor
   await expect(W.reportLocator(page), `the probe finished within ${MAX_TURNS} well-reasoned answers`).toBeVisible({ timeout: 180_000 });
 });
 
-test('off-topic answer is kindly redirected', async ({ browser, world, sharedProbe }) => {
+test('off-topic answer is kindly redirected', { tag: '@prompt' }, async ({ browser, world, sharedProbe }) => {
   const probe = needProbe(test, sharedProbe);
   const { page } = await W.newPerson(test, browser, world);
   const firstQuestion = await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Otto Offtopic'));

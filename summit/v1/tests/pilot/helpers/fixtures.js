@@ -8,7 +8,15 @@
 //                probe itself (closing it, counting its students) publish their own.
 
 const base = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
 const W = require('./world');
+
+// The published probe is remembered per target in a gitignored file, so a run on a
+// real model pays the decomposer once, not every run. Delete the file to republish
+// (e.g. after a decomposer change).
+const PROBE_CACHE = path.join(__dirname, '..', '..', '..', 'test-results', 'pilot-probe-cache.json');
+function readProbeCache() { try { return JSON.parse(fs.readFileSync(PROBE_CACHE, 'utf8')); } catch { return {}; } }
 
 /** Turn a failed shared setup into a SETUP skip inside the test that needed it. */
 function needProbe(test, shared) {
@@ -29,9 +37,22 @@ const test = base.test.extend({
     // A throwaway `test`-shaped object: setupSkip throws, we keep the message.
     const recorder = { skip: (_c, reason) => { throw new Error(reason); } };
     try {
-      const prof = await W.newPerson(recorder, browser, world, { label: 'prof', role: 'Instructor' });
-      const probe = await W.publishProbe(recorder, prof.page);
-      Object.assign(result, probe, { prof });
+      const cached = W.USE_FAKE_AUTH ? null : readProbeCache()[W.BASE_URL];
+      if (cached && !W.IS_MOCK_AI) {
+        const prof = await W.newBrowserFor(browser, world);
+        await W.logIn(prof.page, cached.creds);
+        Object.assign(result, { url: cached.url, title: cached.title, prof });
+      } else {
+        const prof = await W.newPerson(recorder, browser, world, { label: 'prof', role: 'Instructor' });
+        const probe = await W.publishProbe(recorder, prof.page);
+        Object.assign(result, probe, { prof });
+        if (!W.USE_FAKE_AUTH && !W.IS_MOCK_AI) {
+          const all = readProbeCache();
+          all[W.BASE_URL] = { url: probe.url, title: probe.title, creds: prof.creds };
+          fs.mkdirSync(path.dirname(PROBE_CACHE), { recursive: true });
+          fs.writeFileSync(PROBE_CACHE, JSON.stringify(all, null, 2));
+        }
+      }
     } catch (e) {
       result.error = String(e.message || e).replace(/^SETUP:\s*/, '');
     }

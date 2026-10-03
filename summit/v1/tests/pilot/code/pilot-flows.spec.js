@@ -149,13 +149,12 @@ test('reopening a finished probe points to the dashboard', async ({ browser, wor
   await W.finishProbe(test, page);
   await W.waitForReport(page);
 
+  // Taylor 2026-10-02 (overrides the flow file's "already completed" message, which
+  // he has yet to update): reopening "should just show the report like normal".
   await page.goto(probe.url);
-  await expect(page.getByText('You already completed this probe. Return to dashboard to start a new one?'),
-    'the exact already-completed message').toBeVisible({ timeout: 20_000 });
-  const back = page.getByRole('link', { name: /dashboard/i }).or(page.getByRole('button', { name: /dashboard/i }));
-  await expect(back.first(), 'a link back to the dashboard').toBeVisible();
-  await back.first().click();
-  await expect(page, 'the link goes to the dashboard').toHaveURL(/dashboard/i);
+  await W.waitForReport(page, 30_000);
+  await expect(page.getByText(SCORE).first(), 'reopening shows the report with the score').toBeVisible();
+  await expect(nameBox(page), 'the probe does not restart').toBeHidden();
 });
 
 test('laptop-to-phone resumes', async ({ browser, world, sharedProbe }) => {

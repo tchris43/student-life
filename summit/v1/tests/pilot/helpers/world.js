@@ -100,8 +100,9 @@ async function newBrowserFor(browser, world, { viewport, isMobile } = {}) {
 /** An email + password for a brand-new person. */
 function freshCredentials(test, label) {
   if (USE_FAKE_AUTH) return newUser(label);
-  const template = process.env.PILOT_EMAIL_TEMPLATE; // e.g. you+pilot-{tag}@gmail.com
-  if (!template) setupSkip(test, 'runs with a real sign-in need PILOT_EMAIL_TEMPLATE (an inbox that accepts +tags) to create accounts');
+  // Staging has "Confirm email" OFF (Taylor, 2026-10-02), so no mail is sent and a
+  // made-up address is fine. Set PILOT_EMAIL_TEMPLATE if a target still confirms.
+  const template = process.env.PILOT_EMAIL_TEMPLATE || 'summit-pilot+{tag}@example.com';
   const tag = `${label}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   return { email: template.replace('{tag}', tag), password: process.env.PILOT_PASSWORD || 'pilot-pass-123' };
 }
