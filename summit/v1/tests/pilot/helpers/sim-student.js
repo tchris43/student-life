@@ -12,7 +12,10 @@
 
 const Anthropic = require('@anthropic-ai/sdk');
 
-const MODEL = process.env.PILOT_SIM_MODEL || 'claude-opus-5-5';
+// Cheapest model by Taylor's choice (2026-10-02): the student and referee do easy work.
+const MODEL = process.env.PILOT_SIM_MODEL || 'claude-haiku-4-5';
+// Haiku 4.5 rejects the effort setting; only send it to models that take it.
+const EFFORT = MODEL.startsWith('claude-haiku') ? {} : { output_config: { effort: 'low' } };
 let client = null;
 function getClient() {
   if (!client) client = new Anthropic();
@@ -36,7 +39,7 @@ async function studentAnswer({ material, transcript, style }) {
   const res = await getClient().messages.create({
     model: MODEL,
     max_tokens: 2000,
-    output_config: { effort: 'low' },
+    ...EFFORT,
     system: 'You are role-playing a college student taking a short oral quiz in a web app. Reply with ONLY the words the student types — no quotes, no stage directions.',
     messages: [{
       role: 'user',
@@ -54,7 +57,7 @@ async function judge({ context, reply, question }) {
   const res = await getClient().messages.create({
     model: MODEL,
     max_tokens: 2000,
-    output_config: { effort: 'low' },
+    ...EFFORT,
     system: 'You are a strict test referee. Answer with a single JSON object {"verdict":"yes"|"no","why":"<one sentence>"} and nothing else.',
     messages: [{
       role: 'user',
