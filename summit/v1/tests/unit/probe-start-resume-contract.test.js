@@ -10,6 +10,13 @@
 //   that session was LOCKED to at its own mint — never the material's current
 //   report mode.
 //
+// 2026-10-05 (Taylor, rulings #75/#84/#85): a FINISHED scan with a real report
+// (probe_v2_report) now ALSO comes back instead of minting; only an INCOMPLETE
+// ending mints a new attempt. The old "finished re-entry mints" test below was
+// flipped to pin that, and the query-shape test now pins the widened lookup
+// (db.getOwnProbeSessionForMaterial, renamed from getActiveProbeSessionForMaterial).
+// The symptom-level pin lives in tests/verify/probe-link-starts-over.test.js.
+//
 // Why it exists: before this, /start minted unconditionally, so a learner who
 // closed the tab and re-opened the professor's link restarted at question 1 and
 // left the half-finished session orphaned (43 such rows in the live DB on
@@ -45,7 +52,7 @@ const REAL_DB_ENV = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_S
 delete process.env.SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_KEY;
 
-const KEYS = ['isEnabled', 'getProbePayload', 'mintProbeV2Session', 'getActiveProbeSessionForMaterial'];
+const KEYS = ['isEnabled', 'getProbePayload', 'mintProbeV2Session', 'getOwnProbeSessionForMaterial'];
 const ORIGINAL = {};
 for (const k of KEYS) ORIGINAL[k] = db[k];
 function restoreDb() { Object.assign(db, ORIGINAL); }
@@ -82,8 +89,11 @@ function installFakeSessions({ reportMode = 'none' } = {}) {
   db.mintProbeV2Session = async ({ sessionId, userId, materialId, disclosedMode }) => {
     rows.push({ sessionId, userId, materialId, disclosedMode, phase: 'probe_v2_active' });
   };
-  db.getActiveProbeSessionForMaterial = async (userId, materialId) => {
-    const hit = rows.filter((r) => r.userId === userId && r.materialId === materialId && ACTIVE_PHASES.includes(r.phase)).pop();
+  // Mirrors db.getOwnProbeSessionForMaterial: newest unfinished, else newest report.
+  db.getOwnProbeSessionForMaterial = async (userId, materialId) => {
+    const mine = rows.filter((r) => r.userId === userId && r.materialId === materialId);
+    const hit = mine.filter((r) => ACTIVE_PHASES.includes(r.phase)).pop()
+      || mine.filter((r) => r.phase === 'probe_v2_report').pop();
     return hit ? { sessionId: hit.sessionId, phase: hit.phase, disclosedMode: hit.disclosedMode || 'none' } : null;
   };
   return state;
@@ -181,7 +191,10 @@ test('the publish gate still blocks a NEW scan on an unready material', async (t
 });
 
 // ── THE OTHER SIDE: when a mint is still correct ─────────────────────────────
-test('a FINISHED scan does not resume — re-entry mints a new session', async (t) => {
+// FLIPPED 2026-10-05 (rulings #75/#84/#85). This used to pin "a finished scan
+// mints a new attempt"; Taylor reversed that — a real report is the student's
+// probe, and Begin must take them back to it.
+test('a FINISHED scan with a report comes back — re-entry does NOT mint', async (t) => {
   t.after(restoreDb);
   const state = installFakeSessions();
 
@@ -189,9 +202,9 @@ test('a FINISHED scan does not resume — re-entry mints a new session', async (
   state.rows[0].phase = 'probe_v2_report';           // scan completed + scored
 
   const b = await (await start('m1')).json();
-  assert.notEqual(b.sessionId, a.sessionId, 'a finished scan means the next entry is a new attempt');
-  assert.equal(b.resumed, false);
-  assert.equal(state.rows.length, 2);
+  assert.equal(b.sessionId, a.sessionId, 'a finished report is handed back, not a second attempt');
+  assert.equal(b.resumed, true);
+  assert.equal(state.rows.length, 1);
 });
 
 test('an INCOMPLETE (abandoned-and-closed) scan does not resume either', async (t) => {
@@ -229,10 +242,10 @@ test('mid-SCORING counts as unfinished — it resumes rather than minting a dupl
   assert.equal(state.rows.length, 1);
 });
 
-// ── THE QUERY ITSELF (db.getActiveProbeSessionForMaterial) ───────────────────
+// ── THE QUERY ITSELF (db.getOwnProbeSessionForMaterial) ───────────────────
 // The endpoint tests above stub this function; these pin the real one's filter, so
 // the two halves of the contract are both covered.
-test('getActiveProbeSessionForMaterial filters by owner, material and in-flight phase', async () => {
+test('getOwnProbeSessionForMaterial filters by owner, material and resumable phase', async () => {
   const seen = [];
   db.__setMockClient({
     from() {
@@ -254,15 +267,16 @@ test('getActiveProbeSessionForMaterial filters by owner, material and in-flight 
       };
     },
   });
-  const out = await db.getActiveProbeSessionForMaterial('u1', 'm1');
+  const out = await db.getOwnProbeSessionForMaterial('u1', 'm1');
   assert.deepEqual(out, { sessionId: 's-9', phase: 'probe_v2_active', disclosedMode: 'named_gaps' });
   const q = seen[0];
   assert.equal(q.where.user_id, 'u1', 'OWNERSHIP FILTER — without it a learner could be handed another learner scan');
   assert.equal(q.where.material_id, 'm1');
-  assert.deepEqual(q.where.phase, { in: ['probe_v2_active', 'probe_v2_scoring'] });
+  // probe_v2_incomplete is deliberately ABSENT: that ending re-mints.
+  assert.deepEqual(q.where.phase, { in: ['probe_v2_active', 'probe_v2_scoring', 'probe_v2_report'] });
   assert.equal(q.order.col, 'created_at');
   assert.equal(q.order.opts.ascending, false, 'newest first');
-  assert.equal(q.limit, 1);
+  assert.equal(q.limit, 50);
   db.__setMockClient(null);
 });
 
@@ -281,29 +295,29 @@ function listClient(result) {
   };
 }
 
-test('getActiveProbeSessionForMaterial: null disclosed_mode reads back as none', async () => {
+test('getOwnProbeSessionForMaterial: null disclosed_mode reads back as none', async () => {
   db.__setMockClient(listClient({ data: [{ session_id: 's-1', phase: 'probe_v2_active', disclosed_mode: null }], error: null }));
-  const out = await db.getActiveProbeSessionForMaterial('u1', 'm1');
+  const out = await db.getOwnProbeSessionForMaterial('u1', 'm1');
   assert.equal(out.disclosedMode, 'none', 'a pre-disclosed_mode row must not resume as an unknown mode');
   db.__setMockClient(null);
 });
 
-test('getActiveProbeSessionForMaterial fails OPEN: an error or no rows returns null so /start mints', async () => {
+test('getOwnProbeSessionForMaterial fails SAFE: an error or no rows returns null so /start mints', async () => {
   db.__setMockClient(listClient({ data: null, error: { message: 'boom' } }));
-  assert.equal(await db.getActiveProbeSessionForMaterial('u1', 'm1'), null);
+  assert.equal(await db.getOwnProbeSessionForMaterial('u1', 'm1'), null);
   db.__setMockClient(null);
 
   db.__setMockClient(listClient({ data: [], error: null }));
-  assert.equal(await db.getActiveProbeSessionForMaterial('u1', 'm1'), null);
+  assert.equal(await db.getOwnProbeSessionForMaterial('u1', 'm1'), null);
   db.__setMockClient(null);
 });
 
-test('getActiveProbeSessionForMaterial: missing user or material never queries', async () => {
+test('getOwnProbeSessionForMaterial: missing user or material never queries', async () => {
   let queried = false;
   const c = listClient({ data: [], error: null });
   db.__setMockClient({ from: (...a) => { queried = true; return c.from(...a); } });
-  assert.equal(await db.getActiveProbeSessionForMaterial(null, 'm1'), null);
-  assert.equal(await db.getActiveProbeSessionForMaterial('u1', null), null);
+  assert.equal(await db.getOwnProbeSessionForMaterial(null, 'm1'), null);
+  assert.equal(await db.getOwnProbeSessionForMaterial('u1', null), null);
   assert.equal(queried, false);
   db.__setMockClient(null);
 });

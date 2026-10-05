@@ -10963,10 +10963,43 @@ app.get('/api/fluency/plan', async (req, res) => {
   return fluencyPlan.handleFluencyPlan(req, res, { db });
 });
 
+// GET /api/probe/v2/my-session?materialId= — READ-ONLY "which probe of mine does
+// this link point at?" (2026-10-05). probe.html calls it on load when the URL has a
+// materialId and no sessionId, so a student re-opening the professor's link goes
+// straight back to THEIR probe (resume, or the report) instead of a fresh start
+// screen that re-asks their name. Same selection as /start's resume branch
+// (db.getOwnProbeSessionForMaterial) — the two must agree, or the page would show
+// the start screen and Begin would then resume anyway.
+//
+// NEVER MINTS — a page load must not create a session. Returns { sessionId } or
+// { sessionId: null }; the page falls back to the start screen on null, on 401, and
+// on any error. Only the caller's own rows are ever considered (user_id filter in
+// the db function); another learner's session reads as null, not as a 403, so the
+// endpoint never reveals that someone else has a probe on this material.
+//
+// AUDIT: the start screen is the CONSENT surface (disclosure + name). Routing past
+// it is safe only because a returned session either already has answers in it (the
+// learner saw the disclosure when they began it) or resume() re-shows the start
+// screen for an EMPTY transcript (commit 170ed44). If resume() ever loses that
+// empty-transcript branch, this endpoint becomes a way around the disclosure.
+app.get('/api/probe/v2/my-session', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const materialId = typeof req.query.materialId === 'string' ? req.query.materialId : '';
+    if (!materialId) return res.status(400).json({ error: 'material_id_required' });
+    const own = await db.getOwnProbeSessionForMaterial(req.user_id, materialId);
+    return res.status(200).json({ sessionId: own ? own.sessionId : null });
+  } catch (err) {
+    console.error('[probe-v2/my-session] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
 // POST /api/probe/v2/start — STUB entry gate (option b). Mints a probe_v2_active
 // session for a material so the Prober (via /api/chat) can run against it — or,
 // since 2026-08-24, hands back the learner's existing unfinished scan for that
-// material (resumed:true) so re-opening the professor's link never restarts them.
+// material (resumed:true) so re-opening the professor's link never restarts them —
+// and, since 2026-10-05, their FINISHED scan too when it has a real report.
 // STUB: enrollment check is deferred to the real entry-gate slice; this verifies
 // a PUBLISHED payload exists (prevents no_payload cause C) + sets material_id
 // (prevents cause B).
@@ -10979,8 +11012,17 @@ app.post('/api/probe/v2/start', async (req, res) => {
     // the professor's link arrives with no ?sessionId, and before this we minted a
     // fresh probe and orphaned the half-finished one — restarting them at question 1
     // and double-counting them in the pilot's completion numbers. An unfinished scan
-    // for this (user, material) is handed back instead; a finished one still mints,
-    // because that re-entry is a genuinely new attempt.
+    // for this (user, material) is handed back instead.
+    //
+    // FINISHED WITH A REPORT ALSO COMES BACK (Taylor, rulings #75/#84/#85,
+    // 2026-10-05) — resumed:true routes probe.html to /result, which renders the
+    // learner's report. Only an INCOMPLETE ending ("too short to map you") still
+    // mints, because that re-entry is a genuinely new attempt. Unfinished beats
+    // finished when both exist. The selection lives in db.getOwnProbeSessionForMaterial.
+    //
+    // AUDIT: there is no "start over" escape yet, so after a real report this route
+    // can never mint again for that (user, material) — including a professor's own
+    // "Preview as student" (professor.html), which reuses this route.
     //
     // THIS RUNS BEFORE THE PUBLISH GATE BELOW, deliberately. The gate's job is to
     // stop a NEW scan on a material that is not ready — it is not a reason to lock a
@@ -10992,7 +11034,7 @@ app.post('/api/probe/v2/start', async (req, res) => {
     // probe_payload without checking status (the deps block below), so a resumed
     // session keeps taking turns normally. Resuming is therefore a live session, not
     // a dead end.
-    const existing = await db.getActiveProbeSessionForMaterial(req.user_id, materialId);
+    const existing = await db.getOwnProbeSessionForMaterial(req.user_id, materialId);
     if (existing) {
       // PRIVACY INVARIANT — echo the mode this session was LOCKED to at its own
       // mint, NOT payloadRow.reportMode. The professor may have raised the

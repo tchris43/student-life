@@ -6882,29 +6882,45 @@ async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode
   if (error) throw new Error(`mintProbeV2Session failed: ${error.message}`);
 }
 
-// getActiveProbeSessionForMaterial — the STANDALONE-PROBE resume guard (2026-08-24).
-// The material-scoped twin of getActiveProbeSessionForProject below, and it exists
-// for the same reason: a learner who opens the professor's link, answers a few
-// questions, closes the tab and re-opens the link arrives with no session id, so
-// /api/probe/v2/start minted a SECOND probe and orphaned the first. On 2026-08-24
-// that had produced 43 orphaned probe_v2_active rows across 11 learners — 31 of them
-// duplicates of a (user, material) pair someone had already started — which restarts
-// the learner at question 1 and inflates every completion number the pilot reports.
+// getOwnProbeSessionForMaterial — "which probe of MINE does this link point at?"
+// The STANDALONE-PROBE resume guard (2026-08-24), widened 2026-10-05.
 //
-// Returns the most-recent IN-FLIGHT probe (active or mid-scoring) for this
-// user+material. Terminal phases (report/incomplete) are deliberately excluded: a
-// finished scan means a re-entry is a genuinely new attempt and SHOULD mint.
+// Why it exists: a learner who opens the professor's link, answers a few questions,
+// closes the tab and re-opens the link arrives with no session id, so
+// /api/probe/v2/start minted a SECOND probe and orphaned the first (43 orphaned
+// probe_v2_active rows across 11 learners on 2026-08-24).
 //
-// disclosedMode is returned because the caller must echo the ORIGINAL locked value
+// WHAT IT RETURNS (Taylor, rulings ledger #75/#84/#85, 2026-10-05):
+//   1. the newest UNFINISHED probe (active or mid-scoring) for this user+material;
+//   2. else the newest FINISHED one with a real report (probe_v2_report) — the
+//      learner is taken back to that report, not handed a second attempt;
+//   3. else null. probe_v2_incomplete ("too short to map you") is deliberately NOT
+//      returned: re-opening after that ending is a genuinely new attempt and mints.
+// Unfinished beats finished even when the finished row is newer (legacy duplicates
+// from before this rule existed).
+//
+// This REVERSES the 2026-08-24 premise that "a finished scan means a re-entry is a
+// genuinely new attempt and SHOULD mint" — that is only still true for incomplete.
+//
+// Read by TWO callers: POST /api/probe/v2/start (resume-before-mint) and
+// GET /api/probe/v2/my-session (probe.html's read-only lookup on page load).
+//
+// disclosedMode is returned because callers must echo the ORIGINAL locked value
 // rather than re-deriving it from the material's payload row — see the privacy
-// invariant on mintProbeV2Session above. A row minted before disclosed_mode existed
-// reads back null; callers treat that as 'none' (the non-disclosing default).
+// invariant on mintProbeV2Session above. A null column reads back as 'none'.
 //
-// AUDIT: no age ceiling — a three-week-old abandoned scan still resumes. Ruled
-// deliberately (Taylor 2026-08-24): expiring one silently is the same restart bug on
-// a timer. The intended escape hatch is an explicit learner-facing "start over",
-// which is NOT built yet.
-async function getActiveProbeSessionForMaterial(userId, materialId) {
+// AUDIT: no age ceiling — a three-week-old abandoned scan still resumes, and a
+// finished report is returned forever. Ruled deliberately (Taylor 2026-08-24): an
+// expiry is the same restart bug on a timer. The intended escape hatch is an
+// explicit learner-facing "start over", which is NOT built yet — so today a
+// student (or a professor previewing their own probe) can never take a second
+// attempt after a real report.
+// AUDIT: limit 50 bounds a pathological pile of rows for one (user, material). The
+// pick is done in JS so "unfinished wins" holds regardless of created_at order; if
+// someone ever had >50 newer report rows, an older unfinished one would be missed
+// and the newest report returned instead — the safe direction (no mint, no leak).
+const IN_FLIGHT_PROBE_PHASES = ['probe_v2_active', 'probe_v2_scoring'];
+async function getOwnProbeSessionForMaterial(userId, materialId) {
   const client = getClient();
   if (!client || !userId || !materialId) return null;
   const { data, error } = await client
@@ -6912,14 +6928,16 @@ async function getActiveProbeSessionForMaterial(userId, materialId) {
     .select('session_id, phase, disclosed_mode')
     .eq('user_id', userId)          // LOAD-BEARING: ownership filter
     .eq('material_id', materialId)
-    .in('phase', ['probe_v2_active', 'probe_v2_scoring'])
+    .in('phase', [...IN_FLIGHT_PROBE_PHASES, 'probe_v2_report'])
     .order('created_at', { ascending: false })
-    .limit(1);
+    .limit(50);
   if (error) {
-    console.error(`[db] getActiveProbeSessionForMaterial failed user=${userId} material=${materialId}:`, error.message);
-    return null;                    // fail OPEN -> caller mints, i.e. today's behaviour
+    console.error(`[db] getOwnProbeSessionForMaterial failed user=${userId} material=${materialId}:`, error.message);
+    return null;                    // fail SAFE -> caller does today's thing (start screen / mint), never someone else's row
   }
-  const row = Array.isArray(data) ? data[0] : data;
+  const rows = Array.isArray(data) ? data : (data ? [data] : []);
+  const row = rows.find((r) => IN_FLIGHT_PROBE_PHASES.includes(r.phase))
+    || rows.find((r) => r.phase === 'probe_v2_report');
   return row ? { sessionId: row.session_id, phase: row.phase, disclosedMode: row.disclosed_mode || 'none' } : null;
 }
 
@@ -8524,7 +8542,7 @@ module.exports = {
   getPublishedProbeMaterialByCourse,
   getProbeResult,
   mintProbeV2Session,
-  getActiveProbeSessionForMaterial,
+  getOwnProbeSessionForMaterial,
   getActiveProbeSessionForProject,
   mintFluencyDrillSession,
   convertSessionToProbeV2,

@@ -1522,8 +1522,9 @@
   <main class="probe-main">
     <!-- boot loading — the ONLY screen visible by default. A resumed ?sessionId
          first awaits /result to decide report-vs-live-chat; this neutral state
-         covers that round-trip so #startScreen never flashes on the way in. The
-         non-resume (materialId) path swaps to #startScreen synchronously below. -->
+         covers that round-trip so #startScreen never flashes on the way in. A bare
+         ?materialId link first asks /api/probe/v2/my-session (enterFromProbeLink)
+         and swaps to #startScreen only when the learner has no probe of their own. -->
     <div class="screen" id="bootLoading">
       <div class="card">
         <p class="state-msg" style="padding:8px 0">Loading your probe…</p>
@@ -4633,15 +4634,54 @@
     $('historyToggle').addEventListener('click', toggleHistory);
     $('finishBtn').addEventListener('click', finishProbe);
     $('startSummitBtn').addEventListener('click', startWhySummit);
-    if (resumeSessionId) {
-      // Resumed (converted) session — active probe resumes into chat; a finished
-      // one re-views its report (#2). enterResumedSession decides via /result.
-      enterResumedSession();
-    } else {
+    // The fresh start screen — disclosure, name choice, Begin. Shown only when the
+    // learner has no probe of their own on this material (or we could not tell).
+    function showFreshStart() {
       show($('startScreen'));   // fresh session → reveal the join card (hidden by default)
       wireNameChoice();         // also sets Begin's initial disabled state
       if (!materialId) { $('startState').textContent = 'No probe specified.'; $('startState').className = 'state-msg err'; setModeButtonsDisabled(true); }
       $('beginBtn').addEventListener('click', () => begin());
+    }
+
+    // RE-OPENING THE PROFESSOR'S LINK (Taylor, rulings #75/#84/#85, 2026-10-05).
+    // The link carries only ?materialId, so before this every re-open painted the
+    // fresh start screen: an unfinished learner re-typed their name to get back in
+    // (Begin then resumed), and a FINISHED one was handed a second attempt.
+    //
+    // Now, before painting anything, ask the server which probe of MINE this link
+    // points at (read-only — it never mints). Unfinished or finished-with-a-report →
+    // enterResumedSession, which asks /result and either replays the chat, polls
+    // scoring, or renders the report. Nothing (or an incomplete ending) → the start
+    // screen, exactly as before.
+    //
+    // FAIL SAFE: signed out (401), an error, a network throw, or a malformed answer
+    // all fall back to the start screen — today's behaviour. Never to a guess.
+    // AUDIT: the start screen is also the disclosure. Skipping it is safe only because
+    // resume() re-shows it when the session's transcript is EMPTY (commit 170ed44); a
+    // session with answers already showed it once. Keep that branch in resume().
+    // AUDIT: #bootLoading stays up while this request runs — a slow lookup is a
+    // longer spinner, not a flash of the start screen.
+    async function enterFromProbeLink() {
+      let ownId = null;
+      try {
+        const res = await window.authedFetch('/api/probe/v2/my-session?materialId=' + encodeURIComponent(materialId));
+        if (res.ok) {
+          const j = await res.json().catch(() => ({}));
+          if (j && typeof j.sessionId === 'string' && j.sessionId) ownId = j.sessionId;
+        }
+      } catch (e) { /* network — fall back to the start screen */ }
+      if (ownId) { stampSessionUrl(ownId); await enterResumedSession(ownId); return; }
+      showFreshStart();
+    }
+
+    if (resumeSessionId) {
+      // Resumed (converted) session — active probe resumes into chat; a finished
+      // one re-views its report (#2). enterResumedSession decides via /result.
+      enterResumedSession();
+    } else if (materialId) {
+      enterFromProbeLink();
+    } else {
+      showFreshStart();
     }
     // DRAFT SURVIVES A REFRESH (pilot walk 2026-09-29: "I refreshed after typing and
     // it deleted my words"). The unsent answer is kept in sessionStorage per probe

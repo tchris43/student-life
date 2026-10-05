@@ -59,7 +59,7 @@ const REAL_DB_ENV = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_S
 delete process.env.SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_KEY;
 
-const KEYS = ['isEnabled', 'getProbePayload', 'mintProbeV2Session', 'getActiveProbeSessionForMaterial'];
+const KEYS = ['isEnabled', 'getProbePayload', 'mintProbeV2Session', 'getOwnProbeSessionForMaterial'];
 const ORIGINAL = {};
 for (const k of KEYS) ORIGINAL[k] = db[k];
 function restoreDb() { Object.assign(db, ORIGINAL); }
@@ -93,9 +93,11 @@ function installFakeSessions({ reportMode = 'none' } = {}) {
   db.mintProbeV2Session = async ({ sessionId, userId, materialId, disclosedMode }) => {
     rows.push({ sessionId, userId, materialId, disclosedMode, phase: 'probe_v2_active' });
   };
-  db.getActiveProbeSessionForMaterial = async (userId, materialId) => {
-    const hit = rows.filter((r) => r.userId === userId && r.materialId === materialId
-      && ACTIVE_PHASES.includes(r.phase)).pop();
+  // Mirrors db.getOwnProbeSessionForMaterial: newest unfinished, else newest report.
+  db.getOwnProbeSessionForMaterial = async (userId, materialId) => {
+    const mine = rows.filter((r) => r.userId === userId && r.materialId === materialId);
+    const hit = mine.filter((r) => ACTIVE_PHASES.includes(r.phase)).pop()
+      || mine.filter((r) => r.phase === 'probe_v2_report').pop();
     return hit ? { sessionId: hit.sessionId, phase: hit.phase, disclosedMode: hit.disclosedMode || 'none' } : null;
   };
   return state;

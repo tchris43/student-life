@@ -249,6 +249,28 @@ until it runs, which changes what a blank column means.
   slow Prober turn is a longer silent window than it used to be; that is the known
   cost of the reveal, not a hang.
 
+## Re-opening the professor's probe link (2026-10-05)
+
+A bare `/probe.html?materialId=…` (no `?sessionId`) no longer paints the start
+screen straight away. `enterFromProbeLink()` (probe.html) first calls the read-only
+`GET /api/probe/v2/my-session?materialId=`, which uses the same selection as
+`/start`'s resume branch: `db.getOwnProbeSessionForMaterial` -> newest unfinished
+(active/scoring), else newest `probe_v2_report`, else null. Incomplete is never
+returned, so that ending re-mints (rulings #75/#84/#85).
+
+- If a student re-opening the link still sees the name/disclosure screen: either
+  the lookup returned null (check the `sessions` rows for that user+material --
+  only `probe_v2_incomplete` rows, or none), it 401'd (signed out -> start screen by
+  design), or the session it found has an EMPTY transcript -- `resume()` re-shows
+  the start screen then on purpose (commit 170ed44, the disclosure must be seen).
+- If a finished student gets a second attempt: `/start` and `/my-session` must both
+  read `getOwnProbeSessionForMaterial`; a phase filter missing `probe_v2_report`
+  is the original bug.
+- If a student lands on SOMEONE ELSE's probe: the `user_id` filter in
+  `getOwnProbeSessionForMaterial` is load-bearing -- check it first.
+- A professor's "Preview as student" uses the same route, so after one finished
+  preview the link always shows that preview's report. There is no "start over" yet.
+
 ## Probe resume after a refresh (2026-08-24)
 
 The conversation the model sees is the CLIENT's `messages` array. The server wraps
