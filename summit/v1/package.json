@@ -17,6 +17,7 @@
     "test:pilot:ai": "cross-env PILOT_AI=1 playwright test -c tests/pilot/playwright.config.js --project=ai --grep @prompt",
     "test:pilot:ai:full": "cross-env PILOT_AI=1 playwright test -c tests/pilot/playwright.config.js --project=ai",
     "test:pilot:measure": "cross-env PILOT_MEASURE=1 playwright test -c tests/pilot/playwright.config.js --project=constraints",
+    "test:pilot:staging": "cross-env PILOT_BASE_URL=https://summit-staging-qgb7.onrender.com PILOT_AI=1 playwright test -c tests/pilot/playwright.config.js --project=code --project=ai",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "ui:gallery": "node scripts/ui-gallery.js",
