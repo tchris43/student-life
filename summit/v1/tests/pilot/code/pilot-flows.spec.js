@@ -317,13 +317,17 @@ test('an hour of silence, then an answer, continues the probe', async ({ browser
 test('closed probe link points to the dashboard', async ({ browser, world }) => {
   const prof = await W.newPerson(test, browser, world, { label: 'closer', role: 'Instructor' });
   const probe = await W.publishProbe(test, prof.page, { title: unique('Closed probe') });
-  await W.openProbeResults(prof.page, probe.title);
+  // Taylor 2026-10-05: there is no separate "close"; deleting the probe is closing it.
+  await prof.page.goto('/professor.html');
   prof.page.on('dialog', (d) => d.accept());
-  const close = prof.page.getByRole('button', { name: /close|stop accepting|unpublish/i });
-  if (!(await close.count())) W.setupSkip(test, 'could not find a way to close a probe on the instructor screen');
-  await close.first().click();
-  const confirm = prof.page.getByRole('button', { name: /^(confirm|yes|close probe)$/i });
-  if (await confirm.count()) await confirm.first().click();
+  const card = prof.page.locator('div')
+    .filter({ has: prof.page.getByText(probe.title, { exact: true }) })
+    .filter({ has: prof.page.getByRole('button', { name: 'Delete' }) })
+    .last();
+  await card.getByRole('button', { name: 'Delete' }).click();
+  const confirm = prof.page.getByRole('button', { name: /^(confirm|yes|delete( probe)?)$/i }).filter({ visible: true });
+  await confirm.last().click({ timeout: 3_000 }).catch(() => {});
+  await expect(prof.page.getByText(probe.title, { exact: true }), 'the probe is gone from the instructor list').toHaveCount(0, { timeout: 15_000 });
 
   const s = await W.newPerson(test, browser, world);
   await s.page.goto(probe.url);
