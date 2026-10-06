@@ -93,6 +93,8 @@ test('4. an old-shape payload passes through untouched', () => {
 });
 
 test('5. the chat path hands the Prober the converted payload', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
-  assert.match(src, /payloadForProber\(/, 'server.js never calls payloadForProber — the Prober still gets the raw payload');
+  // The chat path's deps moved from server.js to lib/probe/wiring.js in refactor
+  // step 2 (2026-10-06); the Prober's getPayload is built there now.
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'lib', 'probe', 'wiring.js'), 'utf8');
+  assert.match(src, /payloadForProber\(/, 'the probe wiring never calls payloadForProber — the Prober still gets the raw payload');
 });

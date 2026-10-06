@@ -570,6 +570,55 @@ and until 2026-08-28 the lease had no way to be re-taken.
   both call `atomic_begin_scoring`, which is a single atomic UPDATE — exactly one
   wins. The RPC is the lock. Pinned by `tests/unit/probe-scoring-stampede.test.js`.
 
+## Probe engine & modes (refactor step 2, 2026-10-06)
+
+**Where the code went.** `lib/probe-v2.js` is now a facade: every name it exported is
+still exported, but the code lives in `lib/probe/`. Entries below that cite
+`lib/probe-v2.js` (and line numbers in it) predate the move — use this map:
+
+| Was in `lib/probe-v2.js` / `server.js` | Now in |
+|---|---|
+| `handleProbeV2Chat` (the turn) | `lib/probe/engine.js` `runTurn` |
+| `runScoringTrigger`, recovery ledger, `handleProbeV2Close/TransferAnswer/TranscriptRead/Result`, `sweepStrandedScorings` | `lib/probe/engine.js` (`scoreOnce`, `finish`, `answerClosingProblem`, `readTranscript`, `readResult`) |
+| `/api/probe/v2/start` and `/my-session` route bodies | `lib/probe/engine.js` `startOrResume`, `findOwnScan` |
+| `sealProberPayload`, `buildProberMessages`, `buildScanStateLine`, `_mergeProbeState`, `_classifyProbeTurn`, `END_PROBE_TOOL`, `CLOSING_PROBLEM_NOTICE`, `resolveProberPrompt` | `lib/probe/modes/gapfinder/turn.js` |
+| mode resolution, sealing flags, closing-notice injection, the counter update | `lib/probe/modes/gapfinder/index.js` |
+| `runScorer`, `EMIT_REPORTS_TOOL`, `_stripFailedTurns` | `lib/probe/modes/gapfinder/grading.js` |
+| `toLearnerGaps`, `toLearnerCards` (learner display scale) | `lib/probe/modes/gapfinder/student-view.js` |
+| `shapeProfReport`, `shapeCompletionCounts`, misconception gates | `lib/probe/modes/gapfinder/report.js` |
+| `DISCLOSURE_NOTICE(S)`, `REPORT_MODE_ORDER`, `PROF_MATERIAL_REPORT_MODE` | `lib/probe/disclosure.js` |
+| `PHASES`, `PROBE_V2_PHASES` | `lib/probe/phases.js` |
+| `buildProberDeps`, `buildProbeScoringDeps`, `makePoseTransfer`, `normalizeTesterName`, the sweep's deps | `lib/probe/wiring.js` (server.js binds the same names) |
+| `runDecomposer`, `DECOMPOSE_TOOL` (authoring) | still `lib/probe-v2.js` |
+
+**The rule the split enforces:** the engine owns the lifecycle (who may start, the
+turn's gates and SSE, persisting, scoring once, recovery, who may read a result); the
+mode owns pedagogy (model input + answer seal, signals, grading, what the learner and
+professor see). The engine never names a mode — `grep -n "gapfinder\|pretest\|lecture"
+lib/probe/engine.js` should match only comments. Pinned by
+`tests/contracts/probe-engine-{start,turn,scoring,result}.test.js` and
+`tests/contracts/probe-mode-gapfinder.test.js`.
+
+- If **a test or script that stubs a db function stops taking effect on the probe
+  path**: check `lib/probe/wiring.js` reads `db.<fn>` at call/build time, not at
+  module load. `createProbeWiring({ db })` is called once at boot; every builder
+  inside it must look the function up on `db` when it builds a bundle (as the code
+  did in server.js), or a test's `db.getProbePayload = …` swap silently misses.
+- If **a new mode or variant "doesn't take"** (the Prober runs instead): the registry
+  `lib/probe/modes/index.js` `modeFor()` returns the Gap-Finder family for EVERY
+  material today, and the variant is chosen inside it by `resolveVariant` (stored
+  `probe_config.mode` wins; a corrupt one runs the base Prober; none stored → the
+  browser's `probeMode`). A stored `lecture` mode runs the base Prober on the turn but
+  is told to the Scorer as `lecture` — that asymmetry predates the move.
+- If **the result read, the scoring wiring or the sweep behaves as if a material had
+  no config**: they call `modes.modeFor(null)` on purpose (they hold a session, not
+  the material's config). Exact while there is one mode; a second mode must read the
+  config there first (see the AUDIT in `lib/probe/modes/index.js`).
+- If **a start door lets a probe begin without terms or consent**: all three doors
+  apply `probeEngine.missingAgreements` (`lib/probe/engine.js`) — `/start`, the
+  project first-session probe and the intake hand-off (server.js). A door that
+  re-inlines its own `['terms', 'consent']` check is the drift to look for.
+
 ## Probe Mode (probe-v2)
 - If **a professor sees a student's name and gaps and asks where the sharing setting went**: there isn't one, since 2026-09-01. A completed probe reports the learner's name and gaps automatically ([lib/probe-v2.js](lib/probe-v2.js) `shapeProfReport`, which has no `min`/`max` left). The learner is told on the start screen before the first question (`DISCLOSURE_NOTICE`, duplicated character-for-character into [public/probe.html](public/probe.html) and pinned by `tests/unit/probe-disclosure-notice.test.js`). Contract: `notes/specs/probe_scoring_report_spec.md` § Consent; the learner-facing promise is `notes/legal/reviewed/CANONICAL_privacy_policy.md` §7. **If the code and that policy ever disagree, the policy is the promise and the code is the bug.**
 - If **a learner asks how to stop their results reaching their professor**: there is no post-hoc control, deliberately -- privacy policy §7 says results already sent cannot be un-told, so a "stop sharing" button would promise a retraction the product cannot perform. Their route is the §2.3 alternative assignment, taken INSTEAD of using Summit. `POST /api/probe/v2/:id/share-level` and `db.setStudentShareLevel` are DELETED (the route 404s). Do not restore either without re-ruling the consent model.

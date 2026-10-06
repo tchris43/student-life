@@ -62,12 +62,15 @@ const {
   scopeIdOf: fluencyScopeIdOf,
 } = require('./lib/fluency-scope.js');
 const fluencyUpload = require('./lib/fluency-upload.js');
-const probeV2 = require('./lib/probe-v2.js');
+const probeV2 = require('./lib/probe-v2.js');   // authoring (runDecomposer) + class report shapers; see lib/probe-v2.js
+// The probe engine (lifecycle) and its mode registry (pedagogy) — Design B, refactor step 2.
+const probeEngine = require('./lib/probe/engine.js');
+const probeModes = require('./lib/probe/modes/index.js');
+const { createProbeWiring, normalizeTesterName } = require('./lib/probe/wiring.js');
 const probeSpine = require('./lib/probe-spine.js');
 const ocr = require('./lib/ocr.js');   // page selection + scanned-source OCR (migration 090)
 const firstSessionProbe = require('./lib/first-session-probe.js');
 const seedCarry = require('./lib/seed-carry.js');
-const misconceptionCards = require('./lib/misconception-cards.js');
 const conceptTagger = require('./lib/concept-tagger.js');
 // 2026-08-31: the professor's carve had no failure record — see runDecomposeJob.
 const { recordGenerationFailure, PHASE } = require('./lib/generation-failures.js');
@@ -78,8 +81,7 @@ const probeDesignSession = require('./lib/probe-design-session.js');
 const probeDesignChat = require('./lib/probe-design-chat.js');
 const probeDesignPlan = require('./lib/probe-design-plan.js');
 const probeLegacyView = require('./lib/probe-legacy-view.js');
-const transferClose = require('./lib/transfer-close.js');
-const transferRead = require('./lib/transfer-read.js');
+// transfer-close / transfer-read / misconception-cards are wired in lib/probe/wiring.js (2026-10-06).
 const probeOnProject = require('./lib/probe-on-project.js');
 const { decideLanding } = require('./lib/landing.js');
 const { decideMenu, MENU_ITEMS, SETTINGS_ITEMS } = require('./lib/menu.js');
@@ -2286,8 +2288,8 @@ app.post('/api/chat', async (req, res) => {
       // Probe v2: any probe_v2_* session routes to the Prober (handleProbeV2Chat
       // 409s the non-active phases itself). The session was minted by
       // POST /api/probe/v2/start (the entry gate), so it's never a first turn here.
-      if (existingSessionMeta && probeV2.PROBE_V2_PHASES.has(existingSessionMeta.phase)) {
-        return probeV2.handleProbeV2Chat(req, res, buildProberDeps(req));
+      if (existingSessionMeta && probeEngine.PROBE_V2_PHASES.has(existingSessionMeta.phase)) {
+        return probeEngine.runTurn(req, res, buildProberDeps(req));
       }
       // #344: a PROBE DESIGN session routes on phase, like every branch above it.
       // Placed before the Curriculum Designer branch because the two phase sets are
@@ -2392,7 +2394,7 @@ app.post('/api/chat', async (req, res) => {
                     agreementsRefusal = { status: 503, body: { error: 'agreements_check_failed' } };
                   }
                   if (agreements) {
-                    const missing = ['terms', 'consent'].filter((k) => !agreements[k]);
+                    const missing = probeEngine.missingAgreements(agreements);
                     if (missing.length) agreementsRefusal = { status: 403, body: { error: 'agreements_required', missing } };
                   }
                 }
@@ -2739,7 +2741,7 @@ app.post('/api/chat', async (req, res) => {
         const forkMaterial = await firstSessionProbe.resolveIntakeProbeFork(db, req.user_id, projectIdFromBody);
         if (forkMaterial) {
           const agreements = await db.getProbeStartAgreements(req.user_id);
-          const missing = ['terms', 'consent'].filter((k) => !agreements[k]);
+          const missing = probeEngine.missingAgreements(agreements);
           if (missing.length) agreementsRefusal = { status: 403, body: { error: 'agreements_required', missing } };
         }
       } catch (agreeErr) {
@@ -5961,9 +5963,8 @@ function clampScoreInput(input) {
   }
   return out;
 }
-// Probe v2 Scorer (emit_reports) validator — the firewall contract (two string
-// fields) compiled from lib/probe-v2.js's tool schema.
-const validateEmitReportsFn = _scoringAjv.compile(probeV2.EMIT_REPORTS_TOOL.input_schema);
+// The Probe v2 Scorer (emit_reports) validator moved with its only caller to
+// lib/probe/wiring.js (2026-10-06).
 // Probe v2 Decomposer (decompose_material) validator — the Agent 2 → Prober/Scorer
 // contract (principle hierarchy + seeds + answer key + depth target).
 const validateDecomposePayloadFn = _scoringAjv.compile(probeV2.DECOMPOSE_TOOL.input_schema);
@@ -9322,370 +9323,26 @@ app.post('/api/probe/force-finish', async (req, res) => {
 // Probe v2 — close (end_probe / finish) + result endpoints (migration 028)
 // ============================================================
 //
-// buildProbeScoringDeps assembles the db-backed deps for runScoringTrigger.
-// getPayload resolves the session's material_id → cached Decomposer payload;
-// runScorer binds the Scorer prompt (hot-reloaded) + the emit_reports validator
-// onto callModelWithTool. The gates (auth/owner/phase) live in the handlers.
-// `req` is required: the Scorer prompt is cookie-gated like every other learner-
-// facing prompt, so a saved agent_scorer draft only grades the opted-in browser's
-// own probes. Both call sites are inside a request (the chat-turn auto-close and
-// POST /api/probe/v2/finish), so there is always a req to read the cookie from.
-function buildProbeScoringDeps(req) {
-  const draftsOptedIn = browserOptedIntoDrafts(req);
-  return {
-    countExchanges: db.countProbeExchanges,
-    getPayload: async (sessionId) => {
-      const meta = await db.getSessionMeta(sessionId);
-      if (!meta || !meta.materialId) return null;
-      const r = await db.getProbePayload(meta.materialId);
-      return r && r.payload;
-    },
-    beginScoring: db.beginScoring,
-    getTranscript: async (sessionId) => {
-      const s = await db.getSession(sessionId);
-      // ⚠️ AUDIT (LOUD — first-session-probe, 2026-06-16): for a probe that ran as
-      // session 1 of a project (intake → convert → probe in the SAME session), this
-      // transcript ALSO contains the pre-probe INTAKE turns — the Scorer grades the
-      // whole thing, intake included. Acceptable for the validation run (intake is
-      // short; Scott's scorer treats transcript as data), but it WILL muddy scoring
-      // at scale. Fix options (deferred — see notes/test_debt.md): (a) add `agent`
-      // to _messageRowToJson + insert a "PROBE BEGINS" marker here at the first
-      // agent='prober' turn; or (b) a real probe-boundary so only post-conversion
-      // turns are scored. Standalone probes (/start) are unaffected — pure transcript.
-      return (s && s.messages) || [];
-    },
-    runScorer: (input) => probeV2.runScorer(input, {
-      callModelWithTool,
-      systemPrompt: loadActivePromptFor(draftsOptedIn, 'agent_scorer'),
-      validateReports: validateEmitReportsFn,
-    }),
-    // Mode → Scorer (2026-07-27): the material's creator-chosen probe mode, so
-    // the Scorer's Gap-Finder "placement, not verdict" framing is told, not
-    // inferred. Standalone probe.html sessions have no config.mode → null →
-    // exactly today's behavior. runScoringTrigger treats this dep as FAIL-SOFT.
-    getProbeMode: async (sessionId) => {
-      const meta = await db.getSessionMeta(sessionId);
-      if (!meta || !meta.materialId) return null;
-      const cfg = await db.getProbeConfig(meta.materialId);
-      const m = cfg && cfg.mode;
-      // 'lecture' joins the whitelist so the Scorer is TOLD the mode rather than
-      // inferring it — a lecture probe's report is an outline, not a placement map.
-      return m === 'gapfinder' || m === 'pretest' || m === 'lecture' ? m : null;
-    },
-    setIncomplete: db.setProbeIncomplete,
-    markResultsDelayed: db.markProbeResultsDelayed,
-    persistReports: db.persistProbeReports,
-    // Keeps the scoring claim from looking abandoned while the card build and
-    // closing read run under it (both now finish BEFORE the report goes 'ready').
-    // Fail-soft by contract — see db.touchProbeScoringLease.
-    touchScoringLease: db.touchProbeScoringLease,
-    // Transfer close (081). Read-only here: the Scorer receives the posed problem
-    // and the learner's unaided answer as separate tagged inputs. Absent column /
-    // no close run → null → the Scorer sees exactly today's inputs.
-    getTransfer: db.getProbeTransfer,
-    setTransfer: db.setProbeTransfer,
-    // Reads the learner's unaided closing answer against the closing problem's
-    // rubric, so the report says what the answer did and did not do rather than
-    // only a score. Fail-soft: a null read renders exactly today's section.
-    buildClosingRead: (args) => transferRead.buildClosingRead({ ...args, callModelWithTool }),
-    // Misconception cards (2026-08-17). DARK by default: without
-    // MISCONCEPTION_CARDS_ENABLED=true these deps are undefined and
-    // runScoringTrigger skips the whole block, so scoring is byte-identical to
-    // today. The matcher only ever CHOOSES from the authored catalog — see
-    // lib/misconception-catalog.js for why the problems are human-owned.
-    ...(isFlagOn('MISCONCEPTION_CARDS_ENABLED') ? {
-      buildCards: async (args) => {
-        const { gaps, sessionId } = args;
-        // materialId decides which catalog applies; a lookup failure degrades to
-        // belief-only cards rather than costing the learner their cards entirely.
-        let materialId = null;
-        try {
-          const meta = await db.getSessionMeta(sessionId);
-          materialId = (meta && meta.materialId) || null;
-        } catch (_) { materialId = null; }
-        return misconceptionCards.buildMisconceptionCards({
-          gaps,
-          materialId,
-          callModelWithTool,
-          sessionId,
-          transcript: args.transcript,
-          principleHierarchy: args.principleHierarchy,
-          // WHICH of the three declines a "no wrong belief" row was (Taylor,
-          // 2026-08-26). DARK: its replay came back 5 of 6 wrong, so the word is
-          // collected only when this is deliberately switched on. Off => the report
-          // renders exactly what it rendered before the enum existed. See
-          // experiments/misconception/replay_decline_reason.js.
-          declineReason: isFlagOn('DECLINE_REASON_ENABLED'),
-        });
-      },
-      persistCards: db.persistProbeCards,
-    } : {}),
-    // Mechanism B — first-session-probe bridge. Fires after a successful score.
-    // No-op for standalone probes (projectId=null). Carries the student_report into
-    // a project-scoped memory (so session 2's A2 starts the learner at level) and
-    // flips the project out of first-session mode. Fully isolated — a failure here
-    // never breaks the learner's score (guarded here AND in runScoringTrigger).
-    onScored: async (sessionId, extra) => {
-      try {
-        const meta = await db.getSessionMeta(sessionId);
-        if (!meta || !meta.projectId) return;              // standalone probe → nothing to do
-        const proj = await db.getProject(meta.userId, meta.projectId);
-        if (!proj || proj.stage !== 'first_session') return; // idempotent / not first-session
-        const result = await db.getProbeResult(sessionId);   // firewall-safe student read
-        // #195 item 7a: fold the probe's term/polish gap classes (passed in-memory
-        // from the scorer) into the diagnostic memory as a tagged line, so the
-        // Architect's lane rule can route word/wording gaps to the Fluency queue
-        // instead of the syllabus. null/absent → today's prose-only memory.
-        const memoryText = firstSessionProbe.buildProbeMemoryText(
-          result && result.studentReport,
-          extra && extra.gapClasses,
-        );
-        if (memoryText) {
-          // Tag the memory with the learner's research consent (governs downstream
-          // research reads), same pattern as the probe-exchange persist path.
-          let consent = false;
-          try {
-            const prof = await db.getProfile(meta.userId);
-            consent = !!(prof && prof.consentResearch);
-          } catch (_) { /* default non-consenting */ }
-          await db.recordMemory({
-            userId: meta.userId,
-            projectId: meta.projectId,
-            sessionId,
-            memoryText,
-            consent,
-          });
-        }
-        // F2: flip out of first-session mode even on a thin probe (memoryText null).
-        await db.setProjectStage(meta.projectId, 'normal');
-      } catch (err) {
-        console.error(`[probe onScored] first-session bridge failed session=${sessionId}:`, err.message);
-      }
-    },
-  };
-}
-
-// resolveProberPrompt — pick the Prober system prompt for a learner-chosen probe
-// MODE. Two modes select a Prober VARIANT: 'gapfinder' (quick scope) and 'pretest'
-// (full practice test). Until Scott authors the real pedagogy, each variant file is
-// a placeholder carrying an 'ENGINEERING SCAFFOLD' sentinel; while that sentinel is
-// present we fall back to the base Prober (Taylor 2026-07-22: "use the current probe
-// prompt for now"). Unknown / absent mode → base Prober too.
-// AUDIT: `mode` is UNTRUSTED client input (req.body.probeMode). The whitelist here
-// means only the two literals can select a variant, so the worst case is loading one
-// of two known repo files — no path traversal / prompt-injection surface. The `load`
-// param is injectable so the branch logic is unit-testable without real files.
-// AUDIT: the DEFAULT loader is deliberately the PUBLISHED-only one (opt-in false).
-// It used to default to loadActivePrompt, which served any saved dev draft to every
-// learner — see loadActivePromptFor. A caller that wants draft-swapping must pass a
-// cookie-gated loader explicitly (buildProberDeps does); forgetting to now degrades
-// to "learner gets the published prompt", which is the safe direction.
-function resolveProberPrompt(mode, load = (agent) => loadActivePromptFor(false, agent)) {
-  // LECTURE MODE (2026-08-17, spec A7/A8). Deliberately its OWN branch rather than a
-  // third literal in the whitelist below, for two reasons:
-  //   1. The gapfinder/pretest branch is left byte-identical, so their behavior cannot
-  //      shift as a side effect of this feature (spec A7).
-  //   2. Their scaffold-fallback ("no real variant yet → base Prober", Taylor
-  //      2026-07-22) is WRONG here. Falling back would run a wide interview-style scan
-  //      on a lecture material — different pedagogy, no error, nobody notices. That is
-  //      the silent-and-expensive shape, so a missing lecture prompt throws instead.
-  // The AUDIT note below still holds: `mode` is untrusted client input and only fixed
-  // literals can select a file, so there is no traversal surface.
-  if (mode === 'lecture') {
-    const text = load('agent_lecture');
-    if (!text) throw new Error('lecture_prompt_missing');
-    return text;
-  }
-  if (mode === 'gapfinder' || mode === 'pretest') {
-    try {
-      const text = load('agent_' + mode);
-      if (text && !text.includes('ENGINEERING SCAFFOLD')) return text; // real → use the variant
-    } catch (_) { /* file missing/unreadable → fall back to base Prober */ }
-  }
-  return load('agent_prober');
-}
-
-// Transfer close (2026-08-17, migration 081). Returns the pose function, or null
-// when the flag is off — callers spread it in, so a disabled flag means the dep
-// does not exist and both close paths behave exactly as they did before.
-//
-// Used by BOTH the finish button and the natural end_probe path; a close that
-// fired on only one of them would collect different evidence depending on how the
-// learner happened to end their scan.
-function makePoseTransfer() {
-  if (!isFlagOn('TRANSFER_CLOSE_ENABLED')) return null;
-  const pose = transferClose.buildPoseTransfer({
-    getSessionMeta: (sessionId) => db.getSessionMeta(sessionId),
-    getProbeTransfer: (sessionId) => db.getProbeTransfer(sessionId),
-    getProbePayload: (materialId) => db.getProbePayload(materialId),
-    setProbeTransfer: (sessionId, row) => db.setProbeTransfer(sessionId, row),
-    // The transcript, so the close can tell what the learner has ALREADY been posed
-    // (the 2026-09-19 repeat bug: it closed on a seed they had worked and got wrong,
-    // announced as one they had not seen). getSession returns null on a read error,
-    // which buildPoseTransfer treats as "history unknown" and degrades to the old
-    // behaviour rather than costing the learner their close.
-    getMessages: async (sessionId) => {
-      const session = await db.getSession(sessionId);
-      return session && session.messages ? session.messages : null;
-    },
-  });
-  return async (sessionId) => {
-    try {
-      return await pose(sessionId);
-    } catch (err) {
-      console.error(`[poseTransfer] session=${sessionId} failed:`, err && err.message);
-      return null;
-    }
-  };
-}
-
-// Assembles handleProbeV2Chat's deps (per-request — the persist closure needs
-// req.user_id for the consent read). Streaming + persistence reuse probe-chat.js;
-// scoring reuses runScoringTrigger via buildProbeScoringDeps.
-function buildProberDeps(req) {
-  // #185 item 4 (per-mode analytics): label the persisted exchange by the learner-
-  // chosen mode so transcripts are distinguishable ('gapfinder' / 'pretest'), else
-  // the base 'prober'. ⚠ These labels REQUIRE migration 056 (widened
-  // messages_agent_check) applied to the live DB — writing an un-allowed agent value
-  // VIOLATES the CHECK and the row is lost (the messages_agent_check drift class,
-  // 033/047). Whitelist-mapped (never raw client input) so only the two known values
-  // can reach the column.
-  // Effective-mode note (2026-07-27): handleProbeV2Chat now resolves the mode
-  // server-side (probe_config.mode wins over client input) and hands it back via
-  // persist({probeMode}) / loadProberPrompt(mode). The req.body fallbacks below
-  // only cover older callers that don't pass the resolved value.
-  const labelForMode = (m) => (m === 'gapfinder' ? 'gapfinder' : m === 'pretest' ? 'pretest' : m === 'lecture' ? 'lecture' : 'prober');
-  return {
-    // recordGenerationFailure reads deps.db.insertGenerationFailure and returns
-    // FALSE when it is absent — silently, because it still prints its
-    // [GENERATION-FAILURE] console line either way. Without this key the whole
-    // #282 instrument was inert on probe-v2, the fall pilot's own path: b4a581a
-    // wired the call site in the catch, this builder never handed it a db, and the
-    // console line made it look connected. Found by the 2026-08-28 intent-check,
-    // pinned by tests/unit/probe-v2-failed-turn.test.js against THIS builder — a
-    // source-grep test cannot see a missing dep.
-    db,
-    // Transfer close (081): the natural end_probe path poses the same closing
-    // problem the finish button does. Absent dep when the flag is off.
-    ...(makePoseTransfer() ? { poseTransfer: makePoseTransfer() } : {}),
-    // READ-ONLY twin of the pose: is a closing problem going to exist for this
-    // material? Used to append the closing-problem notice to the Gap-Finder's
-    // system prompt so it stops announcing the map. Never writes, so asking the
-    // question cannot pose the problem early.
-    ...(isFlagOn('TRANSFER_CLOSE_ENABLED') ? {
-      // AUDIT (2026-09-19): this asks only whether a closing problem EXISTS for the
-      // material, not whether one survives the already-seen filter the poser now
-      // applies, so it can answer TRUE while poseTransfer later returns null — the
-      // Gap-Finder then appends CLOSING_PROBLEM_NOTICE and tells the learner a
-      // closing problem is coming that never arrives.
-      //
-      // ⚠ THE BLAST RADIUS IS WIDER THAN IT LOOKS. The null case is "every seed
-      // excluded AND the opening seed has no extension" — a four-seed material whose
-      // seed 0 happens to carry no extensions hits it too, not just single-seed
-      // materials. Left open deliberately for now: closing it costs a third DB read
-      // (the full transcript) on EVERY turn of every scan. Taylor's call.
-      isCloseArmed: async (sessionId) => {
-        try {
-          const meta = await db.getSessionMeta(sessionId);
-          if (!meta || !meta.materialId) return false;
-          const existing = await db.getProbeTransfer(sessionId);
-          if (existing && existing.learner_answer) return false;   // already answered
-          if (existing && existing.problem) return true;
-          const row = await db.getProbePayload(meta.materialId);
-          return Boolean(transferClose.pickClosingProblem(
-            row && row.payload ? row.payload : row, 0, meta.materialId,
-          ));
-        } catch (_) { return false; }
-      },
-    } : {}),
-    isValidSessionId,
-    getSessionMeta: db.getSessionMeta,
-    // The Prober's view of the material. A new-shape carve is converted here — without
-    // it the Prober saw no principles and no seed problems at all, only depth_target,
-    // and invented its own questions (verify test probe-invents-its-own-questions).
-    // AUDIT: the Scorer's getPayload (buildProbeScoringDeps) stays RAW on purpose — it
-    // reads the full answer key and already scores new carves correctly.
-    getPayload: async (materialId) => {
-      const r = await db.getProbePayload(materialId);
-      return r && probeLegacyView.payloadForProber(r.payload, r.config);
-    },
-    // #185: the material's prof-set probe-mode config, injected into the mode's
-    // context (dark). Fail-soft null on DB miss.
-    getProbeConfig: (materialId) => db.getProbeConfig(materialId),
-    // Per-principle probe counter (migration 076, feedback 47). Both fail-soft:
-    // a broken counter must never cost a learner their scan.
-    getProbeState: (sessionId) => db.getProbeState(sessionId),
-    saveProbeState: (sessionId, state) => db.saveProbeState(sessionId, state),
-    // AUDIT: the post-turn classifier needs this. Without it _classifyProbeTurn
-    // returns null on its FIRST line and the counter never writes — silently,
-    // with no log line, which is exactly how it shipped dead through two real
-    // sessions (probe_state null in both). Fail-soft is right here; failing
-    // soft with no signal was not.
-    callModelWithTool,
-    // Learner-chosen probe MODE (gapfinder / pretest) selects a Prober variant;
-    // sent per /api/chat turn in req.body.probeMode. Falls back to the base Prober
-    // (placeholder variants + unknown/absent mode). See resolveProberPrompt.
-    // Draft opt-in is read from THIS request's cookie, so a saved Prober/Gap-Finder/
-    // Pre-Test draft only runs for the browser that opted in — every learner keeps
-    // the published prompt until someone publishes. (Before 2026-08-05 this used the
-    // un-gated loadActivePrompt default and shipped drafts to everyone.)
-    loadProberPrompt: (mode) => resolveProberPrompt(
-      mode !== undefined ? mode : (req.body && req.body.probeMode),
-      (agent) => loadActivePromptFor(browserOptedIntoDrafts(req), agent),
-    ),
-    streamModel,
-    streamTokens: probeChat.streamWithToolDetection,
-    persist: async ({ sessionId, messages, fullResponse, systemPromptChars, probeMode }) => {
-      let consent = false;
-      try {
-        const prof = await db.getProfile(req.user_id);
-        consent = !!(prof && prof.consentResearch);
-      } catch (_) { /* default non-consenting */ }
-      probeChat.persistProbeExchange({ db }, {
-        sessionId, messages, fullResponse, systemPromptChars,
-        // Label by the handler-resolved effective mode (config wins); fall back
-        // to the raw client value for older callers. Whitelist-mapped either way.
-        agent: labelForMode(probeMode !== undefined ? probeMode : (req.body && req.body.probeMode)),
-        // THE NAME (2026-08-27). This was hardcoded `null`, which made the whole
-        // probe-v2 path nameless: `tester_name` was NULL on 92 of 99 live sessions
-        // and every roster row read 'Anonymous', under a disclosure telling the
-        // learner their professor would see their name. lib/probe-chat.js reads
-        // req.body.testerName but only reaches the LEGACY probe path; probe-v2 comes
-        // through here, so this is the line that had to change.
-        //
-        // WRITE-ONCE BY CONTRACT: db.js's recordChatExchange fills tester_name only
-        // when the column is empty, so the first exchange stores it and no later turn
-        // can overwrite it. That is what makes it safe to send on every turn.
-        //
-        // SANITISED HERE, not trusted from the client: this string is rendered in a
-        // professor's roster, so a non-string, a whitespace-only name (which would
-        // draw a blank cell and send him hunting for a student who is not missing),
-        // or an unbounded one must never reach the column. 60 chars mirrors the
-        // input's maxlength. Empty -> null, which reads as "stayed anonymous".
-        consent, testerName: normalizeTesterName(req.body && req.body.testerName),
-      });
-    },
-    runScoringTrigger: probeV2.runScoringTrigger,
-    scoringDeps: buildProbeScoringDeps(req),
-    newEndId: () => require('crypto').randomUUID(),
-  };
-}
-
-// The one place a learner-supplied display name is cleaned before it can reach
-// `sessions.tester_name` and, from there, a professor's class roster.
-// Pinned by tests/unit/probe-tester-name.test.js.
-function normalizeTesterName(v) {
-  if (typeof v !== 'string') return null;
-  const t = v.trim();
-  return t ? t.slice(0, 60) : null;
-}
+// THE PROBE ENGINE'S WIRING (refactor step 2, Design B, rulings #111/#115).
+// buildProbeScoringDeps, makePoseTransfer, buildProberDeps and normalizeTesterName
+// moved VERBATIM to lib/probe/wiring.js on 2026-10-06, with their notes. The names
+// are bound here so every route below (and the /api/chat hand-off) reads exactly as
+// before; buildProberDeps / normalizeTesterName / resolveProberPrompt stay exported
+// from this file for the tests that pin them.
+// AUDIT: BORDER. The routes below are thin: they pick a deps bundle and call the
+// engine. Lifecycle rules live in lib/probe/engine.js, pedagogy in lib/probe/modes/.
+const probeWiring = createProbeWiring({ db });
+const { buildProbeScoringDeps, buildProberDeps, makePoseTransfer } = probeWiring;
+// The Prober prompt for a variant — the Gap-Finder mode's answer now
+// (lib/probe/modes/gapfinder/turn.js resolveProberPrompt, moved verbatim).
+const resolveProberPrompt = probeModes.modeFor(null).loadVariantPrompt;
 
 // POST /api/probe/v2/finish — end_probe / finish button → trigger scoring.
 app.post('/api/probe/v2/finish', async (req, res) => {
-  return probeV2.handleProbeV2Close(req, res, {
+  return probeEngine.finish(req, res, {
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
-    runScoringTrigger: probeV2.runScoringTrigger,
+    runScoringTrigger: probeEngine.scoreOnce,
     scoringDeps: buildProbeScoringDeps(req),
     // Transfer close: absent dep when the flag is off (see makePoseTransfer).
     ...(makePoseTransfer() ? { poseTransfer: makePoseTransfer() } : {}),
@@ -9696,11 +9353,11 @@ app.post('/api/probe/v2/finish', async (req, res) => {
 // problem. Stores it, then scores. There is deliberately no reply: the seal is
 // structural, not a prompt rule the model could break.
 app.post('/api/probe/v2/transfer', async (req, res) => {
-  return probeV2.handleProbeV2TransferAnswer(req, res, {
+  return probeEngine.answerClosingProblem(req, res, {
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
     setTransfer: db.setProbeTransfer,
-    runScoringTrigger: probeV2.runScoringTrigger,
+    runScoringTrigger: probeEngine.scoreOnce,
     scoringDeps: buildProbeScoringDeps(req),
   });
 });
@@ -9708,7 +9365,7 @@ app.post('/api/probe/v2/transfer', async (req, res) => {
 // GET /api/probe/v2/:sessionId/transcript — the learner's own probe transcript,
 // for the report's session pane. Owner-checked; id + role + content only.
 app.get('/api/probe/v2/:sessionId/transcript', async (req, res) => {
-  return probeV2.handleProbeV2TranscriptRead(req, res, {
+  return probeEngine.readTranscript(req, res, {
     isValidSessionId,
     getSessionMeta: db.getSessionMeta,
     getTranscript: db.getProbeTranscriptForOwner,
@@ -9717,7 +9374,7 @@ app.get('/api/probe/v2/:sessionId/transcript', async (req, res) => {
 
 // GET /api/probe/v2/:sessionId/result — student-facing firewall read.
 app.get('/api/probe/v2/:sessionId/result', async (req, res) => {
-  return probeV2.handleProbeV2Result(req, res, {
+  return probeEngine.readResult(req, res, {
     isValidSessionId,
     getProbeResult: db.getProbeResult,
     // Only ever read for an in_progress session, and only `problem` is emitted —
@@ -9737,7 +9394,7 @@ app.get('/api/probe/v2/:sessionId/result', async (req, res) => {
     // unless result.userId === req.user_id, and the userId threaded here is the one
     // read off the session row, which atomic_begin_scoring then checks AGAIN in its
     // WHERE clause. A learner can only ever revive their own scan.
-    retriggerScoring: (sessionId, userId) => probeV2.runScoringTrigger(
+    retriggerScoring: (sessionId, userId) => probeEngine.scoreOnce(
       buildProbeScoringDeps(req),
       { sessionId, userId, endId: require('crypto').randomUUID() },
     ),
@@ -9984,145 +9641,19 @@ app.get('/api/fluency/plan', async (req, res) => {
 });
 
 // GET /api/probe/v2/my-session?materialId= — READ-ONLY "which probe of mine does
-// this link point at?" (2026-10-05). probe.html calls it on load when the URL has a
-// materialId and no sessionId, so a student re-opening the professor's link goes
-// straight back to THEIR probe (resume, or the report) instead of a fresh start
-// screen that re-asks their name. Same selection as /start's resume branch
-// (db.getOwnProbeSessionForMaterial) — the two must agree, or the page would show
-// the start screen and Begin would then resume anyway.
-//
-// NEVER MINTS — a page load must not create a session. Returns { sessionId } or
-// { sessionId: null }; the page falls back to the start screen on null, on 401, and
-// on any error. A FAILED lookup is a 500 here, never { sessionId: null } — the page
-// shows the start screen either way, and Begin then fails closed (ruling #88). Only the caller's own rows are ever considered (user_id filter in
-// the db function); another learner's session reads as null, not as a 403, so the
-// endpoint never reveals that someone else has a probe on this material.
-//
-// AUDIT: the start screen is the CONSENT surface (disclosure + name). Routing past
-// it is safe only because a returned session either already has answers in it (the
-// learner saw the disclosure when they began it) or resume() re-shows the start
-// screen for an EMPTY transcript (commit 170ed44). If resume() ever loses that
-// empty-transcript branch, this endpoint becomes a way around the disclosure.
+// this link point at?" and POST /api/probe/v2/start — Begin: hand the student THEIR
+// scan, or mint a new one. Both are the probe engine's first answer ("start or resume
+// a scan"); their bodies and every note on them (resume before mint, the owner's
+// fresh preview #87, fail-closed lookups #88, agreements #94, the locked disclosure,
+// the publish gate after resume) moved VERBATIM to lib/probe/engine.js
+// findOwnScan / startOrResume on 2026-10-06. Pinned by
+// tests/contracts/probe-engine-start.test.js.
 app.get('/api/probe/v2/my-session', async (req, res) => {
-  try {
-    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    const materialId = typeof req.query.materialId === 'string' ? req.query.materialId : '';
-    if (!materialId) return res.status(400).json({ error: 'material_id_required' });
-    const own = await db.getOwnProbeSessionForMaterial(req.user_id, materialId);
-    return res.status(200).json({ sessionId: own ? own.sessionId : null });
-  } catch (err) {
-    console.error('[probe-v2/my-session] failed:', err.message);
-    return res.status(500).json({ error: 'internal' });
-  }
+  return probeEngine.findOwnScan(req, res, probeWiring.buildStartDeps());
 });
 
-// POST /api/probe/v2/start — STUB entry gate (option b). Mints a probe_v2_active
-// session for a material so the Prober (via /api/chat) can run against it — or,
-// since 2026-08-24, hands back the learner's existing unfinished scan for that
-// material (resumed:true) so re-opening the professor's link never restarts them —
-// and, since 2026-10-05, their FINISHED scan too when it has a real report.
-// STUB: enrollment check is deferred to the real entry-gate slice; this verifies
-// a PUBLISHED payload exists (prevents no_payload cause C) + sets material_id
-// (prevents cause B).
 app.post('/api/probe/v2/start', async (req, res) => {
-  try {
-    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
-    const { materialId } = req.body || {};
-    if (!materialId) return res.status(400).json({ error: 'material_id_required' });
-    // RESUME BEFORE MINT (2026-08-24). A learner who closed the tab and re-opened
-    // the professor's link arrives with no ?sessionId, and before this we minted a
-    // fresh probe and orphaned the half-finished one — restarting them at question 1
-    // and double-counting them in the pilot's completion numbers. An unfinished scan
-    // for this (user, material) is handed back instead.
-    //
-    // FINISHED WITH A REPORT ALSO COMES BACK (Taylor, rulings #75/#84/#85,
-    // 2026-10-05) — resumed:true routes probe.html to /result, which renders the
-    // learner's report. Only an INCOMPLETE ending ("too short to map you") still
-    // mints, because that re-entry is a genuinely new attempt. The NEWEST row decides
-    // (ruling #86). The selection lives in db.getOwnProbeSessionForMaterial.
-    //
-    // AUDIT: there is no "start over" escape yet, so after a real report this route
-    // never mints again for that (user, material); deleting the scan from the report
-    // is the only retake path. The material's OWNER is exempt (ruling #87): their
-    // finished "Preview as student" reads as nothing, so each preview mints fresh
-    // under the material's CURRENT report mode.
-    //
-    // THIS RUNS BEFORE THE PUBLISH GATE BELOW, deliberately. The gate's job is to
-    // stop a NEW scan on a material that is not ready — it is not a reason to lock a
-    // learner out of a scan already in flight. A professor re-decomposing a material
-    // mid-term drops payload_status back to 'ready' (db.js savePayload), and with the
-    // gate first that turned every in-flight learner's re-entry into 'probe_not_ready'
-    // — their own half-finished session, unreachable, for as long as the prof was
-    // editing. The Prober does not share that opinion: its getPayload dep reads
-    // probe_payload without checking status (the deps block below), so a resumed
-    // session keeps taking turns normally. Resuming is therefore a live session, not
-    // a dead end.
-    //
-    // FAIL CLOSED (ruling #88): a lookup that ERRORED is not "no probe on file".
-    // Minting here would hand a student with a report or a half-finished scan a second
-    // attempt because of one database hiccup. Refuse instead; probe.html shows "Could
-    // not start. Please try again." for any non-200 that is not probe_not_ready.
-    let existing;
-    try {
-      existing = await db.getOwnProbeSessionForMaterial(req.user_id, materialId);
-    } catch (lookupErr) {
-      console.error('[probe-v2/start] resume lookup failed — refusing to mint:', lookupErr.message);
-      return res.status(503).json({ error: 'resume_lookup_failed' });
-    }
-    if (existing) {
-      // PRIVACY INVARIANT — echo the mode this session was LOCKED to at its own
-      // mint, NOT payloadRow.reportMode. The professor may have raised the
-      // material's report mode since; applying that here would retroactively widen
-      // what the learner already consented to. Same rule mintProbeV2Session states
-      // for the column itself (db.js), enforced on the resume path.
-      const lockedMode = existing.disclosedMode || 'none';
-      const out = { ok: true, sessionId: existing.sessionId, resumed: true };
-      if (lockedMode !== 'none' && probeV2.DISCLOSURE_NOTICES[lockedMode]) {
-        out.disclosure = { mode: lockedMode, notice: probeV2.DISCLOSURE_NOTICES[lockedMode] };
-      }
-      return res.status(200).json(out);
-    }
-
-    // AGREEMENTS BEFORE A NEW SCAN (Taylor, ruling #94, 2026-10-05). A probe reports
-    // the student's name and gaps to their professor, so a FRESH one needs a terms
-    // acceptance AND a consent record on file (db.getProbeStartAgreements). Missing
-    // either -> 403 agreements_required with `missing`, and probe.html sends the
-    // student to record it and back to this link. Placed AFTER the resume branch on
-    // purpose: [ASSUMED] a student already mid-probe is never stopped in the middle.
-    // No owner exemption — a professor previewing signed up like anyone else.
-    // AUDIT: a failed check is a 503, never a mint and never a "you are missing
-    // consent" — telling a student they never agreed because the DB blinked would
-    // send them to re-agree for nothing.
-    let agreements;
-    try {
-      agreements = await db.getProbeStartAgreements(req.user_id);
-    } catch (agreeErr) {
-      console.error('[probe-v2/start] agreements check failed — refusing to mint:', agreeErr.message);
-      return res.status(503).json({ error: 'agreements_check_failed' });
-    }
-    const missing = ['terms', 'consent'].filter((k) => !agreements[k]);
-    if (missing.length) return res.status(403).json({ error: 'agreements_required', missing });
-
-    // The gate for a NEW scan: a material must be published, with a payload, before
-    // anyone starts one against it.
-    const payloadRow = await db.getProbePayload(materialId);
-    if (!payloadRow || payloadRow.status !== 'published' || !payloadRow.payload) {
-      return res.status(409).json({ error: 'probe_not_ready' });
-    }
-    // TODO(real-entry-gate): enrollment check (probe_enrollments) before minting.
-
-    const reportMode = payloadRow.reportMode || 'none';
-    const sessionId = 'probe-v2-' + require('crypto').randomUUID();
-    // LOCK the disclosure level at probe start (privacy invariant — never updated).
-    await db.mintProbeV2Session({ sessionId, userId: req.user_id, materialId, disclosedMode: reportMode });
-    const out = { ok: true, sessionId, resumed: false };
-    // Mode-dependent learner notice (spec A2). 'none' → no notice shown.
-    if (reportMode !== 'none') out.disclosure = { mode: reportMode, notice: probeV2.DISCLOSURE_NOTICES[reportMode] };
-    return res.status(200).json(out);
-  } catch (err) {
-    console.error('[probe-v2/start] failed:', err.message);
-    return res.status(500).json({ error: 'internal' });
-  }
+  return probeEngine.startOrResume(req, res, probeWiring.buildStartDeps());
 });
 
 // ============================================================
@@ -12610,31 +12141,11 @@ if (require.main === module) {
       if (persistedCeilingOn) {
         console.log('[boot] stranded-scoring persisted recovery ceiling ARMED (migration 105)');
       }
-      const runScoringSweep = () => probeV2.sweepStrandedScorings({
-        // The constants are passed DOWN rather than duplicated in SQL — a second copy
-        // of the cap would drift the day either is tuned, and drift plausibly.
-        claimPersistentRecoverySlot: persistedCeilingOn
-          ? (sessionId) => db.claimProbeRecoverySlot(
-            sessionId, probeV2.MAX_RECOVERY_ATTEMPTS, probeV2.STALE_SCORING_MS,
-          )
-          : undefined,
-        // Taylor's ruling 2026-09-19: a rescue that actually scored returns its slot,
-        // so the durable counter accumulates FAILED rescues rather than becoming a
-        // lifetime cap. Same flag, so off is still byte-for-byte today.
-        resetPersistentRecoverySlot: persistedCeilingOn
-          ? (sessionId) => db.resetProbeRecoverySlot(sessionId)
-          : undefined,
-        listStranded: async () => {
-          const snap = await db.getOpsSnapshot();
-          return snap && snap.stranded;
-        },
-        getResult: db.getProbeResult,
-        opsThresholdMinutes: db.OPS_STRANDED_MINUTES,
-        retriggerScoring: (sessionId, userId) => probeV2.runScoringTrigger(
-          buildProbeScoringDeps({ headers: {} }),
-          { sessionId, userId, endId: require('crypto').randomUUID() },
-        ),
-      });
+      // The deps object (the persisted ceiling, the ops read, the re-fire) moved
+      // verbatim to lib/probe/wiring.js buildSweepDeps on 2026-10-06.
+      const runScoringSweep = () => probeEngine.sweepStrandedScorings(
+        probeWiring.buildSweepDeps({ persistedCeilingOn }),
+      );
       if (!scoringSweepIsLive) {
         console.log('[boot] stranded-scoring sweep SKIPPED (not production — set RENDER=true or NODE_ENV=production to arm it)');
       } else {

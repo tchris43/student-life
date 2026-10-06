@@ -128,8 +128,9 @@ test('the fluency drill and probe chat both record on failure', () => {
   const path = require('node:path');
   const read = (f) => fs.readFileSync(path.join(__dirname, '..', '..', 'lib', f), 'utf8');
   // probe-v2.js is the FALL PILOT's path and was the last one still recording
-  // nothing (pilot_hub.md, 2026-08-26).
-  for (const f of ['fluency-drill.js', 'probe-chat.js', 'probe-v2.js']) {
+  // nothing (pilot_hub.md, 2026-08-26). Its turn handler moved to
+  // lib/probe/engine.js in refactor step 2 (2026-10-06), so that is the file read.
+  for (const f of ['fluency-drill.js', 'probe-chat.js', 'probe/engine.js']) {
     assert.ok(read(f).includes('recordGenerationFailure('), `${f} must record failures`);
   }
 });
@@ -139,7 +140,7 @@ test('the recorder is NOT awaited on the request path', () => {
   // Counter-example: `await recordGenerationFailure(...)` in a catch block.
   const fs = require('node:fs');
   const path = require('node:path');
-  for (const f of ['fluency-drill.js', 'probe-chat.js', 'probe-v2.js']) {
+  for (const f of ['fluency-drill.js', 'probe-chat.js', 'probe/engine.js']) {
     const src = fs.readFileSync(path.join(__dirname, '..', '..', 'lib', f), 'utf8');
     assert.ok(!/await\s+recordGenerationFailure\(/.test(src), `${f} must not await the recorder`);
   }
