@@ -3795,6 +3795,49 @@ app.post('/api/chat', async (req, res) => {
         }
       }
     }
+    // AGREEMENTS BEFORE A SESSION THAT WILL BECOME A PROBE (ruling #104). A
+    // project's first session with a published probe starts as an intake chat and
+    // is converted into a probe at end_intake (convertSessionToProbeV2, below).
+    // Refusing at that hand-off would strand the student mid-chat after a credit
+    // charge, so the terms+consent check (#94/#103) runs HERE, on the first turn,
+    // before the session row exists or anything is charged — same 403
+    // agreements_required that index.html turns into /legal/accept.html?next=.
+    // SCOPE: only a first turn that can reach the hand-off — the project is in its
+    // first_session stage and resolves to a published probe (the same resolver the
+    // probe-first door uses). Plain tutoring sessions are untouched, and a session
+    // already under way never reaches this block (first turn only).
+    // AUDIT: [ASSUMED] resolveFirstSessionProbeRoute matches the end_intake fork's
+    // own resolution (probeForkPromise: own published probe, else the course-wide
+    // one, stage first_session). If either changes alone, a probe-bound session can
+    // slip past this check, or a plain one can be blocked — keep them in step.
+    // AUDIT: any read error here refuses (503); it never creates the session.
+    if (projectIdFromBody) {
+      let agreementsRefusal = null;
+      try {
+        const ownedForProbe = await db.getProject(req.user_id, projectIdFromBody);
+        let ownProbe = null;
+        if (ownedForProbe && ownedForProbe.probeOptIn && ownedForProbe.probeMaterialId) {
+          const st = await db.getProbeMaterialStatusById(ownedForProbe.probeMaterialId);
+          if (st) ownProbe = { materialId: ownedForProbe.probeMaterialId, reportMode: st.reportMode, status: st.status };
+        }
+        let courseProbe = null;
+        if (ownedForProbe && (!ownProbe || ownProbe.status !== 'published') && ownedForProbe.courseId) {
+          courseProbe = await db.getPublishedProbeMaterialByCourse(ownedForProbe.courseId);
+        }
+        const forkRoute = ownedForProbe
+          ? firstSessionProbe.resolveFirstSessionProbeRoute({ stage: ownedForProbe.stage, ownProbe, courseProbe })
+          : { kind: 'none' };
+        if (forkRoute.kind === 'probe') {
+          const agreements = await db.getProbeStartAgreements(req.user_id);
+          const missing = ['terms', 'consent'].filter((k) => !agreements[k]);
+          if (missing.length) agreementsRefusal = { status: 403, body: { error: 'agreements_required', missing } };
+        }
+      } catch (agreeErr) {
+        console.error(`[gate] intake-probe agreements check failed — refusing project=${projectIdFromBody}:`, agreeErr.message);
+        agreementsRefusal = { status: 503, body: { error: 'agreements_check_failed' } };
+      }
+      if (agreementsRefusal) return res.status(agreementsRefusal.status).json(agreementsRefusal.body);
+    }
     // Standalone-in-project signal — when set with projectId, session
     // belongs to the project (memories flow) but bypasses curriculum and
     // decomposed source during A2 synthesis.
@@ -5356,11 +5399,11 @@ app.post('/api/chat', async (req, res) => {
           }
         }
 
-        // AUDIT: NO TERMS+CONSENT CHECK ON THIS DOOR YET (ruling #103 left it open).
-        // /api/probe/v2/start and the probe-first branch refuse a new probe without
-        // db.getProbeStartAgreements; this legacy end_intake fork does not, because
-        // it fires MID-CONVERSATION after the intake — there is no clean redirect and
-        // no way to re-trigger end_intake on return. Reported to Taylor as a fork.
+        // AUDIT: TERMS+CONSENT FOR THIS DOOR ARE CHECKED ON THE SESSION'S FIRST TURN
+        // (ruling #104, the "AGREEMENTS BEFORE A SESSION THAT WILL BECOME A PROBE"
+        // block in the session-start gate), not here: refusing mid-conversation would
+        // strand the student after a credit charge. That block and probeForkPromise
+        // must resolve "is this a probe-bound session" the same way.
         if (canStartProbe) {
           try {
             await db.convertSessionToProbeV2({
