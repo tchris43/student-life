@@ -708,11 +708,14 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
         // Absent (not false) on Summit's calls, so those rows are unchanged.
         ...(onSchoolKey ? { schoolOwnKey: true } : {}),
         endpoint: options.endpoint,
-        sessionId: isValidSessionId(options.sessionId) ? options.sessionId : null,
+        // options.meterWithoutOwner: the caller passes identity ONLY so the call
+        // routes to the learner's school's AI (#122); its usage row stays ownerless,
+        // as it always was, so it does not newly count toward the spend cap.
+        sessionId: (!options.meterWithoutOwner && isValidSessionId(options.sessionId)) ? options.sessionId : null,
         // Migration 100: forwarded for EVERY caller, so a session-less call site
         // (the headless carve) counts against its owner's spend cap. Callers with
         // a session leave it undefined and are attributed through the join.
-        userId: options.userId || null,
+        userId: options.meterWithoutOwner ? null : (options.userId || null),
         latencyMs,
         fallbackModel: model,
       });

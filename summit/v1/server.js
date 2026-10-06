@@ -3788,6 +3788,7 @@ app.post('/api/chat', async (req, res) => {
         thinkingBlockSeen,
         textDeltaCount,
         latencyMs: Date.now() - turnStartMs,
+        // AUDIT: since 2026-10-06 a cut-off end_loop records false here (it counted at block start before) — see DEBUGGING.md.
         endLoopDetected,
         metadata: { thinkingDeltaChars, phase, salvaged: true },
       });
@@ -3836,6 +3837,7 @@ app.post('/api/chat', async (req, res) => {
         thinkingBlockSeen,
         textDeltaCount,
         latencyMs: emptyTurnLatencyMs,
+        // AUDIT: since 2026-10-06 a cut-off end_loop records false here (it counted at block start before) — see DEBUGGING.md.
         endLoopDetected,
         metadata: { thinkingDeltaChars, phase },
       });

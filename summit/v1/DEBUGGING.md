@@ -2071,6 +2071,11 @@ Contracts: `tests/contracts/legacy-model-sites.test.js` (the six former
   border with `skipBadFrames: true` (a non-JSON frame is skipped, logged once as
   `non-JSON frame (skipped)`), unlike every other consumer. Pinned by
   tests/contracts/chat-stream-read.test.js.
+- If **`empty_turn_diagnostics.end_loop_detected` rates shift around 2026-10-06**: not
+  like-for-like. Before that date a stream cut off INSIDE an end_loop block recorded
+  `true` (counted at block start); after it records `false` (counted only when the
+  block completes, ruling #57). Compare the two periods only on rows whose
+  stop_reason is `tool_use`.
 - If **A1 stops handing off / A3 stops closing after the 2026-10-06 move**: end_intake
   and end_loop now count when their tool block COMPLETES (ruling #57). A cut-off
   end_loop soft-fails (stays in loop); a cut-off end_intake still fires synthesis.
