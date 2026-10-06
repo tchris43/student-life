@@ -90,13 +90,21 @@ test('no runtime code BRANCHES on a Tier posture value', () => {
   // value stops being 1-4 and becomes a fraction, so `tier === 4` or `tier < 2`
   // would silently start reading false forever.
   const LIB = path.join(__dirname, '..', '..', 'lib');
-  const sources = fs.readdirSync(LIB).filter((f) => f.endsWith('.js'))
+  // RECURSIVE (2026-10-06): lib/probe/ (engine, modes, wiring) is a subfolder, and a
+  // top-level read would silently stop guarding it.
+  const sources = fs.readdirSync(LIB, { recursive: true }).filter((f) => f.endsWith('.js'))
     .map((f) => [f, fs.readFileSync(path.join(LIB, f), 'utf8')]);
   sources.push(['server.js', fs.readFileSync(path.join(LIB, '..', 'server.js'), 'utf8')]);
   // Branch-shaped uses only: a comparison against tier, or arithmetic on it.
-  const BRANCHY = /tier\s*(===|!==|==|!=|>=|<=|>|<)|\(\s*tier\s*\)|tier\s*\?/i;
+  const BRANCHY = /\btier\s*(===|!==|==|!=|>=|<=|>|<)|\(\s*tier\s*\)|\btier\s*\?/i;
   for (const [name, src] of sources) {
-    const code = src.replace(/^\s*\/\/.*$/gm, '');
+    const code = src.replace(/^\s*\/\/.*$/gm, '')
+      // A TYPE CHECK is not a posture branch: server.js forwards the optional end_loop.tier
+      // as `typeof endLoopInput.tier === 'number' ? ... : null` (pinned by the next test).
+      // Exempt exactly that shape so the guard can stay live without flagging it.
+      // (Until 2026-10-06 this regex held literal backspace characters where `\b` was
+      // meant, so it could never match anything and the guard was silently dead.)
+      .replace(/typeof\s+[\w.]*\btier\s*===\s*['"]number['"]/g, '');
     assert.ok(!BRANCHY.test(code), `${name} must not branch on a tier value`);
   }
 });
