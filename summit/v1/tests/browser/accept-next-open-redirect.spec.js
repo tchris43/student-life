@@ -26,7 +26,7 @@ async function stub(page, { behind = ['terms', 'privacy'] } = {}) {
   await page.route('**/api/me/legal-status', (r) => r.fulfill({ json: {
     current: { terms: '2026-09-18', privacy: '2026-08-28' }, accepted: { terms: null, privacy: null }, behind,
   } }));
-  await page.route('**/api/me/state', (r) => r.fulfill({ json: { consentSeenAt: '2026-09-01T00:00:00Z' } }));
+  await page.route('**/api/me/state', (r) => r.fulfill({ json: { consentSeenAt: '2026-09-01T00:00:00Z', consentResearch: true, consentMemory: true } }));
   await page.route('**/api/me/accept-terms', (r) => r.fulfill({ json: { recorded: true } }));
   await page.route('**/api/me/landing', (r) => r.fulfill({ json: { landing: '/onboarding/dashboard.html' } }));
   await page.route('**/onboarding/dashboard.html*', (r) => r.fulfill({ contentType: 'text/html', body: '<h1>DASHBOARD</h1>' }));

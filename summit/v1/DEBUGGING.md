@@ -317,7 +317,11 @@ ship disabled and are enabled only after that read succeeds. localStorage
   console / server log for a failed POST /api/me/consent. The page shows
   "Couldn't save that change" and reverts the box on failure -- if it said "Saved",
   the server returned 2xx.
-- If ONE privacy box is greyed out with "You haven't made a privacy choice yet":
+- If accept.html asks for consent from a student who "already consented": their
+  consent_seen_at is set but a choice is null (pre-018 accounts: both null). It asks
+  when consent_seen_at OR either choice is missing and records ONLY the missing
+  choices (ruling #110). The probe gate still means consent = consent_seen_at only.
+- If ONE privacy box is greyed out with "You haven't made this privacy choice yet":
   the account's flag is null (never chosen). Deliberate (ruling #107) -- nothing is
   written to browser storage for it and it cannot be set here; accept.html records
   the first choice. Only explicit choices are ever written locally.

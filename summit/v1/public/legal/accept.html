@@ -106,13 +106,14 @@
     // CONSENT, WHEN THE ACCOUNT HAS NONE (Taylor, ruling #96, 2026-10-05). A fresh
     // probe needs a terms acceptance AND a consent record (ruling #94), and until now
     // no page could record consent for someone already signed in. So this page also
-    // records it when GET /api/me/state says consent_seen_at is null:
+    // records it when GET /api/me/state says consent_seen_at is null OR either choice
+    // is null (ruling #110):
     //   - it shows the SAME beta-review sentence signup.html shows, and
     //   - it saves what signup saves (research + memory on), except a local 'false'
     //     carried up per flag (ruling #100, consentToRecord below).
-    // AUDIT: written ONLY when consent_seen_at is null. A student with a consent
-    // record — including one who withdrew research consent in Settings — is never
-    // touched here; overwriting that would re-opt them in silently.
+    // AUDIT: written ONLY for what is missing — a null choice, or a null
+    // consent_seen_at. A choice already on the account (including a research
+    // withdrawal made in Settings) is never sent, so it can never be re-opted in.
     // AUDIT: if the state read FAILS we do not know, so consent is treated as present
     // (nothing written). Worst case the probe refuses again and sends them back here;
     // the alternative — guessing "missing" — could overwrite a withdrawal.
@@ -129,8 +130,9 @@
     // `summit_consent_memory` = memory) — signup and intro.html do not, despite what
     // this comment used to say; index.html only reads `summit_consent`. A key holding exactly 'false' records false
     // for that flag; anything else (absent, 'true', unreadable) records true.
-    // AUDIT: this runs ONLY when the account has no consent record at all, so it can
-    // never override a server-side choice — only carry a local "no" up to the account.
+    // AUDIT: only the choices the account is MISSING are sent (ruling #110), so this
+    // can never override a server-side choice — only fill a gap, carrying a local
+    // "no" up where there is one.
     function consentToRecord() {
       let research = true;
       let memory = true;
@@ -142,6 +144,9 @@
     }
     let needTerms = false;
     let needConsent = false;
+    // Which choices are actually missing on the account (ruling #110). Only these
+    // are ever sent, so an explicit choice already on record is never overwritten.
+    let missingChoices = { research: true, memory: true };
     const saved = { terms: false, consent: false };
 
     // Same must-succeed rule as signup (#92): a write counts only on a 2xx, a failed
@@ -240,7 +245,18 @@
         const sres = await fetch('/api/me/state', { headers: { Authorization: 'Bearer ' + t } });
         if (sres.ok) {
           const st = await sres.json();
-          needConsent = !st.consentSeenAt;
+          // ASK WHEN ANY PART IS MISSING (ruling #110): no consent_seen_at, OR either
+          // choice still null. Pre-018 accounts have consent_seen_at set and BOTH
+          // choices null — they were "shown" consent before the choices existed.
+          // AUDIT: the probe gate (db.getProbeStartAgreements) still means "consent on
+          // file" = consent_seen_at only, so a pre-018 account with terms already on
+          // record is not SENT here by the probe; it is asked whenever it does arrive
+          // (on 2026-10-05 all 4 such live accounts also lacked terms, so all arrive).
+          missingChoices = {
+            research: st.consentResearch === null || st.consentResearch === undefined,
+            memory: st.consentMemory === null || st.consentMemory === undefined,
+          };
+          needConsent = !st.consentSeenAt || missingChoices.research || missingChoices.memory;
         }
       } catch (e) { /* unknown -> treated as present; see the AUDIT above */ }
       if (needConsent) {
@@ -310,7 +326,14 @@
           });
         }
         if (needConsent && !saved.consent && (saved.terms || !needTerms)) {
-          saved.consent = await postUntilSaved('/api/me/consent', consentToRecord());
+          // Only the MISSING choices, each from consentToRecord (#96 values, #100 local
+          // 'false'). An empty body is still sent when only consent_seen_at is missing:
+          // /api/me/consent stamps it and leaves both flags as they are.
+          const all = consentToRecord();
+          const body = {};
+          if (missingChoices.research) body.research = all.research;
+          if (missingChoices.memory) body.memory = all.memory;
+          saved.consent = await postUntilSaved('/api/me/consent', body);
         }
         // Never onward — and never back to the probe — until every owed write landed.
         if ((needTerms && !saved.terms) || (needConsent && !saved.consent)) throw new Error('save_failed');

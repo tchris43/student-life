@@ -50,7 +50,7 @@ async function stubAccept(page) {
   } }));
   await page.route('**/api/me/accept-terms', (r) => r.fulfill({ json: { recorded: true } }));
   // Consent already on record, so accept.html records only the terms (ruling #96).
-  await page.route('**/api/me/state', (r) => r.fulfill({ json: { consentSeenAt: '2026-09-01T00:00:00Z' } }));
+  await page.route('**/api/me/state', (r) => r.fulfill({ json: { consentSeenAt: '2026-09-01T00:00:00Z', consentResearch: true, consentMemory: true } }));
   await page.route('**/api/me/landing', (r) => r.fulfill({ json: { landing: '/onboarding/dashboard.html' } }));
   await page.route('**/probe.html*', (r) => r.fulfill({ contentType: 'text/html', body: '<h1>BACK AT THE PROBE</h1>' }));
   await page.route('**/onboarding/dashboard.html*', (r) => r.fulfill({ contentType: 'text/html', body: '<h1>DASHBOARD</h1>' }));

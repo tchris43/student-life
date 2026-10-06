@@ -25,7 +25,7 @@ const NEXT = '/probe.html?materialId=m1';
 // Ruling #99: signup's EXACT consent sentence (signup.html, the direct-arrival note).
 const BETA = 'Summit is in private beta. Creating an account means your sessions may be reviewed to help improve it.';
 
-async function stub(page, { behind = [], consentSeenAt = null, consentStatus = 200 } = {}) {
+async function stub(page, { behind = [], consentSeenAt = null, consentResearch = null, consentMemory = null, consentStatus = 200 } = {}) {
   await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill({
     contentType: 'application/javascript',
     body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => '
@@ -36,7 +36,7 @@ async function stub(page, { behind = [], consentSeenAt = null, consentStatus = 2
     accepted: behind.length ? { terms: null, privacy: null } : { terms: '2026-09-18', privacy: '2026-08-28' },
     behind,
   } }));
-  await page.route('**/api/me/state', (r) => r.fulfill({ json: { consentSeenAt, consentResearch: null, consentMemory: null, hasActivity: true } }));
+  await page.route('**/api/me/state', (r) => r.fulfill({ json: { consentSeenAt, consentResearch, consentMemory, hasActivity: true } }));
   const calls = { terms: [], consent: [] };
   await page.route('**/api/me/accept-terms', (r) => { calls.terms.push(JSON.parse(r.request().postData())); return r.fulfill({ json: { recorded: true } }); });
   await page.route('**/api/me/consent', (r) => {
@@ -109,7 +109,7 @@ test('consent save keeps failing: retried, then an error — never back to the p
 });
 
 test('consent already on record: nothing about consent is written', async ({ page }) => {
-  const calls = await stub(page, { behind: ['terms', 'privacy'], consentSeenAt: '2026-09-01T00:00:00Z' });
+  const calls = await stub(page, { behind: ['terms', 'privacy'], consentSeenAt: '2026-09-01T00:00:00Z', consentResearch: false, consentMemory: true });
   await page.goto('/legal/accept.html?next=' + encodeURIComponent(NEXT));
   await expect(page.locator('#card-accept')).toBeVisible();
   await expect(page.getByText(BETA)).toHaveCount(0);
@@ -132,4 +132,38 @@ test('probe.html sends a consent-only student to accept.html, with the way back'
   await beginNamed(page);
   await expect(page.getByText('ACCEPT')).toBeVisible();
   expect(new URL(page.url()).searchParams.get('next')).toBe(NEXT);
+});
+
+// ── Ruling #110 ──────────────────────────────────────────────────────────────
+// Pre-018 accounts have consent_seen_at set but BOTH choices null. They must be
+// asked too, and only the choices that are actually missing are recorded — an
+// explicit choice already on the account is never overwritten.
+test('seen_at set but both choices null (pre-018): asks, records signup values', async ({ page }) => {
+  const calls = await stub(page, { behind: [], consentSeenAt: '2026-05-01T00:00:00Z' });
+  await page.goto('/legal/accept.html?next=' + encodeURIComponent(NEXT));
+  await expect(page.getByText(BETA)).toBeVisible();
+  await page.locator('#accept-terms').check();
+  await page.locator('#accept-btn').click();
+  await expect(page.getByText('BACK AT THE PROBE')).toBeVisible();
+  expect(calls.consent).toEqual([{ research: true, memory: true }]);
+});
+
+test('pre-018 with a local "no" for research: records research false (#100 still honoured)', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('summit_consent', 'false'));
+  const calls = await stub(page, { behind: [], consentSeenAt: '2026-05-01T00:00:00Z' });
+  await page.goto('/legal/accept.html?next=' + encodeURIComponent(NEXT));
+  await page.locator('#accept-terms').check();
+  await page.locator('#accept-btn').click();
+  await expect(page.getByText('BACK AT THE PROBE')).toBeVisible();
+  expect(calls.consent).toEqual([{ research: false, memory: true }]);
+});
+
+test('one choice made, the other null: asks, records ONLY the missing one', async ({ page }) => {
+  const calls = await stub(page, { behind: [], consentSeenAt: '2026-05-01T00:00:00Z', consentResearch: false, consentMemory: null });
+  await page.goto('/legal/accept.html?next=' + encodeURIComponent(NEXT));
+  await expect(page.getByText(BETA)).toBeVisible();
+  await page.locator('#accept-terms').check();
+  await page.locator('#accept-btn').click();
+  await expect(page.getByText('BACK AT THE PROBE')).toBeVisible();
+  expect(calls.consent).toEqual([{ memory: true }]);   // research:false is never overwritten
 });

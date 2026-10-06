@@ -135,7 +135,7 @@ test('if the account read fails, the page says so and the toggles stay disabled'
 test('no choice on the account: nothing written locally, toggles disabled, a note says why', async ({ page }) => {
   const posts = await stub(page, { state: { consentSeenAt: null, consentResearch: null, consentMemory: null, hasActivity: false } });
   await page.goto('/settings.html');
-  await expect(page.locator('#consent-error')).toContainText(/haven.t made a privacy choice/i);
+  await expect(page.locator('#consent-error')).toHaveText("You haven't made this privacy choice yet, so it can't be changed here.");
   await expect(page.locator('#research-checkbox')).toBeDisabled();
   await expect(page.locator('#memory-checkbox')).toBeDisabled();
   const local = await page.evaluate(() => [localStorage.getItem('summit_consent'), localStorage.getItem('summit_consent_memory')]);

@@ -5382,11 +5382,13 @@ app.post('/api/chat', async (req, res) => {
           }
         }
 
-        // AUDIT: TERMS+CONSENT FOR THIS DOOR ARE CHECKED ON THE SESSION'S FIRST TURN
-        // (ruling #104, the "AGREEMENTS BEFORE A SESSION THAT WILL BECOME A PROBE"
-        // block in the session-start gate), not here: refusing mid-conversation would
-        // strand the student after a credit charge. That block and probeForkPromise
-        // must resolve "is this a probe-bound session" the same way.
+        // AUDIT: TERMS+CONSENT FOR THIS DOOR are enforced twice, neither by refusing
+        // here: (1) on the session's FIRST turn (ruling #104, the "AGREEMENTS BEFORE A
+        // SESSION THAT WILL BECOME A PROBE" block in the session-start gate), and
+        // (2) just above, by firstSessionProbe.gateIntakeProbeFork (ruling #106),
+        // which skips this conversion — the session stays tutoring — if either record
+        // is missing at this moment. Both resolve "is this a probe-bound session" with
+        // the same firstSessionProbe.resolveIntakeProbeFork (ruling #108).
         if (canStartProbe) {
           try {
             await db.convertSessionToProbeV2({

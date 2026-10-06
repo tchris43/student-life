@@ -435,7 +435,10 @@
         researchCheckbox.disabled = known.research === null;
         memoryCheckbox.disabled = known.memory === null;
         if (known.research === null || known.memory === null) {
-          consentError.textContent = "You haven't made a privacy choice yet. You'll be asked when you accept the terms.";
+          // Ruling #110: the note promises nothing it cannot keep. A student with
+          // terms already on record may never be routed to accept.html, so "you'll
+          // be asked when you accept the terms" was not reliably true.
+          consentError.textContent = "You haven't made this privacy choice yet, so it can't be changed here.";
         }
         return;
       }
