@@ -453,6 +453,27 @@ async function getSessionMeta(sessionId) {
   return data ? _sessionRowToMeta(data) : null;
 }
 
+// ============================================================
+// getSessionOwnerStrict — whose session is this? THROWS on a database error.
+// ============================================================
+// Unlike getSessionMeta (which returns null for "no such session" AND for "the
+// query failed"), this tells the two apart, because lib/school-ai.js must fail
+// CLOSED on a lookup error (ruling #122): treating a failed lookup as "no school"
+// would quietly send a school learner's call to Summit's AI.
+// Returns the user id, or null when Supabase is not configured or the session does
+// not exist.
+async function getSessionOwnerStrict(sessionId) {
+  const client = getClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('user_id')
+    .eq('session_id', sessionId)
+    .maybeSingle();
+  if (error) throw new Error(`getSessionOwnerStrict: ${error.message}`);
+  return data && data.user_id ? data.user_id : null;
+}
+
 function _messageRowToJson(row) {
   return {
     // The row id, 2026-08-20. The report anchors a misconception to the exact turn
@@ -8660,6 +8681,7 @@ module.exports = {
   PERSIST_AGENT_LABELS,
   checkAgentLabelDrift,
   __setMockClient,
+  getSessionOwnerStrict,
   __testClient,
   updateSession,
   updateSessionPhase,

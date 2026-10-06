@@ -83,6 +83,7 @@ test.afterEach(() => {
   gateway.__setMockAnthropicClient(null);
   anthropic.__setSchoolClientForTest(SCHOOL_KEY, null);
   db.getSessionMeta = originalGetSessionMeta;
+  db.__setMockClient(null);
   tokenUsage.recordFromResponse = originalRecord;
   for (const k of ['SCHOOL_AI_SETTINGS_ENABLED', 'SCHOOL_AI_SETTINGS', 'SCHOOL_AI_KEY_DEMO', 'SCHOOL_AI_KEY_OA']) delete process.env[k];
 });
@@ -110,8 +111,18 @@ test('2. a school on its own Anthropic key: tool calls and streamed turns use th
   assert.equal(summit.calls.length, 0, "Summit's account was never used");
 });
 
+/** A Supabase stand-in for the sessions lookup: answers a row, or an error. */
+function sessionsDb({ row = null, error = null }) {
+  const chain = {
+    select: () => chain, eq: () => chain,
+    maybeSingle: async () => ({ data: row, error }),
+    single: async () => ({ data: row, error }),
+  };
+  return { from: () => chain };
+}
+
 test('3. the school is found from the session when the caller passes only sessionId', async () => {
-  db.getSessionMeta = async (sid) => (sid === 'sess-1' ? { userId: 'u-school' } : null);
+  db.__setMockClient(sessionsDb({ row: { session_id: 'sess-1', user_id: 'u-school' } }));
   await gateway.callModelWithTool('S', [{ role: 'user', content: 'x' }], TOOL, { sessionId: 'sess-1' });
   assert.equal(school.calls.length, 1);
   assert.equal(summit.calls.length, 0);
@@ -155,4 +166,20 @@ test('6. a failure AFTER the school stream opened (no HTTP status, e.g. in-strea
   school.messages.create = async () => failing;
   const turn = await gateway.streamModel('S', [{ role: 'user', content: 'x' }], { userId: 'u-school' });
   await assertUnavailableNoFallback(turn.read());
+});
+
+test('7. switch ON and the session lookup FAILS (a database error): fail closed, never Summit', async () => {
+  // A blip must not route a school learner's call to Summit's AI unflagged (#122).
+  db.__setMockClient(sessionsDb({ error: { message: 'connection reset' } }));
+  await assertUnavailableNoFallback(
+    gateway.callModelWithTool('S', [{ role: 'user', content: 'x' }], TOOL, { sessionId: 'sess-1' }));
+  await assertUnavailableNoFallback(
+    gateway.streamModel('S', [{ role: 'user', content: 'x' }], { sessionId: 'sess-1' }));
+});
+
+test('8. switch OFF: no lookup at all, even when the database is failing (production unchanged)', async () => {
+  delete process.env.SCHOOL_AI_SETTINGS_ENABLED;
+  db.__setMockClient(sessionsDb({ error: { message: 'connection reset' } }));
+  await gateway.callModelWithTool('S', [{ role: 'user', content: 'x' }], TOOL, { sessionId: 'sess-1' });
+  assert.equal(summit.calls.length, 1);
 });

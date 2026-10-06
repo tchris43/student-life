@@ -35,6 +35,14 @@
 // prints no key. A self-serve "paste your key" screen would need encryption at rest
 // or a vault — that is an open fork for Taylor, deliberately not built here.
 //
+// AUDIT (ruling #122, deferred to step 6): every refusal below — key_missing,
+// literal_key_in_setting, unknown_vendor, vendor_not_enabled — is a PERMANENT
+// misconfiguration, but the learner sees the same "try again shortly" as a transient
+// outage, so a misconfigured school's learners retry forever and the only signal is
+// the console.error line. The distinct "this school's AI isn't set up — tell your
+// instructor" message belongs in the school admin UI (Schools & access, step 6),
+// which is where a school's vendor gets configured. Build it there.
+//
 // FAILS CLOSED. Once the switch is on, anything that stops a configured school's
 // vendor from being used (unreadable settings, a literal key, a missing key, an
 // unknown vendor) is an error — never a quiet hop to Summit's account (#117).
@@ -105,12 +113,16 @@ function resolveSchoolAi({ userId = null, sessionId = null } = {}) {
     if (settings.schools.length === 0) return SUMMIT_AI;
     let uid = userId;
     if (!uid && sessionId) {
-      // AUDIT: getSessionMeta returns null on a DB error as well as on "no such
-      // session", so during a Supabase outage a school learner whose caller passed
-      // ONLY a sessionId resolves to Summit's AI. Known residual — callers on the
-      // learner path should pass userId (the Prober does).
-      const meta = await db.getSessionMeta(sessionId);
-      uid = meta && meta.userId ? meta.userId : null;
+      // FAIL CLOSED on a lookup ERROR (ruling #122). A missing session is "no school"
+      // (Summit's AI); a database error is "we cannot tell", and guessing Summit
+      // there would quietly send a school learner's data to Summit's vendor.
+      try {
+        uid = await db.getSessionOwnerStrict(sessionId);
+      } catch (_) {
+        // AUDIT: the DB error text is not echoed — it can carry query details.
+        console.error('[school-ai] could not look up whose session this is — failing closed');
+        throw new SchoolAiUnavailableError({ reason: 'lookup_failed' });
+      }
     }
     const school = schoolForUser(settings, uid);
     if (!school) return SUMMIT_AI;
