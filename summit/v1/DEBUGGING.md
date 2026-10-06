@@ -1981,6 +1981,30 @@ until stage 2. Contract: `tests/contracts/model-stream-border.test.js`.
 - If **ttft_ms reads null on a turn that clearly streamed**: the consumer must compute
   it from `turn.firstContentAt` (text or tool JSON, never thinking).
 
+## The AI gateway + prompt registry (lib/ai-gateway.js, lib/prompt-registry.js — 2026-10-05)
+
+Moved verbatim out of server.js (refactor step 1). server.js imports from them and
+re-exports every old name, so `require('./server.js').callModel` etc. still work.
+Contracts: `tests/contracts/ai-gateway-border.test.js`,
+`tests/contracts/prompt-registry-border.test.js`.
+
+- If **every prompt read throws ENOENT `…/lib/prompts/<agent>.md`**: the registry is
+  resolving the prompts folder from lib/ instead of one level up. Check `PROMPTS_DIR`
+  at the top of lib/prompt-registry.js.
+- If **an admin "Save dev draft" succeeds but the DEV browser still runs the published
+  prompt**: the admin route wrote the DB but not the cache. The routes must call
+  `setCachedDraft` (lib/prompt-registry.js); a second Map anywhere else is the bug.
+  The admin-routes test in prompt-registry-border goes red on it.
+- If **a learner gets draft text**: something resolved a learner-facing prompt through
+  `readDevDraft` (viewer-blind) instead of `loadActivePromptFor` /
+  `getDraftPromptForAgent`. Grep new callers of `readDevDraft`.
+- If **`__setMockAnthropicClient` in a test stops affecting a call**: that call site
+  is holding its own client. Every server.js direct-SDK site must read
+  `legacyRawClient()` at CALL time, never cache it at load.
+- If **a test or script sees `callModel is not a function` from server.js**: an
+  export line was dropped from server.js's `module.exports`; the names now come from
+  the destructured `require('./lib/ai-gateway.js')` at the top.
+
 ## Which Supabase project the browser signs in to (/supabase-config.js — 2026-09-29)
 - If sign-in works but every action then says "please sign in": the browser and the server name different Supabase projects. Open `/supabase-config.js` on that host and compare its `ref` with the server's `SUPABASE_URL` — `lib/supabase-public-config.js` is the only source, so a mismatch means a page stopped loading the script or a cached copy survived (the route sends `no-store`).
 - If every page errors with "supabaseUrl is required": `SUPABASE_URL` names a non-production project and `SUPABASE_ANON_KEY` is unset, so the config is deliberately `null`. The boot log says `[boot] browser sign-in is BROKEN`. Set the anon key; never fall back to production's.

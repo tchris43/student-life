@@ -143,8 +143,10 @@ test('the judge prompt is PUBLISHED and reachable', () => {
   const p2 = require('node:path');
   const prompt = p2.join(__dirname, '..', '..', 'prompts', 'agent_leaf_triage.md');
   assert.ok(fsx.existsSync(prompt), 'the judge prompt must be published');
-  const server = fsx.readFileSync(p2.join(__dirname, '..', '..', 'server.js'), 'utf8');
-  assert.ok(server.includes("'agent_leaf_triage'"), 'the key must be admin-editable');
+  // VALID_AGENTS moved from server.js to lib/prompt-registry.js on 2026-10-05
+  // (refactor step 1); read the real set rather than grepping a file for the string.
+  const { VALID_AGENTS } = require('../../lib/prompt-registry.js');
+  assert.ok(VALID_AGENTS.has('agent_leaf_triage'), 'the key must be admin-editable');
 });
 
 test('the reason field is documented as reject-only, matching the prompt', () => {
