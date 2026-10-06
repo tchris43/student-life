@@ -2067,9 +2067,13 @@ Contracts: `tests/contracts/legacy-model-sites.test.js` (the six former
 - If **the vendor-SDK guard goes red**: a file outside lib/vendors/ required
   `@anthropic-ai/sdk`. Route the call through `createMessage` / `streamModel` /
   `callModelWithTool` instead.
-- If **/api/chat breaks on an SDK upgrade but probes don't**: /api/chat still decodes
-  Anthropic's raw stream itself (callModel); it was deliberately not moved (see the
-  gateway header AUDIT). Check its read loop in server.js.
+- If **/api/chat tutoring loses text after an SDK upgrade**: it reads the stream
+  border with `skipBadFrames: true` (a non-JSON frame is skipped, logged once as
+  `non-JSON frame (skipped)`), unlike every other consumer. Pinned by
+  tests/contracts/chat-stream-read.test.js.
+- If **A1 stops handing off / A3 stops closing after the 2026-10-06 move**: end_intake
+  and end_loop now count when their tool block COMPLETES (ruling #57). A cut-off
+  end_loop soft-fails (stays in loop); a cut-off end_intake still fires synthesis.
 
 ## A school's own AI vendor (lib/school-ai.js — 2026-10-06, ruling #117)
 

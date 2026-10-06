@@ -24,6 +24,7 @@
 //
 // Run: node --test tests/verify/school-ai-falls-back-to-summit.test.js
 'use strict';
+/* global TextEncoder, AbortController, ReadableStream */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

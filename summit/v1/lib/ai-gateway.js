@@ -43,14 +43,14 @@
 // existing tests and scripts. Comments below that say "server.js", "line ~34" or
 // "L320" describe where this code used to sit; they were moved as-is.
 //
-// AUDIT: VENDOR LEAK, KNOWN AND BOUNDED. One thing still hands a vendor object out:
-// callModel resolves to the raw SDK stream, and /api/chat decodes Anthropic's events
-// from it itself. It was NOT routed through streamModel in step 3 because that is
-// not behavior-identical: /api/chat counts end_intake / end_loop from the moment the
-// tool block STARTS (the border reports it when it ENDS), silently skips a non-JSON
-// frame (the border fails the turn), and takes a fallback output count from
-// message_start (the border does not). Those are session-state calls (ruling #57) and
-// stay with Taylor. legacyRawClient() is GONE — its six callers use createMessage.
+// AUDIT: NO VENDOR OBJECT LEAVES THE GATEWAY ANY MORE (2026-10-06). /api/chat, the
+// last consumer that decoded Anthropic's raw stream itself, now reads a TURN from
+// streamModel (ruling #122) — with two route-specific options kept so its behavior
+// held: skipBadFrames, and the border's stats.thinkingBlocks / startOutputTokens.
+// One deliberate change rode with it: end_intake / end_loop count when their block
+// COMPLETES (ruling #57), not when it starts. callModel (raw SDK stream) is still
+// exported for tests, with no production caller. legacyRawClient() is GONE — its six
+// callers use createMessage.
 //
 // AUDIT: SINGLE PROCESS STATE. Summit's client is a module-level variable in the
 // adapter, swapped by __setMockAnthropicClient (tests only; guarded in production by
@@ -188,10 +188,9 @@ function __setMockAnthropicClient(mockClient) {
 
 // callModel — the raw streaming request on SUMMIT's Anthropic account.
 //
-// Returns the vendor's own stream object. Its one direct reader is /api/chat
-// (server.js), which still decodes Anthropic's events itself — see the AUDIT in
-// the header for why that site was left (it is not provably identical through the
-// stream border). Everything else uses streamModel.
+// Returns the vendor's own stream object. Since 2026-10-06 it has NO production
+// caller outside this file (streamModel wraps it); it stays exported for the
+// contract tests that pin the exact request it sends. Everything uses streamModel.
 //
 // AUDIT: Anthropic-only BY DESIGN. It always uses Summit's own account, never a
 // school's vendor, because its reader only understands Anthropic's wire format.
@@ -236,8 +235,7 @@ async function callModel(systemPrompt, messages, options = {}) {
 // whose read() yields Summit's own events (text / thinking / tool / done) — never the
 // SDK object, never Anthropic's event types. Consumers migrated to this in stage 1 of
 // the border refactor (2026-09-26): probe-chat, probe-v2, fluency-drill,
-// curriculum-designer, probe-design-chat. /api/chat still reads callModel's raw
-// stream until stage 2.
+// curriculum-designer, probe-design-chat; /api/chat followed on 2026-10-06 (#122).
 //
 // AUDIT: options.idleTimeoutMs arms the border's idle watchdog (ruling #58) and
 // options.endpoint labels its log line; callModel ignores both, so passing them
@@ -258,7 +256,7 @@ async function streamModel(systemPrompt, messages, options = {}) {
   const sendOptions = rendered.tools === options.tools ? options : { ...options, tools: rendered.tools };
   if (route.ai.source !== 'school') {
     const sdkStream = await callModel(rendered.systemPrompt, messages, sendOptions);
-    return anthropic.openTurn(sdkStream, { idleMs: options.idleTimeoutMs, label: options.endpoint });
+    return anthropic.openTurn(sdkStream, { idleMs: options.idleTimeoutMs, label: options.endpoint, skipBadFrames: options.skipBadFrames === true });
   }
   // A SCHOOL's vendor. Every vendor failure becomes the school's "try again
   // shortly" — there is deliberately no path from here to Summit's client.
@@ -267,7 +265,7 @@ async function streamModel(systemPrompt, messages, options = {}) {
     const vendorStream = await route.adapter.openStream(route.client, {
       systemPrompt: rendered.systemPrompt, messages, model, max_tokens, options: sendOptions,
     });
-    return route.adapter.openTurn(vendorStream, { idleMs: options.idleTimeoutMs, label: options.endpoint });
+    return route.adapter.openTurn(vendorStream, { idleMs: options.idleTimeoutMs, label: options.endpoint, skipBadFrames: options.skipBadFrames === true });
   });
   return {
     read: () => _onSchoolVendor(route, () => turn.read()),
@@ -761,7 +759,7 @@ module.exports = {
   hasApiKey,
   // lib/ocr.js's injected client, routed through createMessage.
   ocrMessageClient,
-  // The raw streaming request under streamModel. /api/chat is its one direct reader.
+  // The raw streaming request under streamModel (tests only; no production caller).
   callModel,
   // Policy constants other code and tests read.
   AGENT_CONFIG,

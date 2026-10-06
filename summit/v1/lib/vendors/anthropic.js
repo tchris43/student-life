@@ -229,10 +229,10 @@ function openStream(client, { systemPrompt, messages, model, max_tokens, options
 // The SDK stream as a Summit TURN — lib/model-stream.js is this adapter's decoder.
 /**
  * @param {any} sdkStream
- * @param {{ idleMs?: number|null, label?: string }} [opts]
+ * @param {{ idleMs?: number|null, label?: string, skipBadFrames?: boolean }} [opts]
  */
-function openTurn(sdkStream, { idleMs, label } = {}) {
-  return modelStream.openTurn(sdkStream, { idleMs, label });
+function openTurn(sdkStream, { idleMs, label, skipBadFrames } = {}) {
+  return modelStream.openTurn(sdkStream, { idleMs, label, skipBadFrames });
 }
 
 // ============================================================

@@ -25,6 +25,7 @@
 //
 // Run: node --test tests/contracts/chat-stream-read.test.js
 'use strict';
+/* global TextEncoder, AbortController, ReadableStream */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

@@ -3509,20 +3509,30 @@ app.post('/api/chat', async (req, res) => {
       })()
       : Promise.resolve(null);
 
-    const stream = await callModel(systemPrompt, processedMessages, callOptions);
-
-    // AUDIT: Node 24 has a bug where for-await on the Anthropic SDK's Stream
-    // class stalls inside Express route handlers. Workaround: convert to a
-    // Web ReadableStream and parse the raw SSE chunks manually.
-    const readable = stream.toReadableStream();
-    const reader = readable.getReader();
-    const decoder = new TextDecoder();
+    // THE MODEL TURN, through the gateway (ruling #122, 2026-10-06). Until this
+    // date /api/chat called callModel and decoded Anthropic's raw stream itself —
+    // the last consumer that did — and so always ran on Summit's account. It now
+    // reads a Summit TURN (lib/model-stream.js events) from streamModel, which runs
+    // it on the learner's school's AI when one is configured.
+    //   userId / sessionId: who the learner is, for that routing.
+    //   skipBadFrames: a non-JSON frame is SKIPPED, as this route always did (the
+    //     border's default is to fail the turn). Pinned by
+    //     tests/contracts/chat-stream-read.test.js.
+    // AUDIT: the SDK-level hang this route used to work around (for-await on the
+    // SDK's Stream stalling inside Express on Node 24) is handled inside the border,
+    // which reads through toReadableStream() the same way.
+    const turn = await streamModel(systemPrompt, processedMessages, {
+      ...callOptions,
+      userId: sessionUserId || req.user_id || null,
+      sessionId: isValidSessionId(sessionId) ? sessionId : null,
+      skipBadFrames: true,
+    });
     let fullResponse = '';
     // Strips <thinking>...</thinking> from streamed text before it reaches the
     // learner OR fullResponse (the stored transcript). See lib/thinking-stripper.js.
     const thinkingStripper = makeThinkingStripper();
 
-    // AUDIT: Token usage is reported by Anthropic across two SSE event types:
+    // AUDIT: Token usage (read from the TURN after the stream ends, below) comes from:
     //   - message_start: initial usage with input_tokens + cache_* counts.
     //   - message_delta: final cumulative output_tokens.
     // We capture both so we can record the row after the stream closes.
@@ -3545,7 +3555,6 @@ app.post('/api/chat', async (req, res) => {
     // concatenate to valid JSON by content_block_stop. UNLIKE end_loop, a parse
     // failure here does NOT cancel the signal — synthesis must still fire (the
     // learner finished intake); we just lose the handoff and A2 uses the transcript.
-    let endIntakeInputJsonAcc = '';
     let endIntakeInput = null;
 
     // 3-agent: track end_loop signal + accumulate the tool's structured input.
@@ -3557,7 +3566,6 @@ app.post('/api/chat', async (req, res) => {
     // /claude-api skill 2026-05-26. partial_json fragments concatenate to valid
     // JSON; small inputs MAY arrive in one delta but don't assume that.
     let endLoopDetected = false;
-    let endLoopInputJsonAcc = '';
     let endLoopInput = null;
     // Sticky twin of endLoopDetected for LOG PROVENANCE only: never reset, so the
     // malformed-JSON path (which resets endLoopDetected to re-enter the no-close
@@ -3611,138 +3619,84 @@ app.post('/api/chat', async (req, res) => {
       clientDisconnected = true;
     });
 
+    // Read Summit events until the turn ends or the learner leaves.
+    //
+    // TOOL SEMANTICS — DELIBERATELY CHANGED to ruling #57 (2026-10-06, #122):
+    // end_intake / end_loop now count when their block is COMPLETE (the border hands a
+    // tool over once, at block end), not from the moment the block STARTED. The only
+    // case that differs is a stream that ends INSIDE the tool block:
+    //   - end_intake (no required arguments — a pure signal, ruling #64): the border
+    //     flags it 'incomplete' and it STILL fires synthesis, exactly as before.
+    //   - end_loop (carries data): an 'incomplete' / 'unparseable' call is treated as
+    //     not fired — the same soft-fail this route already used for malformed JSON
+    //     (phase stays 'loop'). Before, a cut-off end_loop left endLoopDetected=true
+    //     with no input; the close itself never ran either way (it needs the input).
     while (true) {
-      const { done, value } = await reader.read();
-      if (done || clientDisconnected) break;
+      if (clientDisconnected) break;
+      const ev = await turn.read();
+      if (ev === null) break;
+      if (clientDisconnected) break;
 
-      const chunk = decoder.decode(value, { stream: true });
-
-      // Each chunk is a JSON object from the Anthropic SSE stream
-      try {
-        const event = JSON.parse(chunk);
-        if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-          // Strip <thinking> ranges before emitting/storing. Only the visible
-          // (post-strip) text streams to the client and lands in fullResponse.
-          textDeltaCount++;  // #176: count text deltas (0 = no text channel at all)
-          const visible = thinkingStripper.push(event.delta.text);
-          if (visible) {
-            stampChatTtft();
-            fullResponse += visible;
-            res.write(`data: ${JSON.stringify({ type: 'token', content: visible })}\n\n`);
-          }
-        } else if (event.type === 'content_block_start' && event.content_block
-                   && event.content_block.type === 'thinking') {
-          // #176: native adaptive-thinking block streamed. The loop deliberately
-          // does NOT forward thinking to the learner or fullResponse (that's the
-          // whole point of native thinking) — we only NOTE that it happened, so an
-          // empty turn can be attributed to "thinking consumed the turn."
-          thinkingBlockSeen = true;
-        } else if (event.type === 'content_block_delta'
-                   && event.delta && event.delta.type === 'thinking_delta') {
-          // #176: measure thinking volume (paired with output_tokens, tells us the
-          // turn burned its budget reasoning). delta.thinking is the token text.
-          if (typeof event.delta.thinking === 'string') {
-            thinkingDeltaChars += event.delta.thinking.length;
-          }
-        } else if (event.type === 'content_block_start' && event.content_block
-                   && event.content_block.type === 'tool_use'
-                   && event.content_block.name === 'end_intake') {
-          // A1 emitted end_intake — set flag; post-stream code will trigger synthesis.
-          // AUDIT: reset the handoff accumulator (defends against a stray second
-          // end_intake block; cheap insurance, mirrors the end_loop reset).
-          endIntakeDetected = true;
-          endIntakeInputJsonAcc = '';
-        } else if (event.type === 'content_block_delta'
-                   && event.delta && event.delta.type === 'input_json_delta'
-                   && endIntakeDetected && endIntakeInput === null) {
-          // Accumulate end_intake's streamed `handoff` input (2026-07-17). Same
-          // partial_json concatenation contract as end_loop. Guarded by
-          // `endIntakeInput === null` so a delta after parse can't corrupt it.
-          if (typeof event.delta.partial_json === 'string') {
-            endIntakeInputJsonAcc += event.delta.partial_json;
-          }
-        } else if (event.type === 'content_block_stop'
-                   && endIntakeDetected && endIntakeInput === null
-                   && endIntakeInputJsonAcc !== '') {
-          // All partial_json for end_intake has arrived — parse the handoff.
-          // AUDIT: on parse failure we DELIBERATELY leave endIntakeDetected true
-          // (≠ end_loop, which resets). Synthesis must still fire — the learner
-          // has finished intake; aborting would hang them. We just drop the
-          // handoff and A2 synthesizes from the transcript alone. The
-          // `!== ''` guard means an end_intake with NO handoff arg (empty input,
-          // valid per the optional schema) skips this block and stays null.
-          try {
-            const parsed = JSON.parse(endIntakeInputJsonAcc);
-            endIntakeInput = (parsed && typeof parsed === 'object') ? parsed : null;
-          } catch (err) {
-            console.error(
-              `[end_intake] malformed handoff input: ${err.message}`,
-              `acc=${endIntakeInputJsonAcc.slice(0, 200)}`,
-            );
-            endIntakeInput = null;
-          }
-        } else if (event.type === 'content_block_start' && event.content_block
-                   && event.content_block.type === 'tool_use'
-                   && event.content_block.name === 'end_loop') {
-          // A3 emitted end_loop — start accumulating its structured input JSON.
-          // The JSON arrives across multiple content_block_delta events.
-          // AUDIT: Reset the accumulator even though the var defaults to ''.
-          // Defense against an A3 response that somehow emits end_loop twice
-          // (shouldn't happen with Anthropic's streaming, but cheap insurance).
-          endLoopDetected = true;
-          endLoopEverEmitted = true;
-          endLoopInputJsonAcc = '';
-        } else if (event.type === 'content_block_delta'
-                   && event.delta && event.delta.type === 'input_json_delta'
-                   && endLoopDetected && endLoopInput === null) {
-          // Accumulate end_loop's streamed tool input. Per Anthropic SSE spec,
-          // partial_json fragments concatenate to form valid JSON by content_block_stop.
-          // AUDIT: Guard with `endLoopInput === null` so a stray input_json_delta
-          // AFTER content_block_stop (shouldn't happen, but defensive) doesn't
-          // corrupt the parsed value.
-          if (typeof event.delta.partial_json === 'string') {
-            endLoopInputJsonAcc += event.delta.partial_json;
-          }
-        } else if (event.type === 'content_block_stop'
-                   && endLoopDetected && endLoopInput === null) {
-          // All partial_json for end_loop has arrived — parse and validate.
-          // On parse failure: log + reset endLoopDetected so post-stream code
-          // treats this as if end_loop didn't fire. Phase stays 'loop', A3
-          // will close cleanly on a future turn (soft-fail per design 2026-05-26).
-          try {
-            const parsed = JSON.parse(endLoopInputJsonAcc);
-            if (!parsed || typeof parsed !== 'object') {
-              throw new Error('end_loop input is not an object');
-            }
-            endLoopInput = parsed;
-          } catch (err) {
-            console.error(
-              `[end_loop] malformed tool input: ${err.message}`,
-              `acc=${endLoopInputJsonAcc.slice(0, 200)}`,
-            );
-            endLoopDetected = false;
-          }
-        } else if (event.type === 'message_start' && event.message && event.message.usage) {
-          const u = event.message.usage;
-          usageInput = u.input_tokens || 0;
-          usageCacheCreate = u.cache_creation_input_tokens || 0;
-          usageCacheRead = u.cache_read_input_tokens || 0;
-          // output_tokens here is partial (often 0 or 1) — final number arrives
-          // in message_delta. Capture it as a safety net only.
-          if (u.output_tokens) usageOutput = u.output_tokens;
-          if (event.message.model) usageModel = event.message.model;
-        } else if (event.type === 'message_delta') {
-          // message_delta carries cumulative output_tokens + final stop_reason at stream end.
-          if (event.usage && typeof event.usage.output_tokens === 'number') {
-            usageOutput = event.usage.output_tokens;
-          }
-          if (event.delta && event.delta.stop_reason) {
-            streamStopReason = event.delta.stop_reason;
-          }
+      if (ev.type === 'text') {
+        // Strip <thinking> ranges before emitting/storing. Only the visible
+        // (post-strip) text streams to the client and lands in fullResponse.
+        textDeltaCount++;  // #176: count text deltas (0 = no text channel at all)
+        const visible = thinkingStripper.push(ev.text);
+        if (visible) {
+          stampChatTtft();
+          fullResponse += visible;
+          res.write(`data: ${JSON.stringify({ type: 'token', content: visible })}\n\n`);
         }
-      } catch {
-        // Non-JSON chunk (e.g. empty line), skip
+      } else if (ev.type === 'thinking') {
+        // #176: measure thinking volume (paired with output_tokens, tells us the
+        // turn burned its budget reasoning). Never forwarded to the learner.
+        if (typeof ev.text === 'string') thinkingDeltaChars += ev.text.length;
+      } else if (ev.type === 'tool' && ev.name === 'end_intake') {
+        // A1 emitted end_intake — post-stream code will trigger synthesis.
+        // AUDIT: a parse failure or a cut-off block does NOT cancel the signal
+        // (≠ end_loop): synthesis must still fire — the learner has finished
+        // intake; we just drop the handoff and A2 synthesizes from the transcript.
+        // An end_intake with no arguments (`{}`) leaves the handoff null, as an
+        // empty input stream always did.
+        endIntakeDetected = true;
+        if (ev.error) {
+          console.error(`[end_intake] ${ev.error} handoff input — synthesis still fires without it`);
+          endIntakeInput = null;
+        } else {
+          const parsed = ev.input;
+          endIntakeInput = (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) ? parsed : null;
+        }
+      } else if (ev.type === 'tool' && ev.name === 'end_loop') {
+        // A3 emitted end_loop. A malformed / cut-off input soft-fails: phase stays
+        // 'loop', A3 will close cleanly on a future turn (design 2026-05-26).
+        endLoopEverEmitted = true;
+        const parsed = ev.error ? null : ev.input;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          endLoopDetected = true;
+          endLoopInput = parsed;
+        } else {
+          console.error(`[end_loop] malformed tool input: ${ev.error || 'end_loop input is not an object'}`);
+          endLoopDetected = false;
+        }
+      } else if (ev.type === 'done') {
+        streamStopReason = ev.stopReason || null;
       }
+    }
+
+    // Usage, read once the turn has ended (same sources as before: model, input and
+    // cache counts from message_start; output from message_delta, falling back to
+    // message_start's early count when message_delta never arrived).
+    {
+      const u = turn.usage;
+      const st = turn.stats || {};
+      usageInput = u.inputTokens || 0;
+      usageCacheCreate = u.cacheCreationInputTokens || 0;
+      usageCacheRead = u.cacheReadInputTokens || 0;
+      if (typeof u.outputTokens === 'number') usageOutput = u.outputTokens;
+      else if (st.startOutputTokens) usageOutput = st.startOutputTokens;
+      if (u.model) usageModel = u.model;
+      // #176: a thinking block that STARTED counts, even if it streamed no text.
+      thinkingBlockSeen = (st.thinkingBlocks || 0) > 0;
     }
 
     // AUDIT: stamp the END of the A1/A3 model stream, here and not later.
@@ -4853,6 +4807,9 @@ app.post('/api/chat', async (req, res) => {
           // see the AUDIT there. NULL on this endpoint would assert the
           // parameter was never set, which is false.
           effort: chatEffort,
+          // Ruling #117/#122: a turn on the school's own AI key is excluded from
+          // billing and the spend cap. Absent on Summit-paid turns.
+          ...(turn.schoolOwnKey === true ? { schoolOwnKey: true } : {}),
         });
       } catch (err) {
         console.error('Token usage write failed:', err.message);
@@ -4880,6 +4837,11 @@ app.post('/api/chat', async (req, res) => {
         userMessage = 'Too many requests — wait a moment and try again.';
       } else if (err.status === 529) {
         userMessage = 'The AI service is busy — try again in a minute.';
+      }
+      // Ruling #117/#122: the learner's school's own AI is unavailable. Never retried
+      // on Summit's AI. (The school-admin "isn't set up" message is step 6.)
+      if (err.code === 'school_ai_unavailable') {
+        userMessage = 'The AI service is unavailable right now — try again shortly.';
       }
       res.write(`data: ${JSON.stringify({ type: 'error', message: userMessage })}\n\n`);
       res.end();
