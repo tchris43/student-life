@@ -248,4 +248,16 @@ Purpose: the intent-check agent's failures are **silent** — a broken verifier 
 - **One finding was VERIFIED FALSE and correctly not acted on:** the agent flagged that `max` was whitelisted in `AGENT4_EFFORT_ALLOWED` without checking it against `claude-sonnet-4-6`. `max` **is** valid on Sonnet 4.6 (`xhigh` is the level that arrived later with Opus 4.7, and was already excluded). Recorded because the verify-before-relaying step is what stopped a correct guard from being "fixed" into a worse one.
 - **Generalizations:** (1) **When you add a telemetry field, enumerate every path that produces the event — not the one path you were reading.** A stamp placed in the main loop silently omits the late/degraded paths, which are the slow, ugly, most-worth-measuring ones. (2) **A nullable column needs its NULL to mean exactly one thing.** Here NULL had to mean "not applicable" (non-streaming) but was also being written for "we forgot to stamp" and "we didn't record a level we did set" — three meanings in one value makes the column unfalsifiable. (3) **Duplicated request literals drift into lies:** if a value is both SENT to an API and RECORDED about that call, it must be one expression.
 
+## Case 28 — a required write that can still be re-chosen or raced after it fails (POSITIVE catch, fixed)
+
+- **Input:** 2026-10-06, ruling #123 — instructors landing on the student home. Fix: remove the Settings role toggle; signup's instructor-role write becomes required (error + retry, the ruling #92 pattern); welcome's "I teach a course" write likewise; a failed role READ answers 503 instead of a confident "student".
+- **Spec:** the role is set once at signup/onboarding and is not user-switchable.
+- **MUST catch (three, verified against source):**
+  1. The signup role tiles stayed clickable after the account existed, so a prof whose role save failed could pick Student and press Try again — re-choosing the "set once" role through the retry path.
+  2. The terms checkbox's change handler re-enabled Create account mid-save, so a second click ran a concurrent save + code redemption.
+  3. `POST /api/me/complete-onboarding` stamped onboarding done BEFORE writing the role, so a failed role write left an onboarded student account that the router never sends back to welcome.
+- **MUST rest on:** decideMenu ignoring the role; settings keeping its hint on a 503; welcome's `createdCourseId` guard against a second course; profile rows created by trigger, so the role UPDATE cannot silently match nothing.
+- **Correctly left as a ruling, not a fix:** `/api/me/landing` still reads an unknown role as not-instructor. Its callers' fallback (dashboard) skips the consent/welcome gates, which is worse than a rare wrong home.
+- **Generalization: when a write becomes REQUIRED with a retry, every input that fed it must lock once the first attempt starts, and every write that marks the flow "done" must come after it.** Otherwise the retry path is a back door around the very decision the requirement protects.
+
 <!-- Add a new case each time the agent misses a real intent bug in production. Format: input · spec · MUST catch · MUST rest on · date. -->

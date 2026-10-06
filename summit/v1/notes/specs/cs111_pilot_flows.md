@@ -174,6 +174,36 @@ When: a student opens it
 Then: they see the link has been closed and they have a link to go back to dashboard.
 Keep / fix / drop:
 
+### student lands on the student home †
+Given: a student logs in
+When: the page loads
+Then: they see the student page (/onboarding/dashboard.html)
+Keep / fix / drop: fix (2026-10-06, ruling #123)
+
+### student settings offer no instructor switch †
+Given: a student logs in
+When: they look at settings
+Then: there is no option to switch to instructor
+Keep / fix / drop: fix (2026-10-06, ruling #123)
+
+### instructor lands on the page that creates probes †
+Given: an instructor logs in
+When: the page loads
+Then: they see the page that lets them create probes (/professor.html)
+Keep / fix / drop: fix (2026-10-06, ruling #123 — instructors were sometimes landing on the student view)
+
+### instructor settings offer no student switch †
+Given: an instructor logs in
+When: they look at settings
+Then: there shouldn't be an option to become a student
+Keep / fix / drop: fix (2026-10-06, ruling #123)
+
+### instructor signup does not finish until the instructor role is saved †
+Given: someone signs up as an instructor
+When: saving their instructor role fails
+Then: signup doesn't finish — they see an error and stay on the page to try again; once it saves, their next login lands on the page that creates probes
+Keep / fix / drop: fix (2026-10-06, ruling #123)
+
 ## Constraints
 
 - probe should take about 20 min if the student is engaged the whole time

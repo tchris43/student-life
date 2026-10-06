@@ -340,3 +340,103 @@ test('closed probe link points to the dashboard', async ({ browser, world }) => 
   const back = s.page.getByRole('link', { name: /dashboard/i }).or(s.page.getByRole('button', { name: /dashboard/i }));
   await expect(back.first(), 'with a link back to the dashboard').toBeVisible();
 });
+
+// ── Landing and role (ruling #123, 2026-10-06) ───────────────────────────────
+// "Logs in" = a REAL fresh login in a NEW browser context after signup. A fresh
+// context has no browser storage, so where the person lands proves what the SERVER
+// remembers about their role, not what the signup page left behind locally.
+
+/** Sign a person up, then log them in again from a brand-new browser. */
+async function freshLogin(browser, world, opts) {
+  const signedUp = await W.newPerson(test, browser, world, opts);
+  await signedUp.context.close();
+  const again = await W.newBrowserFor(browser, world);
+  await W.logIn(again.page, signedUp.creds);
+  await again.page.waitForLoadState('networkidle').catch(() => {});
+  return { ...again, creds: signedUp.creds };
+}
+
+/** A visible control (button, radio, option, tab, switch) that switches the view to `role`. */
+function roleSwitch(page, role) {
+  const name = new RegExp(`^\s*(switch to |become (an? )?)?${role}( view| home)?\s*$`, 'i');
+  return page.getByRole('button', { name })
+    .or(page.getByRole('radio', { name }))
+    .or(page.getByRole('option', { name }))
+    .or(page.getByRole('tab', { name }))
+    .or(page.getByRole('switch', { name }))
+    .filter({ visible: true });
+}
+
+async function openSettingsLoaded(page) {
+  await page.goto('/settings.html');
+  await page.waitForLoadState('networkidle').catch(() => {});
+  // Late-drawn controls (after the server says who this is) get a moment to appear.
+  await page.waitForTimeout(2_000);
+}
+
+test('student lands on the student home', async ({ browser, world }) => {
+  const { page } = await freshLogin(browser, world, { label: 'lander', role: 'Student' });
+  await expect(page, 'a student who logs in lands on the student home').toHaveURL(/\/onboarding\/dashboard\.html/);
+});
+
+test('student settings offer no instructor switch', async ({ browser, world }) => {
+  const { page } = await freshLogin(browser, world, { label: 'nosw', role: 'Student' });
+  await openSettingsLoaded(page);
+  await expect(page, 'settings opened (not bounced to log in)').toHaveURL(/\/settings\.html/);
+  await expect(roleSwitch(page, 'instructor'), 'a student\'s settings have no option to switch to instructor').toHaveCount(0);
+});
+
+test('instructor lands on the page that creates probes', async ({ browser, world }) => {
+  const { page } = await freshLogin(browser, world, { label: 'proflander', role: 'Instructor' });
+  await expect(page, 'an instructor who logs in lands on the instructor page').toHaveURL(/\/professor\.html/);
+  await expect(page.getByRole('button', { name: 'Create a probe' }), 'the page lets them create a probe').toBeVisible();
+});
+
+test('instructor settings offer no student switch', async ({ browser, world }) => {
+  const { page } = await freshLogin(browser, world, { label: 'profnosw', role: 'Instructor' });
+  await openSettingsLoaded(page);
+  await expect(page, 'settings opened (not bounced to log in)').toHaveURL(/\/settings\.html/);
+  await expect(roleSwitch(page, 'student'), 'an instructor\'s settings have no option to become a student').toHaveCount(0);
+});
+
+test('instructor signup does not finish until the instructor role is saved', async ({ browser, world }) => {
+  const { context, page } = await W.newBrowserFor(browser, world);
+  const creds = W.freshCredentials(test, 'roleFail');
+  // AUDIT: SIMULATED failure. Saving the role (POST) answers 500; reading it (GET) passes.
+  const failRoleSave = (route) => (route.request().method() === 'POST'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'role save failed' }) })
+    : route.continue());
+  await page.route('**/api/me/role', failRoleSave);
+
+  await page.goto('/onboarding/signup.html');
+  await page.waitForLoadState('load');
+  await W.fillSignup(page, { ...creds, role: 'Instructor' });
+  const create = page.getByRole('button', { name: 'Create account' });
+  const accept = page.getByRole('checkbox', { name: /accept/i });
+  for (let i = 0; i < 3 && !(await create.isEnabled()); i++) {
+    await page.waitForTimeout(500);
+    await accept.uncheck();
+    await accept.check();
+  }
+  const roleSaveTried = page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/api/me/role'), { timeout: 30_000 }).then(() => true, () => false);
+  await create.click();
+  if (!(await roleSaveTried)) W.setupSkip(test, 'signup never tried to save the role (POST /api/me/role), so the failure could not be simulated');
+  // Give the page time to move on if it is going to.
+  await page.waitForTimeout(5_000);
+  await expect(page, 'signup stays on the page when the instructor role could not be saved').toHaveURL(/\/onboarding\/signup/);
+  await expect(page.getByText(/couldn.?t|could not|went wrong|error|failed|try again/i).filter({ visible: true }).first(),
+    'the person is shown an error').toBeVisible();
+
+  // Saving works again: the button retries and signup finishes.
+  await page.unroute('**/api/me/role', failRoleSave);
+  const retry = page.getByRole('button', { name: /try again|create account/i });
+  await expect(retry, 'the page offers to try again').toBeEnabled();
+  await retry.click();
+  await page.waitForURL((u) => !u.pathname.includes('/signup'), { timeout: 30_000 });
+  await context.close();
+
+  const again = await W.newBrowserFor(browser, world);
+  await W.logIn(again.page, creds);
+  await again.page.waitForLoadState('networkidle').catch(() => {});
+  await expect(again.page, 'once the role saved, the next login lands on the instructor page').toHaveURL(/\/professor\.html/);
+});

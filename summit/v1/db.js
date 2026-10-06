@@ -1350,9 +1350,14 @@ async function getProfile(userId) {
 // consumers (paywall gate, probe-chat, curriculum-designer, chat routing); if
 // this code deployed before migration 061 were applied, an unknown column would
 // error the shared SELECT and getProfile would return null for ALL of them.
-// Isolated here, a missing column degrades exactly one thing — routing — and it
-// degrades to `false`, which is today's behavior (student dashboard). The user
-// can still reach the instructor home via Settings.
+// Isolated here, a missing column degrades exactly one thing — routing.
+//
+// RETURNS true / false / null. null = THE READ FAILED, i.e. unknown (2026-10-06,
+// ruling #123). It used to return false, which GET /api/me/role passed on as a
+// confident "student": one transient error sent a prof to the student home AND
+// made sign-in overwrite their correct browser hint. Callers that only ask "is
+// this an instructor?" (decideLanding, decideMenu) check `=== true`, so null
+// still reads as not-an-instructor there; /api/me/role turns null into a 503.
 async function getInstructorRole(userId) {
   const client = getClient();
   if (!client || !userId) return false;
@@ -1363,7 +1368,7 @@ async function getInstructorRole(userId) {
     .maybeSingle();
   if (error) {
     console.error(`[db] getInstructorRole failed user=${userId}:`, error.message);
-    return false;   // fail-soft to the pre-061 behavior, never break the login redirect
+    return null;    // unknown — never a confident "student" (see header)
   }
   return !!(data && data.is_instructor);
 }

@@ -151,20 +151,13 @@
     }
     button.signout:hover { background: var(--su-gap-wash); border-color: #e0998f; }
 
-    /* ---- View switch + password ---- */
-    .view-section, .password-section {
+    /* ---- Password ---- */
+    .password-section {
       border-top: 1px solid var(--su-hair);
       padding-top: 24px;
       margin-bottom: 32px;
     }
     .block-blurb { color: var(--su-mid); font-size: 0.9em; margin: 0 0 12px 0; }
-    .role-toggle { display: inline-flex; border: 1px solid #d0d0d8; border-radius: 8px; overflow: hidden; }
-    .role-pill {
-      padding: 9px 24px; background: white; border: none; cursor: pointer;
-      font-family: inherit; font-size: 0.95em; color: var(--su-mid); transition: background 0.12s, color 0.12s;
-    }
-    .role-pill + .role-pill { border-left: 1px solid #d0d0d8; }
-    .role-pill.active { background: var(--su-accent); color: #fff; }
     .set-password-btn {
       padding: 9px 18px; background: var(--su-accent); color: #fff; border: none;
       border-radius: 6px; cursor: pointer; font-weight: 600; font-family: inherit; min-height: 38px;
@@ -270,15 +263,10 @@
       </div>
     </section>
 
-    <!-- ---- View (student / instructor) ---- -->
-    <section class="view-section" aria-label="View">
-      <p class="section-title">View</p>
-      <p class="block-blurb">Summit shows you a student or an instructor home. Switch anytime.</p>
-      <div class="role-toggle" id="role-toggle">
-        <button class="role-pill" data-role="student">Student</button>
-        <button class="role-pill" data-role="instructor">Instructor</button>
-      </div>
-    </section>
+    <!-- No Student/Instructor switch (ruling #123, 2026-10-06). The role is set once
+         at signup and is not user-switchable; a mislabeled account is fixed by SQL.
+         The toggle was the workaround for signup failing to save the role, and it
+         read as "already Instructor" when the server said student. -->
 
     <!-- ---- Password ---- -->
     <section class="password-section" aria-label="Password">
@@ -446,8 +434,7 @@
     }
 
     // Attach the Supabase access token so server routes see req.user_id.
-    // (Same helper the other authed pages define; settings had no API calls
-    // until the role toggle started persisting server-side.)
+    // (Same helper the other authed pages define.)
     async function authedFetch(url, options) {
       const opts = options || {};
       const headers = Object.assign({}, opts.headers || {});
@@ -472,19 +459,13 @@
       } catch (e) { /* leave blank */ }
     })();
 
-    // --- View (student / instructor) switch ---
-    // Persisted server-side since 2026-07-29 (migration 061 profiles.is_instructor).
-    // It used to be localStorage-only, which meant it died on a new device and —
-    // the real bug — never reached lib/landing.js, so an instructor still landed
-    // on the student dashboard at every login. localStorage is kept as a fast
-    // client hint for back-links on pages that don't fetch the profile.
-    const roleToggle = document.getElementById('role-toggle');
+    // --- Role (read-only) ---
+    // profiles.is_instructor (migration 061) is the role; it is set at signup and is
+    // NOT switchable here (ruling #123). It only decides where the home links point.
+    // localStorage is a fast client hint for back-links on pages that don't fetch
+    // the profile, reconciled against the server below.
     let currentRole = 'student';
     try { currentRole = localStorage.getItem('summit_role') || 'student'; } catch (e) { /* ignore */ }
-    function paintRole() {
-      roleToggle.querySelectorAll('.role-pill').forEach(p => p.classList.toggle('active', p.dataset.role === currentRole));
-    }
-    paintRole();
 
     // Leaving settings must return an instructor to the instructor home, not the
     // student dashboard. Repainted again after the server reconcile below, so a
@@ -513,36 +494,9 @@
         if (serverRole === currentRole) return;
         currentRole = serverRole;
         try { localStorage.setItem('summit_role', currentRole); } catch (e) { /* ignore */ }
-        paintRole();
         paintHomeLinks();
       } catch (e) { /* keep the local hint */ }
     })();
-
-    roleToggle.addEventListener('click', async (e) => {
-      const pill = e.target.closest('.role-pill');
-      if (!pill || pill.dataset.role === currentRole) return;
-      const nextRole = pill.dataset.role;
-      roleToggle.querySelectorAll('.role-pill').forEach(p => { p.disabled = true; });
-      try {
-        const res = await authedFetch('/api/me/role', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ instructor: nextRole === 'instructor' }),
-        });
-        if (!res.ok) throw new Error('role_write_failed');
-      } catch (err) {
-        // Don't navigate on a failed write — landing would bounce them straight
-        // back and the toggle would look broken/flickery.
-        console.error('[settings] role switch failed:', err);
-        roleToggle.querySelectorAll('.role-pill').forEach(p => { p.disabled = false; });
-        window.alert('Could not switch views. Check your connection and try again.');
-        return;
-      }
-      currentRole = nextRole;
-      try { localStorage.setItem('summit_role', currentRole); } catch (e) { /* ignore */ }
-      paintRole();
-      window.location.href = currentRole === 'instructor' ? '/professor.html' : '/onboarding/dashboard.html';
-    });
 
     // --- Set / change password ---
     // Works for magic-link accounts too: Supabase allows setting a password on

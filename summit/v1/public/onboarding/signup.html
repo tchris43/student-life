@@ -219,7 +219,9 @@
     let selectedRole = 'student';
     document.getElementById('role-choice').addEventListener('click', (e) => {
       const tile = e.target.closest('.role-tile');
-      if (!tile) return;
+      // Locked once the account exists (ruling #123: the role is set once). Else a
+      // prof whose role save failed could pick Student and press Try again.
+      if (!tile || accountCreated) return;
       document.querySelectorAll('.role-tile').forEach(t => t.classList.remove('selected'));
       tile.classList.add('selected');
       selectedRole = tile.dataset.role;
@@ -256,26 +258,6 @@
       if (selectedRole === 'instructor') dest = '/professor.html';
       else if (selectedRole === 'student') dest = '/onboarding/dashboard.html';
       window.location.href = dest;
-    }
-
-    // Persist the signup role choice server-side (migration 061) so an instructor
-    // lands on /professor.html at EVERY future login, not just this redirect.
-    // Was localStorage-only, which died on a new device and never reached
-    // lib/landing.js. Only writes for the instructor choice — the student tile
-    // leaves the flag at its false default. Best-effort: the redirect below
-    // still works if this fails; the user can re-set it in Settings.
-    async function writeRole() {
-      if (selectedRole !== 'instructor') return;
-      try {
-        const { data } = await client.auth.getSession();
-        const token = data && data.session && data.session.access_token;
-        if (!token) return;
-        await fetch('/api/me/role', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-          body: JSON.stringify({ instructor: true }),
-        });
-      } catch (e) { /* best-effort */ }
     }
 
     // SIGNUP IS NOT DONE UNTIL TERMS + CONSENT ARE SAVED (Taylor, ruling #92,
@@ -333,15 +315,32 @@
       });
     }
 
-    // Which of the two required writes have landed. A retry click skips the saved
-    // ones. Both must be true before the student is routed anywhere.
-    const saved = { terms: false, consent: false };
+    // Persist the instructor role server-side (migration 061) — the ONLY write that
+    // makes sign-in route a prof to /professor.html, so it is required like terms and
+    // consent (ruling #123, 2026-10-06). It used to be fire-and-forget: a failure left
+    // the account a student on the server while the browser hint said instructor,
+    // and the prof landed on the student home at the next login. Settings no longer
+    // offers a switch to recover, so this write has to land here.
+    // Only the instructor tile writes; the student tile leaves the flag at its false
+    // default, so the student path is unchanged. Idempotent, so retry is safe.
+    function writeInstructorRole() {
+      return postUntilSaved('/api/me/role', { instructor: true });
+    }
+
+    // Which required writes have landed. A retry click skips the saved ones. All
+    // must be true before anyone is routed anywhere.
+    const saved = { terms: false, consent: false, role: false };
     async function saveAgreementsOrStop() {
       if (!saved.terms) saved.terms = await writeTermsAcceptance();
       if (saved.terms && !saved.consent) saved.consent = await writeConsent();
-      if (saved.terms && saved.consent) return true;
-      els.error.textContent = "We couldn't save your agreement to the Terms and your consent settings. "
-        + 'Your account was created — check your connection and press Try again.';
+      if (saved.terms && saved.consent && selectedRole !== 'instructor') return true;
+      if (saved.terms && saved.consent && !saved.role) saved.role = await writeInstructorRole();
+      if (saved.terms && saved.consent && saved.role) return true;
+      els.error.textContent = (saved.terms && saved.consent)
+        ? "We couldn't save your instructor account type. "
+          + 'Your account was created — check your connection and press Try again.'
+        : "We couldn't save your agreement to the Terms and your consent settings. "
+          + 'Your account was created — check your connection and press Try again.';
       els.createBtn.disabled = false;
       els.createBtn.textContent = 'Try again';
       return false;
@@ -400,6 +399,9 @@
     // Enable/disable "Create account" on the acceptance box. Mirrors intro.html,
     // where the checkbox gates the sign-up link the same way.
     acceptTerms.addEventListener('change', () => {
+      // Once the account exists the button belongs to the save/retry flow; toggling
+      // the box mid-save must not re-enable it (a second concurrent save + redeem).
+      if (accountCreated) return;
       els.createBtn.disabled = !acceptTerms.checked;
     });
 
@@ -420,7 +422,6 @@
       if (accountCreated) {
         els.createBtn.disabled = true;
         if (!(await saveAgreementsOrStop())) return;
-        await writeRole();
         await redeemAndRoute();
         return;
       }
@@ -450,8 +451,7 @@
       if (data && data.session) {
         accountCreated = true;
         els.createBtn.textContent = 'Saving...';
-        if (!(await saveAgreementsOrStop())) return;   // stay here until both are saved
-        await writeRole();
+        if (!(await saveAgreementsOrStop())) return;   // stay here until every required write is saved
         await redeemAndRoute();
       } else {
         // No session means email confirmation is ON, so there is no token to
@@ -464,7 +464,9 @@
         // drops it on a 4xx) and the CONSENT write (/api/me/consent) is not deferred
         // at all. Confirmation is OFF today, so this branch does not run. Before
         // turning it on, make the first authed sign-in enforce both writes the way
-        // signup now does.
+        // signup now does. The same goes for the INSTRUCTOR ROLE (ruling #123): this
+        // branch writes it to localStorage only, so a confirm-email prof would land
+        // on the student home at the next login.
         try {
           localStorage.setItem('summit_pending_terms', JSON.stringify({
             termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, source: 'signup',

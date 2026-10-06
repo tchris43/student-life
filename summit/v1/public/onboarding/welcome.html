@@ -237,15 +237,29 @@
     // profiles.is_instructor (migration 061) so the prof's next login lands on
     // /professor.html instead of the student dashboard. Learner paths must send
     // nothing — an explicit false would demote a returning instructor.
+    //
+    // EXCEPT the instructor role (ruling #123, 2026-10-06): it is the only thing that
+    // routes a prof to /professor.html at sign-in, and Settings no longer has a
+    // switch to recover, so for the instructor path a failed write THROWS (after two
+    // retries) instead of continuing. The caller shows the error and keeps them here.
     async function finishOnboarding(dest, isInstructor) {
-      try {
-        await authedFetch('/api/me/complete-onboarding', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(isInstructor ? { isInstructor: true } : {}),
-        });
-      } catch (e) {
-        console.error('[welcome] complete-onboarding failed (continuing):', e);
+      const attempts = isInstructor ? 3 : 1;
+      let ok = false;
+      for (let i = 0; i < attempts && !ok; i += 1) {
+        if (i > 0) await new Promise((r) => setTimeout(r, i === 1 ? 400 : 1200));
+        try {
+          const res = await authedFetch('/api/me/complete-onboarding', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(isInstructor ? { isInstructor: true } : {}),
+          });
+          ok = res.ok;
+        } catch (e) {
+          console.error('[welcome] complete-onboarding failed:', e);
+        }
+      }
+      if (!ok && isInstructor) {
+        throw new Error("Your course was created, but we couldn't save your instructor account type. Check your connection and try again.");
       }
       // Mirror into the client hint the other pages read for their back-links.
       if (isInstructor) { try { localStorage.setItem('summit_role', 'instructor'); } catch (e) { /* ignore */ } }
@@ -301,11 +315,18 @@
     const createForm = document.getElementById('create-form');
     const createError = document.getElementById('create-error');
     const createSubmit = document.getElementById('create-submit');
+    // Set once the course exists, so a retry after a failed role save re-tries ONLY
+    // the role save — resubmitting must never create a second course.
+    let createdCourseId = null;
     createForm.addEventListener('submit', async (e) => {
       e.preventDefault();
       createError.textContent = '';
       createSubmit.disabled = true;
       try {
+        if (createdCourseId) {
+          await finishOnboarding('/onboarding/course.html?id=' + encodeURIComponent(createdCourseId), true);
+          return;
+        }
         const res = await authedFetch('/api/courses', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -316,6 +337,7 @@
         });
         if (!res.ok) throw new Error('Could not create the course. Try again.');
         const { courseId } = await res.json();
+        createdCourseId = courseId;
         // Straight to the course config page so they can add sessions.
         await finishOnboarding('/onboarding/course.html?id=' + encodeURIComponent(courseId), true);
       } catch (err) {

@@ -7230,14 +7230,19 @@ app.get('/api/me/role', async (req, res) => {
     return res.status(503).json({ error: 'db_unavailable' });
   }
   const instructor = await db.getInstructorRole(req.user_id);
+  // null = the read failed. A 503 (not { instructor: false }) makes signin.html fall
+  // back to the browser hint instead of routing a prof to the student home.
+  if (instructor === null) {
+    return res.status(503).json({ error: 'role_unavailable' });
+  }
   return res.json({ instructor });
 });
 
 // POST /api/me/role — set the navigational instructor role. Body: { instructor: bool }.
-// Backs the settings.html Student/Instructor toggle, which until 2026-07-29 only
-// wrote localStorage (so it never survived a new device and never reached
-// decideLanding). Two-way on purpose — instructor:false must switch back, or a
-// learner who taps the toggle once is stranded on the instructor home.
+// Called by signup.html for the instructor tile, as a REQUIRED write (ruling #123,
+// 2026-10-06). The Settings Student/Instructor toggle that also used it is gone —
+// the role is set once at signup and is not user-switchable. instructor:false is
+// still accepted (no current caller sends it).
 //
 // AUDIT: the role is written for req.user_id only, never a body-supplied id.
 // It is navigational; it grants no access (see lib/landing.js AUDIT note).
@@ -7273,15 +7278,18 @@ app.post('/api/me/complete-onboarding', async (req, res) => {
     return res.status(503).json({ error: 'db_unavailable' });
   }
   try {
-    await db.setOnboardingCompleted(req.user_id);
     // Optional: the welcome "I teach a course" choice stamps the durable role in
     // the same call, so a brand-new prof's very first login already routes to
     // /professor.html. Only an explicit `true` writes — an absent field must
     // leave the role alone, or a learner terminal action (join course / redeem
     // code) would silently demote an existing instructor back to student.
+    // ROLE FIRST (2026-10-06, ruling #123): if it fails, onboarding is NOT marked
+    // done, so the router sends the prof back to welcome instead of leaving an
+    // onboarded account stuck as a student.
     if (req.body && req.body.isInstructor === true) {
       await db.setInstructorRole(req.user_id, true);
     }
+    await db.setOnboardingCompleted(req.user_id);
     return res.json({ success: true });
   } catch (err) {
     console.error(`[POST /api/me/complete-onboarding] failed user=${req.user_id}:`, err.message);
