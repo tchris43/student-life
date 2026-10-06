@@ -156,6 +156,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | X3 | A dark flag gets flipped before its dependencies | Breaks every carve | Loud | ✅ `feature-flags.test.js`; two Element flags deliberately off | **A** |
 | X4 | A shared surface changes and a consumer isn't grepped | Silent regression in an untested consumer | **Silent** | ⬜ structural — blast-radius pass covers known consumers only | **A** |
 | X5 | New Supabase table missing its GRANT | 42501 on first real use | Loud | ⬜ no migration lint | **A** |
+| X6 | An unpublished dev-draft prompt runs for a real learner (the 2026-08-03 probe-pipeline bug) | Untested pedagogy reaches students, no signal | **Silent** | ✅ `prompt-draft-gating.test.js`, `prompt-registry-border.test.js` | **A** |
 
 ---
 
