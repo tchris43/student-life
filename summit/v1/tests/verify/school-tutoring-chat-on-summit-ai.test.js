@@ -93,6 +93,10 @@ function installSession(userId, rows) {
     gameplan: { topic: 'recursion', principle_hierarchy: [] } };
   db.getSessionMeta = async () => meta;
   db.getSession = async () => ({ meta, messages: [] });
+  // The gateway finds a call's school from its sessionId through this lookup (the
+  // close-detector passes only sessionId). Unstubbed, it read "no owner" and routed
+  // that classifier to Summit's AI — a fixture gap, not an app bug.
+  db.getSessionOwnerStrict = async () => userId;
   db.recordChatExchange = () => true;
   db.recordEmptyTurnDiag = () => true;
   tokenUsage.recordTokenUsage = (row) => { rows.push(row); };
@@ -105,7 +109,10 @@ async function chat(userId) {
     body: JSON.stringify({ sessionId: SID, messages: [{ role: 'user', content: 'teach me' }] }),
   });
   const text = await r.text();
-  await new Promise((res) => setTimeout(res, 30));
+  // Let this turn's after-stream work (the close-detector classifier) finish INSIDE
+  // the test that started it. At 30ms it could land in the NEXT test, on that test's
+  // fake Summit client — test 2 then failed only under full-suite load (2026-10-06).
+  await new Promise((res) => setTimeout(res, 300));
   return text.split('\n\n').filter((l) => l.startsWith('data: ')).map((l) => JSON.parse(l.slice(6)));
 }
 
@@ -118,8 +125,10 @@ test('1. a school learner\'s tutoring turn is answered by the SCHOOL client, and
   anthropic.__setSchoolClientForTest(SCHOOL_KEY, school);
   const events = await chat('u-school');
   assert.equal(events.filter((e) => e.type === 'token').map((e) => e.content).join(''), 'from school');
-  assert.equal(school.calls, 1);
-  assert.equal(summit.calls, 0, "Summit's client was never called");
+  // The turn itself, plus the after-stream close-detector classifier — which by
+  // ruling #122 also runs on the school's AI.
+  assert.ok(school.calls >= 1, `school calls: ${school.calls}`);
+  assert.equal(summit.calls, 0, "Summit's client was never called — not for the turn, not for the classifier");
   const row = rows.find((x) => x.endpoint === 'chat');
   assert.ok(row && row.schoolOwnKey === true, JSON.stringify(rows));
 });
