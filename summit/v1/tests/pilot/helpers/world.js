@@ -12,6 +12,7 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '..', '..', '.env.pilot'), quiet: true });
 const { expect } = require('@playwright/test');
 const { installFakeAuth, newUser } = require('./fake-auth');
+const Accounts = require('./accounts');
 
 const PORT = Number(process.env.PILOT_PORT || 3089);
 const STAGING_URL = process.env.PILOT_STAGING_URL || 'https://summit-staging-qgb7.onrender.com';
@@ -189,9 +190,26 @@ async function logIn(page, { email, password }) {
   await page.waitForURL((u) => !u.pathname.includes('/signin'), { timeout: 30_000 });
 }
 
-/** A new person with their own browser, already signed up. */
+/**
+ * A new person with their own browser, already signed up and signed in.
+ *
+ * ONE FRESH ACCOUNT PER CALL, always: most tests open the same shared probe, and a
+ * reused student would land on their earlier session (ruling #84).
+ *
+ * FAST PATH (2026-10-06): with a staging database, the account is made directly
+ * (helpers/accounts.js — the same confirmed user, terms, consent, role and access
+ * code the signup form records) and the browser signs in through the real sign-in
+ * form. Tests whose SUBJECT is signup/consent/sign-in call signUp() themselves and
+ * keep the form. PILOT_FORM_SIGNUP=1 forces the form everywhere.
+ */
 async function newPerson(test, browser, world, { label, role = 'Student', accessCode, viewport } = {}) {
   const b = await newBrowserFor(browser, world, { viewport });
+  if (!USE_FAKE_AUTH && process.env.PILOT_FORM_SIGNUP !== '1' && Accounts.canMakeAccountsDirectly()) {
+    const creds = freshCredentials(test, label || role.toLowerCase());
+    const made = await Accounts.createReadyAccount(BASE_URL, { ...creds, role, accessCode });
+    await logIn(b.page, creds);
+    return { ...b, creds: { ...creds, userId: made.userId } };
+  }
   const creds = await signUp(test, b.page, { label, role, accessCode });
   return { ...b, creds };
 }
