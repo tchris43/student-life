@@ -282,8 +282,9 @@ profiles.consent_seen_at (ruling #94). Resuming an existing probe is not checked
 
 ## Settings privacy toggles write the account (2026-10-05)
 
-settings.html's two consent boxes POST /api/me/consent {research, memory} on every
-change and load GET /api/me/state on open (ruling #95). localStorage
+settings.html's two consent boxes POST /api/me/consent with ONLY the flag that
+changed (ruling #98) and load GET /api/me/state on open (ruling #95). Both boxes
+ship disabled and are enabled only after that read succeeds. localStorage
 (`summit_consent`, `summit_consent_memory`) is written only after a successful save.
 
 - If a student says they turned research consent off but the research view still
@@ -291,6 +292,9 @@ change and load GET /api/me/state on open (ruling #95). localStorage
   console / server log for a failed POST /api/me/consent. The page shows
   "Couldn't save that change" and reverts the box on failure -- if it said "Saved",
   the server returned 2xx.
+- If the privacy boxes are greyed out with "Couldn't load your privacy settings":
+  GET /api/me/state failed (401 signed out, 503 no DB, 500 read error). They stay
+  disabled on purpose -- toggling against an unknown account state is the bug.
 - If the boxes on Settings disagree with another page: that page is reading
   localStorage, which only syncs when Settings is opened or saved. The account
   columns are the truth.

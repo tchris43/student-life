@@ -250,7 +250,7 @@
 
       <div class="consent-item" id="consent-memory">
         <label class="consent-head">
-          <input type="checkbox" id="memory-checkbox">
+          <input type="checkbox" id="memory-checkbox" disabled>
           <strong>Remember me across sessions.</strong>
         </label>
         <div class="consent-desc">
@@ -260,7 +260,7 @@
 
       <div class="consent-item" id="consent-research">
         <label class="consent-head">
-          <input type="checkbox" id="research-checkbox">
+          <input type="checkbox" id="research-checkbox" disabled>
           <strong>Help improve Summit.</strong>
         </label>
         <div class="consent-desc">
@@ -343,10 +343,14 @@
         localStorage.setItem('summit_consent_memory', memory ? 'true' : 'false');
       } catch (e) { /* localStorage unavailable — ignore */ }
     }
+    // ONLY THE FLAG THAT CHANGED is sent (ruling #98). setConsent (db.js) leaves an
+    // omitted flag untouched, so sending both would overwrite the OTHER flag with
+    // whatever this page happened to be showing — e.g. a stale local paint.
     async function persistConsent(e) {
       const changed = e && e.target;
       const research = researchCheckbox.checked;
       const memory = memoryCheckbox.checked;
+      const body = changed === memoryCheckbox ? { memory } : { research };
       consentError.textContent = '';
       savedHint.classList.remove('show');
       researchCheckbox.disabled = true;
@@ -356,7 +360,7 @@
         const res = await authedFetch('/api/me/consent', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ research, memory }),
+          body: JSON.stringify(body),
         });
         ok = res.ok;
       } catch (err) { ok = false; }
@@ -392,15 +396,28 @@
     // AUDIT: runs after authedFetch is defined below (function hoisting) — keep it a
     // function declaration, or this call throws before the page finishes wiring.
     loadServerConsent();
+    // The toggles ship DISABLED in the markup and are enabled only once this read
+    // succeeds (ruling #98): before it lands, a click would save a choice made
+    // against the browser's copy rather than the account. If the read fails, say so
+    // and keep them disabled — there is nothing trustworthy to toggle against.
     async function loadServerConsent() {
+      let ok = false;
       try {
         const res = await authedFetch('/api/me/state');
-        if (!res.ok) return;
-        const s = await res.json();
-        if (typeof s.consentResearch === 'boolean') researchCheckbox.checked = s.consentResearch;
-        if (typeof s.consentMemory === 'boolean') memoryCheckbox.checked = s.consentMemory;
-        writeLocalConsent(researchCheckbox.checked, memoryCheckbox.checked);
-      } catch (e) { /* keep the local paint */ }
+        if (res.ok) {
+          const s = await res.json();
+          if (typeof s.consentResearch === 'boolean') researchCheckbox.checked = s.consentResearch;
+          if (typeof s.consentMemory === 'boolean') memoryCheckbox.checked = s.consentMemory;
+          writeLocalConsent(researchCheckbox.checked, memoryCheckbox.checked);
+          ok = true;
+        }
+      } catch (e) { ok = false; }
+      if (ok) {
+        researchCheckbox.disabled = false;
+        memoryCheckbox.disabled = false;
+        return;
+      }
+      consentError.textContent = "Couldn't load your privacy settings. Refresh the page to try again.";
     }
 
     // Attach the Supabase access token so server routes see req.user_id.

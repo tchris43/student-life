@@ -20,7 +20,7 @@
 
 const { test, expect } = require('@playwright/test');
 
-async function stub(page, { state, consentStatus = 200 }) {
+async function stub(page, { state, consentStatus = 200, stateStatus = 200, stateGate = null }) {
   await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill({
     contentType: 'application/javascript',
     body: 'window.supabase = { createClient: () => ({ auth: {'
@@ -30,7 +30,10 @@ async function stub(page, { state, consentStatus = 200 }) {
   }));
   await page.route('**/api/me/role', (r) => r.fulfill({ json: { instructor: false } }));
   await page.route('**/api/me/menu', (r) => r.fulfill({ json: {} }));
-  await page.route('**/api/me/state', (r) => r.fulfill({ json: state }));
+  await page.route('**/api/me/state', async (r) => {
+    if (stateGate) await stateGate;            // hold the account read until the test releases it
+    return stateStatus === 200 ? r.fulfill({ json: state }) : r.fulfill({ status: stateStatus, json: { error: 'state_load_failed' } });
+  });
   const posts = [];
   await page.route('**/api/me/consent', (r) => {
     posts.push(JSON.parse(r.request().postData() || '{}'));
@@ -66,8 +69,8 @@ test('turning research OFF writes research:false to the server, then says Saved'
 
   await expect(page.locator('#saved-hint')).toHaveClass(/show/);
   expect(posts.length).toBe(1);
-  expect(posts[0].research).toBe(false);
-  expect(posts[0].memory).toBe(true);
+  // Ruling #98: ONLY the flag that changed is sent; setConsent leaves the other alone.
+  expect(posts[0]).toEqual({ research: false });
   expect(await page.evaluate(() => localStorage.getItem('summit_consent'))).toBe('false');
 });
 
@@ -88,4 +91,38 @@ test('a failed save shows an error, never "Saved", and the box goes back', async
   await expect(page.locator('#saved-hint')).not.toHaveClass(/show/);
   await expect(page.locator('#research-checkbox')).toBeChecked();   // reflects what the server still holds
   expect(await page.evaluate(() => localStorage.getItem('summit_consent'))).not.toBe('false');
+});
+
+// ── Ruling #98 ───────────────────────────────────────────────────────────────
+const ON = { consentSeenAt: '2026-09-01T00:00:00Z', consentResearch: true, consentMemory: true, hasActivity: true };
+
+test('flipping memory sends memory only — never research', async ({ page }) => {
+  const posts = await stub(page, { state: ON });
+  await page.goto('/settings.html');
+  await expect(page.locator('#memory-checkbox')).toBeEnabled();
+  await page.locator('#memory-checkbox').uncheck();
+  await expect(page.locator('#saved-hint')).toHaveClass(/show/);
+  expect(posts).toEqual([{ memory: false }]);
+});
+
+test('the toggles stay disabled until the account read lands', async ({ page }) => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const posts = await stub(page, { state: ON, stateGate: gate });
+  await page.goto('/settings.html');
+  await expect(page.locator('#research-checkbox')).toBeDisabled();
+  await expect(page.locator('#memory-checkbox')).toBeDisabled();
+  release();
+  await expect(page.locator('#research-checkbox')).toBeEnabled();
+  await expect(page.locator('#memory-checkbox')).toBeEnabled();
+  expect(posts).toEqual([]);
+});
+
+test('if the account read fails, the page says so and the toggles stay disabled', async ({ page }) => {
+  const posts = await stub(page, { state: ON, stateStatus: 500 });
+  await page.goto('/settings.html');
+  await expect(page.locator('#consent-error')).toContainText(/couldn.t load/i);
+  await expect(page.locator('#research-checkbox')).toBeDisabled();
+  await expect(page.locator('#memory-checkbox')).toBeDisabled();
+  expect(posts).toEqual([]);
 });
