@@ -19,13 +19,15 @@ when `PILOT_DB_*` is set. Run the paid AI tier after a prompt change.
 
 | Setting | Effect |
 |---|---|
-| *(nothing)* | Starts its own server on port 3089 (`PILOT_PORT`), mock AI, fake sign-in, **no database**. Only flows that need no probe can run. |
+| *(nothing)* | Starts its own server on port 3089 (`PILOT_PORT`), mock AI, fake sign-in, **no database**. **Nothing past signup can run**: signup refuses to finish until the terms acceptance and consent are saved (since 2026-10-05), and with no database both answer 503 — the suite then FAILS loudly with "PILOT SUITE NEEDS A DATABASE" rather than skipping. |
 | `PILOT_DB_URL` + `PILOT_DB_SERVICE_KEY` + `PILOT_DB_ANON_KEY` | Same local server, mock AI, but on that Supabase project (use **staging**). Real sign-in → also needs `PILOT_EMAIL_TEMPLATE`. |
 | `PILOT_BASE_URL=https://summit-staging-qgb7.onrender.com` | Runs against a deployed site. Real AI. Needs `PILOT_EMAIL_TEMPLATE`. |
 | `PILOT_EMAIL_TEMPLATE=you+pilot-{tag}@gmail.com` | How new accounts are named when sign-in is real. |
 | `PILOT_ACCESS_CODE` | Beta access code — makes the "subscribed" student. |
 | `PILOT_PROBE_URL` / `PILOT_PROBE_TITLE` | Reuse a probe published by hand instead of publishing one. |
 | `ANTHROPIC_API_KEY` | For the simulated student and referee (ai / measure tiers). |
+
+**The suite needs a database (`PILOT_DB_*`, staging) for anything past signup.**
 
 Production is refused by host and by sign-in project.
 

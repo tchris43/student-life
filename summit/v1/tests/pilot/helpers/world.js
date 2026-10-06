@@ -130,6 +130,12 @@ async function fillSignup(page, { email, password, role = 'Student', accessCode,
  *    to finish loading, and if the button is still disabled, untick and retick.
  *  - The sign-in service sometimes answers slowly or refuses a burst of signups. One
  *    more press after a pause, then a SETUP skip that quotes what the page said.
+ *
+ * NO DATABASE IS A LOUD FAILURE, NOT A SKIP (2026-10-05). Since ruling #92 signup
+ * refuses to finish until /api/me/accept-terms AND /api/me/consent are saved. With
+ * no database (PILOT_DB_* unset) both answer 503 db_unavailable, the page correctly
+ * stays put, and every test past signup used to be quietly SKIPPED as "SETUP" -- a
+ * green-looking run that tested nothing. That is now a thrown error naming the fix.
  */
 async function signUp(test, page, { label, role = 'Student', accessCode } = {}) {
   const creds = freshCredentials(test, label || role.toLowerCase());
@@ -143,8 +149,17 @@ async function signUp(test, page, { label, role = 'Student', accessCode } = {}) 
     await accept.uncheck();
     await accept.check();
   }
+  // Watch the two writes signup now waits on, so "no database" is told apart from a
+  // slow sign-in service.
+  const agreementStatuses = [];
+  page.on('response', (res) => {
+    const u = res.url();
+    if (u.includes('/api/me/accept-terms') || u.includes('/api/me/consent')) agreementStatuses.push(res.status());
+  });
+  const noDatabase = () => agreementStatuses.includes(503);
   const left = () => page.waitForURL((u) => !u.pathname.includes('/signup'), { timeout: 20_000 }).then(() => true, () => false);
   for (let attempt = 1; attempt <= 2; attempt++) {
+    if (noDatabase()) break;
     if (!(await create.isEnabled().catch(() => false))) {
       // Mid-request the button disables itself; give the request its 20 seconds.
       if (await left()) return creds;
@@ -155,6 +170,12 @@ async function signUp(test, page, { label, role = 'Student', accessCode } = {}) 
     if (attempt === 1) await page.waitForTimeout(5_000);
   }
   const said = (await page.locator('main').innerText().catch(() => '')).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-4).join(' / ');
+  if (noDatabase()) {
+    throw new Error('PILOT SUITE NEEDS A DATABASE: signup cannot finish because /api/me/accept-terms '
+      + 'and /api/me/consent answered 503 (db_unavailable). Since 2026-10-05 signup refuses to '
+      + 'complete until both are saved. Set PILOT_DB_URL + PILOT_DB_SERVICE_KEY + PILOT_DB_ANON_KEY '
+      + '(staging) in summit/v1/.env.pilot -- see tests/pilot/README.md.');
+  }
   const enabled = await create.isEnabled().catch(() => false);
   setupSkip(test, `signup as ${role} did not leave the signup page (Create account ${enabled ? 'enabled' : 'disabled'}; page says: ${said.slice(0, 200)})`);
 }
