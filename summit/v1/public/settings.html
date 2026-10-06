@@ -337,10 +337,14 @@
     // AUDIT: the two boxes are disabled while a save is in flight, so two quick
     // clicks cannot race and leave the account holding the older choice.
     const consentError = document.getElementById('consent-error');
-    function writeLocalConsent(research, memory) {
+    // Writes ONLY the flags passed in ({ research?, memory? }). A flag the account
+    // has never chosen is never written here (ruling #107): an invented 'false' or
+    // 'true' in browser storage is later read as if the student had said it
+    // (accept.html carries a local 'false' up to the account, index.html reads it).
+    function writeLocalConsent(flags) {
       try {
-        localStorage.setItem('summit_consent', research ? 'true' : 'false');
-        localStorage.setItem('summit_consent_memory', memory ? 'true' : 'false');
+        if (typeof flags.research === 'boolean') localStorage.setItem('summit_consent', flags.research ? 'true' : 'false');
+        if (typeof flags.memory === 'boolean') localStorage.setItem('summit_consent_memory', flags.memory ? 'true' : 'false');
       } catch (e) { /* localStorage unavailable — ignore */ }
     }
     // ONLY THE FLAG THAT CHANGED is sent (ruling #98). setConsent (db.js) leaves an
@@ -353,6 +357,9 @@
       const body = changed === memoryCheckbox ? { memory } : { research };
       consentError.textContent = '';
       savedHint.classList.remove('show');
+      // Remember which boxes were live: a box disabled because the account has no
+      // choice for it (ruling #107) must stay disabled after this save.
+      const wasDisabled = { research: researchCheckbox.disabled, memory: memoryCheckbox.disabled };
       researchCheckbox.disabled = true;
       memoryCheckbox.disabled = true;
       let ok = false;
@@ -364,10 +371,10 @@
         });
         ok = res.ok;
       } catch (err) { ok = false; }
-      researchCheckbox.disabled = false;
-      memoryCheckbox.disabled = false;
+      researchCheckbox.disabled = wasDisabled.research;
+      memoryCheckbox.disabled = wasDisabled.memory;
       if (ok) {
-        writeLocalConsent(research, memory);
+        writeLocalConsent(body);   // only the flag that was just saved
         flashSaved();
         return;
       }
@@ -402,19 +409,34 @@
     // and keep them disabled — there is nothing trustworthy to toggle against.
     async function loadServerConsent() {
       let ok = false;
+      let known = { research: null, memory: null };
       try {
         const res = await authedFetch('/api/me/state');
         if (res.ok) {
           const s = await res.json();
-          if (typeof s.consentResearch === 'boolean') researchCheckbox.checked = s.consentResearch;
-          if (typeof s.consentMemory === 'boolean') memoryCheckbox.checked = s.consentMemory;
-          writeLocalConsent(researchCheckbox.checked, memoryCheckbox.checked);
+          // NO CHOICE YET IS NOT A CHOICE (ruling #107). A null flag means the
+          // account never recorded one: nothing is written locally for it, and its
+          // toggle stays disabled with a neutral note. Turning it on here would make
+          // this page the place consent is first given, which is accept.html's job.
+          known = {
+            research: typeof s.consentResearch === 'boolean' ? s.consentResearch : null,
+            memory: typeof s.consentMemory === 'boolean' ? s.consentMemory : null,
+          };
+          if (known.research !== null) researchCheckbox.checked = known.research;
+          if (known.memory !== null) memoryCheckbox.checked = known.memory;
+          writeLocalConsent({
+            ...(known.research !== null ? { research: known.research } : {}),
+            ...(known.memory !== null ? { memory: known.memory } : {}),
+          });
           ok = true;
         }
       } catch (e) { ok = false; }
       if (ok) {
-        researchCheckbox.disabled = false;
-        memoryCheckbox.disabled = false;
+        researchCheckbox.disabled = known.research === null;
+        memoryCheckbox.disabled = known.memory === null;
+        if (known.research === null || known.memory === null) {
+          consentError.textContent = "You haven't made a privacy choice yet. You'll be asked when you accept the terms.";
+        }
         return;
       }
       consentError.textContent = "Couldn't load your privacy settings. Refresh the page to try again.";

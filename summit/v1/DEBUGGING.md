@@ -310,6 +310,10 @@ ship disabled and are enabled only after that read succeeds. localStorage
   console / server log for a failed POST /api/me/consent. The page shows
   "Couldn't save that change" and reverts the box on failure -- if it said "Saved",
   the server returned 2xx.
+- If ONE privacy box is greyed out with "You haven't made a privacy choice yet":
+  the account's flag is null (never chosen). Deliberate (ruling #107) -- nothing is
+  written to browser storage for it and it cannot be set here; accept.html records
+  the first choice. Only explicit choices are ever written locally.
 - If the privacy boxes are greyed out with "Couldn't load your privacy settings":
   GET /api/me/state failed (401 signed out, 503 no DB, 500 read error). They stay
   disabled on purpose -- toggling against an unknown account state is the bug.

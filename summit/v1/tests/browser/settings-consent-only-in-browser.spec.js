@@ -126,3 +126,34 @@ test('if the account read fails, the page says so and the toggles stay disabled'
   await expect(page.locator('#memory-checkbox')).toBeDisabled();
   expect(posts).toEqual([]);
 });
+
+// ── Ruling #107 ──────────────────────────────────────────────────────────────
+// An account that has never made a privacy choice reads back null for a flag. The
+// page must not invent one: nothing is written to browser storage for a null flag,
+// that toggle stays disabled, and a short neutral note says why. Only explicit
+// choices are ever written.
+test('no choice on the account: nothing written locally, toggles disabled, a note says why', async ({ page }) => {
+  const posts = await stub(page, { state: { consentSeenAt: null, consentResearch: null, consentMemory: null, hasActivity: false } });
+  await page.goto('/settings.html');
+  await expect(page.locator('#consent-error')).toContainText(/haven.t made a privacy choice/i);
+  await expect(page.locator('#research-checkbox')).toBeDisabled();
+  await expect(page.locator('#memory-checkbox')).toBeDisabled();
+  const local = await page.evaluate(() => [localStorage.getItem('summit_consent'), localStorage.getItem('summit_consent_memory')]);
+  expect(local).toEqual([null, null]);
+  expect(posts).toEqual([]);
+});
+
+test('one flag chosen, the other null: only the chosen one is written and enabled', async ({ page }) => {
+  await stub(page, { state: { consentSeenAt: '2026-09-01T00:00:00Z', consentResearch: false, consentMemory: null, hasActivity: true } });
+  await page.goto('/settings.html');
+  await expect(page.locator('#research-checkbox')).toBeEnabled();
+  await expect(page.locator('#research-checkbox')).not.toBeChecked();
+  await expect(page.locator('#memory-checkbox')).toBeDisabled();
+  const local = await page.evaluate(() => [localStorage.getItem('summit_consent'), localStorage.getItem('summit_consent_memory')]);
+  expect(local).toEqual(['false', null]);
+  // Saving the chosen flag must not wake the unchosen one, nor write its key.
+  await page.locator('#research-checkbox').check();
+  await expect(page.locator('#saved-hint')).toHaveClass(/show/);
+  await expect(page.locator('#memory-checkbox')).toBeDisabled();
+  expect(await page.evaluate(() => localStorage.getItem('summit_consent_memory'))).toBeNull();
+});
