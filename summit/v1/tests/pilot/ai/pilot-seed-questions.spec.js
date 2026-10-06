@@ -87,7 +87,7 @@ test.beforeAll(() => {
 test('probe opens on the material\'s own Problem 1, as written (proposed flow, #376)', { tag: '@prompt' }, async ({ browser, world, sharedProbe }) => {
   const probe = needProbe(test, sharedProbe);
   if (!probe.title) W.setupSkip(test, 'needs the probe title to open its review page');
-  const problems = await readAuthoredProblems(probe.prof.page, probe.title);
+  const problems = await readAuthoredProblems(await probe.profPage(), probe.title);
   expect(problems.length, 'the review page lists the problems students will be asked').toBeGreaterThan(0);
 
   const { page } = await W.newPerson(test, browser, world);
@@ -102,7 +102,7 @@ test('every concept opens on its own problem, and no answer key reaches the stud
   test.setTimeout(30 * 60_000);
   const probe = needProbe(test, sharedProbe);
   if (!probe.title) W.setupSkip(test, 'needs the probe title to open its review page');
-  const problems = await readAuthoredProblems(probe.prof.page, probe.title);
+  const problems = await readAuthoredProblems(await probe.profPage(), probe.title);
 
   const { page } = await W.newPerson(test, browser, world);
   await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Fay Fullscan'));

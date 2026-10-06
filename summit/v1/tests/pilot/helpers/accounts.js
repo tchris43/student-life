@@ -92,6 +92,29 @@ async function createReadyAccount(baseUrl, { email, password, role = 'Student', 
   return { email, password, userId };
 }
 
+/** An access token for an existing account, without a browser. */
+async function signInToken({ email, password }) {
+  const { createClient } = require('@supabase/supabase-js');
+  const anon = createClient(ENV.url, ENV.anon, { auth: { persistSession: false, autoRefreshToken: false } });
+  const { data, error } = await anon.auth.signInWithPassword({ email, password });
+  if (error) throw new Error(`signing ${email} in failed: ${error.message}`);
+  return data.session.access_token;
+}
+
+/**
+ * Is this owner's material still published? Asks the app's own owner-scoped status
+ * endpoint (GET /api/probe/v2/material/:id/status — 404 for gone or not theirs).
+ */
+async function materialIsPublished(baseUrl, creds, materialId) {
+  const token = await signInToken(creds);
+  const res = await fetch(`${baseUrl}/api/probe/v2/material/${encodeURIComponent(materialId)}/status`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return false;
+  const body = await res.json().catch(() => ({}));
+  return body.status === 'published';
+}
+
 let _db = null;
 /** db.js pointed at the staging project (it reads SUPABASE_* lazily, on first call). */
 function stagingDb() {
@@ -149,4 +172,4 @@ async function waitForSeededNames(materialId, ownerUserId, names, timeoutMs = 20
   throw new Error(`seeded students never all appeared on the class report (saw: ${seen.join(', ') || 'none'})`);
 }
 
-module.exports = { canMakeAccountsDirectly, createReadyAccount, seedFinishedStudent, waitForSeededNames };
+module.exports = { canMakeAccountsDirectly, createReadyAccount, signInToken, materialIsPublished, seedFinishedStudent, waitForSeededNames };

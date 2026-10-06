@@ -320,10 +320,11 @@ test("student who quits and never returns is left out of Reynolds' report", asyn
   // AUDIT: Taylor 2026-10-02 — a student counts as gone "after a few days". The server's
   // clock can't be moved from outside, so this checks the part that holds from minute
   // one: a quitter is never reported with a score as if they finished.
-  await W.openProbeResults(probe.prof.page, probe.title);
+  const profPage = await probe.profPage();
+  await W.openProbeResults(profPage, probe.title);
   // The roster has loaded once the page says how many completed.
-  await expect(probe.prof.page.getByText(/completed the Probe|No students have completed/i).first()).toBeVisible({ timeout: 15_000 });
-  await expect(studentRow(probe.prof.page, quitter).filter({ hasText: SCORE }), 'a student who quit is not reported with a score').toHaveCount(0);
+  await expect(profPage.getByText(/completed the Probe|No students have completed/i).first()).toBeVisible({ timeout: 15_000 });
+  await expect(studentRow(profPage, quitter).filter({ hasText: SCORE }), 'a student who quit is not reported with a score').toHaveCount(0);
 });
 
 test('scoring failure tells the student what to do', async ({ browser, world, sharedProbe }) => {
