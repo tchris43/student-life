@@ -1,30 +1,13 @@
-// ============================================================
-// MODULE: probe disclosure — SECRET: the exact consent sentence a learner sees before
-//   a probe, and the report-mode scale that decides whether one is shown at all.
-// PUBLIC INTERFACE (what other code may call):
-//   DISCLOSURE_NOTICE         — the one learner-facing sentence (pinned character for character)
-//   DISCLOSURE_NOTICES        — { reportMode: sentence | null }; 'none' -> null (show nothing)
-//   REPORT_MODE_ORDER         — { none:0, completion:1, aggregate_gaps:2, named_gaps:3 }
-//   PROF_MATERIAL_REPORT_MODE — the top rung; every professor material is minted at it
-// CALLED BY: lib/probe/engine.js (startOrResume, readResult), lib/probe/modes/gapfinder/
-//   report.js, server.js via the lib/probe-v2.js re-exports (the project first-session
-//   and intake->probe doors, material creation)   ASKS: nothing (leaf)
-// RULES IT ENFORCES: auto-report disclosure (Taylor 2026-09-01) — one sentence, shown
-//   before Begin at every probe door, says the professor sees name + gaps; locked
-//   disclosed_mode on resume (callers look the sentence up by the SESSION's locked
-//   mode, never the material's current one); 'none' (a learner's own project probe)
-//   discloses nothing. The terms+consent gate (#94, #103–#108) is NOT here — it is
-//   engine.missingAgreements.
-// TO CHANGE …:
-//   reword the notice → edit DISCLOSURE_NOTICE AND public/probe.html's start screen
-//     together; tests/unit/probe-disclosure-notice.test.js pins both; re-read the
-//     WHAT-WAS-LEFT-OFF block below first (legal docs depend on the wording)
-//   add a report mode → add it to REPORT_MODE_ORDER and DISCLOSURE_NOTICES (non-'none'
-//     modes must map to the SAME sentence)
-// NOT YET: nothing known.
-// TESTS THAT PIN IT: tests/unit/probe-disclosure-notice.test.js,
-//   tests/contracts/probe-engine-start.test.js, tests/contracts/probe-engine-result.test.js
-// ============================================================
+// ==== probe disclosure — the consent sentence a learner sees before a probe ====
+// PUBLIC API
+//   DISCLOSURE_NOTICE         — the one learner-facing sentence (pinned word for word)
+//   DISCLOSURE_NOTICES        — { reportMode: sentence | null }; 'none' → null (show nothing)
+//   REPORT_MODE_ORDER         — none < completion < aggregate_gaps < named_gaps
+//   PROF_MATERIAL_REPORT_MODE — the top rung; every professor material uses it
+// USED BY: lib/probe/engine.js, modes/gapfinder/report.js, server.js (via probe-v2.js)
+// TO CHANGE: reword → here AND public/probe.html together (legal docs quote it).
+//   New report mode → REPORT_MODE_ORDER + DISCLOSURE_NOTICES.
+// ====
 // =====================================================================
 // lib/probe/disclosure.js — what a probe tells the learner it shares, and the
 // material-level "does this share anything at all" scale.

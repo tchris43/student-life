@@ -1,97 +1,18 @@
-// ============================================================
-// MODULE: probe engine — SECRET: a probe session's lifecycle — who may start/resume,
-//   the turn loop, ending, scoring exactly once, rescuing stranded scores, reading results.
-// PUBLIC INTERFACE (what other code may call):
-//   startOrResume(req,res,deps)        — POST /api/probe/v2/start: hand back THEIR scan or mint one
-//   findOwnScan(req,res,deps)          — GET /api/probe/v2/my-session: same pick, read-only
-//   runTurn(req,res,deps)              — one learner turn over SSE (from /api/chat)
-//   finish(req,res,deps)               — POST /api/probe/v2/finish: pose the closing problem, or score
-//   answerClosingProblem(req,res,deps) — POST /api/probe/v2/transfer: store the one answer, score
-//   readTranscript(req,res,deps)       — GET …/:sessionId/transcript: the learner's own replay
-//   readResult(req,res,deps)           — GET …/:sessionId/result: the student's view + recovery
-//   scoreOnce(deps,{sessionId,userId,endId}) — claim, grade, write; at most one Scorer run wins
-//   sweepStrandedScorings(deps)        — boot/interval rescue for scans whose tab closed
-//   missingAgreements(agreements)      — ['terms','consent'] not on record ([] = may start)
-//   PHASES, PROBE_V2_PHASES and the tuning constants — read-only
-// CALLED BY: server.js (routes + boot sweep), lib/probe/wiring.js, lib/probe-v2.js (aliases)
-//   ASKS: lib/probe/modes/index.js (the only door to pedagogy), lib/probe/phases.js,
-//   lib/probe/disclosure.js, lib/generation-failures.js, lib/model-stream.js; db/model/
-//   prompts only through injected deps
-// RULES IT ENFORCES: #84–#87 the link returns the learner's OWN probe (unfinished ->
-//   resume, reported -> report, incomplete -> new attempt; the material owner previews
-//   fresh — selection lives in db.getOwnProbeSessionForMaterial); #88 a failed lookup
-//   fails closed; #94, #103–#108 terms + consent before any NEW probe (missingAgreements —
-//   server.js's other two doors call it too); locked disclosed_mode on resume;
-//   score exactly once (atomic_begin_scoring claim) + stranded recovery (poll + sweep,
-//   one shared recovery ledger); #64 only a no-argument end signal may end a truncated
-//   turn; #111 engine owns lifecycle, modes own pedagogy (never branch on a mode name).
-// TO CHANGE …:
-//   add a probe mode → don't touch this file; see lib/probe/modes/index.js
-//   change who may start a probe → startOrResume + missingAgreements (and the two
-//     server.js doors that call missingAgreements); mirror tests/contracts/probe-engine-start.test.js
-//   change what the student sees of a report → the mode's studentReportView, not readResult
-//   add a step after grading → a new OPTIONAL dep in scoreOnce, fail-soft, before
-//     persistReports (the phase flip); wire it in lib/probe/wiring.js
-// NOT YET: modeFor(null) on the result read (and in wiring's scoring deps); a failed
-//   probe_config read in runTurn falls back to the browser's probeMode (lock the variant
-//   on the session before a 2nd mode); two other probe starts still live in server.js
-//   (project first-session, intake -> probe); no enrollment check (TODO real-entry-gate);
-//   recovery ledger is per process.
-// TESTS THAT PIN IT: tests/contracts/probe-engine-start.test.js, probe-engine-turn.test.js,
-//   probe-engine-scoring.test.js, probe-engine-result.test.js, stream-consumers-probe.test.js,
-//   tests/unit/probe-scoring-stampede.test.js, tests/unit/probe-v2-failed-turn.test.js
-// ============================================================
-// =====================================================================
-// lib/probe/engine.js — THE PROBE ENGINE: a scan's lifecycle, for every mode.
-// =====================================================================
-//
-// IN ONE LINE: everything that happens to a probe session BETWEEN "a student opened
-// the link" and "the student reads their report", except what is taught or measured
-// — that is the mode's (lib/probe/modes/). Design B, rulings ledger #111/#115.
-//
-// THE ENGINE'S ANSWERS (its public API), in the caller's words:
-//
-//   startOrResume(req, res, deps)      POST /api/probe/v2/start — hand the student
-//                                      THEIR scan (unfinished -> resume, report ->
-//                                      report, incomplete -> new attempt; the owner
-//                                      always previews fresh), or mint a new one only
-//                                      with terms + consent on record
-//   findOwnScan(req, res, deps)        GET /api/probe/v2/my-session — the same pick,
-//                                      read-only; never mints
-//   runTurn(req, res, deps)            one learner turn, from the /api/chat hand-off:
-//                                      gates, the mode's model input, the stream, the
-//                                      transcript, the mode's signals, the end of scan
-//   finish(req, res, deps)             POST /api/probe/v2/finish — the finish button:
-//                                      pose the closing problem, or score
-//   answerClosingProblem(req, res, deps)  POST /api/probe/v2/transfer — store the ONE
-//                                      unaided answer, then score; say nothing back
-//   readTranscript(req, res, deps)     GET …/:id/transcript — the learner's own replay
-//   readResult(req, res, deps)         GET …/:id/result — what this student may see of
-//                                      their result; re-fires a stranded score
-//   scoreOnce(deps, { sessionId, userId, endId })   claim, grade, write — exactly once
-//   sweepStrandedScorings(deps)        the boot / 5-minute rescue for closed tabs
-//   missingAgreements(agreements)      ['terms','consent'] not on record — the ONE
-//                                      rule every door that starts a probe applies
-//
-// Every handler takes injected deps (lib/probe/wiring.js builds the real ones from
-// db.js, lib/ai-gateway.js and lib/prompt-registry.js), so the engine never imports
-// db.js or server.js and runs in a unit test with plain fakes.
-//
-// WHAT THE ENGINE NEVER DOES: decide pedagogy. It asks modes.modeFor(config) for the
-// mode and never branches on a mode or variant name. Grep this file for 'gapfinder',
-// 'pretest' or 'lecture' — only comments and file paths may match.
-//
-// HISTORY. Moved out of lib/probe-v2.js (the lifecycle half) and server.js (the
-// /start and /my-session route bodies) on 2026-10-06 — refactor step 2. Code is
-// verbatim except where marked "AUDIT: BORDER" (a call into the mode replacing the
-// pedagogy that used to sit inline) and the renames below; lib/probe-v2.js keeps
-// every old name as an alias. Comments inside moved code that say "handleProbeV2Chat"
-// mean runTurn, "runScoringTrigger" means scoreOnce, and "server.js" / line numbers
-// describe where the code used to sit.
-//
-// PINNED BY tests/contracts/probe-engine-{start,turn,scoring,result}.test.js, written
-// against the pre-move code and unchanged by the move.
-// =====================================================================
+// ==== probe engine — a probe session's lifecycle for every mode (pedagogy lives in modes/) ====
+// PUBLIC API  (handlers take (req, res, deps); lib/probe/wiring.js builds the real deps)
+//   startOrResume         — POST /api/probe/v2/start: the learner's own scan, or mint one
+//   findOwnScan           — GET /api/probe/v2/my-session: same pick, read-only
+//   runTurn               — one learner turn over SSE (handed off from /api/chat)
+//   finish                — POST /api/probe/v2/finish: pose the closing problem, or score
+//   answerClosingProblem  — POST /api/probe/v2/transfer: store the one answer, then score
+//   readTranscript / readResult — GET …/:id/transcript and …/:id/result
+//   scoreOnce(deps, { sessionId, userId, endId }) — claim, grade, write; exactly once
+//   sweepStrandedScorings(deps) — boot/interval rescue for scans whose tab closed
+//   missingAgreements(agreements) — which of 'terms'/'consent' is missing ([] = may start)
+// USED BY: server.js, lib/probe/wiring.js, lib/probe-v2.js (old names; in comments
+//   handleProbeV2Chat = runTurn, runScoringTrigger = scoreOnce)
+// TO CHANGE: new mode → modes/index.js, not here. Who may start → startOrResume + missingAgreements.
+// ====
 'use strict';
 
 // #282 / migration 083 — the instrument that writes down a turn that did not
@@ -112,10 +33,7 @@ const modes = require('./modes/index.js');
 // project's first-session probe and the intake -> probe hand-off (server.js).
 // AUDIT: a thrown or failed READ is the caller's to handle (each refuses with 503);
 // this only answers for a read that succeeded.
-// CONTRACT missingAgreements(agreements: { terms: any, consent: any }) -> ('terms'|'consent')[]
-//   Pure. Truthiness decides; order is always terms then consent.
-//   PRECONDITIONS: agreements is an object (null throws a TypeError) — pass the result
-//     of db.getProbeStartAgreements, never a failed read.
+// Pure. null throws — pass a successful db.getProbeStartAgreements read.
 function missingAgreements(agreements) {
   return ['terms', 'consent'].filter((k) => !agreements[k]);
 }
@@ -184,7 +102,7 @@ const MAX_RECOVERY_ATTEMPTS = 2;
 const RECOVERY_LEDGER_MAX = 2000;
 const _recoveryLedger = new Map();   // sessionId -> attempts made this process
 
-// internal — not part of the interface (exported only as a test seam)
+// internal (test seam)
 // Returns true and records the attempt when this session may be recovered again.
 // Also enforces a MINIMUM SPACING between attempts, which is what covers the
 // no_payload / thin-session cases: those never write a lease stamp, so the stamp is
@@ -218,7 +136,7 @@ function _resetRecoveryLedger() { _recoveryLedger.clear(); }
 const CARD_BUILD_TIMEOUT_MS = 150000;
 const CLOSING_READ_TIMEOUT_MS = 60000;
 
-// internal — not part of the interface (exported as _withTimeout for one ordering test)
+// internal
 // Bound a promise WITHOUT cancelling it: on expiry this rejects, the caller's
 // catch swallows it, and the underlying model call is simply no longer awaited.
 // The timer is always cleared so a fast path cannot hold the event loop open —
@@ -250,30 +168,8 @@ function withTimeout(promise, ms, label) {
 //   setIncomplete(sessionId)
 //   markResultsDelayed(sessionId)
 //
-// CONTRACT (exported as scoreOnce) runScoringTrigger(deps, { sessionId, userId, endId })
-//   -> Promise<{ scored: true }
-//            | { scored: false, reason: 'incomplete', exchanges }
-//            | { scored: false, reason: 'no_payload' }
-//            | { scored: false, reason: 'already_scoring' }
-//            | { scored: false, reason: 'results_delayed', error }>
-//   deps: as listed above, plus optional getProbeMode, getTransfer, touchScoringLease,
-//     buildCards + persistCards, buildClosingRead + setTransfer, onScored
-//     (lib/probe/wiring.js buildProbeScoringDeps builds the real set).
-//   PROMISES: at most one call per session gets past the claim (beginScoring), however
-//     many end_probe / finish / recovery triggers race; optional deps fail soft and
-//     never turn a real score into a failure.
-//   SIDE EFFECTS: ≤5 exchanges -> setIncomplete (phase incomplete, no model call).
-//     Otherwise: claim (phase -> scoring) -> up to SCORER_MAX_ATTEMPTS Scorer calls
-//     (token_usage endpoint 'probe-score', via the gateway) -> lease refresh -> optional
-//     cards + closing read (more model calls) -> persistReports (phase -> report; THE
-//     commit point) -> onScored. All Scorer attempts failing -> markResultsDelayed.
-//   ERRORS: a throw from countExchanges / getPayload / beginScoring / getTranscript /
-//     persistReports / setIncomplete / markResultsDelayed REJECTS to the caller; Scorer
-//     throws are caught and retried.
-//   ORDERING: count and payload are checked BEFORE the claim so a transient failure
-//     never spends it; enrichment runs BEFORE persistReports so 'ready' means complete.
-//   DON'T: call the grader directly to "re-score" — always go through this (the claim
-//     is what makes it exactly-once).
+// scoreOnce → { scored:true } | { scored:false, reason: incomplete|no_payload|already_scoring|results_delayed }
+// RULE: score exactly once — the beginScoring claim; never call the grader directly to re-score.
 async function runScoringTrigger(deps, { sessionId, userId, endId }) {
   // 1. Count BEFORE claiming. If this throws (transient DB), the session is
   //    left untouched (NO claim taken) → immediately retryable, no lease wait.
@@ -489,15 +385,7 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
 // AND again at the data layer by the owner-scoped atomic_begin_scoring RPC.
 // A non-owner or wrong-phase request never reaches runScoringTrigger.
 //
-// CONTRACT (exported as finish) handleProbeV2Close(req: { user_id, body: { sessionId } },
-//   res, deps + optional poseTransfer) -> Promise<express response>
-//   RESPONDS: 401 sign_in_required · 400 invalid_session_id · 404 session_not_found
-//     (missing OR someone else's) · 409 wrong_phase · 200 { ok, status:'transfer', problem }
-//     when a closing problem was posed · else 200 { ok, ...scoreOnce result }.
-//   SIDE EFFECTS: poseTransfer writes probe_transfer; otherwise scoring runs AWAITED
-//     inside this request (see scoreOnce).
-//   ERRORS: a rejected getSessionMeta or scoring dep is NOT caught here, nor in the
-//     server.js route — Express 5 hands the rejection to its error handler (a 500).
+// finish → 401/400/404/409, or 200 { status:'transfer', problem }, or 200 + the scoreOnce result (awaited).
 async function handleProbeV2Close(req, res, deps) {
   const { isValidSessionId, getSessionMeta, runScoringTrigger: trigger, scoringDeps } = deps;
 
@@ -557,15 +445,7 @@ async function handleProbeV2Close(req, res, deps) {
 // learner can produce cold, and rescuing it (a hint, a smaller version, another
 // attempt) would destroy exactly the evidence the close exists to collect.
 //
-// CONTRACT (exported as answerClosingProblem) handleProbeV2TransferAnswer(
-//   req: { user_id, body: { sessionId, answer } }, res, deps: { isValidSessionId,
-//   getSessionMeta, setTransfer, runScoringTrigger, scoringDeps, newEndId? })
-//   RESPONDS: same 401/400/404/409 gates as finish · 200 { ok, ...scoreOnce result }.
-//     Never any text about the answer (the hard seal).
-//   SIDE EFFECTS: setTransfer({ learner_answer (cut to 20000 chars), answered_at }),
-//     then scoring, awaited.
-//   ERRORS: db.setProbeTransfer fails soft (returns false, never throws), so a lost
-//     answer still scores; other dep rejections reach Express's error handler (500).
+// answerClosingProblem → same gates as finish, then 200 + scoreOnce result; never comments on the answer.
 async function handleProbeV2TransferAnswer(req, res, deps) {
   const { isValidSessionId, getSessionMeta, setTransfer, runScoringTrigger: trigger, scoringDeps } = deps;
 
@@ -605,11 +485,7 @@ async function handleProbeV2TransferAnswer(req, res, deps) {
 // answer key), no prof report, no scorer output. This is a replay of what the
 // learner already read on their own screen.
 //
-// CONTRACT (exported as readTranscript) handleProbeV2TranscriptRead(
-//   req: { user_id, params: { sessionId } }, res, deps: { isValidSessionId,
-//   getSessionMeta, getTranscript })
-//   RESPONDS: 401 · 400 · 404 (missing or not theirs) · 200 { turns: [] | [{ id, role, content }] }.
-//   PROMISES: read-only; a non-array transcript becomes [] rather than an error.
+// readTranscript → 200 { turns: [{ id, role, content }] } (a non-array becomes []); read-only.
 async function handleProbeV2TranscriptRead(req, res, deps) {
   const { isValidSessionId, getSessionMeta, getTranscript } = deps;
 
@@ -654,19 +530,8 @@ function _scoringClaimIsDead(scoringStartedAt) {
 //     when a session has sat in 'probe_v2_scoring' past STALE_SCORING_MS. Absent →
 //     the pre-2026-08-28 behaviour (report 'results_delayed' and nothing else).
 //
-// CONTRACT (exported as readResult) handleProbeV2Result(req: { user_id, params: { sessionId } },
-//   res, deps) -> Promise<express response>
-//   RESPONDS: 401 · 400 · 404 (missing or not theirs) · else 200 with { shareMode,
-//     disclosureNotice } on every branch, plus by phase:
-//       report     -> { status:'ready', ...mode.studentReportView(result), projectId }
-//       incomplete -> { status:'incomplete' }
-//       scoring    -> { status:'results_delayed' }  (may fire a recovery, unawaited)
-//       otherwise  -> { status:'in_progress', transferPending?, transferProblem? }
-//   PROMISES: never prof_report, never an answer key or closing-problem rubric; the
-//     disclosure comes from the SESSION's locked mode (result.shareMode).
-//   SIDE EFFECTS: on a dead scoring claim with recovery budget left, starts
-//     retriggerScoring (a full scoreOnce) without waiting for it.
-//   DON'T: await the recovery here — a re-score takes minutes and the client polls.
+// readResult → 200 { status: ready|incomplete|results_delayed|in_progress, shareMode, disclosureNotice, … }.
+// Never prof_report or an answer key; may start an UNAWAITED re-score on a dead scoring claim.
 async function handleProbeV2Result(req, res, deps) {
   const { isValidSessionId, getProbeResult, getTransfer } = deps;
 
@@ -887,16 +752,7 @@ function assertSweepThresholdAboveOps(opsMinutes) {
 // Returns { candidates, fired, skipped } so a caller (and the test) can see what it
 // did without reading logs.
 //
-// CONTRACT sweepStrandedScorings(deps) -> Promise<{ candidates: number, fired: number, skipped: number }>
-//   (deps listed above; lib/probe/wiring.js buildSweepDeps builds the real set.)
-//   PROMISES: at most SWEEP_MAX_PER_RUN re-scores per run, one at a time, oldest first;
-//     shares the /result poll's recovery ledger, so the two triggers never double the
-//     spend ceiling; one session's failure never stops the loop.
-//   ERRORS: THROWS synchronously-at-start if listStranded / getResult / retriggerScoring
-//     is missing (wiring bug); an ops-read failure resolves { 0, 0, 0 }.
-//   SIDE EFFECTS: full Scorer chains (model spend), persisted recovery-slot claims/resets
-//     when that flag's deps are present, console warnings.
-//   ORDERING: server.js fires it UNAWAITED at boot and on an interval (production only).
+// → { candidates, fired, skipped }; ≤ SWEEP_MAX_PER_RUN re-scores, shares readResult's recovery ledger.
 async function sweepStrandedScorings(deps = {}) {
   const {
     listStranded, getResult, retriggerScoring, opsThresholdMinutes,
@@ -1073,7 +929,7 @@ async function sweepStrandedScorings(deps = {}) {
   return { candidates: candidates.length, fired, skipped };
 }
 
-// internal — not part of the interface (SSE helpers + questionerModel, used by runTurn only)
+// internal (SSE helpers, used by runTurn only)
 // ── SSE helpers (mirror probe-chat.js) ──
 // Which SSE error code the learner's client gets. The point is that a rate limit
 // and a crash are DIFFERENT ADVICE: one says wait and send it again, the other
@@ -1113,23 +969,8 @@ function questionerModel() { return process.env.PROBER_MODEL || 'claude-sonnet-4
 // Ruling #64: may a truncated tool call still move session state? Only a no-argument one.
 const { takesNoArguments } = require('../model-stream.js');
 
-// CONTRACT runTurn(req: { user_id, body: { sessionId, messages: [{role, content}],
-//   probeMode? } }, res, deps) -> Promise<void>   (deps: lib/probe/wiring.js buildProberDeps)
-//   RESPONDS: JSON before the stream opens — 400 (no messages / bad id), 401, 404
-//     (missing or not theirs), 409 wrong_phase. Then SSE frames: the reply's tokens
-//     (written by streamTokens), and any of { type:'error', error: 'probe_not_ready' |
-//     'rate_limited' | 'handler_failed' | 'turn_truncated' }, { type:'transfer_problem',
-//     problem }, { type:'phase_transition', to:'scoring' }; ALWAYS ends with
-//     { type:'done' } and res.end().
-//   PROMISES: the model only ever sees the mode's answer-sealed input; empty client
-//     turns are dropped; an empty reply is never persisted; a failed turn is recorded
-//     (generation_failures + a TURN_FAILED_MARKER transcript row) and never throws out.
-//   SIDE EFFECTS: 1–3 questioner model calls (token_usage endpoints 'probe-prober',
-//     '…-supplied-retry', '…-retry'); persist writes the learner turn + reply; a
-//     fire-and-forget classifier call + sessions.probe_state save; on end_probe either
-//     poseTransfer (writes probe_transfer) or scoreOnce, awaited before 'done'.
-//   ORDERING: phase_transition is emitted BEFORE scoring starts (see the AUDIT there).
-//   DON'T: branch on a mode/variant name here — ask the mode (rule #111).
+// runTurn: JSON 400/401/404/409 before the stream, then SSE frames; ALWAYS ends { type:'done' }.
+// RULE: never branch on a mode/variant name here — ask the mode (#111).
 async function runTurn(req, res, deps) {
   const { isValidSessionId, getSessionMeta, getPayload, getProbeConfig, loadProberPrompt, streamModel,
     streamTokens, persist, runScoringTrigger: trigger, scoringDeps, newEndId } = deps;
@@ -1538,11 +1379,7 @@ async function runTurn(req, res, deps) {
 // screen for an EMPTY transcript (commit 170ed44). If resume() ever loses that
 // empty-transcript branch, this endpoint becomes a way around the disclosure.
 //
-// CONTRACT findOwnScan(req: { user_id, query: { materialId } }, res,
-//   deps: { getOwnProbeSessionForMaterial }) -> Promise<express response>
-//   RESPONDS: 401 · 400 material_id_required · 200 { sessionId: string | null } · 500
-//     internal on a failed lookup (never a null that pretends "no probe").
-//   PROMISES: read-only, never mints; same selection as startOrResume's resume branch.
+// → 200 { sessionId | null }; 500 on a failed lookup (never a fake null). Never mints.
 async function findOwnScan(req, res, deps) {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
@@ -1564,18 +1401,8 @@ async function findOwnScan(req, res, deps) {
 // a PUBLISHED payload exists (prevents no_payload cause C) + sets material_id
 // (prevents cause B).
 //
-// CONTRACT startOrResume(req: { user_id, body: { materialId } }, res, deps: {
-//   getOwnProbeSessionForMaterial, getProbeStartAgreements, getProbePayload,
-//   mintProbeV2Session }) -> Promise<express response>
-//   RESPONDS: 401 · 400 material_id_required · 200 { ok, sessionId, resumed:true,
-//     disclosure? } for an existing scan · 503 resume_lookup_failed / agreements_check_failed
-//     · 403 { error:'agreements_required', missing } · 409 probe_not_ready (unpublished /
-//     no payload) · 200 { ok, sessionId, resumed:false, disclosure? } after a mint · 500.
-//   PROMISES: never mints on a failed read (#88); a resumed scan's disclosure is its OWN
-//     locked mode; a new scan's disclosed_mode is locked at mint and never updated.
-//   SIDE EFFECTS: mintProbeV2Session inserts a probe_v2_active session (the only write).
-//   ORDERING: resume -> agreements -> publish gate -> mint. Resume runs first on purpose
-//     (a learner mid-scan is never stopped by the agreements or publish gates).
+// Order: resume → agreements → publish gate → mint. RULE: consent gate — no NEW probe without terms +
+// consent (403); a failed read never mints (503).
 async function startOrResume(req, res, deps) {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });

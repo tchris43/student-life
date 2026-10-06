@@ -1,23 +1,10 @@
-// ============================================================
-// MODULE: Gap-Finder student view — SECRET: which fields of a finished report reach the
-//   learner's own screen, and the raw -> 70-100 display-scale shift.
-// PUBLIC INTERFACE (what other code may call):
-//   studentReportView(result) — the report fields for the 'ready' payload (allowlist)
-//   toLearnerGaps(gaps)       — per-principle rows shifted to the display scale
-//   toLearnerCards(cards)     — misconception cards shifted (the rows that actually render)
-// CALLED BY: ./index.js (studentReportView) -> lib/probe/engine.js readResult
-//   ASKS: lib/learner-score-display.js (toLearnerScore, rawStatus — shared with the browser)
-// RULES IT ENFORCES: answer firewall, read side — never probe_prof_report, never an
-//   answer; every learner-facing number is display-scale, status is from the RAW score.
-// TO CHANGE …:
-//   show the learner a new report field → name it in studentReportView (never spread
-//     the row); if it is a score, shift it with toLearnerScore; pin it in
-//     tests/contracts/probe-engine-result.test.js
-//   change the display scale or thresholds → lib/learner-score-display.js /
-//     public/learner-scale.js, not here
-// NOT YET: principleGaps is still shipped though probe.html no longer renders it.
-// TESTS THAT PIN IT: tests/contracts/probe-engine-result.test.js
-// ============================================================
+// ==== Gap-Finder student view — which report fields reach the learner, on the display scale ====
+// PUBLIC API
+//   studentReportView(result)                  — the 'ready' payload's report fields (allowlist)
+//   toLearnerGaps(gaps), toLearnerCards(cards) — rows shifted to the 70–100 display scale
+// USED BY: ./index.js → lib/probe/engine.js readResult
+// TO CHANGE: new learner field → name it in studentReportView. Scale → lib/learner-score-display.js.
+// ====
 // =====================================================================
 // lib/probe/modes/gapfinder/student-view.js — what the learner sees of a scored
 // Gap-Finder report.
@@ -67,7 +54,7 @@ const { toLearnerScore, rawStatus } = require('../../../learner-score-display.js
 // exists to avoid. It is named for its only legitimate use and it must never be
 // RENDERED. A unit test asserts no page prints it; if you need a number on screen,
 // `score` is the one that is safe to show.
-// internal — not part of the interface
+// internal
 function numOrNull(v) {
   return (typeof v === 'number' && Number.isFinite(v)) ? v : null;
 }
@@ -86,9 +73,7 @@ function numOrNull(v) {
 // because the field is still in the payload and a future surface that picks it
 // up must not get raw numbers by default. THE LIVE ARRIVAL SCREEN READS `cards`
 // — see toLearnerCards below, which is the one that reaches pixels.
-// CONTRACT toLearnerGaps(gaps: [{ principle_id, score, … }] | any) -> same shape with
-//   score = display value, plus scoreStatus (from RAW) and scoreRank (RAW, sort-only).
-//   Pure; a non-array is returned unchanged.
+// score → display value, plus scoreStatus/scoreRank from the RAW score. A non-array is returned as-is.
 function toLearnerGaps(gaps) {
   if (!Array.isArray(gaps)) return gaps;
   return gaps.map((g) => {
@@ -106,8 +91,7 @@ function toLearnerGaps(gaps) {
 // AUDIT: an 'unprobed' card has score null and MUST stay null — toLearnerScore
 // returns null for null, and arrRows keys "not probed" off status, not score. A
 // card that turned into a 70 here would claim a measurement nobody took.
-// CONTRACT toLearnerCards(cards: [{ score|null, … }] | any) -> same, shifted like
-//   toLearnerGaps; a null score stays null. Pure.
+// Same shift as toLearnerGaps; a null score stays null.
 function toLearnerCards(cards) {
   if (!Array.isArray(cards)) return cards;
   return cards.map((c) => {
@@ -120,10 +104,7 @@ function toLearnerCards(cards) {
 // The 'ready' payload's report fields, in the order the handler always emitted them.
 // FIREWALL: only the student report + per-principle SCORES — never prof_report, never
 // gap-fill. See the long note at the call site in lib/probe/engine.js.
-// CONTRACT studentReportView(result: the db.getProbeResult row) -> { studentReport,
-//   principleGaps, gapClasses, cards: [...] | null, transfer: … | null, lectureScore,
-//   headline: string | null }   Pure. Key order is pinned by the result contract test.
-//   DON'T: add `...result` or any field not named here.
+// RULE: answer firewall — allowlist only: never prof_report, never `...result`. Key order is test-pinned.
 function studentReportView(result) {
   return {
     studentReport: result.studentReport,

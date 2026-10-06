@@ -1,39 +1,16 @@
-// ============================================================
-// MODULE: Gap-Finder turn — SECRET: what the questioner sees each turn (the answer
-//   seal + message layout), which prompt each variant runs, and the counter's bookkeeping.
-// PUBLIC INTERFACE (what other code may call):
-//   buildProberMessages(payload, msgs, cfg, keepBridge, stripRubric?, stripSeedTail?, withScanOrder?)
-//                                 — the sealed model input; THE single firewall chokepoint
-//   sealProberPayload(payload, keepBridge?, stripRubric?, stripSeedTail?) — answer-free copy
-//   stripSeedInstructionTail(problem) — drop a trailing "Before …:" directive paragraph
-//   resolveProberPrompt(variant, load?) — the system prompt for a variant (base Prober fallback)
-//   transcriptLabel(variant)      — the messages.agent label ('gapfinder'|'pretest'|'lecture'|'prober')
-//   buildScanStateLine(probeState) — the [SCAN STATE] counter line, or null
-//   _mergeProbeState(prev, declared, established, validIds) — next counter state (pure)
-//   _classifyProbeTurn(deps, {…}) — after-the-turn principle classifier (one Haiku call)
-//   deriveGapfinderTargetAreas(payload) — default scan size 3..8 from the longest chain, or null
-//   _shouldKeepBridgeValue()      — always false today (bridge_value is stripped)
-//   END_PROBE_TOOL, PROBE_META_TOOL, CLOSING_PROBLEM_NOTICE, GAPFINDER_SCAN_MIN/MAX, EOL_LIST
-// CALLED BY: ./index.js, lib/probe-v2.js (re-exports, read by server.js), lib/replay-agents.js
-//   and experiments/gapfinder/* (the replay harness must see production's exact input)
-//   ASKS: lib/prompt-registry.js, lib/probe-spine.js, lib/seed-code-format.js,
-//   lib/probe-design-plan.js, lib/probe-apex.js
-// RULES IT ENFORCES: answer firewall — seed.answer and extensions[].answer never reach
-//   the questioner (allowlist seal); Gap-Finder runs also lose rubrics + the seed tail;
-//   X6 — resolveProberPrompt's default loader is published-only (opt-in false);
-//   untrusted browser mode can only select fixed file names.
-// TO CHANGE …:
-//   add a field the questioner may see → add it to the sealProberPayload allowlist
-//     (new fields are DROPPED by default); add a seal case to probe-engine-turn.test.js
-//   add a per-turn injection → build it here and export it, so the replay harness
-//     injects the identical text (see buildScanStateLine's AUDIT)
-//   add a variant prompt → resolveProberPrompt + transcriptLabel (+ migration for the
-//     messages_agent_check CHECK) + VALID_AGENTS
-// NOT YET: bridge_value is dead-but-kept (_shouldKeepBridgeValue); PROBE_META_TOOL is
-//   not offered to the questioner (classifier only).
-// TESTS THAT PIN IT: tests/contracts/probe-engine-turn.test.js,
-//   tests/contracts/probe-mode-gapfinder.test.js
-// ============================================================
+// ==== Gap-Finder turn — what the questioner sees each turn, which prompt runs, the scan counter ====
+// PUBLIC API
+//   buildProberMessages(payload, msgs, cfg, keepBridge, …) — sealed model input (THE firewall chokepoint)
+//   sealProberPayload(payload, …)       — answer-free copy of the payload
+//   resolveProberPrompt(variant, load?) — the system prompt for a variant
+//   transcriptLabel(variant)            — the messages.agent label
+//   buildScanStateLine, _mergeProbeState, _classifyProbeTurn — the scan counter
+//   deriveGapfinderTargetAreas(payload) — default scan size 3..8, or null
+//   also: stripSeedInstructionTail, _shouldKeepBridgeValue, END_PROBE_TOOL, PROBE_META_TOOL, constants
+// USED BY: ./index.js, lib/probe-v2.js re-exports, lib/replay-agents.js + experiments (replay harness)
+// TO CHANGE: field the questioner may see → sealProberPayload's allowlist (new fields drop by default).
+//   New variant prompt → resolveProberPrompt + transcriptLabel + VALID_AGENTS.
+// ====
 // =====================================================================
 // lib/probe/modes/gapfinder/turn.js — what the Gap-Finder family's questioner
 // SEES each turn, and how its signals are read back.
@@ -120,8 +97,7 @@ const PROBE_META_TOOL = {
 // because the model was never shown a message production had shown it. A
 // harness that does not reproduce production conditions reports a number about
 // nothing. Any future per-turn injection belongs here for the same reason.
-// CONTRACT buildScanStateLine(probeState: { principle_id, probes, established? } | null)
-//   -> string | null   Pure. Facts only (count + the learner's own claims), no orders.
+// → string | null. Facts only (count + the learner's own claims), no orders.
 function buildScanStateLine(probeState) {
   if (!probeState || !probeState.principle_id) return null;
   const claims = Array.isArray(probeState.established) ? probeState.established : [];
@@ -169,9 +145,7 @@ const ESTABLISHED_MAX = 8;
 // agent at the cap for the rest of the session. Unrecognised ⇒ treated as no
 // declaration at all, which is the existing safe path. Pass validIds empty/absent
 // to skip validation (callers without a principle list).
-// CONTRACT _mergeProbeState(prev: state | null, declared: string | null, established:
-//   string[], validIds?: string[]) -> { principle_id, probes, established (≤8), seen,
-//   closedIn, updated_at } | null   Pure (reads the clock). null = no count can be asserted.
+// Pure next counter state (established ≤ 8); null = no count can be asserted.
 function _mergeProbeState(prev, declared, established, validIds) {
   if (declared && Array.isArray(validIds) && validIds.length && !validIds.includes(declared)) {
     declared = null;
@@ -319,8 +293,7 @@ function _formatProberPayload(sealedPayload) {
 // root fix is the Decomposer not writing the tail at all (Scott's prompt).
 // Pure + exported so the predicate is testable independently of the seal.
 const SEED_INSTRUCTION_TAIL = /^before\b[^:\n]{0,60}:/i;
-// CONTRACT stripSeedInstructionTail(problem: any) -> same type   Pure. Removes only the
-//   LAST paragraph and only when it opens "Before …:"; a one-paragraph seed is untouched.
+// Removes only a LAST paragraph that opens "Before …:".
 function stripSeedInstructionTail(problem) {
   if (typeof problem !== 'string') return problem;
   const paras = problem.split(/\n\s*\n/);
@@ -331,13 +304,8 @@ function stripSeedInstructionTail(problem) {
 
 // stripSeedTail: gates the above at the seal, per-mode, the same way stripRubric
 // does. DEFAULT FALSE — no production call site passes it yet.
-// AUDIT: that "no production call site" line is stale — ./index.js buildModelMessages
-// passes stripSeedTail=true for the Gap-Finder variant (via buildProberMessages).
-// CONTRACT sealProberPayload(payload, keepBridgeValue=false, stripRubric=false,
-//   stripSeedTail=false) -> { principle_hierarchy, seeds: [{ problem, code?, rubric?,
-//   extensions: [{ condition, rubric? }] }], depth_target }   (non-object input returned as-is)
-//   Pure, returns a COPY. PROMISES: no seed or extension `answer`, ever; any field not
-//   named here is dropped. DON'T: hand the result to the Scorer — it grades the RAW payload.
+// AUDIT: the "no production call site" line above is stale — the Gap-Finder path passes stripSeedTail.
+// RULE: answer firewall — no seed/extension `answer`, unnamed fields dropped. The Scorer gets RAW.
 function sealProberPayload(payload, keepBridgeValue = false, stripRubric = false, stripSeedTail = false) {
   if (!payload || typeof payload !== 'object') return payload;
   return {
@@ -403,8 +371,7 @@ const GAPFINDER_SCAN_MAX = 8;
 // null is load-bearing: the caller must be able to tell "derive says 3" from
 // "derive has no opinion" so it leaves probe_config alone instead of writing an
 // invented floor value.
-// CONTRACT deriveGapfinderTargetAreas(payload) -> integer 3..8 | null   Pure, cycle-safe.
-//   Caller: server.js runDecomposeJob, only when the creator left the count on "Auto".
+// → 3..8 or null; server.js runDecomposeJob uses it when the count is on "Auto".
 function deriveGapfinderTargetAreas(payload) {
   const nodes = payload && Array.isArray(payload.principle_hierarchy) ? payload.principle_hierarchy : null;
   if (!nodes || nodes.length === 0) return null;
@@ -463,7 +430,7 @@ function _formatProbeConfig(probeConfig) {
 // process-focused run — the Gap-Finder mode NOT set to exact-answer ('production').
 // Pre-Test, the base Prober, and a Gap-Finder set to 'production' are answer-focused
 // and never bridge, so they never receive it. Pure predicate for testing.
-// CONTRACT _shouldKeepBridgeValue(...ignored) -> false   (always, since 2026-08-13)
+// Always false since 2026-08-13.
 function _shouldKeepBridgeValue() {
   // ALWAYS FALSE since 2026-08-13. bridge_value existed to feed Law 3, the
   // Gap-Finder's hand-over premise — and Law 3 was CUT from the prompt in 4074703
@@ -483,15 +450,7 @@ function _shouldKeepBridgeValue() {
 
 // stripSeedTail: forwarded to the seal. Default false so every existing caller
 // (and every test) keeps today's behaviour; only the Gap-Finder path opts in.
-// CONTRACT buildProberMessages(payload, clientMessages: [{role, content}], probeConfig,
-//   keepBridgeValue, stripRubric=false, stripSeedTail=false, withScanOrder=false)
-//   -> [ { role:'user', content: [ {type:'text', text: PROBE CONFIG}?, {type:'text',
-//        text: sealed payload, cache_control:{type:'ephemeral'}}, {type:'text', text:
-//        <scan_order>}? ] }, ...clientMessages ]
-//   PROMISES: always seals first — no caller can skip it. Pure apart from requiring
-//     probe-design-plan / probe-apex lazily when withScanOrder.
-//   DON'T: reorder the blocks casually — the cache prefix is everything up to the
-//     cache_control block; moving <scan_order> above it changes cost on every material.
+// Always seals first. Don't reorder blocks: the cache prefix ends at the cache_control block.
 function buildProberMessages(payload, clientMessages, probeConfig, keepBridgeValue, stripRubric = false, stripSeedTail = false, withScanOrder = false) {
   // ANSWER-SEAL: strip the answer key before it can reach the model. This is the
   // single chokepoint — every caller is sealed by construction, so no call site
@@ -604,13 +563,7 @@ The boundary is what these examples are for. AUDIT: they are verbatim from real 
 
 Also list what the LEARNER established in their message, as short clauses in their own terms. This list is fed back to the scanner so it stops asking for things the learner already said, so err toward listing a claim rather than omitting it — but only claims the learner actually made. Never list something the scanner said. Never list what the learner should have said, or a conclusion their words merely point toward. A message that produces nothing — a refusal, an "I don't know", a question back — gets an empty list.`;
 
-// CONTRACT _classifyProbeTurn(deps: { callModelWithTool }, { sessionId, principleList:
-//   string, learnerTurn: string, agentTurn: string }) -> Promise<{ principle_id,
-//   probe_type, established? } | null>
-//   null when callModelWithTool is not wired (logged), agentTurn is empty, or no valid
-//   tool block came back. SIDE EFFECTS: one forced-tool call (PROBE_CLASSIFIER_MODEL,
-//   default claude-haiku-4-5, max_tokens 200). ERRORS: a model/API error REJECTS — the
-//   caller (index.js nextScanState) catches it. sessionId is unused here today.
+// → { principle_id, probe_type, established? } | null; one Haiku call. API errors reject.
 async function _classifyProbeTurn(deps, { sessionId, principleList, learnerTurn, agentTurn }) {
   if (!deps.callModelWithTool) {
     // Wiring bug, not a runtime condition — say so. Returning a bare null here
@@ -648,12 +601,7 @@ async function _classifyProbeTurn(deps, { sessionId, principleList, learnerTurn,
 // learner — see loadActivePromptFor. A caller that wants draft-swapping must pass a
 // cookie-gated loader explicitly (buildProberDeps does); forgetting to now degrades
 // to "learner gets the published prompt", which is the safe direction.
-// CONTRACT resolveProberPrompt(mode: any, load?: (agentKey) => string) -> string
-//   'lecture' -> agent_lecture (THROWS lecture_prompt_missing if empty); 'gapfinder' /
-//   'pretest' -> agent_<mode> unless missing or still an ENGINEERING SCAFFOLD; anything
-//   else -> agent_prober. ERRORS: a throwing load for agent_prober propagates.
-//   DON'T: rely on the default loader for a learner who opted into drafts — pass a
-//   cookie-gated load (wiring.js buildProberDeps does).
+// 'lecture' THROWS if its prompt is missing; others fall back to agent_prober. Default load is published-only.
 function resolveProberPrompt(mode, load = (agent) => loadActivePromptFor(false, agent)) {
   // LECTURE MODE (2026-08-17, spec A7/A8). Deliberately its OWN branch rather than a
   // third literal in the whitelist below, for two reasons:
@@ -684,7 +632,7 @@ function resolveProberPrompt(mode, load = (agent) => loadActivePromptFor(false, 
 // lib/probe/wiring.js beside the persist call that uses it.
 // ⚠ These labels REQUIRE migration 056 (widened messages_agent_check) — a value the
 // CHECK does not allow loses the row. Whitelist-mapped, never raw client input.
-// CONTRACT transcriptLabel(variant: any) -> 'gapfinder' | 'pretest' | 'lecture' | 'prober'   Pure.
+// Pure whitelist → 'gapfinder' | 'pretest' | 'lecture' | 'prober'.
 const transcriptLabel = (m) => (m === 'gapfinder' ? 'gapfinder' : m === 'pretest' ? 'pretest' : m === 'lecture' ? 'lecture' : 'prober');
 
 module.exports = {
