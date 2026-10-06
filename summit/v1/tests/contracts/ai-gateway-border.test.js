@@ -532,6 +532,21 @@ test('stream:true with idleTimeoutMs reports stream stats on success', async () 
   } finally { m.restore(); }
 });
 
+// ── post-move: the gateway module itself (added after the 2026-10-05 move) ───────
+
+test('server.js re-exports the gateway, not a copy; the legacy client accessor follows the test mock', () => {
+  const gateway = require('../../lib/ai-gateway.js');
+  for (const name of ['callModel', 'streamModel', 'callModelWithTool', '__setMockAnthropicClient',
+    'AGENT_CONFIG', 'CHAT_STREAM_MAX_RETRIES', 'ANTHROPIC_CLIENT_OPTION_KEYS']) {
+    assert.equal(server[name], gateway[name], `${name} must be the gateway's own`);
+  }
+  const client = fakeClient({ createReturns: {} });
+  __setMockAnthropicClient(client);
+  assert.equal(gateway.legacyRawClient(), client, 'read at call time, so a test swap reaches the legacy sites');
+  // COUNTER-EXAMPLE: have server.js cache `legacyRawClient()` in a const at load and
+  // A4 scoring keeps the real client while every test believes it is mocked.
+});
+
 // ── hasApiKey: "is a model available" (seen through its consumer) ───────────────
 
 test('hasApiKey: mock mode always reports ready; no key and no mock reports not ready', async () => {

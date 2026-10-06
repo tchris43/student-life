@@ -182,6 +182,59 @@ test('admin routes: save, read back, status, resolve, delete one, delete all —
   // runtime keeps serving the published prompt — loadActivePromptFor(true) fails here.
 });
 
+// ── post-move: the registry module itself ────────────────────────────────────────
+// Added AFTER the move (2026-10-05). These reach functions that had no consumer
+// observable from outside server.js before it, so they could not be pinned first.
+// The code under them moved verbatim; these keep it that way from here on.
+
+const registry = require('../../lib/prompt-registry.js');
+
+test('server.js re-exports the registry, not a copy', () => {
+  assert.equal(server.loadActivePromptFor, registry.loadActivePromptFor);
+  assert.equal(server.browserOptedIntoDrafts, registry.browserOptedIntoDrafts);
+  assert.equal(server.VALID_AGENTS, registry.VALID_AGENTS);
+  assert.equal(server.__seedDraftForTest, registry.__seedDraftForTest);
+  // COUNTER-EXAMPLE: leave a second VALID_AGENTS or loader in server.js and the
+  // admin routes and the runtime can disagree about which agents exist.
+});
+
+test('getDraftPromptForAgent: draft only for an opted-in browser AND a registered agent', () => {
+  const optedIn = { headers: { cookie: 'summit_draft_optin=1' } };
+  const notOptedIn = { headers: {} };
+  registry.setCachedDraft('agent5', DRAFT);
+  registry.setCachedDraft('agent_probe_prose', DRAFT);
+  try {
+    assert.equal(registry.getDraftPromptForAgent(optedIn, 'agent5'), DRAFT);
+    assert.equal(registry.getDraftPromptForAgent(notOptedIn, 'agent5'), null);
+    assert.equal(registry.getDraftPromptForAgent(optedIn, 'agent_probe_prose'), null);
+  } finally {
+    registry.setCachedDraft('agent5', null);
+    registry.setCachedDraft('agent_probe_prose', null);
+  }
+  assert.equal(registry.getDraftPromptForAgent(optedIn, 'agent5'), null, 'no draft -> null, caller uses the file');
+  // COUNTER-EXAMPLE: drop the browserOptedIntoDrafts check and the second assertion
+  // hands a learner the draft.
+});
+
+test('rehydrateDraftCache loads every saved draft into the cache the runtime reads', async () => {
+  const orig = db.getAllDrafts;
+  db.getAllDrafts = async () => [{ agent: 'agent2', content: 'R2' }, { agent: 'agent4', content: 'R4' }];
+  try {
+    assert.equal(await registry.rehydrateDraftCache(), 2);
+    assert.equal(loadActivePromptFor(true, 'agent2'), 'R2');
+    assert.equal(loadActivePromptFor(false, 'agent2'), published('agent2'));
+  } finally {
+    db.getAllDrafts = orig;
+    registry.setCachedDraft('agent2', null);
+    registry.setCachedDraft('agent4', null);
+  }
+});
+
+test('the published path is the v1 prompts folder, not lib/prompts', () => {
+  assert.equal(registry.livePromptPath('agent1'), path.join(PROMPTS_DIR, 'agent1.md'));
+  assert.equal(registry.devPromptPath('agent1'), path.join(PROMPTS_DIR, 'agent1.dev.md'));
+});
+
 test('teardown: mock DB client released', () => {
   db.__setMockClient(null);
 });
