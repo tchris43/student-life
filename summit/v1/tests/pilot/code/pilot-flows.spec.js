@@ -127,7 +127,7 @@ test('scoring completes after the tab closes', async ({ browser, world, sharedPr
   await expect(async () => {
     await again.goto(probe.url);
     await expect(again.getByText(SCORE).first()).toBeVisible({ timeout: 5_000 });
-  }, 'reopening the probe shows a finished score').toPass({ timeout: 90_000, intervals: [10_000] });
+  }, 'reopening the probe shows a finished score').toPass({ timeout: 90_000, intervals: [2_000] });
 });
 
 test('report shows scores and gaps on an understandable scale', async ({ browser, world, sharedProbe }) => {
@@ -293,15 +293,18 @@ test('declining consent creates no account', async ({ browser, world }) => {
     const create = page.getByRole('button', { name: 'Create account' });
     if (await create.isEnabled()) await create.click();
   }
-  await page.waitForTimeout(2_000);
+  // Let any request the page would make go out before counting them.
+  await page.waitForLoadState('networkidle');
   if (auth) expect(auth.calls.filter((c) => c.path.endsWith('/signup')), 'no account was requested').toHaveLength(0);
 
   // And the would-be account cannot log in.
   await page.goto('/onboarding/signin.html');
   await page.getByRole('textbox', { name: 'Email address' }).fill(creds.email);
   await page.getByRole('textbox', { name: 'Password' }).fill(creds.password);
-  await page.getByRole('button', { name: 'Log in' }).click();
-  await page.waitForTimeout(3_000);
+  const logInButton = page.getByRole('button', { name: 'Log in' });
+  await logInButton.click();
+  // The button disables itself for the attempt and comes back once it has failed.
+  await expect(logInButton).toBeEnabled({ timeout: 15_000 });
   await expect(page, 'logging in with those details fails').toHaveURL(/signin/);
 });
 
@@ -318,7 +321,8 @@ test("student who quits and never returns is left out of Reynolds' report", asyn
   // clock can't be moved from outside, so this checks the part that holds from minute
   // one: a quitter is never reported with a score as if they finished.
   await W.openProbeResults(probe.prof.page, probe.title);
-  await probe.prof.page.waitForTimeout(3_000);
+  // The roster has loaded once the page says how many completed.
+  await expect(probe.prof.page.getByText(/completed the Probe|No students have completed/i).first()).toBeVisible({ timeout: 15_000 });
   await expect(studentRow(probe.prof.page, quitter).filter({ hasText: SCORE }), 'a student who quit is not reported with a score').toHaveCount(0);
 });
 
