@@ -1,21 +1,24 @@
 // @covers A6
 //
-// HOUSEKEEPING after ruling #91 (2026-10-05): the money-path limiter was moved to a
-// per-USER key, but feedbackLimiter (POST /api/feedback, 5 per 10 min) was still per
-// IP. A classroom on campus wifi shares one public IP, so the sixth student in the
-// room to hit a bug and press "send feedback" was refused — the reports we most want
-// during a pilot are exactly the ones lost.
+// HOUSEKEEPING after ruling #91 (2026-10-05): feedbackLimiter (POST /api/feedback,
+// 5 per 10 min) was per IP, so a classroom on one campus IP shared five reports.
+// It now keys like apiLimiter: `user:<id>` signed in, `ip:<ipKeyGenerator(ip)>`
+// signed out (userOrIpRateLimitKey). Ruling #102 made the widget actually SEND the
+// sign-in, so signed-in reports reach the per-user key (browser half:
+// tests/browser/feedback-widget-sends-no-sign-in.spec.js).
 //
-// THE CONTRACT: feedbackLimiter keys the same way apiLimiter does — `user:<id>` for
-// a signed-in request, `ip:<ipKeyGenerator(ip)>` only when signed out. Still 5/10min.
+// HOW THIS TESTS WITH REAL REQUESTS (ruling #102 asked for that instead of the old
+// source-text check). The production feedbackLimiter is skipped whenever the
+// test-auth flag is on, and that flag is the only way a test can be a signed-in user
+// in server.js. So this builds the REAL limiter — express-rate-limit with the exact
+// exported `feedbackLimiterOptions` (window, max, keyGenerator, message), only
+// `skip` replaced with "never" — in a small express app whose one middleware sets
+// req.user_id from a header, the way the real auth middleware does, and sends real
+// HTTP requests from one IP (127.0.0.1).
 //
-// WHY THIS IS NOT AN HTTP TEST: feedbackLimiter is skipped whenever the test-auth
-// flag is on (server.js), and the test-auth flag is the only way a test can be a
-// signed-in user. So this pins the SHARED key function by behaviour, and pins that
-// both limiters are built with it.
-//
-// RED-BEFORE-GREEN (2026-10-05): against 140959b there is no shared key function
-// (each limiter had its own inline rule) and feedbackLimiter had no keyGenerator.
+// COUNTER-EXAMPLE (run 2026-10-05): change feedbackLimiterOptions.keyGenerator in
+// server.js to `(req) => \`ip:${ipKeyGenerator(req.ip)}\`` -> the two-students test
+// goes red (student B's first report is 429), as does the identity check.
 
 'use strict';
 
@@ -24,28 +27,53 @@ process.env.TEST_MOCK_ANTHROPIC = '1';
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const path = require('node:path');
+const express = require('express');
+const rateLimit = require('express-rate-limit');
 
 const server = require('../../server.js');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8').replace(/\r\n/g, '\n');
-function limiterBlock(name) {
-  const start = SRC.indexOf(`const ${name} = rateLimit({`);
-  assert.notEqual(start, -1, `${name} not found in server.js`);
-  return SRC.slice(start, SRC.indexOf('\n});', start));
-}
-
 test('the shared key: signed in -> the user; signed out -> the IP', () => {
   const key = server.userOrIpRateLimitKey;
-  assert.equal(typeof key, 'function', 'server.js must export the shared limiter key');
   assert.equal(key({ user_id: 'stu-1', ip: '10.0.0.7' }), 'user:stu-1');
-  assert.equal(key({ user_id: 'stu-2', ip: '10.0.0.7' }), 'user:stu-2', 'same IP, different student, different bucket');
+  assert.equal(key({ user_id: 'stu-2', ip: '10.0.0.7' }), 'user:stu-2');
   assert.match(key({ user_id: null, ip: '10.0.0.7' }), /^ip:10\.0\.0\.7$/);
 });
 
-test('both feedbackLimiter and apiLimiter are keyed by it', () => {
-  assert.match(limiterBlock('feedbackLimiter'), /keyGenerator:\s*userOrIpRateLimitKey/);
-  assert.match(limiterBlock('apiLimiter'), /keyGenerator:\s*userOrIpRateLimitKey/);
-  assert.match(limiterBlock('feedbackLimiter'), /max:\s*5\b/, 'the number is unchanged');
+test('feedbackLimiter is built with the shared key', () => {
+  assert.equal(server.feedbackLimiterOptions.keyGenerator, server.userOrIpRateLimitKey);
+  assert.equal(server.feedbackLimiterOptions.max, 5, 'the number is unchanged');
+});
+
+function feedbackApp() {
+  const app = express();
+  app.use((req, _res, next) => { req.user_id = req.headers['x-user'] || null; next(); });
+  app.use('/api/feedback', rateLimit({ ...server.feedbackLimiterOptions, skip: () => false }));
+  app.post('/api/feedback', (_req, res) => res.json({ ok: true }));
+  return app;
+}
+async function withServer(app, fn) {
+  const srv = await new Promise((r) => { const s = app.listen(0, () => r(s)); });
+  try { return await fn(`http://127.0.0.1:${srv.address().port}`); }
+  finally { await new Promise((r) => srv.close(r)); }
+}
+async function send(base, user) {
+  const res = await fetch(`${base}/api/feedback`, { method: 'POST', headers: user ? { 'x-user': user } : {} });
+  await res.text();
+  return res.status;
+}
+
+test('two signed-in students on one IP each get their own five; neither gets a sixth', async () => {
+  await withServer(feedbackApp(), async (base) => {
+    for (let i = 0; i < 5; i += 1) assert.equal(await send(base, 'student-a'), 200, `A report ${i + 1}`);
+    assert.equal(await send(base, 'student-a'), 429, 'A is capped at 5');
+    for (let i = 0; i < 5; i += 1) assert.equal(await send(base, 'student-b'), 200, `B report ${i + 1} — same IP, own budget`);
+    assert.equal(await send(base, 'student-b'), 429, 'B is capped at 5 too');
+  });
+});
+
+test('signed-out reports from one IP share a single five', async () => {
+  await withServer(feedbackApp(), async (base) => {
+    for (let i = 0; i < 5; i += 1) assert.equal(await send(base, null), 200);
+    assert.equal(await send(base, null), 429);
+  });
 });

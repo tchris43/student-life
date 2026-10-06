@@ -330,6 +330,11 @@ per IP (`ip:<ipKeyGenerator>`) only for signed-out requests (ruling #91).
   IP again -- check that the auth middleware still runs BEFORE the
   `app.use('/api/chat', apiLimiter)` lines (req.user_id must be set first) and that
   the keyGenerator is still on apiLimiter.
+- If a classroom's bug reports start failing after five: the feedback widget
+  (public/feedback-widget.js) must send `Authorization: Bearer` when signed in
+  (ruling #102) -- via the page's `authedFetch`, else its own Supabase client. With
+  no header the server sees no user and `feedbackLimiter` falls back to the shared
+  IP key. Signed-out reports DO share their IP's five, on purpose.
 - If one user gets 429s far below 30/min: two tabs/devices share the user's budget
   by design; count their requests before raising the number.
 

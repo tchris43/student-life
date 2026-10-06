@@ -741,7 +741,11 @@ app.use('/api/courses/join', joinLimiter);
 // a classroom on campus wifi shared those 5 — the sixth student to report a bug in
 // a pilot session was refused. Signed-out reports still share their IP's budget,
 // which is the spray case this limiter exists for.
-const feedbackLimiter = rateLimit({
+// The options are a named, exported object so a test can build THIS limiter in a
+// plain express app (it is skipped under the test-auth flag, which is the only way
+// a test can be a signed-in user here). See
+// tests/verify/feedback-limit-shared-by-classroom.test.js.
+const feedbackLimiterOptions = {
   windowMs: 10 * 60 * 1000,
   max: 5,
   keyGenerator: userOrIpRateLimitKey,
@@ -752,7 +756,8 @@ const feedbackLimiter = rateLimit({
   message: { error: 'Thanks — that is a lot of reports. Please try again in a few minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
-});
+};
+const feedbackLimiter = rateLimit(feedbackLimiterOptions);
 app.use('/api/feedback', feedbackLimiter);
 
 // The result-screen face rating (2026-09-30, CS111 pilot) gets its OWN, looser limit.
@@ -13732,6 +13737,7 @@ if (require.main === module) {
 module.exports = {
   app,
   userOrIpRateLimitKey, // exported for tests/verify/feedback-limit-shared-by-classroom.test.js
+  feedbackLimiterOptions, // ditto — the real config, rebuilt there in a plain express app
   runDecomposeJob, // exported for unit tests (the professor-facing failure paths --
                    // a failed carve is terminal and he cannot retry it, so the row
                    // it leaves behind is the only diagnosis anyone will ever get)
