@@ -255,6 +255,9 @@ until it runs, which changes what a blank column means.
   legal/accept.html must PARSE `next` with `new URL(n, location.origin)` and use
   only a same-origin pathname+search+hash (ruling #97). A string check ("starts with
   /") is the bug -- `/<TAB>/evil.example` passes it and browsers strip the tab.
+  It must ALSO refuse a parsed pathname starting with `//` (ruling #105):
+  `/.//evil.example` and `/..//evil.example` are same-origin by parse but normalise
+  to `//evil.example`, which the browser treats as off-site.
 - If a same-site ?next= is ignored and the student lands on the dashboard: check
   the value really resolves to this origin (a stray scheme or `//` makes it null).
 

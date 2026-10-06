@@ -124,9 +124,10 @@
       + '          and <a href="/legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.';
 
     // WHAT GETS RECORDED (ruling #100). Signup's values (research + memory on) —
-    // EXCEPT where this browser already said no: signup and intro.html keep the
-    // learner's answers in localStorage (`summit_consent` = research,
-    // `summit_consent_memory` = memory). A key holding exactly 'false' records false
+    // EXCEPT where this browser already said no. settings.html is the ONLY page that
+    // writes these localStorage keys (`summit_consent` = research,
+    // `summit_consent_memory` = memory) — signup and intro.html do not, despite what
+    // this comment used to say; index.html only reads `summit_consent`. A key holding exactly 'false' records false
     // for that flag; anything else (absent, 'true', unreadable) records true.
     // AUDIT: this runs ONLY when the account has no consent record at all, so it can
     // never override a server-side choice — only carry a local "no" up to the account.
@@ -189,6 +190,12 @@
         if (!n) return null;
         const u = new URL(n, window.location.origin);
         if (u.origin !== window.location.origin) return null;
+        // A same-origin parse can still NORMALISE to a path starting "//":
+        // "/.//evil.example" and "/..//evil.example" both resolve to pathname
+        // "//evil.example", which the browser then reads as protocol-relative —
+        // off-site (ruling #105). Refused rather than returning u.href, so the value
+        // handed on is always a plain same-site path.
+        if (u.pathname.startsWith('//')) return null;
         return u.pathname + u.search + u.hash;
       } catch (e) { return null; }
     }

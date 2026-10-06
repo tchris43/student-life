@@ -43,6 +43,10 @@ const HOSTILE = {
   'double slash': '//evil.example/x',
   'absolute URL': 'https://evil.example/x',
   'javascript:': 'javascript:alert(1)',
+  // Ruling #105: same-origin by URL parse, but the PATH normalises to //evil.example,
+  // which a browser then reads as protocol-relative (off-site).
+  'dot-segment (/./)': '/.//evil.example/x',
+  'dot-dot-segment (/../)': '/..//evil.example/x',
 };
 
 for (const [name, next] of Object.entries(HOSTILE)) {
