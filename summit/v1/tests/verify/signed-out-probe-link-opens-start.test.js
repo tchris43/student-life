@@ -109,41 +109,105 @@ test('C5: the card offers Log in and Sign up back to this probe, and nothing els
 // card — with the stored login purged, because the server has positively refused
 // it — not the start screen (whose Begin only fails) and not the old bare "Go to
 // sign in" link to "/", which lost the probe link.
-function harness() {
-  const calls = { fresh: 0, signedOut: 0, purged: 0, shown: [], resumed: [] };
+// ROUND 3 (ruling #129, 2026-10-06): a 401 is first answered by ONE refresh of the
+// stored login and one retry. Only a definite refusal (the refresh is rejected by
+// the auth service, or the retry still 401s) purges and shows the card; a refresh
+// that cannot reach the auth service shows the card but keeps the login.
+// Each case scripts: the sequence of statuses the endpoint answers, and what
+// refreshSession does.
+function harness({ statuses, refresh, body = { sessionId: null } }) {
+  const calls = { fresh: 0, signedOut: 0, purged: 0, refreshed: 0, fetched: 0, shown: [], resumed: [] };
   const els = {};
   const $ = (id) => (els[id] = els[id] || { id, style: {}, innerHTML: '', textContent: '', className: '' });
-  const win = { supabaseClient: { auth: { signOut: async () => { calls.purged += 1; } } } };
-  const purgeHelper = lift('async function purgeAndShowSignedOut() {') || '';
-  return { calls, $, win, purgeHelper };
+  const queue = statuses.slice();
+  const win = {
+    supabaseClient: { auth: {
+      signOut: async () => { calls.purged += 1; },
+      refreshSession: async () => { calls.refreshed += 1; return refresh(); },
+    } },
+    authedFetch: async () => {
+      calls.fetched += 1;
+      const code = queue.length > 1 ? queue.shift() : queue[0];
+      return { ok: code >= 200 && code < 300, status: code, json: async () => (code === 401 ? { error: 'sign_in_required' } : body) };
+    },
+  };
+  const helpers = ['async function purgeAndShowSignedOut(', 'function isDefiniteAuthRejection(', 'async function authedFetchRefreshing(']
+    .map((sig) => liftPrefix(sig)).filter(Boolean).join('\n');
+  return { calls, $, win, helpers };
 }
-const status = (code) => ({ ok: code >= 200 && code < 300, status: code, json: async () => ({ error: 'sign_in_required' }) });
+function liftPrefix(sigStart) {
+  const start = PROBE_HTML.indexOf(`\n    ${sigStart}`);
+  if (start === -1) return null;
+  const end = PROBE_HTML.indexOf('\n    }\n', start);
+  return PROBE_HTML.slice(start, end + '\n    }'.length);
+}
+const REJECTED = () => ({ data: { session: null }, error: Object.assign(new Error('Invalid Refresh Token'), { status: 400 }) });
+const REFRESHED = () => ({ data: { session: { access_token: 't2' } }, error: null });
+const UNREACHABLE = () => { throw new TypeError('Failed to fetch'); };
 
-test('C6: /my-session answers 401 → purged, then the account card (not the start screen)', async () => {
-  const { calls, win, purgeHelper } = harness();
-  win.authedFetch = async () => status(401);
+async function viaLink(h) {
+  const { calls, win, helpers } = h;
   const fn = new Function('window', 'materialId', 'stampSessionUrl', 'enterResumedSession', 'showFreshStart', 'showClosedProbe', 'showSignedOut',
-    `${purgeHelper}
-${lift('async function enterFromProbeLink() {')}
-return enterFromProbeLink;`,
+    `${helpers}\n${lift('async function enterFromProbeLink() {')}\nreturn enterFromProbeLink;`,
   )(win, 'm1', () => {}, async (id) => calls.resumed.push(id), () => { calls.fresh += 1; }, () => {}, () => { calls.signedOut += 1; });
   await fn();
-  assert.equal(calls.fresh, 0, 'a login the server rejected must not get the start screen');
-  assert.equal(calls.signedOut, 1, 'it gets the log in / sign up card');
-  assert.equal(calls.purged, 1, 'the rejected login is cleared so it cannot get sticky');
+  return calls;
+}
+async function viaReport(h) {
+  const { calls, $, win, helpers } = h;
+  const fn = new Function('window', '$', 'show', 'hide', 'stampSessionUrl', 'setModeButtonsDisabled', 'resume', 'showSignedOut', 'adoptShareState', 'resumeSessionId', 'sessionId',
+    `${helpers}\n${lift('async function enterResumedSession(resumeId = resumeSessionId) {')}\nreturn enterResumedSession;`,
+  )(win, $, (el) => calls.shown.push(el.id), () => {}, () => {}, () => {}, () => { calls.resumed.push('resume'); }, () => { calls.signedOut += 1; }, () => {}, 'probe-v2-x', null);
+  await fn();
+  return calls;
+}
+
+test('C6: /my-session 401 and the refresh is REJECTED → purged, then the account card', async () => {
+  const c = await viaLink(harness({ statuses: [401], refresh: REJECTED }));
+  assert.equal(c.fresh, 0, 'a login the server rejected must not get the start screen');
+  assert.equal(c.signedOut, 1, 'it gets the log in / sign up card');
+  assert.equal(c.purged, 1, 'the rejected login is cleared so it cannot get sticky');
 });
 
-test('C7: /:id/result answers 401 on a report link → purged, then the account card', async () => {
-  const { calls, $, win, purgeHelper } = harness();
-  win.authedFetch = async () => status(401);
-  const fn = new Function('window', '$', 'show', 'hide', 'stampSessionUrl', 'setModeButtonsDisabled', 'resume', 'showSignedOut', 'resumeSessionId', 'sessionId',
-    `${purgeHelper}
-${lift('async function enterResumedSession(resumeId = resumeSessionId) {')}
-return enterResumedSession;`,
-  )(win, $, (el) => calls.shown.push(el.id), () => {}, () => {}, () => {}, () => { calls.resumed.push('resume'); }, () => { calls.signedOut += 1; }, 'probe-v2-x', null);
-  await fn();
-  assert.ok(!calls.shown.includes('startScreen'), 'not the start screen with a bare "Go to sign in" link');
-  assert.equal(calls.signedOut, 1, 'the log in / sign up card, which carries ?next back here');
-  assert.equal(calls.purged, 1, 'the rejected login is cleared');
-  assert.deepEqual(calls.resumed, [], 'and nothing tries to resume a scan with no login');
+test('C7: /:id/result 401 and the refresh is REJECTED → purged, then the account card', async () => {
+  const c = await viaReport(harness({ statuses: [401], refresh: REJECTED, body: { status: 'in_progress' } }));
+  assert.ok(!c.shown.includes('startScreen'), 'not the start screen with a bare "Go to sign in" link');
+  assert.equal(c.signedOut, 1, 'the log in / sign up card, which carries ?next back here');
+  assert.equal(c.purged, 1, 'the rejected login is cleared');
+  assert.deepEqual(c.resumed, [], 'and nothing tries to resume a scan with no login');
+});
+
+test('C8: /my-session 401, the refresh WORKS and the retry succeeds → carries on, login kept', async () => {
+  const c = await viaLink(harness({ statuses: [401, 200], refresh: REFRESHED }));
+  assert.equal(c.refreshed, 1, 'the stored login is refreshed once');
+  assert.equal(c.fetched, 2, 'and the request is retried once');
+  assert.equal(c.purged, 0, 'a login that refreshed fine must never be destroyed');
+  assert.equal(c.signedOut, 0, 'no sign-in card');
+  assert.equal(c.fresh, 1, 'the page carries on as if the 401 never happened');
+});
+
+test('C9: /:id/result 401, refresh works, retry succeeds → the report path continues', async () => {
+  const c = await viaReport(harness({ statuses: [401, 200], refresh: REFRESHED, body: { status: 'in_progress' } }));
+  assert.equal(c.purged, 0);
+  assert.equal(c.signedOut, 0);
+  assert.deepEqual(c.resumed, ['resume'], 'an in-progress scan resumes after the retry');
+});
+
+test('C10: the refresh cannot REACH the auth service → the card, but the login is KEPT', async () => {
+  for (const run of [viaLink, viaReport]) {
+    const c = await run(harness({ statuses: [401], refresh: UNREACHABLE, body: { status: 'in_progress' } }));
+    assert.equal(c.signedOut, 1, 'fail toward the card');
+    assert.equal(c.purged, 0, 'an auth-service blip must never destroy a valid login');
+  }
+  const c = await viaLink(harness({ statuses: [401], refresh: () => ({ data: { session: null }, error: Object.assign(new Error('fetch failed'), { status: 0, name: 'AuthRetryableFetchError' }) }) }));
+  assert.equal(c.purged, 0, 'a retryable auth error is a blip, not a refusal');
+});
+
+test('C11: the refresh works but the retry STILL 401s → purged, then the card', async () => {
+  for (const run of [viaLink, viaReport]) {
+    const c = await run(harness({ statuses: [401, 401], refresh: REFRESHED, body: { status: 'in_progress' } }));
+    assert.equal(c.fetched, 2, 'retried exactly once');
+    assert.equal(c.purged, 1, 'a server that refuses even a fresh login: purge');
+    assert.equal(c.signedOut, 1);
+  }
 });

@@ -4634,16 +4634,18 @@
       sessionId = resumeId;
       stampSessionUrl(sessionId);
       try {
-        const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
+        const r = await authedFetchRefreshing('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
+        if (r.signedOut) { await purgeAndShowSignedOut(r.signedOut === 'purge'); return; }
+        const res = r.res;
         // SIGNED OUT ON A REPORT LINK. Before this, a 401 fell through to resume(),
         // which tries to continue an ACTIVE probe — so a scored report opened
         // without a session showed a dead screen and no reason. Taylor hit exactly
         // this after clearing site data. Say what happened and where to go; never a
         // silent bounce (CLAUDE.md, the auth-boundary rule).
-        // REVISED 2026-10-06 (Taylor review): the account card, with ?next back to
-        // this link, after purging the login the server just refused — not the start
+        // REVISED 2026-10-06 (Taylor review, ruling #129): a 401 is handled above by
+        // authedFetchRefreshing — refresh once, retry, and only a definite refusal
+        // gets the account card (with ?next back to this link), never the start
         // screen with a bare "Go to sign in" link to "/", which lost the link.
-        if (res.status === 401) { await purgeAndShowSignedOut(); return; }
         // 404 covers both "no such session" and "not yours" — the endpoint never
         // distinguishes them, and neither does this.
         if (res.status === 404) {
@@ -4742,10 +4744,12 @@
       let ownId = null;
       let closed = false;
       try {
-        const res = await window.authedFetch('/api/probe/v2/my-session?materialId=' + encodeURIComponent(materialId));
-        // The browser had a login and the server refused it (revoked, expired past
-        // refresh): the account card, not a start screen whose Begin can only fail.
-        if (res.status === 401) { await purgeAndShowSignedOut(); return; }
+        // The browser had a login and the server refused it: refresh once and retry
+        // (ruling #129); only a definite refusal gets the account card. Never a start
+        // screen whose Begin can only fail.
+        const r = await authedFetchRefreshing('/api/probe/v2/my-session?materialId=' + encodeURIComponent(materialId));
+        if (r.signedOut) { await purgeAndShowSignedOut(r.signedOut === 'purge'); return; }
+        const res = r.res;
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
           if (j && typeof j.sessionId === 'string' && j.sessionId) ownId = j.sessionId;
@@ -4786,11 +4790,47 @@
       return false;
     }
 
-    // The SERVER refused the stored login (a 401): purge it, so it cannot get sticky,
-    // then the account card with ?next back here.
-    async function purgeAndShowSignedOut() {
-      try { await window.supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) { /* best-effort purge */ }
+    // The account card with ?next back here. `purge` = the server DEFINITELY refused
+    // the stored login, so clear it so it cannot get sticky. false = we could not
+    // tell (the auth service was unreachable): keep the login, since logging in
+    // again fixes both cases and a blip must never destroy a valid one.
+    async function purgeAndShowSignedOut(purge = true) {
+      if (purge) {
+        try { await window.supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) { /* best-effort purge */ }
+      }
       showSignedOut();
+    }
+
+    // A refresh error the auth service actually SENT (4xx: bad/expired/revoked
+    // refresh token) is a refusal. No status, 5xx or a retryable fetch error is a
+    // blip — we did not get an answer.
+    function isDefiniteAuthRejection(err) {
+      const st = err && err.status;
+      return typeof st === 'number' && st >= 400 && st < 500 && err.name !== 'AuthRetryableFetchError';
+    }
+
+    // ONE REFRESH, ONE RETRY on a 401 (ruling #129, 2026-10-06). The server can 401 a
+    // token the browser still holds — it expired a second ago, the clock is off —
+    // and purging then would sign a fine student out. So: refresh the stored login
+    // once and retry the request once.
+    //   -> { res }                      the request (or its retry) got through
+    //   -> { res, signedOut: 'purge' }  definite refusal: refresh rejected, no
+    //                                   session after it, or the retry still 401s
+    //   -> { res, signedOut: 'keep' }   the auth service could not be reached
+    // Same shape of guard as the stream path's 401 branch (handleSendGateFailure),
+    // which checks the browser's session before purging.
+    async function authedFetchRefreshing(url) {
+      let res = await window.authedFetch(url);
+      if (res.status !== 401) return { res };
+      let refreshed;
+      try { refreshed = await window.supabaseClient.auth.refreshSession(); }
+      catch (e) { return { res, signedOut: 'keep' }; }
+      const err = refreshed && refreshed.error;
+      if (err) return { res, signedOut: isDefiniteAuthRejection(err) ? 'purge' : 'keep' };
+      if (!(refreshed && refreshed.data && refreshed.data.session)) return { res, signedOut: 'purge' };
+      res = await window.authedFetch(url);
+      if (res.status === 401) return { res, signedOut: 'purge' };
+      return { res };
     }
 
     function showSignedOut() {

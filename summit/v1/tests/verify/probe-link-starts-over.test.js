@@ -189,7 +189,9 @@ const PROBE_HTML = fs.readFileSync(
 function loadRouter() {
   return new Function(
     'window', 'materialId', 'stampSessionUrl', 'enterResumedSession', 'showFreshStart',
-    `${liftAsync(PROBE_HTML, 'enterFromProbeLink')}\nreturn enterFromProbeLink;`,
+    `${liftAsync(PROBE_HTML, 'authedFetchRefreshing')}
+${liftAsync(PROBE_HTML, 'purgeAndShowSignedOut')}
+${liftAsync(PROBE_HTML, 'enterFromProbeLink')}\nreturn enterFromProbeLink;`,
   );
 }
 function runRouter(fetchImpl) {

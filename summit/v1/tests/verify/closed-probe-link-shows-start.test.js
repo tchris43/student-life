@@ -121,7 +121,9 @@ test('C5: the page shows the closed card, not the start screen, on closed:true',
   const calls = { fresh: 0, closed: 0, resumed: [] };
   const fn = new Function(
     'window', 'materialId', 'stampSessionUrl', 'enterResumedSession', 'showFreshStart', 'showClosedProbe',
-    `${liftAsync(PROBE_HTML, 'enterFromProbeLink')}\nreturn enterFromProbeLink;`,
+    `${liftAsync(PROBE_HTML, 'authedFetchRefreshing')}
+${liftAsync(PROBE_HTML, 'purgeAndShowSignedOut')}
+${liftAsync(PROBE_HTML, 'enterFromProbeLink')}\nreturn enterFromProbeLink;`,
   )({ authedFetch: async () => json(200, { sessionId: null, closed: true }) }, 'gone',
     () => {}, async (id) => { calls.resumed.push(id); }, () => { calls.fresh += 1; }, () => { calls.closed += 1; });
   await fn();
