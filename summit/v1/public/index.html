@@ -1938,6 +1938,12 @@
       // their next message will be sent with consent=false (server skips the
       // session log). Default-on if missing matches prior behavior, but the
       // intro page redirect should mean the value is always set by now.
+      // AUDIT: CHAT CONSENT SHOULD COME FROM THE ACCOUNT, NOT THIS BROWSER (ruling
+      // #101, a SEPARATE fix — not done here). profiles.consent_research is the
+      // record Settings (#95) and accept.html (#96) now write, but this line still
+      // reads localStorage and defaults to TRUE when the key is missing. A student
+      // who withdrew research consent on another device, or cleared site data, is
+      // sent here as consent=true. The server should read the account column.
       const consent = localStorage.getItem(CONSENT_KEY) !== 'false';
       const testerName = localStorage.getItem(TESTERNAME_KEY) || '';
 

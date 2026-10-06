@@ -279,6 +279,12 @@ profiles.consent_seen_at (ruling #94). Resuming an existing probe is not checked
   refusing to mint`: the terms/profile read errored (503). Deliberate fail-closed.
 - If a load rehearsal 403s every start: re-run tests/tools/loadtest/seed.js, which
   now writes the agreements for synthetic users.
+- If a student with no terms row loops between Begin and a "You are all set"
+  accept.html: someone set lib/legal-versions.js MINIMUM to null, so accept.html
+  sees nothing owed and records nothing while the probe gate still requires a row.
+- Chat (/api/chat from index.html) still sends `consent` from localStorage,
+  defaulting to TRUE when the key is missing -- not from profiles.consent_research.
+  Known, ruled a separate fix (ruling #101); see the AUDIT in index.html's send.
 
 ## Settings privacy toggles write the account (2026-10-05)
 
