@@ -10,6 +10,7 @@
 // all question types are covered) live in ../ai/ and only run with PILOT_AI=1.
 
 const { test, expect, needProbe } = require('../helpers/fixtures');
+const Accounts = require('../helpers/accounts');
 const W = require('../helpers/world');
 
 // Letters only: a digit in a student's name would satisfy "the row shows a score".
@@ -22,6 +23,19 @@ const SCORE_ALL = /\b(\d{1,3})\s*(?:%|\/\s*100|out of 100|·\s*[A-Z][a-z]+)/g;
 const nameBox = (page) => page.getByRole('textbox', { name: /name your professor knows you by/i });
 
 // The row (or card) on the instructor screen that holds one student's name.
+/**
+ * Reynolds sees this student's score. The roster row is name + status; the scores sit
+ * in the row's click-through (each concept's score, ruled 2026-09-19: "just the
+ * student scores"), so open it the way he would and read the number there.
+ */
+async function expectStudentScore(profPage, studentName, message) {
+  const row = studentRow(profPage, studentName);
+  await row.waitFor({ timeout: 30_000 });
+  const detail = row.locator('xpath=following-sibling::*[1]');
+  if (!(await detail.getByText(/\d/).first().isVisible().catch(() => false))) await row.click();
+  await expect(detail, message).toContainText(/\d/, { timeout: 15_000 });
+}
+
 function studentRow(profPage, studentName) {
   return profPage.getByText(studentName, { exact: false }).first()
     .locator('xpath=ancestor-or-self::*[self::tr or self::li or self::article or contains(@class,"row") or contains(@class,"card")][1]');
@@ -201,29 +215,40 @@ test('AI error tells the student what to do', async ({ browser, world, sharedPro
 });
 
 test('Reynolds sees names, scores and a gaps graph', async ({ browser, world }) => {
-  test.setTimeout(10 * 60_000); // five students take a whole probe each
+  test.setTimeout(5 * 60_000);
+  // Ruling #125: the first four students are SEEDED as already finished and scored,
+  // through db.js's own writes on staging; the fifth runs the real probe, so the
+  // crossing of the 5-student line (ruling #81) goes through the real path.
+  if (!Accounts.canMakeAccountsDirectly()) W.setupSkip(test, 'seeding finished students needs PILOT_DB_URL + PILOT_DB_ANON_KEY + PILOT_DB_SERVICE_KEY');
   const prof = await W.newPerson(test, browser, world, { label: 'reynolds', role: 'Instructor' });
   const probe = await W.publishProbe(test, prof.page, { title: unique('Reynolds probe') });
+  const materialId = new URL(probe.url).searchParams.get('materialId');
   const graph = () => prof.page.getByRole('img', { name: /gap/i }).or(prof.page.getByRole('figure')).or(prof.page.locator('svg, canvas'));
 
-  // AUDIT (2026-10-05): one student at a time, on purpose. Running the five at once was
-  // tried and tripped Summit's "busy" limit (HTTP 429) for every other test in the run.
   const names = [];
-  for (let i = 1; i <= 5; i++) {
-    const studentName = unique(`Student ${'ABCDE'[i - 1]}`); // no digits: the row check looks for a score number
+  for (let i = 1; i <= 4; i++) {
+    const studentName = unique(`Student ${'ABCD'[i - 1]}`); // no digits: the row check looks for a score number
     names.push(studentName);
-    const s = await W.newPerson(test, browser, world, { label: `cls${i}` });
-    await W.beginAndGetFirstQuestion(test, s.page, probe.url, studentName);
-    await W.finishProbe(test, s.page);
-    await W.waitForReport(s.page);
-    await s.context.close();
-
-    await W.openProbeResults(prof.page, probe.title);
-    await expect(studentRow(prof.page, studentName), `Reynolds sees student ${i} and their score`).toContainText(/\d/, { timeout: 30_000 });
-    if (i < 5) {
-      await expect(graph().first(), `with ${i} student(s) the gaps graph is still waiting`).toBeHidden();
-    }
+    await Accounts.seedFinishedStudent(W.BASE_URL, { materialId, name: studentName });
   }
+  await Accounts.waitForSeededNames(materialId, await W.userIdOf(prof.page), names);
+
+  await W.openProbeResults(prof.page, probe.title);
+  for (const [i, n] of names.entries()) {
+    await expectStudentScore(prof.page, n, `Reynolds sees seeded student ${i + 1} and their score`);
+  }
+  await expect(graph().first(), 'with 4 students the gaps graph is still waiting').toBeHidden();
+
+  const fifth = unique('Student E');
+  names.push(fifth);
+  const s = await W.newPerson(test, browser, world, { label: 'cls5' });
+  await W.beginAndGetFirstQuestion(test, s.page, probe.url, fifth);
+  await W.finishProbe(test, s.page);
+  await W.waitForReport(s.page);
+  await s.context.close();
+
+  await W.openProbeResults(prof.page, probe.title);
+  await expectStudentScore(prof.page, fifth, 'Reynolds sees the fifth student and their score');
   for (const n of names) await expect(prof.page.getByText(n).first(), 'every student is listed').toBeVisible();
   await expect(graph().first(), 'at 5 students the gaps graph appears').toBeVisible({ timeout: 30_000 });
 });

@@ -481,6 +481,20 @@ async function answerClosingProblem(page, text = 'I would trace it by hand: list
   return true;
 }
 
+/** The signed-in person's user id, read from the page's own stored Supabase session. */
+async function userIdOf(page) {
+  const id = await page.evaluate(() => {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!/^sb-.*-auth-token$/.test(k)) continue;
+      try { const v = JSON.parse(localStorage.getItem(k)); return (v && v.user && v.user.id) || null; } catch { return null; }
+    }
+    return null;
+  });
+  if (!id) throw new Error('no signed-in Supabase session on this page');
+  return id;
+}
+
 async function waitForReport(page, timeout = 60_000) {
   await expect(reportLocator(page)).toBeVisible({ timeout });
 }
@@ -501,5 +515,5 @@ module.exports = {
   newWorld, setupSkip, assertRemoteIsNotProduction, newBrowserFor, freshCredentials,
   fillSignup, signUp, logIn, newPerson, newSubscribedStudent, publishProbe, probeStillPublished,
   openProbe, begin, answerBox, screenText, waitForNewText, answer, beginAndGetFirstQuestion,
-  reportLocator, finishProbe, answerClosingProblem, waitForReport, openProbeResults,
+  reportLocator, finishProbe, answerClosingProblem, waitForReport, openProbeResults, userIdOf,
 };
