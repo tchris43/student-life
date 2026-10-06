@@ -6896,6 +6896,8 @@ async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode
 //   - unfinished (active or mid-scoring) -> that session: resume it;
 //   - finished with a real report (probe_v2_report) -> that session: their report;
 //   - incomplete ("too short to map you") -> null: re-opening is a new attempt.
+//   EXCEPT for the material's OWNER (the professor previewing it, ruling #87): their
+//   finished preview reads as null too, so every preview after the first is fresh.
 // An unfinished row OLDER than a later report/incomplete is an abandoned copy and is
 // ignored — production had 6 (user, material) pairs shaped exactly like that.
 //
@@ -6950,6 +6952,31 @@ async function getOwnProbeSessionForMaterial(userId, materialId) {
   }
   const row = Array.isArray(data) ? data[0] : data;
   if (!row || row.phase === PHASES.INCOMPLETE) return null;   // incomplete newest -> new attempt
+
+  // THE OWNER ALWAYS GETS A FRESH PREVIEW (ruling #87). "Preview as student"
+  // (professor.html) and "Take it as a student" (decomposition-view.html) open this
+  // same link as the professor; a finished preview must never pin those buttons to
+  // an old report (or to the disclosure it was locked under). An owner preview still
+  // in progress keeps resuming. Checked only when a REPORT would be returned, so a
+  // student's in-flight resume costs no extra query.
+  // AUDIT: an error reading the owner THROWS like the session read does — the
+  // callers then refuse (/start) or show the start screen (/my-session). Guessing
+  // "not the owner" would pin the professor; guessing "owner" would hand a student a
+  // second attempt.
+  if (row.phase === PHASES.REPORT) {
+    const { data: mat, error: matErr } = await client
+      .from('probe_materials')
+      .select('owner_user_id')
+      .eq('material_id', materialId)
+      .maybeSingle();
+    if (matErr) {
+      console.error(`[db] getOwnProbeSessionForMaterial owner read failed material=${materialId}:`, matErr.message);
+      const err = new Error(`getOwnProbeSessionForMaterial owner read failed: ${matErr.message}`);
+      err.code = 'PROBE_LOOKUP_FAILED';
+      throw err;
+    }
+    if (mat && mat.owner_user_id === userId) return null;    // owner -> fresh preview
+  }
   return { sessionId: row.session_id, phase: row.phase, disclosedMode: row.disclosed_mode || 'none' };
 }
 

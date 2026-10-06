@@ -11022,8 +11022,10 @@ app.post('/api/probe/v2/start', async (req, res) => {
     // (ruling #86). The selection lives in db.getOwnProbeSessionForMaterial.
     //
     // AUDIT: there is no "start over" escape yet, so after a real report this route
-    // can never mint again for that (user, material) — including a professor's own
-    // "Preview as student" (professor.html), which reuses this route.
+    // never mints again for that (user, material); deleting the scan from the report
+    // is the only retake path. The material's OWNER is exempt (ruling #87): their
+    // finished "Preview as student" reads as nothing, so each preview mints fresh
+    // under the material's CURRENT report mode.
     //
     // THIS RUNS BEFORE THE PUBLISH GATE BELOW, deliberately. The gate's job is to
     // stop a NEW scan on a material that is not ready — it is not a reason to lock a

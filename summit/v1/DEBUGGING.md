@@ -279,8 +279,11 @@ that ending re-mints (rulings #75/#84/#85/#86/#89).
   (`PROBE_LOOKUP_FAILED`, a Supabase error). That refusal is deliberate (ruling #88)
   -- minting there would hand the student a duplicate attempt. Fix the database
   side; never change /start to mint on a lookup error.
-- A professor's "Preview as student" uses the same route, so after one finished
-  preview the link always shows that preview's report. There is no "start over" yet.
+- If a professor's "Preview as student" / "Take it as a student" opens an OLD
+  preview report: the owner rule in `getOwnProbeSessionForMaterial` (ruling #87) is
+  not firing -- it reads `probe_materials.owner_user_id` only when the newest row is
+  a report, and returns null for the owner. An owner preview IN PROGRESS still
+  resumes on purpose.
 
 ## Probe resume after a refresh (2026-08-24)
 
