@@ -196,6 +196,8 @@ test('Reynolds sees names, scores and a gaps graph', async ({ browser, world }) 
   const probe = await W.publishProbe(test, prof.page, { title: unique('Reynolds probe') });
   const graph = () => prof.page.getByRole('img', { name: /gap/i }).or(prof.page.getByRole('figure')).or(prof.page.locator('svg, canvas'));
 
+  // AUDIT (2026-10-05): one student at a time, on purpose. Running the five at once was
+  // tried and tripped Summit's "busy" limit (HTTP 429) for every other test in the run.
   const names = [];
   for (let i = 1; i <= 5; i++) {
     const studentName = unique(`Student ${'ABCDE'[i - 1]}`); // no digits: the row check looks for a score number

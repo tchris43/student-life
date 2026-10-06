@@ -91,6 +91,10 @@ async function assertRemoteIsNotProduction(request) {
  */
 async function newBrowserFor(browser, world, { viewport, isMobile } = {}) {
   const context = await browser.newContext({ baseURL: BASE_URL, viewport, isMobile, hasTouch: !!isMobile, permissions: ['clipboard-read', 'clipboard-write'] });
+  // Bounded by default (also set in the config, but a context made by hand may not get
+  // it): a click on a button that never enables must fail, not wait for the timeout.
+  context.setDefaultTimeout(20_000);
+  context.setDefaultNavigationTimeout(30_000);
   let auth = null;
   if (USE_FAKE_AUTH) auth = await installFakeAuth(context, world);
   const page = await context.newPage();
@@ -116,24 +120,52 @@ async function fillSignup(page, { email, password, role = 'Student', accessCode,
   if (acceptTerms) await page.getByRole('checkbox', { name: /accept/i }).check();
 }
 
-/** Sign a brand-new person up from the signup page and wait until they land somewhere. */
+/**
+ * Sign a brand-new person up from the signup page and wait until they land somewhere.
+ *
+ * AUDIT (2026-10-05): two ways this used to go wrong.
+ *  - The page wires its "Create account enables once the box is ticked" listener after
+ *    it draws, so a box ticked too early stays ticked with the button still disabled,
+ *    and an unbounded click on a disabled button waits forever. So: wait for the page
+ *    to finish loading, and if the button is still disabled, untick and retick.
+ *  - The sign-in service sometimes answers slowly or refuses a burst of signups. One
+ *    more press after a pause, then a SETUP skip that quotes what the page said.
+ */
 async function signUp(test, page, { label, role = 'Student', accessCode } = {}) {
   const creds = freshCredentials(test, label || role.toLowerCase());
   await page.goto('/onboarding/signup.html');
+  await page.waitForLoadState('load');
   await fillSignup(page, { ...creds, role, accessCode });
-  await page.getByRole('button', { name: 'Create account' }).click();
-  await page.waitForURL((u) => !u.pathname.includes('/signup'), { timeout: 20_000 }).catch(() => {
-    setupSkip(test, `signup as ${role} did not leave the signup page`);
-  });
-  return creds;
+  const create = page.getByRole('button', { name: 'Create account' });
+  const accept = page.getByRole('checkbox', { name: /accept/i });
+  for (let i = 0; i < 3 && !(await create.isEnabled()); i++) {
+    await page.waitForTimeout(500);
+    await accept.uncheck();
+    await accept.check();
+  }
+  const left = () => page.waitForURL((u) => !u.pathname.includes('/signup'), { timeout: 20_000 }).then(() => true, () => false);
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    if (!(await create.isEnabled().catch(() => false))) {
+      // Mid-request the button disables itself; give the request its 20 seconds.
+      if (await left()) return creds;
+      continue;
+    }
+    await create.click({ timeout: 10_000 });
+    if (await left()) return creds;
+    if (attempt === 1) await page.waitForTimeout(5_000);
+  }
+  const said = (await page.locator('main').innerText().catch(() => '')).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(-4).join(' / ');
+  const enabled = await create.isEnabled().catch(() => false);
+  setupSkip(test, `signup as ${role} did not leave the signup page (Create account ${enabled ? 'enabled' : 'disabled'}; page says: ${said.slice(0, 200)})`);
 }
 
 async function logIn(page, { email, password }) {
   await page.goto('/onboarding/signin.html');
+  await page.waitForLoadState('load');
   await page.getByRole('textbox', { name: 'Email address' }).fill(email);
   await page.getByRole('textbox', { name: 'Password' }).fill(password);
   await page.getByRole('button', { name: 'Log in' }).click();
-  await page.waitForURL((u) => !u.pathname.includes('/signin'), { timeout: 20_000 });
+  await page.waitForURL((u) => !u.pathname.includes('/signin'), { timeout: 30_000 });
 }
 
 /** A new person with their own browser, already signed up. */
@@ -152,51 +184,92 @@ async function newSubscribedStudent(test, browser, world, opts = {}) {
 
 const PROBE_LINK = /https?:\/\/[^\s"'<>]+/;
 
-/**
- * An instructor publishes a probe from pasted material and hands back its link.
- * Returns { url, title, decomposeMs }.
- * PILOT_PROBE_URL short-circuits this for remote runs that use a probe made by hand.
- */
-async function publishProbe(test, profPage, { title = `Pilot probe ${Date.now().toString(36)}`, material = SAMPLE_MATERIAL } = {}) {
-  if (process.env.PILOT_PROBE_URL && !process.env.PILOT_FORCE_CREATE) {
-    return { url: process.env.PILOT_PROBE_URL, title: process.env.PILOT_PROBE_TITLE || null, decomposeMs: null };
-  }
+// How long one probe may take to become "ready to publish". The mock AI builds one in
+// well under a minute; a real model takes a few. Kept well under the fixture timeout so
+// a stuck build becomes a SETUP skip instead of a hung run.
+const BUILD_TIMEOUT = Number(process.env.PILOT_BUILD_TIMEOUT_MS || (IS_MOCK_AI ? 120_000 : 6 * 60_000));
+
+/** The card on the instructor screen that holds one probe, while it shows `button`. */
+function probeCard(profPage, title, button) {
+  return profPage.locator('div')
+    .filter({ has: profPage.getByText(title, { exact: true }) })
+    .filter({ has: profPage.getByRole('button', { name: button }) })
+    .last();
+}
+
+/** What the instructor screen says about one probe, for a SETUP reason. */
+async function probeStatus(profPage, title) {
+  const card = profPage.locator('div').filter({ has: profPage.getByText(title, { exact: true }) }).last();
+  const text = await card.innerText({ timeout: 3_000 }).catch(() => '(probe not on the instructor screen)');
+  return text.replace(/\s+/g, ' ').trim().slice(0, 160);
+}
+
+/** Create one probe and wait (bounded) for its Publish button. Returns true when ready. */
+async function createAndWaitReady(test, profPage, title, material) {
   await profPage.goto('/professor.html');
-  await profPage.getByRole('button', { name: 'Create a probe' }).click();
+  await profPage.getByRole('button', { name: 'Create a probe' }).click({ timeout: 20_000 })
+    .catch(() => setupSkip(test, 'no "Create a probe" button on the instructor screen (did the account sign up as an instructor?)'));
   await profPage.getByRole('textbox', { name: 'Title' }).fill(title);
   await profPage.getByPlaceholder(/paste the lecture/i).fill(material);
-  const started = Date.now();
   const createResponse = profPage.waitForResponse((r) => r.request().method() === 'POST' && r.url().startsWith(BASE_URL), { timeout: 30_000 }).catch(() => null);
   await profPage.getByRole('button', { name: 'Create probe' }).click();
   const res = await createResponse;
   if (res && res.status() >= 500) setupSkip(test, `creating a probe returned HTTP ${res.status()} (local server has no database? set PILOT_DB_URL + PILOT_DB_SERVICE_KEY + PILOT_DB_ANON_KEY for staging, or PILOT_BASE_URL)`);
 
   // Building takes a while; the probe then shows "ready to publish" with a Publish
-  // button on its own card. Press it like an instructor would.
-  const card = profPage.locator('div')
-    .filter({ has: profPage.getByText(title, { exact: true }) })
-    .filter({ has: profPage.getByRole('button', { name: 'Publish' }) })
-    .last();
-  const publish = card.getByRole('button', { name: 'Publish' });
-  await publish.waitFor({ timeout: 6 * 60_000 }).catch(() => setupSkip(test, 'the probe never became ready to publish'));
+  // button on its own card. Reload now and then: an instructor would, and a screen that
+  // stopped refreshing must not be mistaken for a build that never finished.
+  const deadline = Date.now() + BUILD_TIMEOUT;
+  while (Date.now() < deadline) {
+    const ready = await probeCard(profPage, title, 'Publish').getByRole('button', { name: 'Publish' })
+      .waitFor({ timeout: Math.min(20_000, Math.max(1_000, deadline - Date.now())) }).then(() => true, () => false);
+    if (ready) return true;
+    await profPage.reload().catch(() => {});
+  }
+  return false;
+}
+
+/**
+ * An instructor publishes a probe from pasted material and hands back its link.
+ * Returns { url, title, decomposeMs }. Every wait inside is bounded; a probe that never
+ * builds is tried once more under a new title, then the caller is skipped as SETUP.
+ * PILOT_PROBE_URL short-circuits this for remote runs that use a probe made by hand.
+ */
+async function publishProbe(test, profPage, { title = `Pilot probe ${Date.now().toString(36)}`, material = SAMPLE_MATERIAL } = {}) {
+  if (process.env.PILOT_PROBE_URL && !process.env.PILOT_FORCE_CREATE) {
+    return { url: process.env.PILOT_PROBE_URL, title: process.env.PILOT_PROBE_TITLE || null, decomposeMs: null };
+  }
+  const started = Date.now();
+  let ready = await createAndWaitReady(test, profPage, title, material);
+  if (!ready) {
+    const stuck = await probeStatus(profPage, title);
+    console.log(`[pilot] probe "${title}" not ready after ${BUILD_TIMEOUT / 1000}s (${stuck}); creating it once more`);
+    title = `${title} retry`;
+    ready = await createAndWaitReady(test, profPage, title, material);
+    if (!ready) setupSkip(test, `the probe never became ready to publish in ${BUILD_TIMEOUT / 1000}s, twice (screen shows: ${await probeStatus(profPage, title)})`);
+  }
+  const card = probeCard(profPage, title, 'Publish');
   profPage.once('dialog', (d) => d.accept());
-  await publish.click();
+  await card.getByRole('button', { name: 'Publish' }).click({ timeout: 15_000 });
   const confirm = profPage.getByRole('button', { name: /^(publish|confirm|yes)/i }).filter({ hasNot: card });
   await confirm.first().click({ timeout: 3_000 }).catch(() => {});
 
   // The student link is what "Copy student link" puts on the clipboard. (The page also
   // has "Preview as student", which is the INSTRUCTOR's preview — never use that.)
-  const publishedCard = profPage.locator('div')
-    .filter({ has: profPage.getByText(title, { exact: true }) })
-    .filter({ has: profPage.getByRole('button', { name: 'Copy student link' }) })
-    .last();
-  const copy = publishedCard.getByRole('button', { name: 'Copy student link' });
+  const copy = probeCard(profPage, title, 'Copy student link').getByRole('button', { name: 'Copy student link' });
   await copy.waitFor({ timeout: 60_000 }).catch(() => setupSkip(test, 'after Publish, no "Copy student link" button appeared'));
-  await copy.click();
+  await copy.click({ timeout: 10_000 });
   await profPage.waitForTimeout(500);
   const copied = (await profPage.evaluate(() => navigator.clipboard.readText()).catch(() => '')).trim();
   if (copied.startsWith('http')) return { url: copied, title, decomposeMs: Date.now() - started };
   setupSkip(test, '"Copy student link" did not put a link on the clipboard');
+}
+
+/** True when the instructor screen still lists this probe as published (has its link). */
+async function probeStillPublished(profPage, title) {
+  await profPage.goto('/professor.html');
+  return probeCard(profPage, title, 'Copy student link').getByRole('button', { name: 'Copy student link' })
+    .waitFor({ timeout: 15_000 }).then(() => true, () => false);
 }
 
 // ── Taking a probe ────────────────────────────────────────────────────────────
@@ -251,11 +324,10 @@ async function waitForNewText(page, before, { timeout = 90_000 } = {}) {
   return last || null;
 }
 
-/** Type an answer and send it. Returns the new text that appears after it. */
-async function answer(page, text, opts) {
+/** Type `text` into the answer box and press Send once. Returns the reply's response (or null). */
+async function sendOnce(page, text, timeout) {
   const box = answerBox(page);
   await box.waitFor({ timeout: 30_000 });
-  const before = await screenText(page);
   // Type it like a person (the box is an editable area that reacts to key presses),
   // then press Send once Summit enables it.
   await box.click();
@@ -264,9 +336,8 @@ async function answer(page, text, opts) {
   // Summit's reply is whatever comes back from the request the Send press makes. The
   // screen alone can't say "a new reply arrived": only the latest question stays
   // visible, and the mock AI asks the same question every time.
-  const timeout = (opts && opts.timeout) || 90_000;
   const replied = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().startsWith(BASE_URL) && r.url().includes('/api/'), { timeout })
-    .then((r) => r.finished().then(() => r.status()))
+    .then((r) => r.finished().then(() => r))
     .catch(() => null);
   if (await send.count()) {
     await expect(send).toBeEnabled({ timeout: 30_000 });
@@ -274,7 +345,46 @@ async function answer(page, text, opts) {
   } else {
     await page.keyboard.press('Enter');
   }
-  const status = await replied;
+  return replied;
+}
+
+const BUSY_BUDGET_MS = 120_000;
+
+/**
+ * Type an answer and send it. Returns the new text that appears after it.
+ *
+ * AUDIT (2026-10-05): with four test workers on one machine, Summit regularly answers
+ * HTTP 429 "Summit is busy right now — wait a moment, then send that again." (Retry-After
+ * up to ~45s). A student would do exactly that, so this does too — waiting as long as
+ * Summit asks, up to BUSY_BUDGET_MS per answer — and logs it. Without it, one busy reply silently swallowed an
+ * answer and the test later failed as "no report", flipping red/green between runs.
+ */
+async function answer(page, text, opts) {
+  const timeout = (opts && opts.timeout) || 90_000;
+  const before = await (async () => { await answerBox(page).waitFor({ timeout: 30_000 }); return screenText(page); })();
+  const busyNotes = async () => ((await screenText(page)).match(/send that again/gi) || []).length;
+  let res = null;
+  let waited = 0;
+  for (let attempt = 1; ; attempt++) {
+    const notesBefore = await busyNotes();
+    res = await sendOnce(page, text, timeout);
+    const status = res ? res.status() : null;
+    await page.waitForTimeout(300);
+    const busy = status === 429 || status === 503 || (await busyNotes()) > notesBefore;
+    if (!busy) break;
+    // Wait as long as Summit asks (Retry-After), within a 2-minute budget per answer.
+    const asked = Number(res && res.headers()['retry-after']) || 5 * attempt;
+    const pause = (asked + 1) * 1000;
+    if (waited + pause > BUSY_BUDGET_MS) {
+      console.log(`[pilot] Summit still busy after ${Math.round(waited / 1000)}s of waiting; giving up on this answer`);
+      break;
+    }
+    const limits = res ? Object.entries(res.headers()).filter(([k]) => /ratelimit/i.test(k)).map(([k, v]) => `${k}=${v}`).join(' ') : '';
+    console.log(`[pilot] Summit said busy (HTTP ${status}, Retry-After ${asked}s${limits ? `, ${limits}` : ''}); sending again after the wait (try ${attempt + 1})`);
+    await page.waitForTimeout(pause);
+    waited += pause;
+  }
+  const status = res ? res.status() : null;
   if (status === null || status >= 400) return null;
   await page.waitForTimeout(500); // let the page draw the streamed reply
   const fresh = await waitForNewText(page, [before, text].join('\n'), { timeout: 3_000 });
@@ -309,8 +419,13 @@ async function finishProbe(test, page, { maxTurns = 40 } = {}) {
     // One answer gives "that was a short probe — not enough to map your understanding",
     // with no report. Ten gives a full report (measured 2026-10-02).
     const answers = Number(process.env.PILOT_MOCK_ANSWERS || 10);
-    for (let i = 0; i < answers; i++) await answer(page, `the loop stops before n, so range(3) is 0, 1, 2 (${i})`, { timeout: 30_000 });
-    await answer(page, `${MOCK_END_MARKER} I think that covers it.`, { timeout: 30_000 });
+    for (let i = 0; i < answers; i++) {
+      const reply = await answer(page, `the loop stops before n, so range(3) is 0, 1, 2 (${i})`, { timeout: 60_000 });
+      // A reply that never came used to be ignored, and the next answers typed on —
+      // ending as a misleading "no report" failure. Say what actually happened.
+      if (reply === null) throw new Error(`Summit gave no reply to answer ${i + 1} of ${answers} (busy past the 2-minute wait, an error status, or no response in 60s)`);
+    }
+    await answer(page, `${MOCK_END_MARKER} I think that covers it.`, { timeout: 60_000 });
     return;
   }
   const { studentAnswer } = require('./sim-student');
@@ -341,7 +456,7 @@ async function openProbeResults(profPage, title) {
 module.exports = {
   BASE_URL, IS_LOCAL, IS_MOCK_AI, USE_FAKE_AUTH, MOCK_END_MARKER, SAMPLE_MATERIAL,
   newWorld, setupSkip, assertRemoteIsNotProduction, newBrowserFor, freshCredentials,
-  fillSignup, signUp, logIn, newPerson, newSubscribedStudent, publishProbe,
+  fillSignup, signUp, logIn, newPerson, newSubscribedStudent, publishProbe, probeStillPublished,
   openProbe, begin, answerBox, screenText, waitForNewText, answer, beginAndGetFirstQuestion,
   reportLocator, finishProbe, waitForReport, openProbeResults,
 };

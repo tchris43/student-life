@@ -27,7 +27,10 @@ module.exports = defineConfig({
   retries: 0,
   reporter: [['list'], ['json', { outputFile: '../../test-results/pilot-results.json' }]],
   outputDir: '../../test-results/pilot',
-  use: { baseURL: BASE_URL, trace: 'retain-on-failure', ...devices['Desktop Chrome'] },
+  // Every click, fill and page load is bounded. Without these a click on a button that
+  // never enables waits until the TEST (or worker fixture) timeout, which is how one
+  // stuck setup step used to eat half an hour.
+  use: { baseURL: BASE_URL, trace: 'retain-on-failure', actionTimeout: 20_000, navigationTimeout: 30_000, ...devices['Desktop Chrome'] },
   projects,
   webServer: IS_LOCAL ? {
     command: 'node server.js',

@@ -34,3 +34,19 @@ Production is refused by host and by sign-in project.
 - `helpers/world.js` how a person signs up, publishes a probe, takes one
 - `helpers/fake-auth.js` stand-in for Supabase sign-in on the local server (keeps tests off production)
 - `helpers/sim-student.js` the paid simulated student + referee
+
+## Run time and what a run leaves behind
+- A good run at `PILOT_WORKERS=4` is ~5 min. Every setup wait is bounded: clicks 20s, page
+  loads 30s, a probe build `PILOT_BUILD_TIMEOUT_MS` (2 min mock / 6 min real, retried once
+  under a new title), the whole shared setup 6 min. A stuck build ends as a `SETUP:` skip.
+- The shared instructor + probe live in `test-results/pilot-probe-cache.json` (gitignored),
+  keyed by server + database + AI. Workers reuse it across runs and across Playwright's
+  worker restarts; only one worker builds it (`.lock` file). If it fails, the rest of
+  that run skips at once with the same reason (`pilot-probe-failed.json`). Delete the
+  cache to start fresh.
+- Accounts: 23 new staging accounts a run (16 fresh students, one per student test; five
+  for the Reynolds class, two instructors for the tests that publish their own probe),
+  plus one instructor the first time the cache is empty.
+- Summit's API allows 30 requests a minute from one address (HTTP 429). Four workers
+  hit it; `answer()` waits as long as `Retry-After` asks, up to 2 minutes, and logs
+  `[pilot] Summit said busy`.
