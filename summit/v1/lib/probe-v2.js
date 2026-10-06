@@ -1,30 +1,11 @@
-// ============================================================
-// MODULE: probe-v2 (FACADE) — SECRET: nothing of its own except the fallback carve
-//   (runDecomposer + DECOMPOSE_TOOL); everything else is a re-export kept so old
-//   require('./lib/probe-v2.js') call sites did not have to change.
-// PUBLIC INTERFACE (what other code may call):
-//   runDecomposer(source, deps) — ONE fallback-carve model call -> the decomposer payload
-//   DECOMPOSE_TOOL              — the forced tool + payload schema (server.js compiles it with Ajv)
-//   re-exports — engine (lifecycle):  handleProbeV2Chat/Close/TransferAnswer/
-//     TranscriptRead/Result, runScoringTrigger, sweepStrandedScorings, phases + constants
-//   re-exports — Gap-Finder mode:     runScorer, EMIT_REPORTS_TOOL, shapeProfReport,
-//     shapeCompletionCounts, buildProberMessages, sealProberPayload, … (see module.exports)
-//   re-exports — disclosure:          DISCLOSURE_NOTICE(S), REPORT_MODE_ORDER,
-//     PROF_MATERIAL_REPORT_MODE
-// CALLED BY: server.js (runDecomposeJob, class report + completion routes, the two
-//   server.js probe doors' disclosure), many tests   ASKS: lib/probe/engine.js,
-//   lib/probe/modes/gapfinder/{turn,grading,report}.js, lib/probe/disclosure.js
-// RULES IT ENFORCES: none itself; answer key stays SERVER-ONLY (payload is cached and
-//   never selected to a client — the seals live in the mode); #111 no logic here.
-// TO CHANGE …:
-//   change probe behavior → edit the engine or the mode, never this file
-//   new code → require lib/probe/engine.js or the mode directly, not this facade
-//   move the carve → the material-authoring refactor step (not yet scheduled here)
-// NOT YET: runDecomposer still lives here (material authoring is a later step).
-// TESTS THAT PIN IT: tests/contracts/probe-engine-{result,scoring,turn}.test.js,
-//   probe-mode-gapfinder.test.js and stream-consumers-probe.test.js import through
-//   these names, as do 25 tests/unit files — renaming an export breaks them.
-// ============================================================
+// ==== probe-v2 — FACADE kept for the old require path; owns only the fallback carve ====
+// PUBLIC API
+//   runDecomposer(source, deps) — one carve model call → the RAW payload (answers included)
+//   DECOMPOSE_TOOL              — the forced tool + payload schema (server.js compiles it)
+//   everything else             — re-exports of lib/probe/engine.js, the Gap-Finder mode, disclosure.js
+// USED BY: server.js, many tests (renaming an export breaks them)
+// TO CHANGE: probe behavior → the engine or the mode, never here. New code → require those directly.
+// ====
 // Probe Mode v2 — Decomposer / Prober / Scorer pipeline.
 //
 // Spec:  summit/v1/notes/specs/probe_scoring_report_spec.md
@@ -147,15 +128,7 @@ const DECOMPOSE_TOOL = {
 //
 // decomposerDeps: { callModelWithTool, systemPrompt, validatePayload }
 //
-// CONTRACT runDecomposer(sourceMaterial: string | object, decomposerDeps: {
-//   callModelWithTool, systemPrompt: string, validatePayload?: (obj) => boolean,
-//   assessmentFormat?: string, classFraming?: string })
-//   -> Promise<{ principle_hierarchy, seeds, depth_target }>   (the RAW payload, answers included)
-//   SIDE EFFECTS: one model call (DECOMPOSER_MODEL, default claude-sonnet-4-6, 16000 max
-//     tokens), token_usage endpoint 'decompose'. No DB write — the caller caches it.
-//   ERRORS: throws on truncation (stop_reason max_tokens), no tool_use block, or failed
-//     validation; retry is the caller's (runDecomposeJob) job.
-//   DON'T: send the result to a client or to the questioner unsealed.
+// Throws on truncation, no tool call, or failed validation; no DB write. Never send the result unsealed.
 async function runDecomposer(sourceMaterial, decomposerDeps) {
   const { callModelWithTool, systemPrompt, validatePayload, assessmentFormat, classFraming } = decomposerDeps;
   const parts = [

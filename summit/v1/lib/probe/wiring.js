@@ -1,37 +1,15 @@
-// ============================================================
-// MODULE: probe wiring — SECRET: how the engine's abstract deps map onto real db.js
-//   functions, the AI gateway, the prompt registry and the feature flags.
-// PUBLIC INTERFACE (what other code may call):
-//   createProbeWiring({ db })  — returns the five deps builders below, closed over db
-//     .buildProberDeps(req)       — deps for engine.runTurn (one learner turn)
-//     .buildProbeScoringDeps(req) — deps for engine.scoreOnce (claim, grade, write)
-//     .buildStartDeps()           — deps for engine.startOrResume / findOwnScan
-//     .buildSweepDeps({ persistedCeilingOn }) — deps for engine.sweepStrandedScorings
-//     .makePoseTransfer()         — the closing-problem poser, or null when the flag is off
-//   normalizeTesterName(v)     — clean a learner-typed display name for the roster
-// CALLED BY: server.js (once at boot, then per route)   ASKS: db.js (injected),
-//   lib/ai-gateway.js, lib/prompt-registry.js, lib/feature-flags.js, lib/probe/engine.js,
-//   lib/probe/modes/index.js, probe-chat.js, probe-legacy-view.js, transfer-close.js,
-//   transfer-read.js, misconception-cards.js, first-session-probe.js
-// RULES IT ENFORCES: X6 drafts only for opted-in viewers (every prompt read here goes
-//   through loadActivePromptFor(browserOptedIntoDrafts(req), …); a sweep is never
-//   opted in); answer firewall — the Prober's getPayload runs payloadForProber (seals
-//   scoring_path[].canonical and leaves[].canonical_text on new-shape carves) while the
-//   Scorer's getPayload stays RAW; roster name sanitised once (normalizeTesterName).
-// TO CHANGE …:
-//   give the engine a new dependency → add the key to the matching build*Deps bundle
-//     here (read db.<fn> lazily inside a lambda so test swaps land); engine untouched
-//   put a new feature behind a flag → spread `...(isFlagOn('X') ? { dep } : {})` so a
-//     flag-off run has no dep at all (the engine treats absent deps as "skip")
-//   change which variant the Scorer is told → the mode's scoringVariant, not here
-// NOT YET: modeFor(null) — bundles bind the one mode before any material config is read
-//   (see the AUDIT below); isCloseArmed can say TRUE when poseTransfer later returns null
-//   (AUDIT at isCloseArmed); first-session probes score the intake turns too (AUDIT at
-//   getTranscript).
-// TESTS THAT PIN IT: tests/contracts/probe-wiring-draft-gating.test.js,
-//   tests/unit/probe-v2-failed-turn.test.js, tests/unit/probe-tester-name.test.js,
-//   tests/verify/probe-invents-its-own-questions.test.js
-// ============================================================
+// ==== probe wiring — maps the engine's deps onto db.js, the AI gateway, prompts and flags ====
+// PUBLIC API
+//   createProbeWiring({ db }) → builders, each returning the deps for one engine call:
+//     buildProberDeps(req)        — runTurn (build one per request)
+//     buildProbeScoringDeps(req)  — scoreOnce
+//     buildStartDeps()            — startOrResume / findOwnScan
+//     buildSweepDeps({ persistedCeilingOn }) — sweepStrandedScorings
+//     makePoseTransfer()          — the closing-problem poser, or null when the flag is off
+//   normalizeTesterName(v)      — clean a learner-typed display name (null if blank)
+// USED BY: server.js (once at boot, then per route)
+// TO CHANGE: new engine dep → the matching build*Deps here. Flagged feature → include the dep only when on.
+// ====
 // =====================================================================
 // lib/probe/wiring.js — the probe engine's REAL dependencies, in one place.
 // =====================================================================
@@ -74,11 +52,7 @@ const firstSessionProbe = require('../first-session-probe.js');
 const engine = require('./engine.js');
 const modes = require('./modes/index.js');
 
-// CONTRACT createProbeWiring({ db: the db.js module }) -> { buildProbeScoringDeps,
-//   buildProberDeps, makePoseTransfer, buildStartDeps, buildSweepDeps }
-//   ERRORS: throws synchronously when db is missing (a boot bug, not a runtime one).
-//   SIDE EFFECTS: compiles the Scorer's Ajv validator once; nothing else until a builder runs.
-//   DON'T: destructure db functions here — read db.<fn> at call time (tests swap them).
+// Throws if db is missing. Read db.<fn> inside lambdas, never destructure (tests swap them).
 function createProbeWiring({ db }) {
   if (!db) throw new Error('createProbeWiring requires the db module');
   const materialMode = modes.modeFor(null);
@@ -88,16 +62,7 @@ function createProbeWiring({ db }) {
   // _scoringAjv used ({ allErrors: true, strict: false }), so it validates the same.
   const validateEmitReportsFn = new Ajv({ allErrors: true, strict: false }).compile(materialMode.gradeSchema);
 
-  // CONTRACT buildProbeScoringDeps(req: { headers }) -> scoring deps for engine.scoreOnce:
-  //   { countExchanges, getPayload, beginScoring, getTranscript, runScorer, getProbeMode,
-  //     setIncomplete, markResultsDelayed, persistReports, touchScoringLease, getTransfer,
-  //     setTransfer, buildClosingRead, onScored, buildCards?, persistCards? }
-  //   PRECONDITIONS: req carries the request's cookie header (the sweep passes
-  //     { headers: {} }, which is "not opted in").
-  //   PROMISES: getPayload is the RAW payload (full answer key — Scorer only); the
-  //     card deps exist only with MISCONCEPTION_CARDS_ENABLED; onScored never throws.
-  //   SIDE EFFECTS (when the engine calls them): DB writes listed in engine.scoreOnce;
-  //     onScored writes a project memory + flips project stage for a first-session probe.
+  // RULE: answer firewall — this getPayload is RAW (full answer key, Scorer only).
   // buildProbeScoringDeps assembles the db-backed deps for runScoringTrigger.
   // getPayload resolves the session's material_id → cached Decomposer payload;
   // runScorer binds the Scorer prompt (hot-reloaded) + the emit_reports validator
@@ -242,10 +207,7 @@ function createProbeWiring({ db }) {
     };
   }
 
-  // CONTRACT makePoseTransfer() -> null | (sessionId: string) => Promise<{ problem, … } | null>
-  //   null when TRANSFER_CLOSE_ENABLED is off. The returned function writes
-  //   sessions.probe_transfer (via db.setProbeTransfer) and NEVER rejects — any error
-  //   logs and resolves null, which callers read as "no closing problem, score now".
+  // The returned fn never rejects: an error resolves null = "no closing problem, score now".
   // Transfer close (2026-08-17, migration 081). Returns the pose function, or null
   // when the flag is off — callers spread it in, so a disabled flag means the dep
   // does not exist and both close paths behave exactly as they did before.
@@ -280,17 +242,7 @@ function createProbeWiring({ db }) {
     };
   }
 
-  // CONTRACT buildProberDeps(req: { user_id, headers, body: { probeMode?, testerName? } })
-  //   -> runTurn deps: { db, poseTransfer?, isCloseArmed?, isValidSessionId, getSessionMeta,
-  //      getPayload, getProbeConfig, getProbeState, saveProbeState, callModelWithTool,
-  //      loadProberPrompt, streamModel, streamTokens, persist, runScoringTrigger,
-  //      scoringDeps, newEndId }
-  //   PRECONDITIONS: a live request — build ONE bundle per request (persist reads
-  //     req.user_id's research consent; prompts read req's opt-in cookie).
-  //   PROMISES: getPayload is answer-SEALED for new-shape carves (payloadForProber);
-  //     the transcript label and tester name are whitelisted/sanitised, never raw input.
-  //   SIDE EFFECTS (when called): persist writes the learner turn + reply to messages
-  //     (and tester_name once); saveProbeState writes sessions.probe_state.
+  // One bundle per request. RULE: answer firewall — the Prober's getPayload is sealed (payloadForProber).
   // Assembles handleProbeV2Chat's deps (per-request — the persist closure needs
   // req.user_id for the consent read). Streaming + persistence reuse probe-chat.js;
   // scoring reuses runScoringTrigger via buildProbeScoringDeps.
@@ -424,9 +376,7 @@ function createProbeWiring({ db }) {
     };
   }
 
-  // CONTRACT buildStartDeps() -> { getOwnProbeSessionForMaterial, getProbeStartAgreements,
-  //   getProbePayload, mintProbeV2Session } — thin lambdas over db.js, no logic.
-  //   ERRORS: whatever db throws reaches the engine, which fails CLOSED (503, never a mint).
+  // Thin db lambdas; a db throw makes the engine fail closed (503, no mint).
   // POST /api/probe/v2/start and GET /api/probe/v2/my-session (the engine's
   // startOrResume / findOwnScan). Lambdas, not captured references, so a test that
   // swaps a db function mid-file is still the one called.
@@ -439,11 +389,7 @@ function createProbeWiring({ db }) {
     };
   }
 
-  // CONTRACT buildSweepDeps({ persistedCeilingOn: boolean }) -> deps for
-  //   engine.sweepStrandedScorings: { listStranded, getResult, retriggerScoring,
-  //   opsThresholdMinutes, claimPersistentRecoverySlot?, resetPersistentRecoverySlot? }
-  //   PROMISES: the two persisted-ceiling deps are undefined unless persistedCeilingOn;
-  //     retriggerScoring re-scores with drafts OFF (no request, so no opt-in cookie).
+  // Persisted-ceiling deps only when persistedCeilingOn; re-scores run with drafts OFF.
   // The stranded-scoring sweep's deps (moved verbatim from server.js's boot block on
   // 2026-10-06; the boot timer, its logging and the production-only gate stay there).
   // draftsOptedIn is FALSE for a swept score: buildProbeScoringDeps reads the opt-in
@@ -485,9 +431,7 @@ function createProbeWiring({ db }) {
   };
 }
 
-// CONTRACT normalizeTesterName(v: any) -> string | null
-//   Trimmed, cut to 60 chars; null for a non-string or whitespace-only value (null
-//   renders as 'Anonymous' on the roster). Pure, never throws.
+// Trimmed, ≤ 60 chars; null for a non-string or blank value. Pure.
 // The one place a learner-supplied display name is cleaned before it can reach
 // `sessions.tester_name` and, from there, a professor's class roster.
 // Pinned by tests/unit/probe-tester-name.test.js.

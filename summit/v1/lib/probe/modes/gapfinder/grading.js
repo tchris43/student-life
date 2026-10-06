@@ -1,29 +1,13 @@
-// ============================================================
-// MODULE: Gap-Finder grading — SECRET: the Scorer's input layout and the emit_reports
-//   output contract (what fields a grade has).
-// PUBLIC INTERFACE (what other code may call):
-//   runScorer(input, scorerDeps) — ONE Scorer model call -> { student_report, prof_report,
-//                                  principle_gaps, gap_classes, lecture_score }
-//   EMIT_REPORTS_TOOL            — the forced tool; its input_schema is the mode's gradeSchema
-//   _stripFailedTurns(transcript) — drop failed-turn marker rows (and their question) before grading
-// CALLED BY: ./index.js (grade, gradeSchema) -> lib/probe/wiring.js runScorer dep ->
-//   lib/probe/engine.js scoreOnce; lib/probe-v2.js re-exports   ASKS: lib/generation-failures.js
-// RULES IT ENFORCES: answer firewall, write side — student_report and prof_report are
-//   SEPARATE fields (separate columns); the Scorer alone sees the full answer key;
-//   transcript + closing answer are tagged as DATA; failed turns are not graded;
-//   only whitelisted mode labels reach the Scorer's input.
-// TO CHANGE …:
-//   add a report field → add it to EMIT_REPORTS_TOOL (additionalProperties is false, so
-//     it must be declared), return it from runScorer, then persist it in engine.scoreOnce
-//     -> db.persistProbeReports (a migration), then expose it in student-view.js if the
-//     learner may see it
-//   make lecture_score required → the TODO(FLIP-LECTURE-SCORE-REQUIRED) below
-//   change retries → NOT here; engine.js SCORER_MAX_ATTEMPTS
-// NOT YET: lecture_score optional until Scott's scorer prompt emits it (#51); the
-//   misconception matcher still gets the RAW transcript with marker rows (AUDIT below).
-// TESTS THAT PIN IT: tests/contracts/probe-engine-scoring.test.js,
-//   tests/contracts/probe-mode-gapfinder.test.js
-// ============================================================
+// ==== Gap-Finder grading — the Scorer's input and the emit_reports output schema ====
+// PUBLIC API
+//   runScorer(input, scorerDeps)  — one Scorer call → { student_report, prof_report, principle_gaps,
+//                                   gap_classes, lecture_score }
+//   EMIT_REPORTS_TOOL             — the forced tool; its schema is the mode's gradeSchema
+//   _stripFailedTurns(transcript) — drop failed-turn rows (and their question) before grading
+// USED BY: ./index.js (grade, gradeSchema), lib/probe-v2.js re-exports
+// TO CHANGE: new report field → EMIT_REPORTS_TOOL + runScorer's return + persist in engine.scoreOnce.
+//   Retries → engine.js SCORER_MAX_ATTEMPTS, not here.
+// ====
 // =====================================================================
 // lib/probe/modes/gapfinder/grading.js — grade a Gap-Finder transcript into reports.
 // =====================================================================
@@ -201,9 +185,7 @@ const EMIT_REPORTS_TOOL = {
 // the misconception matcher still sees marker rows. It copies the LEARNER's own
 // sentence, so a marker (an assistant row) is not a candidate - but nobody has
 // ruled on whether the duplicated question misleads it. Surfaced, not widened.
-// CONTRACT _stripFailedTurns(transcript: [{ role, content }] | null) -> same array or a
-//   filtered copy   Pure. Removes each TURN_FAILED_MARKER assistant row and the user row
-//   immediately before it.
+// Pure: removes each failed-turn marker row and the user row before it.
 function _stripFailedTurns(transcript) {
   const rows = transcript || [];
   const drop = new Set();
@@ -232,20 +214,8 @@ function _formatTranscript(transcript) {
 // sessionId (optional) attributes the cost/latency row only — it never reaches
 // the model input, so omitting it changes nothing about the produced reports.
 //
-// CONTRACT runScorer({ transcript: [{role, content}], payload: RAW decomposer payload,
-//   probeMode?: string|null, sessionId?: string, transferClose?: { problem, rubric?,
-//   learner_answer? } | null }, scorerDeps: { callModelWithTool, systemPrompt: string,
-//   validateReports?: (obj) => boolean })
-//   -> Promise<{ student_report: string, prof_report: string, principle_gaps:
-//      [{ principle_id, score }], gap_classes: [...] | null, lecture_score: number | null }>
-//   AUDIT: `headline` is in EMIT_REPORTS_TOOL but NOT copied into this return, so
-//   engine.scoreOnce persists reports.headline = undefined -> NULL -> the report falls
-//   back to band text. Same on main before the move (pre-existing) — flagged, not fixed.
-//   SIDE EFFECTS: one model call (SCORER_MODEL, default claude-sonnet-4-6, 8000 max
-//     tokens), recorded in token_usage under endpoint 'probe-score'.
-//   ERRORS: throws on no tool_use block or a failed validateReports — the engine's
-//     retry loop catches it.
-//   DON'T: pass a SEALED payload — the Scorer must grade against the full answer key.
+// Throws on no tool call or failed validation (the engine retries). Pass the RAW payload, never a sealed one.
+// AUDIT: `headline` is in EMIT_REPORTS_TOOL but never returned here, so probe_headline is always NULL.
 async function runScorer({ transcript, payload, probeMode, sessionId, transferClose }, scorerDeps) {
   const { callModelWithTool, systemPrompt, validateReports } = scorerDeps;
   // Mode label (Taylor 2026-07-27): tell the Scorer which mode ran so the
