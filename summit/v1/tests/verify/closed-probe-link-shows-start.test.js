@@ -145,7 +145,7 @@ ${liftAsync(PROBE_HTML, 'enterFromProbeLink')}\nreturn enterFromProbeLink;`,
 // student is told the probe is closed rather than dropped into a dead chat.
 test('C7: an UNFINISHED own session on a deleted probe reads as closed', async (t) => {
   t.after(restore);
-  for (const phase of ['probe_v2_active', 'probe_v2_scoring']) {
+  for (const phase of ['probe_v2_active']) {
     const fake = install(async () => null);
     seedSession(fake, { session_id: 'probe-v2-half', user_id: 'u1', material_id: 'gone', phase });
     const out = await mine('gone');
@@ -171,5 +171,19 @@ test('C9: mid-scan with the material read FAILING → their own session, never c
   const out = await mine('m1');
   assert.equal(out.status, 200);
   assert.equal(out.body.sessionId, 'probe-v2-half');
+  assert.notEqual(out.body.closed, true);
+});
+
+// C10 (ruling #131, 2026-10-06): a scan in the SCORING phase is FINISHED — the
+// student did their part and is waiting on Summit. On a deleted probe it keeps its
+// sessionId, so the page polls to the report, the same as a report-phase scan.
+// Only an active (unfinished) scan is closed.
+test('C10: a SCORING own session on a deleted probe keeps its sessionId (it polls to its report)', async (t) => {
+  t.after(restore);
+  const fake = install(async () => null);
+  seedSession(fake, { session_id: 'probe-v2-scoring', user_id: 'u1', material_id: 'gone', phase: 'probe_v2_scoring' });
+  const out = await mine('gone');
+  assert.equal(out.status, 200);
+  assert.equal(out.body.sessionId, 'probe-v2-scoring', 'a finished scan waiting on its score is not closed');
   assert.notEqual(out.body.closed, true);
 });
