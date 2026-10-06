@@ -19,6 +19,7 @@ require('dotenv').config();
 const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk').default;
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
@@ -663,13 +664,34 @@ function loadActivePromptFor(optedIn, agent) {
 // RATE LIMITING
 // ============================================================
 
-// AUDIT: Rate limiter protects API credits from abuse. 10 requests per minute
-// per IP is generous for a study chatbot. If testers hit this limit during
+// AUDIT: Rate limiter protects API credits from abuse. 30 requests per minute
+// per user is generous for a study chatbot. If testers hit this limit during
 // normal use, increase windowMs or max. If deploying behind a reverse proxy
 // (Railway, Render), set app.set('trust proxy', 1) so the limiter sees real IPs.
+//
+// PER USER, NOT PER IP (Taylor, ruling #91, 2026-10-05). A classroom on campus wifi
+// reaches us from ONE public IP, so a per-IP 30/min was shared by every student in
+// the room and the class stalled on 429s a minute into a probe. Signed-in requests
+// are keyed by req.user_id; only signed-out requests fall back to the IP.
+// AUDIT: this depends on the auth middleware (above, "AUTH MIDDLEWARE") running
+// BEFORE these app.use lines so req.user_id is already set. Move the limiter above
+// it and every request silently falls back to the shared IP key again.
+// AUDIT: req.user_id comes from a VERIFIED Supabase JWT (or the test-only header,
+// inert in production), so a client cannot mint fresh keys to dodge the limit
+// without minting real accounts.
+// AUDIT: the IP fallback goes through ipKeyGenerator (express-rate-limit 8.x) so
+// IPv6 clients are bucketed by /56 subnet rather than by single address — without
+// it one IPv6 host can rotate addresses and skip the limit, and v8 warns at boot.
+// The 'user:'/'ip:' prefixes keep the two key spaces from ever colliding.
+// SHARED by apiLimiter and feedbackLimiter (exported for the verify test) — one rule
+// for "who is this request" so the limiters cannot drift apart again.
+function userOrIpRateLimitKey(req) {
+  return req.user_id ? `user:${req.user_id}` : `ip:${ipKeyGenerator(req.ip)}`;
+}
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 30, // 30 requests per minute per IP
+  max: 30, // 30 requests per minute per signed-in user (per IP when signed out)
+  keyGenerator: userOrIpRateLimitKey,
   message: { error: 'Too many requests. Please wait a moment and try again.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -712,11 +734,21 @@ app.use('/api/courses/join', joinLimiter);
 
 // Feedback box limiter — POST /api/feedback is PUBLIC (a signed-out user hitting a
 // bug is still a report worth having), writes a DB row and sends an email, so it is
-// exactly the shape that gets used to spray somebody's inbox. 5 per 10 min per IP is
-// far above any honest use: nobody files six bug reports in ten minutes.
-const feedbackLimiter = rateLimit({
+// exactly the shape that gets used to spray somebody's inbox. 5 per 10 min is far
+// above any honest use: nobody files six bug reports in ten minutes.
+//
+// PER USER, IP ONLY WHEN SIGNED OUT (2026-10-05, same rule as ruling #91). Per IP,
+// a classroom on campus wifi shared those 5 — the sixth student to report a bug in
+// a pilot session was refused. Signed-out reports still share their IP's budget,
+// which is the spray case this limiter exists for.
+// The options are a named, exported object so a test can build THIS limiter in a
+// plain express app (it is skipped under the test-auth flag, which is the only way
+// a test can be a signed-in user here). See
+// tests/verify/feedback-limit-shared-by-classroom.test.js.
+const feedbackLimiterOptions = {
   windowMs: 10 * 60 * 1000,
   max: 5,
+  keyGenerator: userOrIpRateLimitKey,
   // Off under the test-auth flag, which crashes boot in production
   // (assertNoBackdoorsInProduction) — so this can never loosen the live limit.
   // Without it the endpoint's own unit tests share one IP and trip the cap.
@@ -724,7 +756,8 @@ const feedbackLimiter = rateLimit({
   message: { error: 'Thanks — that is a lot of reports. Please try again in a few minutes.' },
   standardHeaders: true,
   legacyHeaders: false,
-});
+};
+const feedbackLimiter = rateLimit(feedbackLimiterOptions);
 app.use('/api/feedback', feedbackLimiter);
 
 // The result-screen face rating (2026-09-30, CS111 pilot) gets its OWN, looser limit.
@@ -3417,10 +3450,34 @@ app.post('/api/chat', async (req, res) => {
             // to 'normal', so the next open falls through to the designer.
             if (probeRoute.kind === 'probe') {
               let probeSid = null;
+              // AGREEMENTS BEFORE A NEW PROBE — this door too (ruling #103, mirroring
+              // #94 on /api/probe/v2/start). A course first-session probe reports to
+              // the professor exactly like a standalone one, so it is not minted
+              // without a terms acceptance AND a consent record. Refusal is the same
+              // 403 agreements_required JSON, sent BEFORE any SSE header, and
+              // index.html sends the student to /legal/accept.html with a return path
+              // to this project. A probe the student already has here still resumes.
+              // AUDIT: set inside the try below but answered AFTER it, so the
+              // existing "mint failed -> fall through to the designer" degrade can
+              // never swallow a refusal (a refusal is not a failure to degrade from).
+              let agreementsRefusal = null;
               try {
                 const existing = await db.getActiveProbeSessionForProject(req.user_id, req.body.projectId);
                 if (existing && existing.sessionId) probeSid = existing.sessionId; // resume-guard (F1)
                 if (!probeSid) {
+                  let agreements = null;
+                  try {
+                    agreements = await db.getProbeStartAgreements(req.user_id);
+                  } catch (agreeErr) {
+                    console.error(`[probe-first] agreements check failed — refusing to mint project=${req.body.projectId}:`, agreeErr.message);
+                    agreementsRefusal = { status: 503, body: { error: 'agreements_check_failed' } };
+                  }
+                  if (agreements) {
+                    const missing = ['terms', 'consent'].filter((k) => !agreements[k]);
+                    if (missing.length) agreementsRefusal = { status: 403, body: { error: 'agreements_required', missing } };
+                  }
+                }
+                if (!probeSid && !agreementsRefusal) {
                   probeSid = 'probe-v2-' + require('crypto').randomUUID();
                   await db.mintProbeV2Session({
                     sessionId: probeSid,
@@ -3437,6 +3494,7 @@ app.post('/api/chat', async (req, res) => {
                 console.error(`[probe-first] mint/resume failed project=${req.body.projectId}:`, err.message);
                 probeSid = null;
               }
+              if (agreementsRefusal) return res.status(agreementsRefusal.status).json(agreementsRefusal.body);
               if (probeSid) {
                 res.setHeader('Content-Type', 'text/event-stream');
                 res.setHeader('Cache-Control', 'no-cache');
@@ -3736,6 +3794,40 @@ app.post('/api/chat', async (req, res) => {
           }
         }
       }
+    }
+    // AGREEMENTS BEFORE A SESSION THAT WILL BECOME A PROBE (ruling #104). A
+    // project's first session with a published probe starts as an intake chat and
+    // is converted into a probe at end_intake (convertSessionToProbeV2, below).
+    // Refusing at that hand-off would strand the student mid-chat after a credit
+    // charge, so the terms+consent check (#94/#103) runs HERE, on the first turn,
+    // before the session row exists or anything is charged — same 403
+    // agreements_required that index.html turns into /legal/accept.html?next=.
+    // SCOPE: only a first turn that can reach the hand-off — the project is in its
+    // first_session stage and resolves to a published probe (the same resolver the
+    // probe-first door uses). Plain tutoring sessions are untouched, and a session
+    // already under way never reaches this block (first turn only).
+    // ONE PREDICATE (ruling #108): this check and the hand-off (probeForkPromise)
+    // both call firstSessionProbe.resolveIntakeProbeFork, so they cannot drift.
+    // Pinned cell-by-cell in tests/contracts/intake-probe-fork-predicate.test.js.
+    // No curriculum / master-gameplan term: the hand-off has none, and adding one
+    // here alone would let curriculum-present probe sessions slip past.
+    // AUDIT: getProjectProbeRouting reads a read error as "no probe", so this check
+    // does not gate then — the hand-off gate (#106) still stops the conversion.
+    // AUDIT: any read error here refuses (503); it never creates the session.
+    if (projectIdFromBody) {
+      let agreementsRefusal = null;
+      try {
+        const forkMaterial = await firstSessionProbe.resolveIntakeProbeFork(db, req.user_id, projectIdFromBody);
+        if (forkMaterial) {
+          const agreements = await db.getProbeStartAgreements(req.user_id);
+          const missing = ['terms', 'consent'].filter((k) => !agreements[k]);
+          if (missing.length) agreementsRefusal = { status: 403, body: { error: 'agreements_required', missing } };
+        }
+      } catch (agreeErr) {
+        console.error(`[gate] intake-probe agreements check failed — refusing project=${projectIdFromBody}:`, agreeErr.message);
+        agreementsRefusal = { status: 503, body: { error: 'agreements_check_failed' } };
+      }
+      if (agreementsRefusal) return res.status(agreementsRefusal.status).json(agreementsRefusal.body);
     }
     // Standalone-in-project signal — when set with projectId, session
     // belongs to the project (memories flow) but bypasses curriculum and
@@ -4481,26 +4573,10 @@ app.post('/api/chat', async (req, res) => {
     const probeForkPromise = (phase === 'intake' && existingSessionMeta?.projectId)
       ? (async () => {
         try {
-          const proj = await db.getProjectProbeRouting(sessionUserId, existingSessionMeta.projectId);
-          if (proj?.stage !== 'first_session') return null;
-          // NEW (migration 040) — the project's OWN probe takes precedence: a
-          // learner self-probe, a professor template, or an inherited student copy.
-          // getProbeMaterialStatusById is NON-owner-scoped so a student copy (whose
-          // material is owned by the prof) resolves too. Only a PUBLISHED material
-          // routes — the session-start gate already blocked unpublished ones, so by
-          // here it's published in the normal flow; this re-check is defense-in-depth.
-          if (proj.probeOptIn && proj.probeMaterialId) {
-            const st = await db.getProbeMaterialStatusById(proj.probeMaterialId);
-            if (st && st.status === 'published') {
-              return { materialId: proj.probeMaterialId, reportMode: st.reportMode };
-            }
-          }
-          // LEGACY fallback (pre-040 projects only — they carry no probe_material_id):
-          // the course-wide published material by courseId.
-          if (proj.courseId) {
-            return await db.getPublishedProbeMaterialByCourse(proj.courseId);
-          }
-          return null;
+          // The ONE predicate shared with the first-turn agreements check (#104/#108):
+          // stage first_session + own published probe, else the course-wide one.
+          // Moved verbatim into lib/first-session-probe.js resolveIntakeProbeFork.
+          return await firstSessionProbe.resolveIntakeProbeFork(db, sessionUserId, existingSessionMeta.projectId);
         } catch (err) {
           // AUDIT: any failure resolving the fork → fall through to normal A2
           // (safe degrade — learner gets a normal session, never a hang/dead-end).
@@ -5261,7 +5337,19 @@ app.post('/api/chat', async (req, res) => {
       // reaches the browser immediately after A1's last token instead of a
       // round-trip later. Resolution logic and its safe-degrade are unchanged;
       // only WHEN it runs moved.
-      const probeMaterial = await probeForkPromise;   // shape: { materialId, reportMode } | null
+      // AGREEMENTS AT THE HAND-OFF (ruling #106). Even a session that resolved to a
+      // probe is converted ONLY if the student has terms + consent on file at this
+      // moment; otherwise it simply continues as plain tutoring (A2 below) — no
+      // refusal, no strand, no probe row, and no probe credit (the decrement below is
+      // inside the probe branch). Covers sessions the first-turn check never saw:
+      // mid-intake at deploy, resumed via /?sessionId=, probe published later.
+      const forkMaterial = await probeForkPromise;
+      const probeMaterial = await firstSessionProbe.gateIntakeProbeFork(
+        forkMaterial, db, sessionUserId,
+      );   // shape: { materialId, reportMode } | null
+      // The fork resolved to a probe but the gate skipped it (missing terms/consent,
+      // or the read failed). Read by the master-gameplan write below (ruling #109).
+      const probeSkippedForAgreements = !!forkMaterial && !probeMaterial;
       const isFirstSessionProbe = !!probeMaterial;
 
       if (isFirstSessionProbe) {
@@ -5298,6 +5386,13 @@ app.post('/api/chat', async (req, res) => {
           }
         }
 
+        // AUDIT: TERMS+CONSENT FOR THIS DOOR are enforced twice, neither by refusing
+        // here: (1) on the session's FIRST turn (ruling #104, the "AGREEMENTS BEFORE A
+        // SESSION THAT WILL BECOME A PROBE" block in the session-start gate), and
+        // (2) just above, by firstSessionProbe.gateIntakeProbeFork (ruling #106),
+        // which skips this conversion — the session stays tutoring — if either record
+        // is missing at this moment. Both resolve "is this a probe-bound session" with
+        // the same firstSessionProbe.resolveIntakeProbeFork (ruling #108).
         if (canStartProbe) {
           try {
             await db.convertSessionToProbeV2({
@@ -5503,11 +5598,17 @@ app.post('/api/chat', async (req, res) => {
           // gameplans from it. Non-fatal: master persistence failure
           // doesn't undo the session-level gameplan write — A3 still
           // runs; we just lose the master reference for next session.
-          if (
-            result.success
-            && existingSessionMeta?.projectId
-            && !masterBeforeA2
-          ) {
+          // AUDIT (ruling #109): NOT written when the probe conversion was skipped for
+          // missing agreements — the project must stay eligible for its diagnostic.
+          // Consequence: this session's remaining turns stay on the STANDALONE track
+          // (standard A3 + its session gameplan, standalone scoring/memory), because
+          // isProjectTrackSession keys on the master existing.
+          if (firstSessionProbe.shouldPersistProjectMaster({
+            synthesisSucceeded: result.success,
+            projectId: existingSessionMeta?.projectId,
+            masterBeforeA2,
+            probeSkippedForAgreements,
+          })) {
             try {
               await db.setProjectMasterGameplan({
                 projectId: existingSessionMeta.projectId,
@@ -10963,10 +11064,44 @@ app.get('/api/fluency/plan', async (req, res) => {
   return fluencyPlan.handleFluencyPlan(req, res, { db });
 });
 
+// GET /api/probe/v2/my-session?materialId= — READ-ONLY "which probe of mine does
+// this link point at?" (2026-10-05). probe.html calls it on load when the URL has a
+// materialId and no sessionId, so a student re-opening the professor's link goes
+// straight back to THEIR probe (resume, or the report) instead of a fresh start
+// screen that re-asks their name. Same selection as /start's resume branch
+// (db.getOwnProbeSessionForMaterial) — the two must agree, or the page would show
+// the start screen and Begin would then resume anyway.
+//
+// NEVER MINTS — a page load must not create a session. Returns { sessionId } or
+// { sessionId: null }; the page falls back to the start screen on null, on 401, and
+// on any error. A FAILED lookup is a 500 here, never { sessionId: null } — the page
+// shows the start screen either way, and Begin then fails closed (ruling #88). Only the caller's own rows are ever considered (user_id filter in
+// the db function); another learner's session reads as null, not as a 403, so the
+// endpoint never reveals that someone else has a probe on this material.
+//
+// AUDIT: the start screen is the CONSENT surface (disclosure + name). Routing past
+// it is safe only because a returned session either already has answers in it (the
+// learner saw the disclosure when they began it) or resume() re-shows the start
+// screen for an EMPTY transcript (commit 170ed44). If resume() ever loses that
+// empty-transcript branch, this endpoint becomes a way around the disclosure.
+app.get('/api/probe/v2/my-session', async (req, res) => {
+  try {
+    if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+    const materialId = typeof req.query.materialId === 'string' ? req.query.materialId : '';
+    if (!materialId) return res.status(400).json({ error: 'material_id_required' });
+    const own = await db.getOwnProbeSessionForMaterial(req.user_id, materialId);
+    return res.status(200).json({ sessionId: own ? own.sessionId : null });
+  } catch (err) {
+    console.error('[probe-v2/my-session] failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
 // POST /api/probe/v2/start — STUB entry gate (option b). Mints a probe_v2_active
 // session for a material so the Prober (via /api/chat) can run against it — or,
 // since 2026-08-24, hands back the learner's existing unfinished scan for that
-// material (resumed:true) so re-opening the professor's link never restarts them.
+// material (resumed:true) so re-opening the professor's link never restarts them —
+// and, since 2026-10-05, their FINISHED scan too when it has a real report.
 // STUB: enrollment check is deferred to the real entry-gate slice; this verifies
 // a PUBLISHED payload exists (prevents no_payload cause C) + sets material_id
 // (prevents cause B).
@@ -10979,8 +11114,19 @@ app.post('/api/probe/v2/start', async (req, res) => {
     // the professor's link arrives with no ?sessionId, and before this we minted a
     // fresh probe and orphaned the half-finished one — restarting them at question 1
     // and double-counting them in the pilot's completion numbers. An unfinished scan
-    // for this (user, material) is handed back instead; a finished one still mints,
-    // because that re-entry is a genuinely new attempt.
+    // for this (user, material) is handed back instead.
+    //
+    // FINISHED WITH A REPORT ALSO COMES BACK (Taylor, rulings #75/#84/#85,
+    // 2026-10-05) — resumed:true routes probe.html to /result, which renders the
+    // learner's report. Only an INCOMPLETE ending ("too short to map you") still
+    // mints, because that re-entry is a genuinely new attempt. The NEWEST row decides
+    // (ruling #86). The selection lives in db.getOwnProbeSessionForMaterial.
+    //
+    // AUDIT: there is no "start over" escape yet, so after a real report this route
+    // never mints again for that (user, material); deleting the scan from the report
+    // is the only retake path. The material's OWNER is exempt (ruling #87): their
+    // finished "Preview as student" reads as nothing, so each preview mints fresh
+    // under the material's CURRENT report mode.
     //
     // THIS RUNS BEFORE THE PUBLISH GATE BELOW, deliberately. The gate's job is to
     // stop a NEW scan on a material that is not ready — it is not a reason to lock a
@@ -10992,7 +11138,18 @@ app.post('/api/probe/v2/start', async (req, res) => {
     // probe_payload without checking status (the deps block below), so a resumed
     // session keeps taking turns normally. Resuming is therefore a live session, not
     // a dead end.
-    const existing = await db.getActiveProbeSessionForMaterial(req.user_id, materialId);
+    //
+    // FAIL CLOSED (ruling #88): a lookup that ERRORED is not "no probe on file".
+    // Minting here would hand a student with a report or a half-finished scan a second
+    // attempt because of one database hiccup. Refuse instead; probe.html shows "Could
+    // not start. Please try again." for any non-200 that is not probe_not_ready.
+    let existing;
+    try {
+      existing = await db.getOwnProbeSessionForMaterial(req.user_id, materialId);
+    } catch (lookupErr) {
+      console.error('[probe-v2/start] resume lookup failed — refusing to mint:', lookupErr.message);
+      return res.status(503).json({ error: 'resume_lookup_failed' });
+    }
     if (existing) {
       // PRIVACY INVARIANT — echo the mode this session was LOCKED to at its own
       // mint, NOT payloadRow.reportMode. The professor may have raised the
@@ -11006,6 +11163,26 @@ app.post('/api/probe/v2/start', async (req, res) => {
       }
       return res.status(200).json(out);
     }
+
+    // AGREEMENTS BEFORE A NEW SCAN (Taylor, ruling #94, 2026-10-05). A probe reports
+    // the student's name and gaps to their professor, so a FRESH one needs a terms
+    // acceptance AND a consent record on file (db.getProbeStartAgreements). Missing
+    // either -> 403 agreements_required with `missing`, and probe.html sends the
+    // student to record it and back to this link. Placed AFTER the resume branch on
+    // purpose: [ASSUMED] a student already mid-probe is never stopped in the middle.
+    // No owner exemption — a professor previewing signed up like anyone else.
+    // AUDIT: a failed check is a 503, never a mint and never a "you are missing
+    // consent" — telling a student they never agreed because the DB blinked would
+    // send them to re-agree for nothing.
+    let agreements;
+    try {
+      agreements = await db.getProbeStartAgreements(req.user_id);
+    } catch (agreeErr) {
+      console.error('[probe-v2/start] agreements check failed — refusing to mint:', agreeErr.message);
+      return res.status(503).json({ error: 'agreements_check_failed' });
+    }
+    const missing = ['terms', 'consent'].filter((k) => !agreements[k]);
+    if (missing.length) return res.status(403).json({ error: 'agreements_required', missing });
 
     // The gate for a NEW scan: a material must be published, with a payload, before
     // anyone starts one against it.
@@ -13627,6 +13804,8 @@ if (require.main === module) {
 // `require('./server.js')` and pull these out for direct unit testing.
 module.exports = {
   app,
+  userOrIpRateLimitKey, // exported for tests/verify/feedback-limit-shared-by-classroom.test.js
+  feedbackLimiterOptions, // ditto — the real config, rebuilt there in a plain express app
   runDecomposeJob, // exported for unit tests (the professor-facing failure paths --
                    // a failed carve is terminal and he cannot retry it, so the row
                    // it leaves behind is the only diagnosis anyone will ever get)

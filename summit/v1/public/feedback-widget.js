@@ -34,6 +34,35 @@
   var MAX = 4000;          // matches the server cap and migration 107's CHECK
   var mounted = null;      // the overlay element, built once on first open
 
+  // SIGNED-IN REPORTS CARRY THE SIGN-IN (ruling #102, 2026-10-05). Without an
+  // Authorization header the server cannot tell who sent a report, so
+  // feedbackLimiter (keyed per user since eff1230) fell back to the shared IP key —
+  // a classroom on one campus IP shared five reports — and the reporter's email was
+  // never attached. The token comes from the page's own `authedFetch` when it has one
+  // (dashboard, professor), else from a Supabase client built the same way the pages
+  // build theirs (faq has no authedFetch).
+  // AUDIT: any failure to read a session sends the report UNSIGNED rather than not
+  // at all — an anonymous bug report is still wanted, and this must never swallow one.
+  // AUDIT: the fallback builds a SECOND Supabase client on the page; it only reads
+  // the stored session (persistSession is the default), never signs in or out.
+  var ownClient = null;
+  function readToken() {
+    try {
+      if (!window.supabase || !window.SUMMIT_SUPABASE) return Promise.resolve(null);
+      if (!ownClient) ownClient = window.supabase.createClient(window.SUMMIT_SUPABASE.url, window.SUMMIT_SUPABASE.anonKey);
+      return ownClient.auth.getSession().then(function (res) {
+        return res && res.data && res.data.session ? res.data.session.access_token : null;
+      }, function () { return null; });
+    } catch (e) { return Promise.resolve(null); }
+  }
+  function postFeedback(init) {
+    if (typeof window.authedFetch === 'function') return window.authedFetch('/api/feedback', init);
+    return readToken().then(function (token) {
+      if (token) init.headers.Authorization = 'Bearer ' + token;
+      return fetch('/api/feedback', init);
+    });
+  }
+
   var CSS = [
     '.sfb-overlay{position:fixed;inset:0;z-index:2000;display:flex;align-items:flex-start;',
     'justify-content:center;padding:var(--su-6,32px) var(--su-4,16px);overflow-y:auto;',
@@ -142,7 +171,7 @@
       send.disabled = true;
       setNote('Sending...', false);
       // Path only — see the header note on query strings.
-      fetch('/api/feedback', {
+      postFeedback({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

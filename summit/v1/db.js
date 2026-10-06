@@ -1563,6 +1563,39 @@ async function getLatestTermsAcceptance(userId) {
   return { terms, privacy };
 }
 
+// getProbeStartAgreements — has this user put the two agreements a probe needs on
+// record? (Taylor, ruling #94, 2026-10-05.) A probe reports the student's name and
+// gaps to their professor, so a FRESH one does not start without:
+//   terms   — any terms_acceptances row (migration 095). Staleness against the legal
+//             floor is the landing gate's job (lib/legal-versions.js); this asks only
+//             "is there a record at all" — 47 of 67 live accounts had none on
+//             2026-10-05, because they predate the table.
+//   consent — profiles.consent_seen_at, stamped once by /api/me/consent (setConsent
+//             above). The research/memory flags may be true OR false; withdrawing
+//             research consent does not stop someone taking a probe.
+// Returns { terms: bool, consent: bool }. THROWS on a read error — unlike
+// getLatestTermsAcceptance's nulls — so the caller can tell "missing" from "could
+// not check" and refuse rather than either minting or blaming the student.
+async function getProbeStartAgreements(userId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeStartAgreements requires Supabase to be configured');
+  if (!userId) return { terms: false, consent: false };
+  const [termsRes, profileRes] = await Promise.all([
+    client.from('terms_acceptances').select('user_id').eq('user_id', userId).limit(1),
+    client.from('profiles').select('consent_seen_at').eq('user_id', userId).maybeSingle(),
+  ]);
+  const err = termsRes.error || profileRes.error;
+  if (err) {
+    console.error(`[db] getProbeStartAgreements failed user=${userId}:`, err.message);
+    throw new Error(`getProbeStartAgreements failed: ${err.message}`);
+  }
+  const termsRows = Array.isArray(termsRes.data) ? termsRes.data : (termsRes.data ? [termsRes.data] : []);
+  return {
+    terms: termsRows.length > 0,
+    consent: !!(profileRes.data && profileRes.data.consent_seen_at),
+  };
+}
+
 // Atomically decrements credit_balance by 1, only if the user has credits.
 // Returns { success: true, newBalance } on a successful decrement, or
 // { success: false, reason } when no decrement happened.
@@ -6882,45 +6915,107 @@ async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode
   if (error) throw new Error(`mintProbeV2Session failed: ${error.message}`);
 }
 
-// getActiveProbeSessionForMaterial — the STANDALONE-PROBE resume guard (2026-08-24).
-// The material-scoped twin of getActiveProbeSessionForProject below, and it exists
-// for the same reason: a learner who opens the professor's link, answers a few
-// questions, closes the tab and re-opens the link arrives with no session id, so
-// /api/probe/v2/start minted a SECOND probe and orphaned the first. On 2026-08-24
-// that had produced 43 orphaned probe_v2_active rows across 11 learners — 31 of them
-// duplicates of a (user, material) pair someone had already started — which restarts
-// the learner at question 1 and inflates every completion number the pilot reports.
+// getOwnProbeSessionForMaterial — "which probe of MINE does this link point at?"
+// The STANDALONE-PROBE resume guard (2026-08-24), widened 2026-10-05.
 //
-// Returns the most-recent IN-FLIGHT probe (active or mid-scoring) for this
-// user+material. Terminal phases (report/incomplete) are deliberately excluded: a
-// finished scan means a re-entry is a genuinely new attempt and SHOULD mint.
+// Why it exists: a learner who opens the professor's link, answers a few questions,
+// closes the tab and re-opens the link arrives with no session id, so
+// /api/probe/v2/start minted a SECOND probe and orphaned the first (43 orphaned
+// probe_v2_active rows across 11 learners on 2026-08-24).
 //
-// disclosedMode is returned because the caller must echo the ORIGINAL locked value
+// WHAT IT RETURNS — THE NEWEST OUTCOME WINS (Taylor, rulings #75/#84/#85, and #86
+// which replaced "unfinished always wins", 2026-10-05). Only the student's NEWEST
+// standalone probe row for this material decides:
+//   - unfinished (active or mid-scoring) -> that session: resume it;
+//   - finished with a real report (probe_v2_report) -> that session: their report;
+//   - incomplete ("too short to map you") -> null: re-opening is a new attempt.
+//   EXCEPT for the material's OWNER (the professor previewing it, ruling #87): their
+//   finished preview reads as null too, so every preview after the first is fresh.
+// An unfinished row OLDER than a later report/incomplete is an abandoned copy and is
+// ignored — production had 6 (user, material) pairs shaped exactly like that.
+//
+// STANDALONE ONLY (ruling #89): project first-session probes can carry the course
+// material id (server.js, the probe-first branch), so `project_id IS NULL` keeps a
+// student's PROJECT probe from answering the professor's class link.
+//
+// This REVERSES the 2026-08-24 premise that "a finished scan means a re-entry is a
+// genuinely new attempt and SHOULD mint" — that is only still true for incomplete.
+//
+// Read by TWO callers: POST /api/probe/v2/start (resume-before-mint) and
+// GET /api/probe/v2/my-session (probe.html's read-only lookup on page load).
+//
+// THROWS (code PROBE_LOOKUP_FAILED) when the query errors; null means "nothing".
+//
+// disclosedMode is returned because callers must echo the ORIGINAL locked value
 // rather than re-deriving it from the material's payload row — see the privacy
-// invariant on mintProbeV2Session above. A row minted before disclosed_mode existed
-// reads back null; callers treat that as 'none' (the non-disclosing default).
+// invariant on mintProbeV2Session above. A null column reads back as 'none'.
 //
-// AUDIT: no age ceiling — a three-week-old abandoned scan still resumes. Ruled
-// deliberately (Taylor 2026-08-24): expiring one silently is the same restart bug on
-// a timer. The intended escape hatch is an explicit learner-facing "start over",
-// which is NOT built yet.
-async function getActiveProbeSessionForMaterial(userId, materialId) {
+// AUDIT: no age ceiling — a three-week-old abandoned scan still resumes if it is the
+// newest row, and a finished report is returned forever. Ruled deliberately (Taylor
+// 2026-08-24): an expiry is the same restart bug on a timer. Deleting the scan from
+// the report is the only retake path today (see DEBUGGING.md).
+// AUDIT: AFTER A DELETE, THE NEXT-NEWEST REMAINING ROW DECIDES (accepted for the
+// pilot, ruling #93). A student who deletes their newest report but still has an
+// OLDER report or abandoned scan on this material is routed to that older row, not
+// to a fresh start. The proper fix is an explicit learner-facing "start over" that
+// records the intent to retake — not more cleverness in this query.
+// AUDIT: phases come from lib/probe-v2.js PHASES so a rename cannot silently drop a
+// phase from this filter. Required lazily: probe-v2.js does not require db.js today,
+// but a top-level require here would turn any future reverse import into a cycle.
+// AUDIT: "newest" is created_at. Two rows minted in the same instant would tie and
+// the DB picks one — harmless today because /start resumes before minting.
+async function getOwnProbeSessionForMaterial(userId, materialId) {
   const client = getClient();
   if (!client || !userId || !materialId) return null;
+  const { PHASES } = require('./lib/probe-v2.js');
   const { data, error } = await client
     .from('sessions')
     .select('session_id, phase, disclosed_mode')
     .eq('user_id', userId)          // LOAD-BEARING: ownership filter
     .eq('material_id', materialId)
-    .in('phase', ['probe_v2_active', 'probe_v2_scoring'])
+    .is('project_id', null)         // LOAD-BEARING: standalone probes only (ruling #89)
+    .in('phase', [PHASES.ACTIVE, PHASES.SCORING, PHASES.REPORT, PHASES.INCOMPLETE])
     .order('created_at', { ascending: false })
     .limit(1);
+  // FAILED IS NOT "NOTHING FOUND" (ruling #88). Returning null here made /start
+  // mint a second attempt on a Supabase blip — the duplicate this lookup exists to
+  // prevent. Throw, and let each caller pick its own safe direction: /start refuses
+  // (never mints), /my-session errors and the page shows the start screen.
+  // AUDIT: any NEW caller must catch this; an uncaught throw is a 500, not a mint.
   if (error) {
-    console.error(`[db] getActiveProbeSessionForMaterial failed user=${userId} material=${materialId}:`, error.message);
-    return null;                    // fail OPEN -> caller mints, i.e. today's behaviour
+    console.error(`[db] getOwnProbeSessionForMaterial failed user=${userId} material=${materialId}:`, error.message);
+    const err = new Error(`getOwnProbeSessionForMaterial failed: ${error.message}`);
+    err.code = 'PROBE_LOOKUP_FAILED';
+    throw err;
   }
   const row = Array.isArray(data) ? data[0] : data;
-  return row ? { sessionId: row.session_id, phase: row.phase, disclosedMode: row.disclosed_mode || 'none' } : null;
+  if (!row || row.phase === PHASES.INCOMPLETE) return null;   // incomplete newest -> new attempt
+
+  // THE OWNER ALWAYS GETS A FRESH PREVIEW (ruling #87). "Preview as student"
+  // (professor.html) and "Take it as a student" (decomposition-view.html) open this
+  // same link as the professor; a finished preview must never pin those buttons to
+  // an old report (or to the disclosure it was locked under). An owner preview still
+  // in progress keeps resuming. Checked only when a REPORT would be returned, so a
+  // student's in-flight resume costs no extra query.
+  // AUDIT: an error reading the owner THROWS like the session read does — the
+  // callers then refuse (/start) or show the start screen (/my-session). Guessing
+  // "not the owner" would pin the professor; guessing "owner" would hand a student a
+  // second attempt.
+  if (row.phase === PHASES.REPORT) {
+    const { data: mat, error: matErr } = await client
+      .from('probe_materials')
+      .select('owner_user_id')
+      .eq('material_id', materialId)
+      .maybeSingle();
+    if (matErr) {
+      console.error(`[db] getOwnProbeSessionForMaterial owner read failed material=${materialId}:`, matErr.message);
+      const err = new Error(`getOwnProbeSessionForMaterial owner read failed: ${matErr.message}`);
+      err.code = 'PROBE_LOOKUP_FAILED';
+      throw err;
+    }
+    if (mat && mat.owner_user_id === userId) return null;    // owner -> fresh preview
+  }
+  return { sessionId: row.session_id, phase: row.phase, disclosedMode: row.disclosed_mode || 'none' };
 }
 
 // getActiveProbeSessionForProject — the PROBE-FIRST resume guard (2026-07-21). A
@@ -8524,7 +8619,8 @@ module.exports = {
   getPublishedProbeMaterialByCourse,
   getProbeResult,
   mintProbeV2Session,
-  getActiveProbeSessionForMaterial,
+  getOwnProbeSessionForMaterial,
+  getProbeStartAgreements,
   getActiveProbeSessionForProject,
   mintFluencyDrillSession,
   convertSessionToProbeV2,

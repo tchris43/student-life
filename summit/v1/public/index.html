@@ -1938,6 +1938,12 @@
       // their next message will be sent with consent=false (server skips the
       // session log). Default-on if missing matches prior behavior, but the
       // intro page redirect should mean the value is always set by now.
+      // AUDIT: CHAT CONSENT SHOULD COME FROM THE ACCOUNT, NOT THIS BROWSER (ruling
+      // #101, a SEPARATE fix — not done here). profiles.consent_research is the
+      // record Settings (#95) and accept.html (#96) now write, but this line still
+      // reads localStorage and defaults to TRUE when the key is missing. A student
+      // who withdrew research consent on another device, or cleared site data, is
+      // sent here as consent=true. The server should read the account column.
       const consent = localStorage.getItem(CONSENT_KEY) !== 'false';
       const testerName = localStorage.getItem(TESTERNAME_KEY) || '';
 
@@ -2769,6 +2775,16 @@
           }
           if (err.status === 402) {
             window.location.href = '/onboarding/paywall.html';
+            return;
+          }
+          // 403 agreements_required (ruling #103, mirroring #94) = the project's
+          // first-session probe would start, but the student has no terms acceptance
+          // or no consent record on file. Same treatment as probe.html: go to
+          // /legal/accept.html, which records what is missing and returns here via
+          // ?next=, where the kickoff runs again and the probe is minted. Sits with
+          // the other gates above the silent retry, which would only re-hit it.
+          if (err.status === 403 && err.message === 'agreements_required') {
+            window.location.href = '/legal/accept.html?next=' + encodeURIComponent(window.location.pathname + window.location.search);
             return;
           }
           // 409 probe_preparing = the project's diagnostic is still being built, so

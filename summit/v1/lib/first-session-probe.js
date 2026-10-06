@@ -170,7 +170,84 @@ function extractProbeFindings(memories) {
   return found.length ? found.join('\n\n') : null;
 }
 
+// resolveIntakeProbeFork — "will this project session become a probe at end of
+// intake?" THE ONE PREDICATE for that question (rulings #104/#108, 2026-10-05).
+// Two callers in server.js must agree, so both call this:
+//   - the end-of-intake hand-off (probeForkPromise -> convertSessionToProbeV2);
+//   - the first-turn agreements check in the session-start gate (#104).
+// Pinned by tests/contracts/intake-probe-fork-predicate.test.js against a truth
+// table (stage x own probe x course probe x curriculum).
+//
+// Logic moved VERBATIM from probeForkPromise: the project must be in its
+// first_session stage; its OWN probe wins when published; else the legacy
+// course-wide published material. Curriculum / master gameplan is NOT a term —
+// the hand-off never read it (see the contract test header).
+// deps: { getProjectProbeRouting, getProbeMaterialStatusById, getPublishedProbeMaterialByCourse }
+// Returns { materialId, reportMode } | null. Lets dep errors THROW: each caller
+// picks its own safe direction (the hand-off degrades to tutoring; the first-turn
+// check refuses with 503).
+// AUDIT: getProjectProbeRouting itself returns null on a read error (db.js), which
+// reads here as "no probe" — the first-turn check then does not gate. The hand-off
+// gate (gateIntakeProbeFork) is what still stops a conversion in that case.
+async function resolveIntakeProbeFork(deps, userId, projectId) {
+  const proj = await deps.getProjectProbeRouting(userId, projectId);
+  if (!proj || proj.stage !== 'first_session') return null;
+  if (proj.probeOptIn && proj.probeMaterialId) {
+    const st = await deps.getProbeMaterialStatusById(proj.probeMaterialId);
+    if (st && st.status === 'published') {
+      return { materialId: proj.probeMaterialId, reportMode: st.reportMode };
+    }
+  }
+  if (proj.courseId) {
+    return (await deps.getPublishedProbeMaterialByCourse(proj.courseId)) || null;
+  }
+  return null;
+}
+
+// gateIntakeProbeFork — the LAST check at the end-of-intake hand-off (ruling #106).
+// Given the material the fork resolved to (or null), returns it only if the student
+// has a terms acceptance AND a consent record on file at THIS moment; otherwise null,
+// and the session simply continues as plain tutoring — no refusal, no stranded
+// student, no probe row, no probe credit. This is what covers sessions the first-turn
+// check (#104) never saw: mid-intake at deploy, resumed via /?sessionId=, or whose
+// probe was published after their first turn.
+// deps: { getProbeStartAgreements }
+// AUDIT: a failed agreements read also returns null — never convert on an unknown.
+async function gateIntakeProbeFork(material, deps, userId) {
+  if (!material) return null;
+  let agreements;
+  try {
+    agreements = await deps.getProbeStartAgreements(userId);
+  } catch (err) {
+    console.error(`[end_intake] agreements check failed — keeping the session as tutoring user=${userId}:`, err && err.message);
+    return null;
+  }
+  if (!agreements || !agreements.terms || !agreements.consent) {
+    console.warn(`[end_intake] probe conversion skipped — agreements missing user=${userId} terms=${!!(agreements && agreements.terms)} consent=${!!(agreements && agreements.consent)}`);
+    return null;
+  }
+  return material;
+}
+
+// shouldPersistProjectMaster — does this session's A2 gameplan become the project's
+// MASTER gameplan? (ruling #109, 2026-10-05)
+// Yes on a project's first successful synthesis (no master before A2) — EXCEPT when
+// the end-of-intake hand-off resolved to a probe and skipped it for missing terms or
+// consent (gateIntakeProbeFork, #106). Writing the master there would end the
+// project's eligibility for the diagnostic for good: the probe-first door fires only
+// with no master, and isProjectTrackSession routes everything with a master to the
+// project track.
+// TRACK CONSEQUENCE (accepted, ruling #109): with no master, the rest of that session
+// runs on the STANDALONE track — standard Agent 3 with its own session gameplan,
+// standalone scoring and memory — instead of switching to the project track after A2.
+function shouldPersistProjectMaster({ synthesisSucceeded, projectId, masterBeforeA2, probeSkippedForAgreements }) {
+  return !!(synthesisSucceeded && projectId && !masterBeforeA2 && !probeSkippedForAgreements);
+}
+
 module.exports = {
+  shouldPersistProjectMaster,
+  resolveIntakeProbeFork,
+  gateIntakeProbeFork,
   shouldRouteToProbe,
   buildProbeMemoryText,
   buildApplicationResponse,

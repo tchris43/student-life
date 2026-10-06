@@ -44,6 +44,15 @@ const CURRENT = {
 
 // null = no floor, gate inert for that document. See the note above for why these
 // are set rather than null, and what raising them costs.
+//
+// ⚠ DO NOT SET THESE TO null WITHOUT ALSO CHANGING THE PROBE GATE. Since
+// 2026-10-05 POST /api/probe/v2/start refuses a fresh probe for any account with NO
+// terms_acceptances row (db.getProbeStartAgreements, ruling #94) and sends the
+// student to /legal/accept.html. accept.html decides what to show from
+// documentsNeedingAcceptance() below — with a null floor that returns [] and the
+// page says "You are all set" WITHOUT recording anything, so the student goes back
+// to the probe, is refused again, and loops. (Same loop if LEGAL_REACCEPT_DISABLED
+// is ever wired into /api/me/legal-status.)
 const MINIMUM = {
   terms: '2026-09-18',
   privacy: '2026-08-28',

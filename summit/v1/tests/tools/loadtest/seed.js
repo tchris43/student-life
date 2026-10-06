@@ -129,6 +129,20 @@ function main() {
   // nothing about concurrency.
   sql(`update profiles set credit_balance = 100 where user_id::text like '10ad7e57-%';`);
 
+  // AGREEMENTS ON FILE (ruling #94, 2026-10-05). /api/probe/v2/start now refuses a
+  // fresh probe without a terms_acceptances row AND profiles.consent_seen_at, so
+  // synthetic students get both -- exactly what a real signup writes -- or every
+  // start would 403 and the rehearsal would measure the gate instead of the load.
+  sql(`
+    update profiles set consent_seen_at = coalesce(consent_seen_at, now()),
+      consent_research = coalesce(consent_research, true), consent_memory = coalesce(consent_memory, true)
+    where user_id::text like '10ad7e57-%';
+    insert into terms_acceptances (user_id, terms_version, privacy_version, source)
+    select user_id, '2026-09-18', '2026-08-28', 'loadtest'
+    from profiles where user_id::text like '10ad7e57-%'
+    on conflict (user_id, terms_version, privacy_version) do nothing;
+  `);
+
   console.log('');
   console.log(`  auth users     ${userCount}  (1 professor + ${STUDENTS} students)`);
   console.log(`  profiles       ${profileCount}  (created by the on_auth_user_created trigger)`);

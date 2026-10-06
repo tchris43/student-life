@@ -126,6 +126,7 @@
       transition: opacity 0.2s;
     }
     .saved-hint.show { opacity: 1; }
+    .consent-error { font-size: 0.82em; color: #b3261e; margin-left: 8px; font-weight: 400; }
 
     /* ---- Account / sign out ---- */
     .account-section {
@@ -245,11 +246,11 @@
 
     <!-- ---- Consent toggles (same localStorage keys as the intro flow) ---- -->
     <section class="consent" aria-label="Privacy preferences">
-      <p class="section-title">Privacy <span class="saved-hint" id="saved-hint">Saved</span></p>
+      <p class="section-title">Privacy <span class="saved-hint" id="saved-hint">Saved</span><span class="consent-error" id="consent-error" role="alert"></span></p>
 
       <div class="consent-item" id="consent-memory">
         <label class="consent-head">
-          <input type="checkbox" id="memory-checkbox">
+          <input type="checkbox" id="memory-checkbox" disabled>
           <strong>Remember me across sessions.</strong>
         </label>
         <div class="consent-desc">
@@ -259,7 +260,7 @@
 
       <div class="consent-item" id="consent-research">
         <label class="consent-head">
-          <input type="checkbox" id="research-checkbox">
+          <input type="checkbox" id="research-checkbox" disabled>
           <strong>Help improve Summit.</strong>
         </label>
         <div class="consent-desc">
@@ -302,7 +303,7 @@
   <script>
     // AUDIT: same public anon key as the other pages. Service-role key never
     // appears client-side. Sign-out only needs the client; the consent toggles
-    // are pure localStorage and work even without a session.
+    // write the account through /api/me/consent (ruling #95).
     const SUPABASE_URL = (window.SUMMIT_SUPABASE || {}).url;
     const SUPABASE_ANON_KEY = (window.SUMMIT_SUPABASE || {}).anonKey;
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -319,18 +320,67 @@
       hintTimer = setTimeout(() => savedHint.classList.remove('show'), 1200);
     }
 
-    // --- Persist consent choices ---
-    // Writes the SAME load-bearing keys as intro.html: `summit_consent`
-    // (research flag — index.html's first-visit gate redirects to /intro.html
-    // whenever this is null, and reads it per message) and
-    // `summit_consent_memory`. A user reaching Settings has already passed the
-    // gate, so the key is already non-null; we just keep it in sync here.
-    function persistConsent() {
+    // --- Persist consent choices — TO THE ACCOUNT (Taylor, ruling #95, 2026-10-05) ---
+    // These toggles used to write localStorage only and flash "Saved", so the
+    // account columns everything server-side reads (profiles.consent_research /
+    // consent_memory) never moved: a student who withdrew research consent here was
+    // still consenting as far as the research view knew. Now a toggle POSTs
+    // /api/me/consent with BOTH flags; "Saved" shows only on a 2xx, otherwise the
+    // box goes back to what the account still holds and an error says so.
+    //
+    // localStorage is still written AFTER a successful save, because other pages
+    // read the same keys: `summit_consent` (research flag — index.html's first-visit
+    // gate and per-message read) and `summit_consent_memory`.
+    // AUDIT: /api/me/consent also stamps profiles.consent_seen_at on its FIRST call
+    // for an account (db.js setConsent). For a user reaching Settings that stamp is
+    // normally already there; if not, an explicit toggle here is a real consent act.
+    // AUDIT: the two boxes are disabled while a save is in flight, so two quick
+    // clicks cannot race and leave the account holding the older choice.
+    const consentError = document.getElementById('consent-error');
+    // Writes ONLY the flags passed in ({ research?, memory? }). A flag the account
+    // has never chosen is never written here (ruling #107): an invented 'false' or
+    // 'true' in browser storage is later read as if the student had said it
+    // (accept.html carries a local 'false' up to the account, index.html reads it).
+    function writeLocalConsent(flags) {
       try {
-        localStorage.setItem('summit_consent', researchCheckbox.checked ? 'true' : 'false');
-        localStorage.setItem('summit_consent_memory', memoryCheckbox.checked ? 'true' : 'false');
-        flashSaved();
+        if (typeof flags.research === 'boolean') localStorage.setItem('summit_consent', flags.research ? 'true' : 'false');
+        if (typeof flags.memory === 'boolean') localStorage.setItem('summit_consent_memory', flags.memory ? 'true' : 'false');
       } catch (e) { /* localStorage unavailable — ignore */ }
+    }
+    // ONLY THE FLAG THAT CHANGED is sent (ruling #98). setConsent (db.js) leaves an
+    // omitted flag untouched, so sending both would overwrite the OTHER flag with
+    // whatever this page happened to be showing — e.g. a stale local paint.
+    async function persistConsent(e) {
+      const changed = e && e.target;
+      const research = researchCheckbox.checked;
+      const memory = memoryCheckbox.checked;
+      const body = changed === memoryCheckbox ? { memory } : { research };
+      consentError.textContent = '';
+      savedHint.classList.remove('show');
+      // Remember which boxes were live: a box disabled because the account has no
+      // choice for it (ruling #107) must stay disabled after this save.
+      const wasDisabled = { research: researchCheckbox.disabled, memory: memoryCheckbox.disabled };
+      researchCheckbox.disabled = true;
+      memoryCheckbox.disabled = true;
+      let ok = false;
+      try {
+        const res = await authedFetch('/api/me/consent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+        ok = res.ok;
+      } catch (err) { ok = false; }
+      researchCheckbox.disabled = wasDisabled.research;
+      memoryCheckbox.disabled = wasDisabled.memory;
+      if (ok) {
+        writeLocalConsent(body);   // only the flag that was just saved
+        flashSaved();
+        return;
+      }
+      // Not saved: put the box back to what the account still holds.
+      if (changed) changed.checked = !changed.checked;
+      consentError.textContent = "Couldn't save that change. Your setting was not changed — try again.";
     }
     memoryCheckbox.addEventListener('change', persistConsent);
     researchCheckbox.addEventListener('change', persistConsent);
@@ -347,6 +397,53 @@
       if (localStorage.getItem('summit_consent_memory') === 'true') memoryCheckbox.checked = true;
       testerNameInput.value = localStorage.getItem('summit_tester_name') || '';
     } catch (e) { /* ignore */ }
+    // ...then the ACCOUNT wins (ruling #95). localStorage is only a first paint; the
+    // server's consent columns are what the product reads, so the boxes show those
+    // and the local keys are brought into line. A failed read leaves the local paint.
+    // AUDIT: runs after authedFetch is defined below (function hoisting) — keep it a
+    // function declaration, or this call throws before the page finishes wiring.
+    loadServerConsent();
+    // The toggles ship DISABLED in the markup and are enabled only once this read
+    // succeeds (ruling #98): before it lands, a click would save a choice made
+    // against the browser's copy rather than the account. If the read fails, say so
+    // and keep them disabled — there is nothing trustworthy to toggle against.
+    async function loadServerConsent() {
+      let ok = false;
+      let known = { research: null, memory: null };
+      try {
+        const res = await authedFetch('/api/me/state');
+        if (res.ok) {
+          const s = await res.json();
+          // NO CHOICE YET IS NOT A CHOICE (ruling #107). A null flag means the
+          // account never recorded one: nothing is written locally for it, and its
+          // toggle stays disabled with a neutral note. Turning it on here would make
+          // this page the place consent is first given, which is accept.html's job.
+          known = {
+            research: typeof s.consentResearch === 'boolean' ? s.consentResearch : null,
+            memory: typeof s.consentMemory === 'boolean' ? s.consentMemory : null,
+          };
+          if (known.research !== null) researchCheckbox.checked = known.research;
+          if (known.memory !== null) memoryCheckbox.checked = known.memory;
+          writeLocalConsent({
+            ...(known.research !== null ? { research: known.research } : {}),
+            ...(known.memory !== null ? { memory: known.memory } : {}),
+          });
+          ok = true;
+        }
+      } catch (e) { ok = false; }
+      if (ok) {
+        researchCheckbox.disabled = known.research === null;
+        memoryCheckbox.disabled = known.memory === null;
+        if (known.research === null || known.memory === null) {
+          // Ruling #110: the note promises nothing it cannot keep. A student with
+          // terms already on record may never be routed to accept.html, so "you'll
+          // be asked when you accept the terms" was not reliably true.
+          consentError.textContent = "You haven't made this privacy choice yet, so it can't be changed here.";
+        }
+        return;
+      }
+      consentError.textContent = "Couldn't load your privacy settings. Refresh the page to try again.";
+    }
 
     // Attach the Supabase access token so server routes see req.user_id.
     // (Same helper the other authed pages define; settings had no API calls

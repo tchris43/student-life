@@ -66,44 +66,26 @@ async function timed(step, kind, fn) {
   }
 }
 
-// NETWORK SHAPE -- this changes the answer completely, so it is explicit.
+// NETWORK SHAPE -- no longer a variable (2026-10-05, ruling #91).
 //
-// server.js:609 rate-limits /api/chat to 30 requests per minute PER IP, and
-// server.js:162 sets `trust proxy: 1`, so the limiter keys on X-Forwarded-For.
-// That makes the apparent client IP the single most important variable in this
-// whole harness:
+// The money-path limiter (server.js apiLimiter) is keyed per SIGNED-IN USER now,
+// falling back to the IP only for signed-out requests. Every request here is signed
+// in (X-Test-User-Id), so the client address no longer changes the answer, and the
+// old --ips=distinct|shared switch (which faked X-Forwarded-For) is retired. A
+// passed --ips is ignored with a warning rather than silently honoured.
 //
-//   --ips=distinct (default)  every student gets their own address, as they
-//                             would on home wifi or cellular. Measures Summit's
-//                             actual capacity.
-//   --ips=shared              every student shares one address, as they would
-//                             behind campus NAT or one lecture-hall wifi. The
-//                             entire class then shares a 30-requests-per-minute
-//                             budget.
-//
-// Setting X-Forwarded-For here is not a cheat around the limiter -- it is the
-// only way to simulate students on different networks without modifying product
-// code, which this worktree may not do.
-const IP_MODE = String(arg('ips', 'distinct'));
-
-// AUDIT: the address must be unique per (RAMP STEP, student), not per student.
-// The rate-limit window is 60 seconds and the ramp steps run back to back inside
-// it, so reusing one address per student index made student 1 accumulate its
-// requests across every step -- 11 requests x 5 steps = 55, over the 30/min cap.
-// That produced 429s at N=100 and N=150 that looked exactly like a capacity
-// ceiling and were entirely self-inflicted. Whenever the harness and the system
-// can both explain a number, assume the harness first.
-//
-// 198.18.0.0/15 is the RFC 2544 benchmarking range -- reserved precisely for
-// this, never routable, and 131,072 addresses deep, so steps cannot collide.
-let ipCounter = 0;
-function ipFor() {
-  if (IP_MODE === 'shared') return '203.0.113.1';
-  const i = ipCounter++;
-  return `198.18.${Math.floor(i / 254) % 512}.${(i % 254) + 1}`;
+// AUDIT: what DOES matter now is the USER id: each user gets 30 requests per 60s
+// window, and the ramp steps run back to back inside one window. Reusing student
+// n's id across steps made that id accumulate requests across the whole ramp
+// (11 requests x 5 steps = 55 > 30) -- self-inflicted 429s that look exactly like a
+// capacity ceiling. So every (step, student) pair gets its OWN user id: runStudent
+// is handed an offset that advances by each step's size. The seed must therefore
+// cover the SUM of the ramp, not its max (checked in main()).
+if (arg('ips', null) !== null) {
+  console.warn('--ips is retired: the rate limiter keys per user now, so client IP does not change the result. Ignoring it.');
 }
 
-async function call(path, { method = 'GET', body, userId, ip } = {}) {
+async function call(path, { method = 'GET', body, userId } = {}) {
   const res = await fetch(`${TARGET}${path}`, {
     method,
     headers: {
@@ -112,7 +94,6 @@ async function call(path, { method = 'GET', body, userId, ip } = {}) {
       // it rather than real sign-in keeps GoTrue's rate limiter out of the
       // measurement -- we are testing the probe path, not registration.
       'X-Test-User-Id': userId,
-      ...(ip ? { 'X-Forwarded-For': ip } : {}),
     },
     ...(body ? { body: JSON.stringify(body) } : {}),
   });
@@ -126,13 +107,13 @@ async function call(path, { method = 'GET', body, userId, ip } = {}) {
 // One virtual student
 // ============================================================
 
-async function runStudent(step, n) {
-  const userId = userIdFor(n);
-  const ip = ipFor();
+// userNumber is unique per (ramp step, student) -- see NETWORK SHAPE above.
+async function runStudent(step, userNumber) {
+  const userId = userIdFor(userNumber);
 
   const started = await timed(step, 'start', async () => {
     const r = await call('/api/probe/v2/start', {
-      method: 'POST', userId, ip, body: { materialId: MATERIAL_ID },
+      method: 'POST', userId, body: { materialId: MATERIAL_ID },
     });
     return { ok: r.ok, detail: `${r.status}:${r.text.slice(0, 120)}`, text: r.text };
   });
@@ -152,7 +133,7 @@ async function runStudent(step, n) {
   for (let t = 0; t < TURNS; t++) {
     messages.push({ role: 'user', content: `Load rehearsal turn ${t + 1}. Explaining what I think is going on.` });
     const turn = await timed(step, 'turn', async () => {
-      const r = await call('/api/chat', { method: 'POST', userId, ip, body: { messages, sessionId } });
+      const r = await call('/api/chat', { method: 'POST', userId, body: { messages, sessionId } });
       return { ok: r.ok, detail: `${r.status}:${r.text.slice(0, 120)}` };
     });
     if (!turn.ok) return { userId, sessionId, completed: false };
@@ -160,7 +141,7 @@ async function runStudent(step, n) {
   }
 
   await timed(step, 'finish', async () => {
-    const r = await call('/api/probe/v2/finish', { method: 'POST', userId, ip, body: { sessionId } });
+    const r = await call('/api/probe/v2/finish', { method: 'POST', userId, body: { sessionId } });
     return { ok: r.ok, detail: `${r.status}:${r.text.slice(0, 120)}` };
   });
 
@@ -180,7 +161,7 @@ async function runStudent(step, n) {
   // database after the step, not inferred from the poll body.
   for (let i = 0; i < 10; i++) {
     const r = await timed(step, 'result', async () => {
-      const x = await call(`/api/probe/v2/${sessionId}/result`, { userId, ip });
+      const x = await call(`/api/probe/v2/${sessionId}/result`, { userId });
       return { ok: x.ok, detail: `${x.status}`, text: x.text };
     });
     if (r.ok && /probe_v2_report|probe_v2_incomplete|"score"/.test(r.text || '')) break;
@@ -339,21 +320,27 @@ async function main() {
   }
 
   const seeded = Number(sqlOne(`select count(*) from auth.users where id::text like '10ad7e57-%'`));
-  const need = Math.max(...RAMP) + 1;
+  // Every (step, student) pair has its own user id, so the ramp needs the SUM of
+  // its steps (plus the professor, user 0).
+  const studentsNeeded = RAMP.reduce((a, b) => a + b, 0);
+  const need = studentsNeeded + 1;
   if (seeded < need) {
     console.error(`Only ${seeded} synthetic users seeded, ramp needs ${need}.`);
-    console.error(`Run: node tests/tools/loadtest/seed.js --students=${Math.max(...RAMP)}`);
+    console.error(`Run: node tests/tools/loadtest/seed.js --students=${studentsNeeded}`);
     process.exit(1);
   }
 
-  console.log(`Load rehearsal -- target ${TARGET}, ${TURNS} turns/student, ips=${IP_MODE}`);
+  console.log(`Load rehearsal -- target ${TARGET}, ${TURNS} turns/student, one user id per (step, student)`);
   console.log(`Ramp: ${RAMP.join(' -> ')}`);
   console.log('');
 
   const results = [];
 
+  let userOffset = 0;   // advances by each step's size: fresh user ids per step
   for (const N of RAMP) {
     const step = `N=${N}`;
+    const stepOffset = userOffset;
+    userOffset += N;
     resetSessions();
     const hb = startHeartbeat(step);
     const t0 = Date.now();
@@ -361,7 +348,7 @@ async function main() {
     // All N students start at once. A staggered ramp would be gentler and less
     // honest -- the real arrival pattern is a lecture ending and everyone
     // opening the link at the same moment.
-    await Promise.all(Array.from({ length: N }, (_, i) => runStudent(step, i + 1)));
+    await Promise.all(Array.from({ length: N }, (_, i) => runStudent(step, stepOffset + i + 1)));
 
     const wall = Date.now() - t0;
     hb.stop();
