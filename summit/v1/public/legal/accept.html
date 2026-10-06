@@ -154,14 +154,21 @@
     // RETURN PATH (ruling #94). probe.html sends a student here with
     // ?next=/probe.html?materialId=... when /api/probe/v2/start refuses for a missing
     // terms acceptance; after accepting they go straight back to that probe link.
-    // AUDIT: only a same-site PATH is honoured ("/x", never "//host" or "/\host" or
-    // a full URL) — anything else is ignored and the normal landing decides, so this
-    // can never be used as an open redirect.
+    // AUDIT: OPEN-REDIRECT GUARD (ruling #97). This used to be a string check
+    // ("starts with '/', second char not '/' or '\'"), which "/<TAB>/evil.example"
+    // passed — browsers strip tabs and newlines from URLs, so it became
+    // //evil.example. Now the value is PARSED exactly the way the browser will
+    // resolve it, and honoured only if the resulting ORIGIN is ours; what is used is
+    // the parsed pathname+search+hash, never the raw string. Anything else -> null and
+    // the normal landing decides. Both consumers below (the Continue link and the
+    // post-accept redirect) read NEXT, so neither can see an unparsed value.
     function safeNext() {
       try {
         const n = new URLSearchParams(window.location.search).get('next');
-        if (!n || n[0] !== '/' || n[1] === '/' || n[1] === '\\') return null;
-        return n;
+        if (!n) return null;
+        const u = new URL(n, window.location.origin);
+        if (u.origin !== window.location.origin) return null;
+        return u.pathname + u.search + u.hash;
       } catch (e) { return null; }
     }
     const NEXT = safeNext();

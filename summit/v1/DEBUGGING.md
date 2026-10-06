@@ -249,6 +249,15 @@ until it runs, which changes what a blank column means.
   slow Prober turn is a longer silent window than it used to be; that is the known
   cost of the reveal, not a hang.
 
+## accept.html ?next= (open-redirect guard, 2026-10-05)
+
+- If a student is sent somewhere unexpected after accepting: `safeNext()` in
+  legal/accept.html must PARSE `next` with `new URL(n, location.origin)` and use
+  only a same-origin pathname+search+hash (ruling #97). A string check ("starts with
+  /") is the bug -- `/<TAB>/evil.example` passes it and browsers strip the tab.
+- If a same-site ?next= is ignored and the student lands on the dashboard: check
+  the value really resolves to this origin (a stray scheme or `//` makes it null).
+
 ## Probe start needs terms + consent on record (2026-10-05)
 
 POST /api/probe/v2/start refuses a FRESH probe with 403
