@@ -683,10 +683,15 @@ function loadActivePromptFor(optedIn, agent) {
 // IPv6 clients are bucketed by /56 subnet rather than by single address — without
 // it one IPv6 host can rotate addresses and skip the limit, and v8 warns at boot.
 // The 'user:'/'ip:' prefixes keep the two key spaces from ever colliding.
+// SHARED by apiLimiter and feedbackLimiter (exported for the verify test) — one rule
+// for "who is this request" so the limiters cannot drift apart again.
+function userOrIpRateLimitKey(req) {
+  return req.user_id ? `user:${req.user_id}` : `ip:${ipKeyGenerator(req.ip)}`;
+}
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
   max: 30, // 30 requests per minute per signed-in user (per IP when signed out)
-  keyGenerator: (req) => (req.user_id ? `user:${req.user_id}` : `ip:${ipKeyGenerator(req.ip)}`),
+  keyGenerator: userOrIpRateLimitKey,
   message: { error: 'Too many requests. Please wait a moment and try again.' },
   standardHeaders: true,
   legacyHeaders: false,
@@ -729,11 +734,17 @@ app.use('/api/courses/join', joinLimiter);
 
 // Feedback box limiter — POST /api/feedback is PUBLIC (a signed-out user hitting a
 // bug is still a report worth having), writes a DB row and sends an email, so it is
-// exactly the shape that gets used to spray somebody's inbox. 5 per 10 min per IP is
-// far above any honest use: nobody files six bug reports in ten minutes.
+// exactly the shape that gets used to spray somebody's inbox. 5 per 10 min is far
+// above any honest use: nobody files six bug reports in ten minutes.
+//
+// PER USER, IP ONLY WHEN SIGNED OUT (2026-10-05, same rule as ruling #91). Per IP,
+// a classroom on campus wifi shared those 5 — the sixth student to report a bug in
+// a pilot session was refused. Signed-out reports still share their IP's budget,
+// which is the spray case this limiter exists for.
 const feedbackLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   max: 5,
+  keyGenerator: userOrIpRateLimitKey,
   // Off under the test-auth flag, which crashes boot in production
   // (assertNoBackdoorsInProduction) — so this can never loosen the live limit.
   // Without it the endpoint's own unit tests share one IP and trip the cap.
@@ -13700,6 +13711,7 @@ if (require.main === module) {
 // `require('./server.js')` and pull these out for direct unit testing.
 module.exports = {
   app,
+  userOrIpRateLimitKey, // exported for tests/verify/feedback-limit-shared-by-classroom.test.js
   runDecomposeJob, // exported for unit tests (the professor-facing failure paths --
                    // a failed carve is terminal and he cannot retry it, so the row
                    // it leaves behind is the only diagnosis anyone will ever get)
