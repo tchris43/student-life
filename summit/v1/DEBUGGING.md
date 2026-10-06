@@ -249,6 +249,19 @@ until it runs, which changes what a blank column means.
   slow Prober turn is a longer silent window than it used to be; that is the known
   cost of the reveal, not a hang.
 
+## Rate limit on the money paths (2026-10-05)
+
+`apiLimiter` (server.js) caps /api/chat, /api/session/summary, /api/session/score
+and /api/session/continue-summary at 30/min PER SIGNED-IN USER (`user:<id>`), and
+per IP (`ip:<ipKeyGenerator>`) only for signed-out requests (ruling #91).
+
+- If a whole classroom hits "Too many requests" at once: the limiter is keying by
+  IP again -- check that the auth middleware still runs BEFORE the
+  `app.use('/api/chat', apiLimiter)` lines (req.user_id must be set first) and that
+  the keyGenerator is still on apiLimiter.
+- If one user gets 429s far below 30/min: two tabs/devices share the user's budget
+  by design; count their requests before raising the number.
+
 ## Re-opening the professor's probe link (2026-10-05)
 
 A bare `/probe.html?materialId=…` (no `?sessionId`) no longer paints the start

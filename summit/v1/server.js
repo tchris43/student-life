@@ -19,6 +19,7 @@ require('dotenv').config();
 const express = require('express');
 const Anthropic = require('@anthropic-ai/sdk').default;
 const rateLimit = require('express-rate-limit');
+const { ipKeyGenerator } = require('express-rate-limit');
 const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
@@ -663,13 +664,29 @@ function loadActivePromptFor(optedIn, agent) {
 // RATE LIMITING
 // ============================================================
 
-// AUDIT: Rate limiter protects API credits from abuse. 10 requests per minute
-// per IP is generous for a study chatbot. If testers hit this limit during
+// AUDIT: Rate limiter protects API credits from abuse. 30 requests per minute
+// per user is generous for a study chatbot. If testers hit this limit during
 // normal use, increase windowMs or max. If deploying behind a reverse proxy
 // (Railway, Render), set app.set('trust proxy', 1) so the limiter sees real IPs.
+//
+// PER USER, NOT PER IP (Taylor, ruling #91, 2026-10-05). A classroom on campus wifi
+// reaches us from ONE public IP, so a per-IP 30/min was shared by every student in
+// the room and the class stalled on 429s a minute into a probe. Signed-in requests
+// are keyed by req.user_id; only signed-out requests fall back to the IP.
+// AUDIT: this depends on the auth middleware (above, "AUTH MIDDLEWARE") running
+// BEFORE these app.use lines so req.user_id is already set. Move the limiter above
+// it and every request silently falls back to the shared IP key again.
+// AUDIT: req.user_id comes from a VERIFIED Supabase JWT (or the test-only header,
+// inert in production), so a client cannot mint fresh keys to dodge the limit
+// without minting real accounts.
+// AUDIT: the IP fallback goes through ipKeyGenerator (express-rate-limit 8.x) so
+// IPv6 clients are bucketed by /56 subnet rather than by single address — without
+// it one IPv6 host can rotate addresses and skip the limit, and v8 warns at boot.
+// The 'user:'/'ip:' prefixes keep the two key spaces from ever colliding.
 const apiLimiter = rateLimit({
   windowMs: 60 * 1000, // 1 minute
-  max: 30, // 30 requests per minute per IP
+  max: 30, // 30 requests per minute per signed-in user (per IP when signed out)
+  keyGenerator: (req) => (req.user_id ? `user:${req.user_id}` : `ip:${ipKeyGenerator(req.ip)}`),
   message: { error: 'Too many requests. Please wait a moment and try again.' },
   standardHeaders: true,
   legacyHeaders: false,

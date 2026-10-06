@@ -128,6 +128,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | A3 | Admin endpoint reachable without the password check | Full data exposure | **Silent** | ◐ `prompt-draft-auth.test.js`; no sweep asserting every `/api/admin/*` is gated | **A** |
 | A4 | Terms re-acceptance gate bypassed after a legal edit | Unaccepted terms in force | Silent | ✅ `legal-reacceptance.test.js`, `terms-acceptance-write-contract.test.js` | **A** |
 | A5 | Terms gate OVER-fires — a user already current is walled at /legal/accept.html | Cannot get in; reads as a login loop. The converse of A4, fails in the opposite direction | Loud, unrecoverable | ✅ `legal-gate-already-agreed.test.js` — characterization, GREEN 2026-09-19; the 2026-09-18 re-ask was the intended MINIMUM bump (`7bd5f8d`) | **A** |
+| A6 | The money-path rate limit is per IP, and a classroom on campus wifi shares one IP | Thirty students taking the probe together share 30 requests a minute; the class stalls on "Too many requests" — found by the pilot suite 2026-10-05 | Loud | ✅ `classroom-shares-one-rate-limit.test.js` — RED 0/2 → green 2/2 2026-10-05. `apiLimiter` keys by `req.user_id` (verified JWT), IP via `ipKeyGenerator` only when signed out; still 30/min (ruling #91). Residual: signed-out traffic from one campus IP still shares one budget | **A** |
 
 ---
 
