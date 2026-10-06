@@ -15,7 +15,10 @@ const path = require('path');
 // directories are part of the suite. It covers tests/unit/ AND tests/verify/.
 const { SUITE_DIRS, suiteFiles } = require('./test-dirs');
 
-const files = suiteFiles();
+// Explicit file args run just those files (scripts/test-affected.js uses this so the
+// selected subset gets the same env and flags as the gate). No args = the whole suite,
+// which is what the gate and `npm run test:unit` always pass.
+const files = process.argv.length > 2 ? process.argv.slice(2) : suiteFiles();
 
 if (files.length === 0) {
   console.log(`No test files found in ${SUITE_DIRS.map((d) => `tests/${d}/`).join(' or ')}`);
