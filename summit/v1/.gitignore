@@ -42,3 +42,4 @@ reports/
 
 # Stryker's sandbox. It copies the whole project in, so this must never be walked.
 .stryker-tmp/
+.env.pilot
