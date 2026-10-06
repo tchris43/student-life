@@ -249,6 +249,21 @@ until it runs, which changes what a blank column means.
   slow Prober turn is a longer silent window than it used to be; that is the known
   cost of the reveal, not a hang.
 
+## Settings privacy toggles write the account (2026-10-05)
+
+settings.html's two consent boxes POST /api/me/consent {research, memory} on every
+change and load GET /api/me/state on open (ruling #95). localStorage
+(`summit_consent`, `summit_consent_memory`) is written only after a successful save.
+
+- If a student says they turned research consent off but the research view still
+  includes them: check `profiles.consent_research` for that user, then the browser
+  console / server log for a failed POST /api/me/consent. The page shows
+  "Couldn't save that change" and reverts the box on failure -- if it said "Saved",
+  the server returned 2xx.
+- If the boxes on Settings disagree with another page: that page is reading
+  localStorage, which only syncs when Settings is opened or saved. The account
+  columns are the truth.
+
 ## Signup: terms + consent must save before the redirect (2026-10-05)
 
 signup.html's `saveAgreementsOrStop()` posts /api/me/accept-terms then

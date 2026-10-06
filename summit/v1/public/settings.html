@@ -126,6 +126,7 @@
       transition: opacity 0.2s;
     }
     .saved-hint.show { opacity: 1; }
+    .consent-error { font-size: 0.82em; color: #b3261e; margin-left: 8px; font-weight: 400; }
 
     /* ---- Account / sign out ---- */
     .account-section {
@@ -245,7 +246,7 @@
 
     <!-- ---- Consent toggles (same localStorage keys as the intro flow) ---- -->
     <section class="consent" aria-label="Privacy preferences">
-      <p class="section-title">Privacy <span class="saved-hint" id="saved-hint">Saved</span></p>
+      <p class="section-title">Privacy <span class="saved-hint" id="saved-hint">Saved</span><span class="consent-error" id="consent-error" role="alert"></span></p>
 
       <div class="consent-item" id="consent-memory">
         <label class="consent-head">
@@ -302,7 +303,7 @@
   <script>
     // AUDIT: same public anon key as the other pages. Service-role key never
     // appears client-side. Sign-out only needs the client; the consent toggles
-    // are pure localStorage and work even without a session.
+    // write the account through /api/me/consent (ruling #95).
     const SUPABASE_URL = (window.SUMMIT_SUPABASE || {}).url;
     const SUPABASE_ANON_KEY = (window.SUMMIT_SUPABASE || {}).anonKey;
     const client = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
@@ -319,18 +320,56 @@
       hintTimer = setTimeout(() => savedHint.classList.remove('show'), 1200);
     }
 
-    // --- Persist consent choices ---
-    // Writes the SAME load-bearing keys as intro.html: `summit_consent`
-    // (research flag — index.html's first-visit gate redirects to /intro.html
-    // whenever this is null, and reads it per message) and
-    // `summit_consent_memory`. A user reaching Settings has already passed the
-    // gate, so the key is already non-null; we just keep it in sync here.
-    function persistConsent() {
+    // --- Persist consent choices — TO THE ACCOUNT (Taylor, ruling #95, 2026-10-05) ---
+    // These toggles used to write localStorage only and flash "Saved", so the
+    // account columns everything server-side reads (profiles.consent_research /
+    // consent_memory) never moved: a student who withdrew research consent here was
+    // still consenting as far as the research view knew. Now a toggle POSTs
+    // /api/me/consent with BOTH flags; "Saved" shows only on a 2xx, otherwise the
+    // box goes back to what the account still holds and an error says so.
+    //
+    // localStorage is still written AFTER a successful save, because other pages
+    // read the same keys: `summit_consent` (research flag — index.html's first-visit
+    // gate and per-message read) and `summit_consent_memory`.
+    // AUDIT: /api/me/consent also stamps profiles.consent_seen_at on its FIRST call
+    // for an account (db.js setConsent). For a user reaching Settings that stamp is
+    // normally already there; if not, an explicit toggle here is a real consent act.
+    // AUDIT: the two boxes are disabled while a save is in flight, so two quick
+    // clicks cannot race and leave the account holding the older choice.
+    const consentError = document.getElementById('consent-error');
+    function writeLocalConsent(research, memory) {
       try {
-        localStorage.setItem('summit_consent', researchCheckbox.checked ? 'true' : 'false');
-        localStorage.setItem('summit_consent_memory', memoryCheckbox.checked ? 'true' : 'false');
-        flashSaved();
+        localStorage.setItem('summit_consent', research ? 'true' : 'false');
+        localStorage.setItem('summit_consent_memory', memory ? 'true' : 'false');
       } catch (e) { /* localStorage unavailable — ignore */ }
+    }
+    async function persistConsent(e) {
+      const changed = e && e.target;
+      const research = researchCheckbox.checked;
+      const memory = memoryCheckbox.checked;
+      consentError.textContent = '';
+      savedHint.classList.remove('show');
+      researchCheckbox.disabled = true;
+      memoryCheckbox.disabled = true;
+      let ok = false;
+      try {
+        const res = await authedFetch('/api/me/consent', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ research, memory }),
+        });
+        ok = res.ok;
+      } catch (err) { ok = false; }
+      researchCheckbox.disabled = false;
+      memoryCheckbox.disabled = false;
+      if (ok) {
+        writeLocalConsent(research, memory);
+        flashSaved();
+        return;
+      }
+      // Not saved: put the box back to what the account still holds.
+      if (changed) changed.checked = !changed.checked;
+      consentError.textContent = "Couldn't save that change. Your setting was not changed — try again.";
     }
     memoryCheckbox.addEventListener('change', persistConsent);
     researchCheckbox.addEventListener('change', persistConsent);
@@ -347,6 +386,22 @@
       if (localStorage.getItem('summit_consent_memory') === 'true') memoryCheckbox.checked = true;
       testerNameInput.value = localStorage.getItem('summit_tester_name') || '';
     } catch (e) { /* ignore */ }
+    // ...then the ACCOUNT wins (ruling #95). localStorage is only a first paint; the
+    // server's consent columns are what the product reads, so the boxes show those
+    // and the local keys are brought into line. A failed read leaves the local paint.
+    // AUDIT: runs after authedFetch is defined below (function hoisting) — keep it a
+    // function declaration, or this call throws before the page finishes wiring.
+    loadServerConsent();
+    async function loadServerConsent() {
+      try {
+        const res = await authedFetch('/api/me/state');
+        if (!res.ok) return;
+        const s = await res.json();
+        if (typeof s.consentResearch === 'boolean') researchCheckbox.checked = s.consentResearch;
+        if (typeof s.consentMemory === 'boolean') memoryCheckbox.checked = s.consentMemory;
+        writeLocalConsent(researchCheckbox.checked, memoryCheckbox.checked);
+      } catch (e) { /* keep the local paint */ }
+    }
 
     // Attach the Supabase access token so server routes see req.user_id.
     // (Same helper the other authed pages define; settings had no API calls
