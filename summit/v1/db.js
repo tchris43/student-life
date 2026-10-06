@@ -6890,14 +6890,18 @@ async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode
 // /api/probe/v2/start minted a SECOND probe and orphaned the first (43 orphaned
 // probe_v2_active rows across 11 learners on 2026-08-24).
 //
-// WHAT IT RETURNS (Taylor, rulings ledger #75/#84/#85, 2026-10-05):
-//   1. the newest UNFINISHED probe (active or mid-scoring) for this user+material;
-//   2. else the newest FINISHED one with a real report (probe_v2_report) — the
-//      learner is taken back to that report, not handed a second attempt;
-//   3. else null. probe_v2_incomplete ("too short to map you") is deliberately NOT
-//      returned: re-opening after that ending is a genuinely new attempt and mints.
-// Unfinished beats finished even when the finished row is newer (legacy duplicates
-// from before this rule existed).
+// WHAT IT RETURNS — THE NEWEST OUTCOME WINS (Taylor, rulings #75/#84/#85, and #86
+// which replaced "unfinished always wins", 2026-10-05). Only the student's NEWEST
+// standalone probe row for this material decides:
+//   - unfinished (active or mid-scoring) -> that session: resume it;
+//   - finished with a real report (probe_v2_report) -> that session: their report;
+//   - incomplete ("too short to map you") -> null: re-opening is a new attempt.
+// An unfinished row OLDER than a later report/incomplete is an abandoned copy and is
+// ignored — production had 6 (user, material) pairs shaped exactly like that.
+//
+// STANDALONE ONLY (ruling #89): project first-session probes can carry the course
+// material id (server.js, the probe-first branch), so `project_id IS NULL` keeps a
+// student's PROJECT probe from answering the professor's class link.
 //
 // This REVERSES the 2026-08-24 premise that "a finished scan means a re-entry is a
 // genuinely new attempt and SHOULD mint" — that is only still true for incomplete.
@@ -6909,36 +6913,35 @@ async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode
 // rather than re-deriving it from the material's payload row — see the privacy
 // invariant on mintProbeV2Session above. A null column reads back as 'none'.
 //
-// AUDIT: no age ceiling — a three-week-old abandoned scan still resumes, and a
-// finished report is returned forever. Ruled deliberately (Taylor 2026-08-24): an
-// expiry is the same restart bug on a timer. The intended escape hatch is an
-// explicit learner-facing "start over", which is NOT built yet — so today a
-// student (or a professor previewing their own probe) can never take a second
-// attempt after a real report.
-// AUDIT: limit 50 bounds a pathological pile of rows for one (user, material). The
-// pick is done in JS so "unfinished wins" holds regardless of created_at order; if
-// someone ever had >50 newer report rows, an older unfinished one would be missed
-// and the newest report returned instead — the safe direction (no mint, no leak).
-const IN_FLIGHT_PROBE_PHASES = ['probe_v2_active', 'probe_v2_scoring'];
+// AUDIT: no age ceiling — a three-week-old abandoned scan still resumes if it is the
+// newest row, and a finished report is returned forever. Ruled deliberately (Taylor
+// 2026-08-24): an expiry is the same restart bug on a timer. Deleting the scan from
+// the report is the only retake path today (see DEBUGGING.md).
+// AUDIT: phases come from lib/probe-v2.js PHASES so a rename cannot silently drop a
+// phase from this filter. Required lazily: probe-v2.js does not require db.js today,
+// but a top-level require here would turn any future reverse import into a cycle.
+// AUDIT: "newest" is created_at. Two rows minted in the same instant would tie and
+// the DB picks one — harmless today because /start resumes before minting.
 async function getOwnProbeSessionForMaterial(userId, materialId) {
   const client = getClient();
   if (!client || !userId || !materialId) return null;
+  const { PHASES } = require('./lib/probe-v2.js');
   const { data, error } = await client
     .from('sessions')
     .select('session_id, phase, disclosed_mode')
     .eq('user_id', userId)          // LOAD-BEARING: ownership filter
     .eq('material_id', materialId)
-    .in('phase', [...IN_FLIGHT_PROBE_PHASES, 'probe_v2_report'])
+    .is('project_id', null)         // LOAD-BEARING: standalone probes only (ruling #89)
+    .in('phase', [PHASES.ACTIVE, PHASES.SCORING, PHASES.REPORT, PHASES.INCOMPLETE])
     .order('created_at', { ascending: false })
-    .limit(50);
+    .limit(1);
   if (error) {
     console.error(`[db] getOwnProbeSessionForMaterial failed user=${userId} material=${materialId}:`, error.message);
     return null;                    // fail SAFE -> caller does today's thing (start screen / mint), never someone else's row
   }
-  const rows = Array.isArray(data) ? data : (data ? [data] : []);
-  const row = rows.find((r) => IN_FLIGHT_PROBE_PHASES.includes(r.phase))
-    || rows.find((r) => r.phase === 'probe_v2_report');
-  return row ? { sessionId: row.session_id, phase: row.phase, disclosedMode: row.disclosed_mode || 'none' } : null;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || row.phase === PHASES.INCOMPLETE) return null;   // incomplete newest -> new attempt
+  return { sessionId: row.session_id, phase: row.phase, disclosedMode: row.disclosed_mode || 'none' };
 }
 
 // getActiveProbeSessionForProject — the PROBE-FIRST resume guard (2026-07-21). A

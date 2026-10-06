@@ -254,9 +254,10 @@ until it runs, which changes what a blank column means.
 A bare `/probe.html?materialId=…` (no `?sessionId`) no longer paints the start
 screen straight away. `enterFromProbeLink()` (probe.html) first calls the read-only
 `GET /api/probe/v2/my-session?materialId=`, which uses the same selection as
-`/start`'s resume branch: `db.getOwnProbeSessionForMaterial` -> newest unfinished
-(active/scoring), else newest `probe_v2_report`, else null. Incomplete is never
-returned, so that ending re-mints (rulings #75/#84/#85).
+`/start`'s resume branch: `db.getOwnProbeSessionForMaterial` -> the student's
+NEWEST standalone (`project_id IS NULL`) probe row for the material decides:
+unfinished -> resume, `probe_v2_report` -> report, `probe_v2_incomplete` -> null, so
+that ending re-mints (rulings #75/#84/#85/#86/#89).
 
 - If a student re-opening the link still sees the name/disclosure screen: either
   the lookup returned null (check the `sessions` rows for that user+material --
@@ -268,6 +269,11 @@ returned, so that ending re-mints (rulings #75/#84/#85).
   is the original bug.
 - If a student lands on SOMEONE ELSE's probe: the `user_id` filter in
   `getOwnProbeSessionForMaterial` is load-bearing -- check it first.
+- If a student is dropped into an OLD half-finished scan instead of their report:
+  the lookup must take only the NEWEST row (limit 1, all four phases). "Unfinished
+  always wins" was the first cut and resurrected abandoned copies (ruling #86).
+- If a student's PROJECT probe answers the professor's class link: the
+  `.is('project_id', null)` filter is missing (ruling #89).
 - A professor's "Preview as student" uses the same route, so after one finished
   preview the link always shows that preview's report. There is no "start over" yet.
 

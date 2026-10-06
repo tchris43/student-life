@@ -13,7 +13,8 @@
 //      exactly where they left off, without re-asking the name. Finished with a real
 //      report (phase probe_v2_report) -> their normal report.
 //   2. Ended "incomplete" (too short to map) -> re-opening starts a NEW attempt.
-//   3. Both unfinished and finished on file (legacy duplicates) -> unfinished wins.
+//   3. Both unfinished and finished on file -> the NEWEST wins (ruling #86 replaced
+//      "unfinished wins"; see probe-link-resurrects-abandoned-scan.test.js).
 //   4. Never a fresh start screen for a probe the student already has answers in.
 // Invariants kept: ownership on every lookup; a resumed session reports its OWN
 // locked disclosed_mode; a failed lookup falls back to today's start screen.
@@ -46,48 +47,11 @@ delete process.env.SUPABASE_SERVICE_KEY;
 
 const ORIGINAL = { getProbePayload: db.getProbePayload };
 
-// ── An in-memory `sessions` table behind a supabase-js-shaped client ──────────
-let clock = 0;
-function makeSessionsClient() {
-  const tables = { sessions: [] };
-  const client = {
-    tables,
-    from(table) {
-      const rows = tables[table] || (tables[table] = []);
-      return {
-        upsert(row) {
-          if (!rows.some((r) => r.session_id === row.session_id)) rows.push({ ...row, created_at: ++clock });
-          return Promise.resolve({ data: null, error: null });
-        },
-        select() {
-          const filters = [];
-          let order = null;
-          let limit = Infinity;
-          const run = () => {
-            let out = rows.filter((r) => filters.every((f) => f(r)));
-            if (order) out = out.slice().sort((a, b) => (order.asc ? 1 : -1) * (a[order.col] - b[order.col]));
-            return out.slice(0, limit);
-          };
-          const b = {
-            eq(col, val) { filters.push((r) => r[col] === val); return b; },
-            in(col, arr) { filters.push((r) => arr.includes(r[col])); return b; },
-            order(col, opts) { order = { col, asc: !(opts && opts.ascending === false) }; return b; },
-            limit(n) { limit = n; return b; },
-            maybeSingle() { return Promise.resolve({ data: run()[0] || null, error: null }); },
-            single() { return Promise.resolve({ data: run()[0] || null, error: null }); },
-            then(resolve, reject) { return Promise.resolve({ data: run(), error: null }).then(resolve, reject); },
-          };
-          return b;
-        },
-      };
-    },
-  };
-  return client;
-}
+const { makeProbeSessionsClient, seedSession } = require('./helpers/probe-sessions-fake.js');
 
 let fake;
 function install({ reportMode = 'none' } = {}) {
-  fake = makeSessionsClient();
+  fake = makeProbeSessionsClient();
   db.__setMockClient(fake);
   const state = { reportMode };
   db.getProbePayload = async () => ({ payload: { seeds: [] }, status: 'published', reportMode: state.reportMode });
@@ -162,16 +126,15 @@ test('ended incomplete: re-opening starts a NEW attempt (mints, as today)', asyn
   assert.equal(sessions().length, 2);
 });
 
-test('legacy duplicates: an unfinished scan wins over a newer finished one', async (t) => {
+// FLIPPED by ruling #86 (2026-10-05): an older unfinished row behind a newer
+// report is an ABANDONED copy — the newest outcome wins.
+test('legacy duplicates: a newer finished report beats an older abandoned unfinished one', async (t) => {
   t.after(restore);
   install();
-  // Seed directly: an older unfinished scan, then a newer finished one.
-  fake.tables.sessions.push(
-    { session_id: 'probe-v2-old-active', user_id: 'u1', material_id: 'm1', phase: 'probe_v2_active', disclosed_mode: 'none', created_at: ++clock },
-    { session_id: 'probe-v2-new-report', user_id: 'u1', material_id: 'm1', phase: 'probe_v2_report', disclosed_mode: 'none', created_at: ++clock },
-  );
+  seedSession(fake, { session_id: 'probe-v2-old-active', user_id: 'u1', material_id: 'm1', phase: 'probe_v2_active' });
+  seedSession(fake, { session_id: 'probe-v2-new-report', user_id: 'u1', material_id: 'm1', phase: 'probe_v2_report' });
   const b = (await start('m1')).body;
-  assert.equal(b.sessionId, 'probe-v2-old-active');
+  assert.equal(b.sessionId, 'probe-v2-new-report');
   assert.equal(b.resumed, true);
 });
 

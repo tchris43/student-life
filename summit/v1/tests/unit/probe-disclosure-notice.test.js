@@ -93,11 +93,11 @@ function installFakeSessions({ reportMode = 'none' } = {}) {
   db.mintProbeV2Session = async ({ sessionId, userId, materialId, disclosedMode }) => {
     rows.push({ sessionId, userId, materialId, disclosedMode, phase: 'probe_v2_active' });
   };
-  // Mirrors db.getOwnProbeSessionForMaterial: newest unfinished, else newest report.
+  // Mirrors db.getOwnProbeSessionForMaterial: the NEWEST row decides (ruling #86) —
+  // unfinished or report comes back, incomplete reads as nothing.
   db.getOwnProbeSessionForMaterial = async (userId, materialId) => {
-    const mine = rows.filter((r) => r.userId === userId && r.materialId === materialId);
-    const hit = mine.filter((r) => ACTIVE_PHASES.includes(r.phase)).pop()
-      || mine.filter((r) => r.phase === 'probe_v2_report').pop();
+    const newest = rows.filter((r) => r.userId === userId && r.materialId === materialId).pop();
+    const hit = newest && (ACTIVE_PHASES.includes(newest.phase) || newest.phase === 'probe_v2_report') ? newest : null;
     return hit ? { sessionId: hit.sessionId, phase: hit.phase, disclosedMode: hit.disclosedMode || 'none' } : null;
   };
   return state;

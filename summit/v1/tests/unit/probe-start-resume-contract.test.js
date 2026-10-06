@@ -89,11 +89,11 @@ function installFakeSessions({ reportMode = 'none' } = {}) {
   db.mintProbeV2Session = async ({ sessionId, userId, materialId, disclosedMode }) => {
     rows.push({ sessionId, userId, materialId, disclosedMode, phase: 'probe_v2_active' });
   };
-  // Mirrors db.getOwnProbeSessionForMaterial: newest unfinished, else newest report.
+  // Mirrors db.getOwnProbeSessionForMaterial: the NEWEST row decides (ruling #86) —
+  // unfinished or report comes back, incomplete reads as nothing.
   db.getOwnProbeSessionForMaterial = async (userId, materialId) => {
-    const mine = rows.filter((r) => r.userId === userId && r.materialId === materialId);
-    const hit = mine.filter((r) => ACTIVE_PHASES.includes(r.phase)).pop()
-      || mine.filter((r) => r.phase === 'probe_v2_report').pop();
+    const newest = rows.filter((r) => r.userId === userId && r.materialId === materialId).pop();
+    const hit = newest && (ACTIVE_PHASES.includes(newest.phase) || newest.phase === 'probe_v2_report') ? newest : null;
     return hit ? { sessionId: hit.sessionId, phase: hit.phase, disclosedMode: hit.disclosedMode || 'none' } : null;
   };
   return state;
@@ -255,6 +255,7 @@ test('getOwnProbeSessionForMaterial filters by owner, material and resumable pha
           const builder = {
             eq(col, val) { ctx.where[col] = val; return builder; },
             in(col, arr) { ctx.where[col] = { in: arr }; return builder; },
+            is(col, val) { ctx.where[col] = { is: val }; return builder; },
             order(col, opts) { ctx.order = { col, opts }; return builder; },
             limit(n) { ctx.limit = n; return builder; },
             then(resolve) {
@@ -272,11 +273,13 @@ test('getOwnProbeSessionForMaterial filters by owner, material and resumable pha
   const q = seen[0];
   assert.equal(q.where.user_id, 'u1', 'OWNERSHIP FILTER — without it a learner could be handed another learner scan');
   assert.equal(q.where.material_id, 'm1');
-  // probe_v2_incomplete is deliberately ABSENT: that ending re-mints.
-  assert.deepEqual(q.where.phase, { in: ['probe_v2_active', 'probe_v2_scoring', 'probe_v2_report'] });
+  // All four phases: the NEWEST row decides (ruling #86); an incomplete newest
+  // reads back as null so /start mints. Standalone only (ruling #89).
+  assert.deepEqual(q.where.phase, { in: ['probe_v2_active', 'probe_v2_scoring', 'probe_v2_report', 'probe_v2_incomplete'] });
+  assert.deepEqual(q.where.project_id, { is: null }, 'a project probe must never answer the class link');
   assert.equal(q.order.col, 'created_at');
   assert.equal(q.order.opts.ascending, false, 'newest first');
-  assert.equal(q.limit, 50);
+  assert.equal(q.limit, 1);
   db.__setMockClient(null);
 });
 
@@ -286,7 +289,7 @@ function listClient(result) {
     from: () => ({
       select: () => {
         const b = {
-          eq: () => b, in: () => b, order: () => b, limit: () => b,
+          eq: () => b, in: () => b, is: () => b, order: () => b, limit: () => b,
           then: (r) => r(result),
         };
         return b;
