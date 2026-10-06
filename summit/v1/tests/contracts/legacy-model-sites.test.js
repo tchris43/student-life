@@ -28,6 +28,7 @@
 //
 // Run: node --test tests/contracts/legacy-model-sites.test.js
 'use strict';
+/* global FormData, Blob */
 
 const test = require('node:test');
 const assert = require('node:assert/strict');

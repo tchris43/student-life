@@ -37,10 +37,8 @@ const threeAgent = require('./lib/three-agent.js');
 // 2026-10-05 (refactor step 1). See lib/ai-gateway.js.
 const {
   AGENT_CONFIG, hasApiKey, CHAT_STREAM_MAX_RETRIES, ANTHROPIC_CLIENT_OPTION_KEYS,
-  callModel, streamModel, callModelWithTool, __setMockAnthropicClient,
-  // AUDIT: legacyRawClient hands out the SDK client itself — only for the six
-  // call sites below that predate the gateway. Do not add more.
-  legacyRawClient,
+  callModel, streamModel, callModelWithTool, createMessage, ocrMessageClient,
+  __setMockAnthropicClient,
 } = require('./lib/ai-gateway.js');
 // The prompt registry: which prompt text runs for this agent and this viewer
 // (published file, or a dev draft ONLY for an opted-in browser). See
@@ -5606,7 +5604,7 @@ app.post('/api/admin/score-test', async (req, res) => {
 
   try {
     const startedAt = Date.now();
-    const response = await legacyRawClient().messages.create({
+    const response = await createMessage({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 4096,
       system: [{ type: 'text', text: prompt }],
@@ -6255,7 +6253,7 @@ async function scoreSession({
     let response;
     const attemptStartedAt = Date.now();
     try {
-      response = await legacyRawClient().messages.create({
+      response = await createMessage({
         model: process.env.AGENT4_MODEL || 'claude-sonnet-4-6',
         max_tokens: 4096,
         output_config: { effort: scoringEffort },
@@ -6717,7 +6715,7 @@ app.post('/api/session/summary', async (req, res) => {
 
     // Non-streaming call — summary is short, no need to stream
     const startedAt = Date.now();
-    const response = await legacyRawClient().messages.create({
+    const response = await createMessage({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 1024,
       system: [{ type: 'text', text: combinedPrompt, cache_control: { type: 'ephemeral' } }],
@@ -6794,7 +6792,7 @@ Be specific. Use the learner's actual words and concepts where possible. This su
     ];
 
     const startedAt = Date.now();
-    const response = await legacyRawClient().messages.create({
+    const response = await createMessage({
       model: process.env.MODEL || 'claude-opus-4-6',
       max_tokens: 1024,
       system: [{ type: 'text', text: continuationPrompt, cache_control: { type: 'ephemeral' } }],
@@ -10393,7 +10391,7 @@ app.post('/api/probe/v2/configure', handleUpload, async (req, res) => {
           ocrRead = await ocr.extractSelectedPages({
             buffer: req.file.buffer,
             pageRange: req.body && req.body.pageRange,
-            client: legacyRawClient(),
+            client: ocrMessageClient,
             extractText,
             recordUsage: recordOcrUsage,
           });
@@ -10602,7 +10600,7 @@ app.post('/api/probe/v2/material/:materialId/retry-ocr', handleUpload, async (re
       read = await ocr.extractSelectedPages({
         buffer: req.file.buffer,
         pageRange: req.body && req.body.pageRange,
-        client: legacyRawClient(),
+        client: ocrMessageClient,
         extractText,
         recordUsage: recordOcrUsage,
       });

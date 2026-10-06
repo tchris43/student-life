@@ -2048,8 +2048,28 @@ Contracts: `tests/contracts/ai-gateway-border.test.js`,
   `readDevDraft` (viewer-blind) instead of `loadActivePromptFor` /
   `getDraftPromptForAgent`. Grep new callers of `readDevDraft`.
 - If **`__setMockAnthropicClient` in a test stops affecting a call**: that call site
-  is holding its own client. Every server.js direct-SDK site must read
-  `legacyRawClient()` at CALL time, never cache it at load.
+  is holding its own client. Since step 3 every site asks the adapter
+  (`anthropic.summitClient()` in lib/vendors/anthropic.js) at CALL time; something
+  cached it at load.
+
+## Vendor adapters (lib/vendors/ — 2026-10-06, refactor step 3)
+
+The SDK client, request shapes, caching, the temperature allow-list, the tool
+protocol and the stream decoder (via lib/model-stream.js) live in
+lib/vendors/anthropic.js. The gateway picks the adapter and keeps mocks + metering.
+Contracts: `tests/contracts/legacy-model-sites.test.js` (the six former
+`legacyRawClient()` sites), `tests/contracts/legacy-raw-client-callers.test.js`
+(no raw-client callers; only lib/vendors/ loads the SDK).
+
+- If **A4 scoring / score-test / a summary / OCR fails with "Cannot read properties
+  of null (reading 'messages')"**: no Summit client exists (no `ANTHROPIC_API_KEY`,
+  or mock mode with no mock installed). Same failure as before the move.
+- If **the vendor-SDK guard goes red**: a file outside lib/vendors/ required
+  `@anthropic-ai/sdk`. Route the call through `createMessage` / `streamModel` /
+  `callModelWithTool` instead.
+- If **/api/chat breaks on an SDK upgrade but probes don't**: /api/chat still decodes
+  Anthropic's raw stream itself (callModel); it was deliberately not moved (see the
+  gateway header AUDIT). Check its read loop in server.js.
 - If **a test or script sees `callModel is not a function` from server.js**: an
   export line was dropped from server.js's `module.exports`; the names now come from
   the destructured `require('./lib/ai-gateway.js')` at the top.
