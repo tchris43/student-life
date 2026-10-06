@@ -1540,6 +1540,15 @@
         <p class="state-msg" style="padding:8px 0">Loading your probe…</p>
       </div>
     </div>
+    <!-- Closed probe (ruling #82): the professor deleted it, which is how a probe is
+         closed. Static markup on purpose: nothing model- or user-authored lands here. -->
+    <div class="screen su" id="closedScreen" style="display:none">
+      <div class="card">
+        <h1>This probe has been closed</h1>
+        <p>Your professor has closed this probe, so it can't be started from this link any more.</p>
+        <p><a class="btn" href="/onboarding/dashboard.html" style="display:inline-block; text-decoration:none;">Back to your dashboard</a></p>
+      </div>
+    </div>
     <!-- start (hidden by default — revealed only for a fresh materialId session) -->
     <div class="screen su" id="startScreen" style="display:none">
       <!-- NO band here. This screen sits inside the page-global <header class="header">
@@ -1863,7 +1872,7 @@
     // Single-screen switcher: showing one screen hides every OTHER screen, so an
     // async boot (a resumed ?sessionId awaiting /result) can never leave two
     // screens painted at once. Fixes the #startScreen flash on probe entry.
-    const SCREEN_IDS = ['bootLoading', 'startScreen', 'chatScreen', 'resultScreen'];
+    const SCREEN_IDS = ['bootLoading', 'closedScreen', 'startScreen', 'chatScreen', 'resultScreen'];
     function show(el) {
       SCREEN_IDS.forEach((id) => { const s = $(id); if (s && s !== el) s.style.display = 'none'; });
       el.style.display = (el === $('chatScreen')) ? 'flex' : '';
@@ -4692,6 +4701,8 @@
     $('startSummitBtn').addEventListener('click', startWhySummit);
     // The fresh start screen — disclosure, name choice, Begin. Shown only when the
     // learner has no probe of their own on this material (or we could not tell).
+    function showClosedProbe() { show($('closedScreen')); }
+
     function showFreshStart() {
       show($('startScreen'));   // fresh session → reveal the join card (hidden by default)
       wireNameChoice();         // also sets Begin's initial disabled state
@@ -4719,14 +4730,19 @@
     // longer spinner, not a flash of the start screen.
     async function enterFromProbeLink() {
       let ownId = null;
+      let closed = false;
       try {
         const res = await window.authedFetch('/api/probe/v2/my-session?materialId=' + encodeURIComponent(materialId));
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
           if (j && typeof j.sessionId === 'string' && j.sessionId) ownId = j.sessionId;
+          else if (j && j.closed === true) closed = true;
         }
       } catch (e) { /* network — fall back to the start screen */ }
       if (ownId) { stampSessionUrl(ownId); await enterResumedSession(ownId); return; }
+      // Ruling #82: the probe was deleted (= closed). Only an explicit closed:true from
+      // a successful read gets here — an error still falls to the start screen.
+      if (closed) { showClosedProbe(); return; }
       showFreshStart();
     }
 
