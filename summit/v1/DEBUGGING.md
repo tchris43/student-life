@@ -258,9 +258,12 @@ profiles.consent_seen_at (ruling #94). Resuming an existing probe is not checked
 
 - If a student presses Begin and lands on /legal/accept.html: they had no terms row.
   After accepting, `?next=` returns them to the probe link; Begin then proceeds.
-- If Begin says "Summit needs your privacy choices on record": consent_seen_at is
-  null (a toggle in Settings -> Privacy stamps it). There is no dedicated consent
-  screen for this yet.
+- If Begin sends a student to /legal/accept.html for CONSENT: consent_seen_at is
+  null. Since ruling #96 accept.html shows signup's beta-review sentence and records
+  /api/me/consent {research:true, memory:true} -- only when consent_seen_at is null
+  (GET /api/me/state), never over an existing record. Both writes must succeed
+  (retry, then "That did not save") before it returns to the probe. If the state
+  read fails it writes no consent, so the probe may bounce the student back once.
 - If Begin says "Could not start" and the log has `agreements check failed —
   refusing to mint`: the terms/profile read errored (503). Deliberate fail-closed.
 - If a load rehearsal 403s every start: re-run tests/tools/loadtest/seed.js, which

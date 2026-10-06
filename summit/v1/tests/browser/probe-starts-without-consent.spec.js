@@ -7,8 +7,8 @@
 //   - missing terms   -> sent to /legal/accept.html with ?next= back to the SAME
 //                        probe link; accepting there returns them to it;
 //   - a ?next= that is not a same-site path is ignored (no open redirect);
-//   - missing consent only -> a message on the start screen, never a generic
-//                        "could not start", and no redirect loop through accept.html.
+//   - missing consent only -> also accept.html since ruling #96 (pinned in
+//                        accept-records-missing-consent.spec.js).
 //
 // RED-BEFORE-GREEN (2026-10-05): before the page change a 403 showed "Could not
 // start. Please try again." and accept.html always went to the landing page.
@@ -40,17 +40,8 @@ test('missing terms: Begin sends the student to accept them, with the way back',
   expect(url.searchParams.get('next')).toBe('/probe.html?materialId=m1');
 });
 
-test('missing consent only: a clear message on the start screen, no redirect', async ({ page }) => {
-  await stubAuth(page);
-  await page.route('**/api/probe/v2/my-session*', (r) => r.fulfill({ json: { sessionId: null } }));
-  await page.route('**/api/probe/v2/start', (r) => r.fulfill({ status: 403, json: { error: 'agreements_required', missing: ['consent'] } }));
-
-  await page.goto('/probe.html?materialId=m1');
-  await beginNamed(page);
-  await expect(page.locator('#startState')).toContainText(/privacy/i);
-  await expect(page.locator('#startState')).not.toContainText('Could not start');
-  expect(new URL(page.url()).pathname).toBe('/probe.html');
-});
+// The consent-only case used to show a Settings pointer here; ruling #96 sends it to
+// accept.html instead — pinned in accept-records-missing-consent.spec.js.
 
 async function stubAccept(page) {
   await stubAuth(page);
@@ -58,6 +49,8 @@ async function stubAccept(page) {
     current: { terms: '2026-09-18', privacy: '2026-08-28' }, accepted: { terms: null, privacy: null }, behind: ['terms', 'privacy'],
   } }));
   await page.route('**/api/me/accept-terms', (r) => r.fulfill({ json: { recorded: true } }));
+  // Consent already on record, so accept.html records only the terms (ruling #96).
+  await page.route('**/api/me/state', (r) => r.fulfill({ json: { consentSeenAt: '2026-09-01T00:00:00Z' } }));
   await page.route('**/api/me/landing', (r) => r.fulfill({ json: { landing: '/onboarding/dashboard.html' } }));
   await page.route('**/probe.html*', (r) => r.fulfill({ contentType: 'text/html', body: '<h1>BACK AT THE PROBE</h1>' }));
   await page.route('**/onboarding/dashboard.html*', (r) => r.fulfill({ contentType: 'text/html', body: '<h1>DASHBOARD</h1>' }));

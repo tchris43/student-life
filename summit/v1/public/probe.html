@@ -4333,20 +4333,14 @@
         // AGREEMENTS FIRST (ruling #94). /start refuses a fresh probe until the
         // student has a terms acceptance AND a consent record on file. Missing terms
         // -> /legal/accept.html, which records them and sends the student back to
-        // THIS link (?next=), where Begin then proceeds. Consent-only missing has no
-        // dedicated screen yet, so it gets a sentence pointing at Settings -> Privacy
-        // (which saves to the account since ruling #95) instead of a generic failure.
-        // AUDIT: terms is checked first on purpose — accept.html cannot record
-        // consent, so sending a consent-only student there would loop.
+        // THIS link (?next=), where Begin then proceeds. Since ruling #96 accept.html
+        // also records a missing CONSENT (same sentence and values as signup), so
+        // terms, consent, or both all go to the same place.
+        // AUDIT: if accept.html ever stops recording consent, a consent-only student
+        // loops between here and there — it must handle every value of `missing`.
         if (res.status === 403 && j.error === 'agreements_required') {
-          const missing = Array.isArray(j.missing) ? j.missing : [];
-          if (missing.includes('terms')) {
-            window.location.href = '/legal/accept.html?next=' + encodeURIComponent(window.location.pathname + window.location.search);
-            return;
-          }
-          $('startState').innerHTML = 'Before your first probe, Summit needs your privacy choices on record. '
-            + '<a href="/settings.html" style="color:inherit;text-decoration:underline">Set them in Settings &rarr; Privacy</a>, then open this link again.';
-          $('startState').className = 'state-msg err'; setModeButtonsDisabled(false); return;
+          window.location.href = '/legal/accept.html?next=' + encodeURIComponent(window.location.pathname + window.location.search);
+          return;
         }
         if (res.status !== 200 || !j.sessionId) {
           $('startState').textContent = j.error === 'probe_not_ready' ? 'This isn’t available yet.' : 'Could not start. Please try again.';

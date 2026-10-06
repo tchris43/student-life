@@ -55,6 +55,9 @@
     <p class="sub" id="sub">Take a look and accept to keep using Summit.</p>
 
     <div class="card hidden" id="card-accept">
+      <!-- Shown only when the account has no consent record (ruling #96). Same
+           sentence as signup.html's consent note; filled from BETA_CONSENT_NOTE. -->
+      <p class="sub hidden" id="consent-note" style="margin-top:0;"></p>
       <ul class="doc-list" id="doc-list"></ul>
       <label class="consent-row">
         <input type="checkbox" id="accept-terms">
@@ -97,7 +100,48 @@
       checkbox: document.getElementById('accept-terms'),
       btn: document.getElementById('accept-btn'),
       error: document.getElementById('error'),
+      consentNote: document.getElementById('consent-note'),
     };
+
+    // CONSENT, WHEN THE ACCOUNT HAS NONE (Taylor, ruling #96, 2026-10-05). A fresh
+    // probe needs a terms acceptance AND a consent record (ruling #94), and until now
+    // no page could record consent for someone already signed in. So this page also
+    // records it when GET /api/me/state says consent_seen_at is null:
+    //   - it shows the SAME beta-review sentence signup.html shows, and
+    //   - it saves EXACTLY what signup saves: /api/me/consent {research:true, memory:true}.
+    // AUDIT: written ONLY when consent_seen_at is null. A student with a consent
+    // record — including one who withdrew research consent in Settings — is never
+    // touched here; overwriting that would re-opt them in silently.
+    // AUDIT: if the state read FAILS we do not know, so consent is treated as present
+    // (nothing written). Worst case the probe refuses again and sends them back here;
+    // the alternative — guessing "missing" — could overwrite a withdrawal.
+    // AUDIT: BETA_CONSENT_NOTE must match signup.html's short consent-note string
+    // (the consentFromLanding branch). If that wording changes, change it here too.
+    const BETA_CONSENT_NOTE = 'Summit is in private beta; your sessions may be reviewed to help improve it.';
+    let needTerms = false;
+    let needConsent = false;
+    const saved = { terms: false, consent: false };
+
+    // Same must-succeed rule as signup (#92): a write counts only on a 2xx, a failed
+    // one is retried twice (0.4s, 1.2s), and the caller stays put with an error.
+    // Both endpoints are idempotent, so a retry cannot double-record.
+    const SAVE_RETRY_DELAYS_MS = [400, 1200];
+    async function postUntilSaved(url, body) {
+      for (let attempt = 0; attempt <= SAVE_RETRY_DELAYS_MS.length; attempt += 1) {
+        if (attempt > 0) await new Promise(function (r) { setTimeout(r, SAVE_RETRY_DELAYS_MS[attempt - 1]); });
+        try {
+          const t = await token();
+          if (!t) continue;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t },
+            body: JSON.stringify(body),
+          });
+          if (res.ok) return true;
+        } catch (e) { /* retried below */ }
+      }
+      return false;
+    }
 
     // THE VERSIONS COME FROM THE SERVER HERE, unlike signup.html which hardcodes
     // them. Different situation, deliberately: at signup we record what the user's
@@ -156,6 +200,26 @@
 
       current = status.current;
       const behind = status.behind || [];
+      needTerms = behind.length > 0;
+      try {
+        const sres = await fetch('/api/me/state', { headers: { Authorization: 'Bearer ' + t } });
+        if (sres.ok) {
+          const st = await sres.json();
+          needConsent = !st.consentSeenAt;
+        }
+      } catch (e) { /* unknown -> treated as present; see the AUDIT above */ }
+      if (needConsent) {
+        els.consentNote.textContent = BETA_CONSENT_NOTE;
+        els.consentNote.classList.remove('hidden');
+      }
+      if (!needTerms && needConsent) {
+        els.headline.textContent = 'One more step';
+        els.sub.textContent = 'Before you continue, please confirm this.';
+        els.docList.innerHTML = '';
+        els.acceptLabel.textContent = 'I agree.';
+        els.cardAccept.classList.remove('hidden');
+        return;
+      }
       if (behind.length === 0) {
         els.sub.textContent = 'Nothing has changed since you last agreed.';
         els.headline.textContent = 'You are all set';
@@ -203,16 +267,18 @@
       try {
         const t = await token();
         if (!t) { window.location.href = '/onboarding/signin.html'; return; }
-        const res = await fetch('/api/me/accept-terms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + t },
-          body: JSON.stringify({
+        if (needTerms && !saved.terms) {
+          saved.terms = await postUntilSaved('/api/me/accept-terms', {
             termsVersion: current.terms,
             privacyVersion: current.privacy,
             source: 'reaccept',
-          }),
-        });
-        if (!res.ok) throw new Error('save_failed');
+          });
+        }
+        if (needConsent && !saved.consent && (saved.terms || !needTerms)) {
+          saved.consent = await postUntilSaved('/api/me/consent', { research: true, memory: true });
+        }
+        // Never onward — and never back to the probe — until every owed write landed.
+        if ((needTerms && !saved.terms) || (needConsent && !saved.consent)) throw new Error('save_failed');
         // Re-ask the server where to go, so the user lands wherever they would
         // have without the gate rather than always on the dashboard.
         // A probe link that sent them here gets them straight back (see safeNext).
