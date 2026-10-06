@@ -1,27 +1,12 @@
-// ============================================================
-// MODULE: school AI setting — SECRET: which AI vendor and key each school uses, where
-//   that setting and the keys live, and how a lookup fails.
-// PUBLIC INTERFACE (what other code may call):
-//   resolveSchoolAi({ userId, sessionId })   which vendor + key for this learner's school?
-//   SchoolAiUnavailableError                 the error for "the school's AI can't be used now"
-//   SUMMIT_AI                                the default answer (Summit's own Anthropic account)
-//   settingsEnabled()                        is the SCHOOL_AI_SETTINGS_ENABLED switch on?
-// CALLED BY: lib/ai-gateway.js (only)   ASKS: db.js (getSessionOwnerStrict)
-// RULES IT ENFORCES:
-//   #117 default Summit's AI; a school may use its own vendor + key
-//   #122 fail CLOSED when the school can't be determined (unreadable settings, a failed
-//     session lookup); switch off = no parsing, no lookup, production unchanged
-//   #122 keys stay in host env vars; a literal key in the setting is refused
-// TO CHANGE …:
-//   configure a school → SCHOOL_AI_SETTINGS JSON: { id, vendor, apiKeyEnv, userIds } + the env var it names
-//   move the setting into Schools & access (step 6) → replace schoolForUser() / readSettings();
-//     keep resolveSchoolAi's answer shape
-//   add a vendor name → KNOWN_VENDORS here + an adapter in lib/vendors/
-// NOT YET:
-//   membership is a userIds list in an env var — temporary until step 6 (access codes, #120)
-//   permanent misconfigurations show learners "try again shortly"; the distinct
-//     "this school's AI isn't set up" message is deferred to step 6 (#122)
-// ============================================================
+// ==== School AI setting — which AI vendor and key each school uses ====
+// PUBLIC API
+//   resolveSchoolAi({ userId, sessionId }) — Summit's AI, or { source:'school', schoolId, vendor, apiKey }
+//   SchoolAiUnavailableError — thrown when a school's AI can't be used (code 'school_ai_unavailable', 503)
+//   SUMMIT_AI — the default answer
+//   settingsEnabled() — whether SCHOOL_AI_SETTINGS_ENABLED is on
+// USED BY: lib/ai-gateway.js
+// TO CHANGE: configure a school → the SCHOOL_AI_SETTINGS env JSON + the key env var it names
+//   move the setting into Schools & access → readSettings() / schoolForUser() here
 // =====================================================================
 // school-ai.js — "which AI vendor and key does this learner's school use?"
 // =====================================================================
@@ -75,7 +60,6 @@
 
 const db = require('../db.js');
 
-// PUBLIC — SUMMIT_AI: the frozen answer { source: 'summit', vendor: 'anthropic' }.
 const SUMMIT_AI = Object.freeze({ source: 'summit', vendor: 'anthropic' });
 const KNOWN_VENDORS = new Set(['anthropic', 'openai']);
 
@@ -84,13 +68,8 @@ const KNOWN_VENDORS = new Set(['anthropic', 'openai']);
 // "retryable, wait a moment". Carries NO vendor message and NO cause object: a
 // vendor's error text can echo request details, and this error travels to logs and
 // to the browser.
-// PUBLIC — new SchoolAiUnavailableError({ schoolId?, vendor?, reason, vendorStatus? })
-//   SHAPE: name 'SchoolAiUnavailableError', code 'school_ai_unavailable', status 503,
-//     reason one of settings_unreadable | lookup_failed | literal_key_in_setting |
-//     unknown_vendor | key_missing | vendor_not_enabled | vendor_error.
-//   PROMISES: carries no vendor message, no cause object and no key — safe to log and to
-//     send to the browser. Callers show "try again shortly" (probe engine maps 503 to
-//     'rate_limited'; /api/chat and the summaries have their own branch).
+// new SchoolAiUnavailableError({ schoolId, vendor, reason, vendorStatus }) — code 'school_ai_unavailable', status 503.
+// Carries no vendor message and no key, so it is safe to log and to show the learner.
 class SchoolAiUnavailableError extends Error {
   constructor({ schoolId = null, vendor = null, reason, vendorStatus = null }) {
     super(`your school's AI service is unavailable right now (${reason}) — try again shortly`);
@@ -104,14 +83,14 @@ class SchoolAiUnavailableError extends Error {
   }
 }
 
-// PUBLIC — settingsEnabled() -> boolean: SCHOOL_AI_SETTINGS_ENABLED === '1'.
+// settingsEnabled() → boolean.
 function settingsEnabled() {
   return process.env.SCHOOL_AI_SETTINGS_ENABLED === '1';
 }
 
 // Parsed per call: it is one small env string, and reading it live keeps tests and a
 // redeploy-free config change honest. AUDIT: if this ever moves to the DB, cache it.
-// internal — not part of the interface
+// internal
 function readSettings() {
   const raw = process.env.SCHOOL_AI_SETTINGS;
   if (!raw) return { schools: [] };
@@ -128,23 +107,15 @@ function readSettings() {
   return { schools };
 }
 
-// internal — not part of the interface
+// internal
 function schoolForUser(settings, userId) {
   if (!userId) return null;
   return settings.schools.find((s) => s && Array.isArray(s.userIds) && s.userIds.includes(userId)) || null;
 }
 
-// PUBLIC — resolveSchoolAi({ userId?, sessionId? })
-//     -> SUMMIT_AI (synchronously, when the switch is off)
-//      | Promise<SUMMIT_AI | { source: 'school', schoolId, vendor, apiKey (non-enumerable) }>
-//   PROMISES: switch off → SUMMIT_AI with no await and no lookup. userId wins over sessionId.
-//     A learner in no school, or no identity at all → SUMMIT_AI.
-//   SIDE EFFECTS: one DB read (sessions.user_id) when only sessionId is given; console.error
-//     on every refusal (school id + reason, never the key).
-//   ERRORS: throws / rejects SchoolAiUnavailableError for an unreadable setting, a failed
-//     session lookup, a literal key, an unknown vendor or a missing key env var.
-//   DON'T: log or serialize the returned descriptor's apiKey; don't cache it across calls
-//     (settings are read live).
+// resolveSchoolAi({ userId, sessionId }) → SUMMIT_AI or a school descriptor (apiKey is non-enumerable).
+// Surprise: synchronous SUMMIT_AI when the switch is off, a Promise when on; when on it THROWS
+// (fails closed) on unreadable settings, a failed session lookup, a literal or missing key.
 /**
  * Which vendor and key for this learner's school?
  * Returns SUMMIT_AI synchronously while the switch is off, so the default path adds

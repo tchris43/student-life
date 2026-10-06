@@ -1,14 +1,7 @@
-// ============================================================
-// MODULE: OpenAI adapter — SECRET: (when built) everything only OpenAI's API knows.
-// PUBLIC INTERFACE: the adapter interface (see lib/vendors/anthropic.js header) —
-//   NAME, ENABLED (false), openStream, openTurn, callTool, createMessage, renderPrompt, clientForKey
-// CALLED BY: lib/ai-gateway.js only, and only for a school whose setting names 'openai'
-// ASKS: nothing yet
-// RULES IT ENFORCES: #117 — while ENABLED is false the gateway refuses it, so the school's
-//   learners see "try again shortly" and are NEVER served by Summit's AI instead
-// TO CHANGE …: build it → follow the TODO below; flip ENABLED only after a live test (#60)
-// NOT YET: everything — interface only; no `openai` dependency installed
-// ============================================================
+// ==== OpenAI adapter — interface only, switched off (ENABLED = false) ====
+// PUBLIC API: the adapter interface (see lib/vendors/anthropic.js); every answer throws 'vendor_not_enabled'
+// USED BY: lib/ai-gateway.js, which refuses it while ENABLED is false (the school's learners see "try again shortly")
+// TO CHANGE: build it → the TODO below here; flip ENABLED after a live test
 // =====================================================================
 // vendors/openai.js — the OpenAI ADAPTER (interface only; DISABLED).
 // =====================================================================
@@ -39,11 +32,10 @@
 // =====================================================================
 'use strict';
 
-// PUBLIC — adapter identity. ENABLED = false: the gateway never calls the stubs below.
 const NAME = 'openai';
 const ENABLED = false;
 
-// internal — not part of the interface — every stub answer throws code 'vendor_not_enabled'
+// internal
 function notEnabled() {
   const err = new Error('the OpenAI adapter is not enabled yet');
   // @ts-ignore — read by the gateway to fail the school's call closed

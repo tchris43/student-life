@@ -1,39 +1,16 @@
-// ============================================================
-// MODULE: AI gateway — SECRET: which model, which vendor, which account, the test
-//   mocks, retries and cost metering for every model call Summit makes.
-// PUBLIC INTERFACE (what other code may call):
-//   streamModel(systemPrompt, messages, options)   stream a reply as a Summit TURN of events
-//   callModelWithTool(systemPrompt, messages, tool(s), options)   get a forced tool call back, metered
-//   createMessage(body, who)                       send a request body the caller built (A4, summaries, score-test)
-//   ocrMessageClient                               createMessage in the `client.messages.create` shape lib/ocr.js takes
-//   hasApiKey()                                    is any model available at all?
-//   AGENT_CONFIG, CHAT_STREAM_MAX_RETRIES, ANTHROPIC_CLIENT_OPTION_KEYS   policy constants
-//   callModel(...)                                 raw SDK stream — tests only, no production caller
-//   __setMockAnthropicClient(client|null)          tests only: swap Summit's SDK client
-// CALLED BY: server.js (directly, and by injecting these into lib/ modules as deps),
-//   lib/probe/engine.js, lib/probe/wiring.js
-// ASKS: lib/vendors/ (the adapters), lib/school-ai.js (which vendor for this learner),
-//   lib/model-stream.js (turn shape for mocks), token-usage.js (metering), lib/session-id.js
-// RULES IT ENFORCES:
-//   #117/#122 a school's own vendor answers its learners; its failure is "try again
-//     shortly" (SchoolAiUnavailableError, 503) and is NEVER retried on Summit's account;
-//     school-key usage is flagged schoolOwnKey
-//   L19 no raw SDK object leaves lib/vendors/ (guard: tests/contracts/legacy-raw-client-callers.test.js)
-//   #57/#64 (via the stream border) tool calls surface once, complete
-//   the chat retry budget is per-request on /api/chat only (CHAT_STREAM_MAX_RETRIES)
-// TO CHANGE …:
-//   change a model / length for one agent → the call site's options.model / max_tokens, or AGENT_CONFIG
-//   add a vendor → a new lib/vendors/<name>.js with the 5 adapter answers + ENABLED, listed
-//     in lib/vendors/index.js; this file only needs the name in a school's setting
-//   add a mock for a new forced tool → a `tool.name === ...` branch in callModelWithTool's mock block
-//   make a new learner path school-aware → pass options.userId or options.sessionId; copy
-//     turn.schoolOwnKey / response.schoolOwnKey onto its usage row
-// NOT YET:
-//   callModelWithTool / createMessage return Anthropic-shaped Messages (Summit's chosen shape);
-//     another vendor's adapter must translate into it
-//   OpenAI adapter is interface-only (ENABLED=false) — a school on OpenAI always gets "try again shortly"
-//   professor-side calls (carve, recarve, design chat, OCR) and admin score-test always use Summit's account
-// ============================================================
+// ==== AI gateway — every model call: which vendor/account answers, mocks, metering ====
+// PUBLIC API
+//   streamModel(systemPrompt, messages, options) — a Summit turn: read() yields text/thinking/tool/done events
+//   callModelWithTool(systemPrompt, messages, tool(s), options) — the finished Message with the tool call, metered
+//   createMessage(body, who) — the Message for a request body you built (A4, summaries, score-test)
+//   ocrMessageClient — createMessage in the { messages.create } shape lib/ocr.js takes
+//   hasApiKey() — whether any model is available
+//   AGENT_CONFIG, CHAT_STREAM_MAX_RETRIES, ANTHROPIC_CLIENT_OPTION_KEYS — policy constants
+//   callModel(...) / __setMockAnthropicClient(client) — tests only
+// USED BY: server.js (and the lib/ modules it injects these into), lib/probe/engine.js, lib/probe/wiring.js
+// TO CHANGE: a model or length for one agent → that call site's options (or AGENT_CONFIG here)
+//   a new vendor → lib/vendors/; a new forced-tool mock → callModelWithTool's mock block here
+//   a learner path that should follow the school's AI → pass options.userId or sessionId
 // =====================================================================
 // ai-gateway.js — THE door between Summit and the model vendor.
 // =====================================================================
@@ -120,9 +97,6 @@ const { isValidSessionId } = require('./session-id.js');
 // minimum cacheable prefix is 4096 tokens (vs Sonnet's 2048) — when Scott's
 // real A2 prompt lands it should be ≥4096 tokens to trigger prompt caching.
 // Per `project_summit_per_agent_model_strategy.md` memory.
-// PUBLIC — per-agent generation defaults. intake/loop: chat temperatures and caps;
-// synthesis: callModelWithTool's default model / max_tokens / temperature (A2 gameplan).
-// DON'T: read synthesis.temperature for a model outside the allow-list — callTool drops it.
 const AGENT_CONFIG = {
   intake:    { max_tokens: 4096, temperature: 0.7 },
   // AUDIT: synthesis max_tokens was 2048 until 2026-05-28. Project gameplans
@@ -149,10 +123,7 @@ const AGENT_CONFIG = {
 // Vertex AI uses Google Cloud auth (service account JSON), not an API key.
 // AWS Bedrock uses IAM credentials, not an API key.
 // See DEBUGGING.md for details on switching API providers.
-// PUBLIC — hasApiKey() -> boolean
-//   PROMISES: true when TEST_MOCK_ANTHROPIC=1, or ANTHROPIC_API_KEY is set and not the
-//     placeholder. Says nothing about any school's key.
-//   CALLERS USE IT: to answer 503 "API not configured" before doing work.
+// hasApiKey() → boolean. True in mock mode even with no key; says nothing about any school's key.
 function hasApiKey() {
   // AUDIT: TEST_MOCK_ANTHROPIC=1 short-circuits API-key checks across every
   // hasApiKey() call site (chat, summary, continue-summary, audit endpoints).
@@ -198,8 +169,6 @@ function hasApiKey() {
 // every other consumer of anthropicClient either wraps it in its own retry loop
 // (which multiplies) or calls it once per page in a serial loop (which adds up).
 // The chat stream is the one path with no outer loop and a learner mid-sentence.
-// PUBLIC — the SDK retry budget for the /api/chat stream ONLY (passed as maxRetries).
-// DON'T: make it a default anywhere else — callers with their own retry loops multiply it.
 const CHAT_STREAM_MAX_RETRIES = 4;
 
 // The vendor adapters. Every Anthropic-specific line (the SDK client, request
@@ -209,7 +178,6 @@ const vendors = require('./vendors/index.js');
 const schoolAi = require('./school-ai.js');
 const anthropic = vendors.anthropic;
 // Re-exported for the existing unit test (it proves maxRetries is NOT a client option).
-// PUBLIC (tests) — the option NAMES Summit's client is built with; proves maxRetries is absent.
 const ANTHROPIC_CLIENT_OPTION_KEYS = anthropic.ANTHROPIC_CLIENT_OPTION_KEYS;
 
 // Only create Summit's Anthropic client if we have a real API key.
@@ -224,10 +192,7 @@ if (hasApiKey()) {
 // (e.g. /api/session/score, which has no TEST_MOCK_ANTHROPIC short-circuit of its
 // own) be driven end-to-end in tests. Guarded in production by
 // assertNoBackdoorsInProduction.
-// PUBLIC (tests only) — __setMockAnthropicClient(client | null)
-//   SIDE EFFECTS: replaces Summit's SDK client process-wide; every call reads it at call time.
-//   DON'T: call outside tests. Nothing blocks it at runtime (verify) — it is simply never
-//     called by production code.
+// Tests only: swaps Summit's SDK client for every caller (null clears).
 function __setMockAnthropicClient(mockClient) {
   anthropic.__setSummitClient(mockClient);
 }
@@ -246,7 +211,7 @@ function __setMockAnthropicClient(mockClient) {
 // school's vendor, because its reader only understands Anthropic's wire format.
 // Model + length for a streamed request: explicit call-site override, then env,
 // then the default. Shared by callModel and a school's streamed turn.
-// internal — not part of the interface
+// internal
 function _streamLimits(options) {
   // (The Probe v2 Prober's test mock moved to streamModel below, 2026-09-26 — the
   // Prober reads turns now, not this raw stream.)
@@ -270,11 +235,8 @@ function _streamLimits(options) {
   return { model, max_tokens };
 }
 
-// PUBLIC (tests only) — callModel(systemPrompt: string, messages: MessageParam[], options)
-//     -> Promise<the SDK's raw stream>
-//   PROMISES: always Summit's account; the exact request body lib/vendors/anthropic.js
-//     openStream builds (pinned by tests/contracts/ai-gateway-border.test.js).
-//   DON'T: use in product code — it hands out a vendor object (L19). Use streamModel.
+// Tests only: callModel(systemPrompt, messages, options) → the raw SDK stream, always on Summit's account.
+// Surprise: it hands out a vendor object — product code uses streamModel.
 async function callModel(systemPrompt, messages, options = {}) {
   const { model, max_tokens } = _streamLimits(options);
   // How the request is shaped (caching, thinking, tools, effort, the per-request
@@ -296,24 +258,9 @@ async function callModel(systemPrompt, messages, options = {}) {
 // AUDIT: options.idleTimeoutMs arms the border's idle watchdog (ruling #58) and
 // options.endpoint labels its log line; callModel ignores both, so passing them
 // through changes nothing about the request itself.
-// PUBLIC — streamModel(systemPrompt: string, messages: MessageParam[], options?)
-//     -> Promise<Turn>
-//   options: { model?, max_tokens?, temperature?, thinking?, tools?, tool_choice?,
-//     output_config?, maxRetries?, idleTimeoutMs?, endpoint? (log label),
-//     userId?, sessionId? (who the learner is — picks the school's vendor, #122),
-//     skipBadFrames? (/api/chat only) }
-//   Turn: { read() -> Promise<event|null>, usage, firstContentAt, stats, schoolOwnKey? }
-//     events: {type:'text',text} | {type:'thinking',text} | {type:'tool',id,name,input,error?}
-//             | {type:'done',stopReason,usage}; read() returns null after 'done'.
-//   PROMISES: the reply arrives as Summit events, never vendor objects. A school-key turn
-//     carries schoolOwnKey: true.
-//   SIDE EFFECTS: none — it writes NO token_usage row; the consumer records turn.usage.
-//   ERRORS: vendor errors reject the await or a read(); on a school's vendor they become
-//     SchoolAiUnavailableError (code 'school_ai_unavailable', status 503); an idle stall
-//     rejects read() with StreamIdleTimeoutError; a wrapped SDK object fails with
-//     NO_READABLE_STREAM (lib/model-stream.js).
-//   MOCK: TEST_MOCK_ANTHROPIC=1 AND an end_probe tool -> a canned Prober turn, no client.
-//   DON'T: retry a SchoolAiUnavailableError on another path — that is the silent fallback #117 forbids.
+// streamModel(systemPrompt, messages, { model, max_tokens, tools, …, userId, sessionId }) → Promise<turn>.
+// Surprise: it writes NO usage row — the caller records turn.usage (and copies turn.schoolOwnKey);
+// a school's vendor failing rejects with code 'school_ai_unavailable' (503), never retried on Summit's AI.
 async function streamModel(systemPrompt, messages, options = {}) {
   // Test-only Prober mock, gated on the end_probe tool exactly as callModel's is, so
   // it can never touch the /api/chat conversational path (A1/A3 don't pass that tool).
@@ -358,7 +305,7 @@ async function streamModel(systemPrompt, messages, options = {}) {
 // Asks lib/school-ai.js "which vendor and key for this learner's school?" using the
 // caller's options.userId, else options.sessionId. While SCHOOL_AI_SETTINGS_ENABLED
 // is off the answer is Summit's AI with no lookup.
-// internal — not part of the interface — picks { ai, adapter, client } for one call
+// internal
 async function _route(options) {
   let ai = schoolAi.resolveSchoolAi({ userId: options.userId || null, sessionId: options.sessionId || null });
   if (ai && typeof (/** @type {any} */ (ai)).then === 'function') ai = await ai;
@@ -391,7 +338,7 @@ async function _route(options) {
 // 2026-10-06: an allow-list of "vendor failures" missed the status-less mid-stream
 // cases, which then reached the learner as "something went wrong").
 const _SUMMIT_MEANING_ERRORS = new Set(['StreamIdleTimeoutError', 'APIUserAbortError']);
-// internal — not part of the interface — wraps a school-vendor step's failures
+// internal
 async function _onSchoolVendor(route, step) {
   try {
     return await step();
@@ -412,7 +359,7 @@ async function _onSchoolVendor(route, step) {
 
 // The Prober mock as Summit events — the border's own shape, so a mock-mode run
 // exercises exactly the consumer code a real turn does, minus the SDK.
-// internal — not part of the interface
+// internal
 function _mockProberTurn(messages) {
   const last = messages[messages.length - 1];
   const wantEnd = !!(last && typeof last.content === 'string' && last.content.includes('__END_PROBE__'));
@@ -430,22 +377,9 @@ function _mockProberTurn(messages) {
 // rather than a stream. Different from callModel because (a) the response
 // shape is a tool_use block, not a text stream, (b) the consumer parses
 // `input` rather than forwarding tokens to the browser via SSE.
-// PUBLIC — callModelWithTool(systemPrompt: string, messages: MessageParam[],
-//     tool: Tool | Tool[], options?) -> Promise<Message>
-//   options: { model?, max_tokens?, temperature?, thinking?, output_config?, cache?: false,
-//     stream?: true, idleTimeoutMs?, onIdleAbort?, onStreamStats?, endpoint?, sessionId?, userId? }
-//   Message: Anthropic shape — content[] with a tool_use block, stop_reason, usage, model.
-//   PROMISES: one tool → forced to it; an array → tool_choice 'any' (must call one of them).
-//     Model order: options.model, A2_MODEL, AGENT_CONFIG.synthesis.model, MODEL, claude-opus-4-6.
-//   SIDE EFFECTS: exactly one token_usage row per successful call (recordFromResponse,
-//     endpoint = options.endpoint or the tool name), flagged schoolOwnKey on a school's key;
-//     a truncated tool input is ALSO recorded before it throws. Nothing on other failures.
-//   ERRORS: vendor errors propagate (school vendor → SchoolAiUnavailableError, 503); a
-//     max_tokens truncation throws code 'output_truncated'; FORCE_A2_THROW=1 throws first.
-//   MOCK: TEST_MOCK_ANTHROPIC=1 → canned per-tool answers (emit_reports, decompose_material,
-//     decompose_source, record_encoding, report_close_detection, else a gameplan); no
-//     client, no usage row. FORCE_A2_FAIL=1 returns a schema-invalid gameplan.
-//   DON'T: pass userId AND expect it to be ignored — it also attributes cost to that user.
+// callModelWithTool(systemPrompt, messages, tool | tools, { model, max_tokens, endpoint, sessionId, userId, … }) → Promise<Message>.
+// Writes one token_usage row per success (and on a truncation, which then throws code 'output_truncated').
+// Surprise: in mock mode it returns canned answers per tool name and records nothing.
 async function callModelWithTool(systemPrompt, messages, toolOrTools, options = {}) {
   // ONE TOOL OR SEVERAL (2026-09-08). Every caller before this passed a single tool
   // object and got it FORCED via tool_choice, which is right when there is exactly one
@@ -823,16 +757,9 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
 // AUDIT: this replaced legacyRawClient().messages.create(body) on 2026-10-06. On
 // Summit's account it is byte-identical (one argument, same client) — pinned by
 // tests/contracts/legacy-model-sites.test.js.
-// PUBLIC — createMessage(body: Anthropic Messages request body, who?: { userId?, sessionId? })
-//     -> Promise<Message>
-//   PROMISES: sends `body` unchanged (one argument). Without `who`, always Summit's account;
-//     with it, the learner's school's AI when configured, and the Message then carries a
-//     NON-ENUMERABLE schoolOwnKey: true.
-//   SIDE EFFECTS: none — no mock, no metering; the caller records usage (copy schoolOwnKey).
-//   ERRORS: vendor errors propagate unchanged on Summit's account; on a school's vendor
-//     SchoolAiUnavailableError (503). With no client at all: "Cannot read properties of null
-//     (reading 'messages')", as before the move.
-//   DON'T: spread or JSON-copy the Message and expect schoolOwnKey to survive — read it first.
+// createMessage(body, { userId, sessionId }?) → Promise<Message>; sends body unchanged, records nothing.
+// Surprise: without `who` it is always Summit's account; with it, a school-key answer carries a
+// NON-enumerable schoolOwnKey the caller must copy onto its usage row.
 async function createMessage(body, who = {}) {
   const route = await _route(who);
   if (route.ai.source !== 'school') {
@@ -848,9 +775,7 @@ async function createMessage(body, who = {}) {
 // The same door in the shape lib/ocr.js was written against (an injected
 // `client` with messages.create), so OCR keeps its own unit-test seam. Every call
 // goes to the CURRENT Summit client at call time, through the adapter.
-// PUBLIC — ocrMessageClient: { messages: { create(body) -> Promise<Message> } }
-//   PROMISES: createMessage(body) on SUMMIT's account (no `who`), the shape lib/ocr.js injects.
-//   OCR reads professor uploads, never learner material, so it is not school-routed.
+// ocrMessageClient.messages.create(body) → Promise<Message>, always on Summit's account (OCR reads professor uploads).
 const ocrMessageClient = Object.freeze({
   messages: Object.freeze({
     create: (body) => createMessage(body),
