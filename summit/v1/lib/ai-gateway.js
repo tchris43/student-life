@@ -1,9 +1,23 @@
+// ==== AI gateway — every model call: which vendor/account answers, mocks, metering ====
+// PUBLIC API
+//   streamModel(systemPrompt, messages, options) — a Summit turn: read() yields text/thinking/tool/done events
+//   callModelWithTool(systemPrompt, messages, tool(s), options) — the finished Message with the tool call, metered
+//   createMessage(body, who) — the Message for a request body you built (A4, summaries, score-test)
+//   ocrMessageClient — createMessage in the { messages.create } shape lib/ocr.js takes
+//   hasApiKey() — whether any model is available
+//   AGENT_CONFIG, CHAT_STREAM_MAX_RETRIES, ANTHROPIC_CLIENT_OPTION_KEYS — policy constants
+//   callModel(...) / __setMockAnthropicClient(client) — tests only
+// USED BY: server.js (and the lib/ modules it injects these into), lib/probe/engine.js, lib/probe/wiring.js
+// TO CHANGE: a model or length for one agent → that call site's options (or AGENT_CONFIG here)
+//   a new vendor → lib/vendors/; a new forced-tool mock → callModelWithTool's mock block here
+//   a learner path that should follow the school's AI → pass options.userId or sessionId
 // =====================================================================
 // ai-gateway.js — THE door between Summit and the model vendor.
 // =====================================================================
 //
 // IN ONE LINE: every Summit area that runs a prompt against a model comes through
-// here. Three questions it answers:
+// here. The gateway decides WHAT to ask (which model, limits, mocks, metering); a
+// vendor ADAPTER (lib/vendors/) decides how to say it to that vendor. Its answers:
 //
 //   streamModel(systemPrompt, messages, options)        "run this prompt and stream
 //       -> a TURN { read(), usage, firstContentAt,       the reply" — read() yields
@@ -12,17 +26,28 @@
 //   callModelWithTool(systemPrompt, messages, tool(s),  "run this prompt and return
 //       options) -> the finished Message                 the tool call" — forced
 //                                                       structured output, metered
+//   createMessage(body) -> the finished Message         "send this request I built"
+//                                                       (A4 scoring, score-test, the
+//                                                       two summaries; OCR through
+//                                                       ocrMessageClient)
 //   hasApiKey() -> boolean                              "is a model available?"
 //
-// Underneath streamModel sits callModel (the raw streaming request). /api/chat
-// still reads callModel's raw SDK stream itself until the model-stream border's
-// stage 2 — that is the one remaining caller that sees vendor stream objects.
+// Underneath streamModel sits callModel (the raw streaming request).
 //
-// WHAT LIVES HERE AND NOWHERE ELSE: the Anthropic client and its options, the
-// per-request retry budget for the chat stream (CHAT_STREAM_MAX_RETRIES), the
-// model-resolution order, prompt caching, the temperature allow-list, the
-// TEST_MOCK_ANTHROPIC mocks (the Prober turn and every forced-tool mock), and
-// token metering for tool calls (tokenUsage.recordFromResponse).
+// WHICH VENDOR (ruling #117, 2026-10-06): before streamModel / callModelWithTool
+// send anything, _route() asks lib/school-ai.js "which vendor and key for this
+// learner's school?" (options.userId, else options.sessionId). Default: Summit's AI.
+// A school's own vendor that fails becomes SchoolAiUnavailableError (503, "try again
+// shortly") and is NEVER retried on Summit's account. createMessage and callModel
+// always use Summit's account.
+//
+// WHAT LIVES HERE: the per-request retry budget for the chat stream
+// (CHAT_STREAM_MAX_RETRIES), the model-resolution order and per-agent defaults, the
+// TEST_MOCK_ANTHROPIC mocks (the Prober turn and every forced-tool mock), and token
+// metering for tool calls (tokenUsage.recordFromResponse).
+// WHAT MOVED OUT (2026-10-06, refactor step 3, ruling #117): the SDK client and its
+// options, request shapes, prompt caching, the temperature allow-list, the tool
+// protocol and the stream format — all in lib/vendors/anthropic.js.
 //
 // HISTORY. Moved VERBATIM out of server.js on 2026-10-05 (refactor step 1, Design B,
 // rulings ledger #111) so later route modules can import it instead of server.js.
@@ -31,26 +56,24 @@
 // existing tests and scripts. Comments below that say "server.js", "line ~34" or
 // "L320" describe where this code used to sit; they were moved as-is.
 //
-// AUDIT: VENDOR LEAK, KNOWN AND BOUNDED. Two things still hand vendor objects out:
-//   1. callModel resolves to the raw SDK stream (its only direct reader is
-//      /api/chat; streamModel wraps it in lib/model-stream.js for everyone else).
-//   2. legacyRawClient() returns the SDK client itself, for the server.js call
-//      sites that bypassed the shared door before this module existed (A4 scoring,
-//      score-test, two summary paths, and both OCR reads via lib/ocr.js — see
-//      docs/code-map.md §5). Do not add callers to it — route new work through
-//      streamModel / callModelWithTool, so a vendor format change (L19,
-//      2026-09-22) breaks in ONE place.
+// AUDIT: NO VENDOR OBJECT LEAVES THE GATEWAY ANY MORE (2026-10-06). /api/chat, the
+// last consumer that decoded Anthropic's raw stream itself, now reads a TURN from
+// streamModel (ruling #122) — with two route-specific options kept so its behavior
+// held: skipBadFrames, and the border's stats.thinkingBlocks / startOutputTokens.
+// One deliberate change rode with it: end_intake / end_loop count when their block
+// COMPLETES (ruling #57), not when it starts. callModel (raw SDK stream) is still
+// exported for tests, with no production caller. legacyRawClient() is GONE — its six
+// callers use createMessage.
 //
-// AUDIT: SINGLE PROCESS STATE. The client is a module-level variable swapped by
-// __setMockAnthropicClient (tests only; guarded in production by
-// assertNoBackdoorsInProduction in server.js). Every reader goes through this
-// module's binding at CALL time, so a test's swap reaches the legacy callers too.
+// AUDIT: SINGLE PROCESS STATE. Summit's client is a module-level variable in the
+// adapter, swapped by __setMockAnthropicClient (tests only; guarded in production by
+// assertNoBackdoorsInProduction in server.js). Every reader asks the adapter for it
+// at CALL time, so a test's swap reaches every caller.
 // =====================================================================
 'use strict';
 
-const Anthropic = require('@anthropic-ai/sdk').default;
 const tokenUsage = require('../token-usage.js');
-// The ONE place that reads Anthropic's stream format. See lib/model-stream.js.
+// Summit's event shape for mock turns (the Anthropic decoder is the adapter's).
 const modelStream = require('./model-stream.js');
 const { isValidSessionId } = require('./session-id.js');
 
@@ -100,6 +123,7 @@ const AGENT_CONFIG = {
 // Vertex AI uses Google Cloud auth (service account JSON), not an API key.
 // AWS Bedrock uses IAM credentials, not an API key.
 // See DEBUGGING.md for details on switching API providers.
+// hasApiKey() → boolean. True in mock mode even with no key; says nothing about any school's key.
 function hasApiKey() {
   // AUDIT: TEST_MOCK_ANTHROPIC=1 short-circuits API-key checks across every
   // hasApiKey() call site (chat, summary, continue-summary, audit endpoints).
@@ -147,68 +171,48 @@ function hasApiKey() {
 // The chat stream is the one path with no outer loop and a learner mid-sentence.
 const CHAT_STREAM_MAX_RETRIES = 4;
 
-// Hoisted out of the `new Anthropic(...)` call ONLY so a unit test can assert
-// what the client is built with, without the assertion depending on whether the
-// machine running it happens to have ANTHROPIC_API_KEY set.
-//
-// AUDIT: this object holds the live API key, so it is NOT exported. The test
-// reads ANTHROPIC_CLIENT_OPTION_KEYS below instead — the key names alone are
-// all it needs to prove maxRetries is absent, and exporting the object itself
-// would put the key on server.js's public module surface where any future
-// config dump or error serializer would print it.
-//
-// AUDIT: maxRetries is deliberately ABSENT here, leaving the SDK default of 2
-// for every caller. It was set to 4 globally for about an hour on 2026-09-19 and
-// reverted: `anthropicClient` is shared, and four of its consumers wrap it in
-// their OWN retry loops (A4 scoring 2x, A2 synthesis 2x, the probe Scorer 3x),
-// so a global bump MULTIPLIES rather than adds -- 3 x 5 = 15 HTTP attempts on the
-// Scorer. Worse, lib/ocr.js calls it once PER PAGE, serially, up to PAGE_CEILING
-// = 50 pages, inside a synchronous upload request: at 4 retries a rate-limited
-// burst could hold a professor's upload open for roughly six extra minutes where
-// it used to fail cleanly. The budget now lives at the ONE call site that needed
-// it (the /api/chat stream) -- see CHAT_STREAM_MAX_RETRIES.
-const ANTHROPIC_CLIENT_OPTIONS = {
-  apiKey: process.env.ANTHROPIC_API_KEY,
-};
-const ANTHROPIC_CLIENT_OPTION_KEYS = Object.keys(ANTHROPIC_CLIENT_OPTIONS);
+// The vendor adapters. Every Anthropic-specific line (the SDK client, request
+// shapes, stream format, tool protocol) lives in lib/vendors/anthropic.js now.
+const vendors = require('./vendors/index.js');
+// "Which vendor and key for this learner's school?" (ruling #117)
+const schoolAi = require('./school-ai.js');
+const anthropic = vendors.anthropic;
+// Re-exported for the existing unit test (it proves maxRetries is NOT a client option).
+const ANTHROPIC_CLIENT_OPTION_KEYS = anthropic.ANTHROPIC_CLIENT_OPTION_KEYS;
 
-// Only create the Anthropic client if we have a real API key
-let anthropicClient = null;
+// Only create Summit's Anthropic client if we have a real API key.
 // (The local Ollama provider that used to be swapped in here was deleted
-// 2026-09-26, ruling #59. Anthropic is the only provider.)
+// 2026-09-26, ruling #59.)
 if (hasApiKey()) {
-  anthropicClient = new Anthropic(ANTHROPIC_CLIENT_OPTIONS);
+  anthropic.initSummitClient();
 }
 
-// Test-only: override the Anthropic client with a mock. Pass null to clear.
-// Mirrors __setMockStripeClient — lets endpoints that call
-// anthropicClient.messages.create directly (e.g. /api/session/score, which has
-// no TEST_MOCK_ANTHROPIC short-circuit of its own) be driven end-to-end in
-// tests. Guarded in production by assertNoBackdoorsInProduction.
+// Test-only: override Summit's Anthropic client with a mock. Pass null to clear.
+// Mirrors __setMockStripeClient — lets endpoints that call the model directly
+// (e.g. /api/session/score, which has no TEST_MOCK_ANTHROPIC short-circuit of its
+// own) be driven end-to-end in tests. Guarded in production by
+// assertNoBackdoorsInProduction.
+// Tests only: swaps Summit's SDK client for every caller (null clears).
 function __setMockAnthropicClient(mockClient) {
-  anthropicClient = mockClient;
+  anthropic.__setSummitClient(mockClient);
 }
 
 // ============================================================
 // MODEL CALL (the one function to swap when changing providers)
 // ============================================================
 
-// AUDIT: This is the single abstraction point for the LLM provider.
-// To switch from Anthropic direct to Vertex AI or Bedrock:
-//   1. Change the client initialization above (line ~34)
-//   2. Change this function (method names and params may differ)
-//   3. The streaming workaround below (toReadableStream) may not exist on
-//      other SDKs — test streaming thoroughly after any provider swap
-//   4. If switching to Vertex AI, also update the route's ReadableStream
-//      parser — Vertex may send chunks in a different format
-// Returns a streaming response from the Anthropic API.
+// callModel — the raw streaming request on SUMMIT's Anthropic account.
 //
-// AUDIT: Uses messages.create({ stream: true }) instead of messages.stream().
-// messages.stream() returns a MessageStream with a custom async iterator that
-// hangs inside Express 5 route handlers on Node 24. The create() variant
-// returns a raw Stream whose toReadableStream() works reliably.
-// If Node or the SDK is upgraded, test whether messages.stream() works again.
-async function callModel(systemPrompt, messages, options = {}) {
+// Returns the vendor's own stream object. Since 2026-10-06 it has NO production
+// caller outside this file (streamModel wraps it); it stays exported for the
+// contract tests that pin the exact request it sends. Everything uses streamModel.
+//
+// AUDIT: Anthropic-only BY DESIGN. It always uses Summit's own account, never a
+// school's vendor, because its reader only understands Anthropic's wire format.
+// Model + length for a streamed request: explicit call-site override, then env,
+// then the default. Shared by callModel and a school's streamed turn.
+// internal
+function _streamLimits(options) {
   // (The Probe v2 Prober's test mock moved to streamModel below, 2026-09-26 — the
   // Prober reads turns now, not this raw stream.)
   // AUDIT: options.model was IGNORED here until 2026-08-12, so every caller that
@@ -227,103 +231,19 @@ async function callModel(systemPrompt, messages, options = {}) {
   // AUDIT: max_tokens controls the maximum response length.
   // Default 4096 is generous for a single conversational response.
   // Override via options.max_tokens for call sites with different caps.
-  //
-  // AUDIT: temperature is only set if explicitly provided via options. The
-  // SDK's default suits conversational chat (Agents 1 and 3); Agent 2 uses
-  // callModelWithTool which pulls temperature from AGENT_CONFIG.synthesis.
-  //
-  // AUDIT: System prompt is passed as an array with cache_control so
-  // Anthropic caches it across messages in the same session. The system
-  // prompt (~5k tokens) is identical on every call — caching saves ~90%
-  // on that portion after the first call. cache_control goes on the last
-  // block of the content you want cached.
-  // AUDIT: Top-level cache_control (2026-07-31) caches the CONVERSATION, not just
-  // the system prompt. Anthropic auto-places this breakpoint on the last cacheable
-  // block in the request — i.e. the newest turn — so the entire prior transcript is
-  // re-read at ~10% of input price instead of full price on every turn.
-  // Without it, per-turn cost grows linearly with turn count and total session cost
-  // grows QUADRATICALLY: a 68-turn session paid ~300k uncached input tokens for text
-  // it had already sent 67 times (measured on session 192b8ff9, 2026-07-29).
-  // Top-level (rather than attaching cache_control to the last message) is deliberate:
-  // it never mutates the `messages` array, so none of callModel's six callers can be
-  // broken by a changed message shape.
-  // AUDIT: Ephemeral cache TTL is 5 minutes. Turns further apart than that miss the
-  // cache and pay full price — correct behavior (an abandoned session shouldn't hold
-  // a cache), but it means cost savings scale with session liveness, not turn count.
-  // AUDIT: Anthropic allows max 4 cache_control breakpoints per request. This is the
-  // second (system prompt is the first). Adding more than two here will 400.
   const max_tokens = options.max_tokens ?? 4096;
-  const requestBody = {
-    model: model,
-    max_tokens,
-    stream: true,
-    cache_control: { type: 'ephemeral' },
-    system: [
-      {
-        type: 'text',
-        text: systemPrompt,
-        cache_control: { type: 'ephemeral' },
-      },
-    ],
-    messages: messages,
-  };
-  if (options.temperature !== undefined) {
-    requestBody.temperature = options.temperature;
-  }
+  return { model, max_tokens };
+}
 
-  // AUDIT: Native extended thinking (2026-07-22). When options.thinking is set
-  // (the A1/A3 chat path passes { type: 'adaptive' }), the model gets a real
-  // reasoning channel that streams as `thinking` content blocks — structurally
-  // separate from the visible `text` blocks. The /api/chat stream loop forwards
-  // ONLY text_delta, so thinking never reaches the learner or the transcript.
-  // This replaces the honor-system <thinking>-tag backstop as the primary defense
-  // against reasoning leaking as ordinary answer text (the tag stripper stays as
-  // belt-and-suspenders). Adaptive thinking requires a 4.6+ model (Opus 4.6 /
-  // Sonnet 4.6 and later) — sending it to an older model 400s. The codebase's
-  // model default and AGENT_CONFIG are all 4.6-family, so this holds unless
-  // process.env.MODEL is overridden to a pre-4.6 model.
-  // AUDIT: temperature is NOT set on the A1/A3 chat path (callOptions carries
-  // tools + thinking + output_config + max_tokens, no temperature), so there is
-  // no thinking↔temperature sampling conflict to reconcile here.
-  if (options.thinking !== undefined) {
-    requestBody.thinking = options.thinking;
-  }
-
-  // AUDIT: tools + tool_choice support added 2026-05-12 for Agent 1's
-  // end_intake signal (intake phase). A1 attaches the end_intake tool but
-  // does NOT set tool_choice — A1 decides when to call it. Forcing tool_use
-  // would make A1 call end_intake immediately, defeating intake.
-  if (options.tools !== undefined) {
-    requestBody.tools = options.tools;
-  }
-  if (options.tool_choice !== undefined) {
-    requestBody.tool_choice = options.tool_choice;
-  }
-  // AUDIT: output_config carries the effort knob (2026-07-25). The A1/A3 chat
-  // path passes { effort: 'low' } to cap adaptive-thinking depth so the first
-  // visible token streams sooner (default effort is 'high' → long dead-cursor
-  // pause while the model reasons). Effort lives INSIDE output_config, not
-  // top-level. Supported on Opus/Sonnet 4.6+; a pre-4.6 MODEL override would 400
-  // (same 4.6-family assumption as thinking above).
-  if (options.output_config !== undefined) {
-    requestBody.output_config = options.output_config;
-  }
-
-  // AUDIT: options.maxRetries is a PER-REQUEST override of the client's retry
-  // budget (SDK default 2), and it is opt-in on purpose. Only /api/chat passes
-  // it. Every other caller of callModel sits inside its own retry loop -- the
-  // probe Scorer retries 3x (lib/probe-v2.js), A2 synthesis 2x
-  // (lib/three-agent.js) -- where raising the inner budget multiplies the total
-  // HTTP attempts rather than adding to them. Do not make this a default.
-  //
-  // AUDIT: the second argument is the SDK's REQUEST-OPTIONS object, not more
-  // request body. Putting maxRetries in requestBody instead would send it to
-  // Anthropic as an unknown body field and change nothing locally -- silent, and
-  // exactly the failure tests/unit/anthropic-retry-budget.test.js pins.
-  const requestOptions = options.maxRetries !== undefined
-    ? { maxRetries: options.maxRetries }
-    : undefined;
-  return anthropicClient.messages.create(requestBody, requestOptions);
+// Tests only: callModel(systemPrompt, messages, options) → the raw SDK stream, always on Summit's account.
+// Surprise: it hands out a vendor object — product code uses streamModel.
+async function callModel(systemPrompt, messages, options = {}) {
+  const { model, max_tokens } = _streamLimits(options);
+  // How the request is shaped (caching, thinking, tools, effort, the per-request
+  // retry budget) is the adapter's knowledge — lib/vendors/anthropic.js openStream.
+  return anthropic.openStream(anthropic.summitClient(), {
+    systemPrompt, messages, model, max_tokens, options,
+  });
 }
 
 // ============================================================
@@ -333,13 +253,14 @@ async function callModel(systemPrompt, messages, options = {}) {
 // whose read() yields Summit's own events (text / thinking / tool / done) — never the
 // SDK object, never Anthropic's event types. Consumers migrated to this in stage 1 of
 // the border refactor (2026-09-26): probe-chat, probe-v2, fluency-drill,
-// curriculum-designer, probe-design-chat. /api/chat still reads callModel's raw
-// stream until stage 2.
+// curriculum-designer, probe-design-chat; /api/chat followed on 2026-10-06 (#122).
 //
 // AUDIT: options.idleTimeoutMs arms the border's idle watchdog (ruling #58) and
 // options.endpoint labels its log line; callModel ignores both, so passing them
 // through changes nothing about the request itself.
-const _openModelTurn = modelStream.makeStreamModel(callModel);
+// streamModel(systemPrompt, messages, { model, max_tokens, tools, …, userId, sessionId }) → Promise<turn>.
+// Surprise: it writes NO usage row — the caller records turn.usage (and copies turn.schoolOwnKey);
+// a school's vendor failing rejects with code 'school_ai_unavailable' (503), never retried on Summit's AI.
 async function streamModel(systemPrompt, messages, options = {}) {
   // Test-only Prober mock, gated on the end_probe tool exactly as callModel's is, so
   // it can never touch the /api/chat conversational path (A1/A3 don't pass that tool).
@@ -348,11 +269,97 @@ async function streamModel(systemPrompt, messages, options = {}) {
       && options.tools.some((t) => t && t.name === 'end_probe')) {
     return _mockProberTurn(messages);
   }
-  return _openModelTurn(systemPrompt, messages, options);
+  // Which vendor? Summit's AI unless the learner's school runs its own (#117).
+  const route = await _route(options);
+  // The adapter may phrase the prompt and its private signals (tools) for its
+  // vendor (ruling #117). Identity for Anthropic, so this sends what it always did.
+  const rendered = route.adapter.renderPrompt({ systemPrompt, tools: options.tools });
+  const sendOptions = rendered.tools === options.tools ? options : { ...options, tools: rendered.tools };
+  if (route.ai.source !== 'school') {
+    const sdkStream = await callModel(rendered.systemPrompt, messages, sendOptions);
+    return anthropic.openTurn(sdkStream, { idleMs: options.idleTimeoutMs, label: options.endpoint, skipBadFrames: options.skipBadFrames === true });
+  }
+  // A SCHOOL's vendor. Every vendor failure becomes the school's "try again
+  // shortly" — there is deliberately no path from here to Summit's client.
+  const turn = await _onSchoolVendor(route, async () => {
+    const { model, max_tokens } = _streamLimits(sendOptions);
+    const vendorStream = await route.adapter.openStream(route.client, {
+      systemPrompt: rendered.systemPrompt, messages, model, max_tokens, options: sendOptions,
+    });
+    return route.adapter.openTurn(vendorStream, { idleMs: options.idleTimeoutMs, label: options.endpoint, skipBadFrames: options.skipBadFrames === true });
+  });
+  return {
+    read: () => _onSchoolVendor(route, () => turn.read()),
+    get usage() { return turn.usage; },
+    get firstContentAt() { return turn.firstContentAt; },
+    get stats() { return turn.stats; },
+    // Usage on this turn landed on the SCHOOL's account: billing must exclude it
+    // (#117). Consumers that write the turn's usage row pass this through.
+    schoolOwnKey: true,
+  };
+}
+
+// ============================================================
+// Which vendor answers this call (ruling #117)
+// ============================================================
+// Asks lib/school-ai.js "which vendor and key for this learner's school?" using the
+// caller's options.userId, else options.sessionId. While SCHOOL_AI_SETTINGS_ENABLED
+// is off the answer is Summit's AI with no lookup.
+// internal
+async function _route(options) {
+  let ai = schoolAi.resolveSchoolAi({ userId: options.userId || null, sessionId: options.sessionId || null });
+  if (ai && typeof (/** @type {any} */ (ai)).then === 'function') ai = await ai;
+  const resolved = /** @type {any} */ (ai);
+  if (resolved.source !== 'school') {
+    return { ai: resolved, adapter: anthropic, client: null };
+  }
+  const adapter = /** @type {any} */ (vendors)[resolved.vendor];
+  if (!adapter || adapter.ENABLED !== true) {
+    console.error(`[ai-gateway] school=${resolved.schoolId} vendor=${resolved.vendor} adapter not enabled — failing closed`);
+    throw new schoolAi.SchoolAiUnavailableError({
+      schoolId: resolved.schoolId, vendor: resolved.vendor, reason: 'vendor_not_enabled',
+    });
+  }
+  return { ai: resolved, adapter, client: adapter.clientForKey(resolved.apiKey) };
+}
+
+// Run one step against a school's vendor. ANY failure — an API error, a connection
+// error, or one that arrives after the stream opened with no HTTP status (an
+// in-stream overloaded_error, a dropped socket) — becomes SchoolAiUnavailableError
+// (503, "try again shortly"). It is NEVER retried on Summit's vendor (#117).
+//
+// AUDIT: the vendor's own message is NOT carried or logged: it can echo request
+// details, and the key must never reach a log or the browser. Only status + error
+// class name are kept.
+// AUDIT [ASSUMED]: three errors carry Summit's OWN meaning and pass through untouched
+// so their consumers keep their handling — the idle-watchdog stall
+// (StreamIdleTimeoutError), an SDK abort (APIUserAbortError), and a truncated tool
+// input (code 'output_truncated'). Everything else is wrapped (intent-check
+// 2026-10-06: an allow-list of "vendor failures" missed the status-less mid-stream
+// cases, which then reached the learner as "something went wrong").
+const _SUMMIT_MEANING_ERRORS = new Set(['StreamIdleTimeoutError', 'APIUserAbortError']);
+// internal
+async function _onSchoolVendor(route, step) {
+  try {
+    return await step();
+  } catch (err) {
+    if (err instanceof schoolAi.SchoolAiUnavailableError) throw err;
+    const name = (err && err.name) || 'Error';
+    if (_SUMMIT_MEANING_ERRORS.has(name) || (err && err.code === 'output_truncated')) throw err;
+    const status = err && typeof err.status === 'number' ? err.status : null;
+    console.error(
+      `[ai-gateway] school=${route.ai.schoolId} vendor=${route.ai.vendor} call failed`
+      + ` status=${status === null ? 'none' : status} error=${name} — not retried on Summit's vendor`,
+    );
+    throw new schoolAi.SchoolAiUnavailableError({
+      schoolId: route.ai.schoolId, vendor: route.ai.vendor, reason: 'vendor_error', vendorStatus: status,
+    });
+  }
 }
 
 // The Prober mock as Summit events — the border's own shape, so a mock-mode run
 // exercises exactly the consumer code a real turn does, minus the SDK.
+// internal
 function _mockProberTurn(messages) {
   const last = messages[messages.length - 1];
   const wantEnd = !!(last && typeof last.content === 'string' && last.content.includes('__END_PROBE__'));
@@ -370,6 +377,9 @@ function _mockProberTurn(messages) {
 // rather than a stream. Different from callModel because (a) the response
 // shape is a tool_use block, not a text stream, (b) the consumer parses
 // `input` rather than forwarding tokens to the browser via SSE.
+// callModelWithTool(systemPrompt, messages, tool | tools, { model, max_tokens, endpoint, sessionId, userId, … }) → Promise<Message>.
+// Writes one token_usage row per success (and on a truncation, which then throws code 'output_truncated').
+// Surprise: in mock mode it returns canned answers per tool name and records nothing.
 async function callModelWithTool(systemPrompt, messages, toolOrTools, options = {}) {
   // ONE TOOL OR SEVERAL (2026-09-08). Every caller before this passed a single tool
   // object and got it FORCED via tool_choice, which is right when there is exactly one
@@ -664,23 +674,9 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
   const max_tokens = options.max_tokens ?? AGENT_CONFIG.synthesis.max_tokens;
   const temperature = options.temperature ?? AGENT_CONFIG.synthesis.temperature;
 
-  // AUDIT: `temperature` is REMOVED from the API on Opus 4.7 and every model after
-  // it (Opus 4.8 / Opus 5 / Sonnet 5 / Fable 5) — sending it is a hard 400 before
-  // the request is even attempted, not a warning. This wrapper had always attached
-  // AGENT_CONFIG.synthesis.temperature unconditionally, which was correct for the
-  // whole 4.6-family era and becomes a call-breaker the moment any call site points
-  // at a newer model. The gate is an ALLOW-list, not a deny-list, and that direction
-  // is the load-bearing part: omitting temperature is always safe (the SDK default
-  // applies), while sending it to an unrecognized future model 400s the whole call.
-  // So an unknown model silently loses temperature rather than silently breaking.
-  // Consequence worth knowing: on a sampling-free model the synthesis temperature of
-  // 0.1 stops applying, so structured-output reproducibility now rests on the forced
-  // tool_choice + schema alone, not on low-temperature sampling.
-  const MODELS_ACCEPTING_TEMPERATURE = /^claude-(opus-4-[56]|sonnet-4-[56]|haiku-4-5|3)/;
-  const acceptsTemperature = MODELS_ACCEPTING_TEMPERATURE.test(model);
-
-  // AUDIT: Token usage + latency are captured HERE, inside the wrapper, rather
-  // than at each call site. That is deliberate and load-bearing: when recording
+  // AUDIT: Token usage + latency are captured by the GATEWAY's meter (below), which
+  // the adapter calls exactly where this wrapper always recorded — rather than at
+  // each call site. That is deliberate and load-bearing: when recording
   // was every caller's job, seven call sites forgot — close-detector, the
   // probe-v2 decomposer and scorer, encoding-record A5, the fluency-cards judge,
   // fluency-drill, curriculum-designer and probe-chat all made real, billed
@@ -695,308 +691,114 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
   // present here and always distinctive — so an unlabeled caller still lands in
   // its own attributable bucket instead of collapsing into 'unknown'.
   //
-  // AUDIT: the timer wraps ONLY the network call. It is started after model
-  // resolution so config work doesn't inflate the measurement.
-  const startedAt = Date.now();
-  const params = {
-    model,
-    max_tokens,
-    ...(acceptsTemperature ? { temperature } : {}),
-    system: [
-      {
-        type: 'text',
-        text: systemPrompt,
-        // AUDIT: caching is OPT-OUT (2026-08-14). Every caller keeps it unless it
-        // passes `cache: false`, so the eight existing call sites send a
-        // byte-identical request. The opt-out exists because a cache WRITE costs
-        // 1.25x normal input and only pays for itself on a read inside the 5-minute
-        // ephemeral TTL. A call site that fires once and then not again for minutes
-        // — the headless carve is the clear case — pays the premium every single
-        // time and never once reads it back. Measured on a real carve: 10,534
-        // cache_creation tokens, 0 cache_read, on every run. That is a pure 25%
-        // surcharge on input for nothing.
-        //   Do NOT flip the default. Most callers here are conversational and DO
-        // hit the TTL; turning caching off globally would raise cost on all of them
-        // to fix one.
-        ...(options.cache === false ? {} : { cache_control: { type: 'ephemeral' } }),
-      },
-    ],
-    messages,
-    tools: toolList,
-    // Forced to the single tool when there is one; 'any' when the caller offered a
-    // choice. Never 'auto': every caller here needs structured output, and 'auto'
-    // lets the model answer in prose that no downstream parser reads.
-    tool_choice: toolList.length === 1 ? { type: 'tool', name: tool.name } : { type: 'any' },
-  };
-
-  // AUDIT: thinking + output_config pass-through (2026-08-13). callModel has carried
-  // both since the A1/A3 chat path needed them; this wrapper never did, so a tool
-  // call site had no way to ask for a reasoning channel or an effort level. Both stay
-  // OPT-IN — omitted unless the caller passes them — so the seven existing call sites
-  // send a byte-identical request and are untouched.
-  //   `effort` lives INSIDE output_config, not top-level: {effort:'medium'} sent at the
-  //   top level is ignored silently, which is the failure that looks like "the knob did
-  //   nothing" rather than an error.
-  //   On Opus 5 thinking is ON by default, so a caller wanting it need not pass
-  //   `thinking` at all — but thinking tokens and response tokens share ONE max_tokens
-  //   budget, so any call site that turns this on must re-check its cap.
-  //   Forced tool_choice (which every caller of this wrapper uses) is compatible with
-  //   thinking on the first-party API; it is Bedrock that requires thinking disabled
-  //   alongside a forced tool, and Summit does not call through Bedrock.
-  if (options.thinking !== undefined) {
-    params.thinking = options.thinking;
-  }
-  if (options.output_config !== undefined) {
-    params.output_config = options.output_config;
-  }
-
-  // AUDIT: opt-in streaming, for ONE reason — the non-streaming ceiling.
-  //   The SDK refuses a non-streaming request whose projected duration exceeds its
-  //   10-minute default timeout: it throws client-side, before the network call,
-  //   when 3600 * max_tokens / 128000 > 600 — i.e. above 21,333 max_tokens
-  //   (node_modules/@anthropic-ai/sdk/client.js, _calculateNonstreamingTimeout).
-  //   The headless Decomposer shipped at 32000 and therefore NEVER completed a
-  //   single call (#256 → fixed 2026-08-12). Streaming has no such guard, so a
-  //   caller that genuinely needs a big carve opts in here instead of shrinking it.
-  //
-  //   The response shape is IDENTICAL either way — finalMessage() returns the same
-  //   assembled Message, so every consumer (extractToolInput, the token-usage
-  //   wrapper below, stop_reason checks) is untouched. That is what makes this safe
-  //   to add to a wrapper with seven other call sites: nobody who doesn't pass
-  //   `stream: true` sees any change at all.
-  //
-  //   AUDIT: this is NOT SSE-to-the-browser. The stream is consumed entirely here
-  //   and only the finished message is returned — the caller never sees a chunk.
-  //   Forced tool_choice streams fine; the tool_use block is assembled from
-  //   input_json_delta events by the SDK, not by us.
-  // AUDIT: per-call idle timeout, OPT-IN (2026-09-04). Omitted unless the caller passes
-  // options.idleTimeoutMs, so every existing call site is byte-identical and untouched.
-  //
-  // WHY AN IDLE TIMEOUT AND NOT THE SDK's `timeout` OPTION — this distinction is the
-  // whole point, and getting it wrong looks like a fix while changing nothing:
-  //   * The SDK's request timeout defaults to 600000ms already
-  //     (BaseAnthropic.DEFAULT_TIMEOUT, client.js), so passing 10 minutes passes the
-  //     default and does nothing.
-  //   * Worse, that timer covers the FETCH ONLY. client.js's fetchWithTimeout arms
-  //     setTimeout(abort, ms) and clears it in a `finally` around `await fetch(...)` —
-  //     which resolves as soon as RESPONSE HEADERS arrive, before a single byte of the
-  //     SSE body. A stream that opens and then stalls mid-body — the 2026-09-04 shape on
-  //     project 650df0e5 — is therefore unbounded no matter what `timeout` is set to.
-  // So the watchdog has to live on the EVENTS, not on the request: every stream event
-  // resets it, and silence for idleTimeoutMs aborts the stream. That converts an
-  // indefinite hang into a named, retryable failure.
-  //
-  // AUDIT: abort() ends the underlying request, so unlike a Promise.race this does not
-  // leave a paid Opus call generating in the background while the caller retries on top
-  // of it. The rejection surfaces as APIUserAbortError.
-  const idleMs = Number.isFinite(options.idleTimeoutMs) && options.idleTimeoutMs > 0
-    ? options.idleTimeoutMs
-    : null;
-  // ==== A TRUNCATED TOOL INPUT MUST BE NAMED, AND MUST STILL BE BILLED (2026-09-22) ====
-  //
-  // Measured live: a carve that hit max_tokens came back as a RAW V8 SyntaxError
-  // ("Expected double-quoted property name in JSON at position 24492") and left no row
-  // in token_usage at all, after ~10 minutes of fully-billed Opus 5 streaming.
-  //
-  // WHY. The SDK re-parses the accumulated tool input on every input_json_delta using
-  // partialParse (_vendor/partial-json-parser/parser.js:225), which is literally
-  // JSON.parse(generate(unstrip(strip(tokenize(input))))). Its repair heuristic usually
-  // closes an open object, but at some truncation points it emits something JSON.parse
-  // still rejects -- and then it throws a bare SyntaxError out of finalMessage(). That
-  // is UPSTREAM of the recordFromResponse call below, so the spend vanished, and it is
-  // upstream of probe-carve.js's stop_reason === 'max_tokens' guard, so the clean
-  // 'truncated' reason that guard exists to return was never reached.
-  //
-  // WHAT THIS DOES, AND DELIBERATELY DOES NOT DO. It still THROWS -- every call site
-  // sharing this wrapper keeps the control flow it has today, which is what makes this
-  // safe to add here rather than at one call site. It adds exactly two things: a stable
-  // `code` so a caller can recognise the failure without string-matching a V8 message
-  // that changes between Node versions, and a usage row built from the last snapshot
-  // the SDK assembled before it blew up.
-  //
-  // AUDIT: the snapshot's output_tokens is the last CUMULATIVE count the stream
-  // reported, so on a truncation it is at or just under the real figure -- an
-  // underestimate at worst, never a phantom charge. Far better than the zero it records
-  // today. If the SDK ever renames `currentMessage`, this silently goes back to
-  // recording nothing; buildUsageRow's own warn line is what would show it.
-  //
-  // AUDIT: gated on a JSON SyntaxError specifically. A network error, an abort, or a
-  // 429 must keep propagating untouched and unrecorded -- there is no usage to
-  // attribute on a call that never completed, and mislabelling one of those as a
-  // truncation would send a caller looking at its max_tokens for no reason.
-  const awaitFinalMessage = async (activeStream) => {
-    try {
-      return await activeStream.finalMessage();
-    } catch (err) {
-      const looksTruncated = err instanceof SyntaxError && /JSON/i.test((err && err.message) || '');
-      if (!looksTruncated) throw err;
-      const snapshot = activeStream && activeStream.currentMessage;
-      try {
-        tokenUsage.recordFromResponse(snapshot, {
-          endpoint: options.endpoint,
-          sessionId: isValidSessionId(options.sessionId) ? options.sessionId : null,
-          userId: options.userId || null,
-          latencyMs: Date.now() - startedAt,
-          fallbackModel: model,
-        });
-      } catch (recordErr) {
-        console.error('[token-usage] truncated-stream capture failed:', recordErr.message);
-      }
-      console.error(
-        `[callModelWithTool] tool input truncated endpoint=${options.endpoint || tool.name}`
-        + ` -- the model hit max_tokens (${max_tokens}) and its JSON did not close`,
-      );
-      const tagged = new Error(
-        `output truncated: the tool input JSON did not parse (${err.message})`,
-      );
-      tagged.code = 'output_truncated';
-      tagged.cause = err;
-      throw tagged;
-    }
-  };
-
-  let response;
-  if (options.stream === true) {
-    const stream = anthropicClient.messages.stream(params);
-    if (idleMs) {
-      let watchdog = null;
-      // Stall forensics (2026-09-11, shared-todo #361). An abort tells you the stream
-      // went quiet; it does not tell you WHEN, and "when" is the whole diagnosis — a
-      // stream that died at 3 seconds is a broken connection, one that died at 210
-      // seconds mid-generation is something else entirely. Counting events and stamping
-      // the last one costs two assignments per SSE frame and is the only way the caller
-      // can tell those apart after the fact. Callers that pass no onIdleAbort pay for
-      // the counters and never read them, which is cheaper than a second code path.
-      const streamStartedMs = Date.now();
-      let lastEventMs = streamStartedMs;
-      let eventCount = 0;
-      // THE LONGEST SILENCE THIS CALL SURVIVED. Tracked on every call, not only on an
-      // abort, because it is the only thing that can answer "was the window doing any
-      // work?" from a run that SUCCEEDED. Without it a green carve is silent about
-      // whether it ever came close to the limit, so raising or lowering the window stays
-      // guesswork forever: you can only ever learn from failures, and failures of a flaky
-      // step are ambiguous. With it, one successful run settles it — max_gap_ms above the
-      // old 90s means the old window would have killed this exact call.
-      let maxGapMs = 0;
-      const disarm = () => { if (watchdog) clearTimeout(watchdog); watchdog = null; };
-      const arm = () => {
-        disarm();
-        watchdog = setTimeout(() => {
-          const streamedMs = lastEventMs - streamStartedMs;
-          console.error(
-            `[callModelWithTool] stream idle >${idleMs}ms endpoint=${options.endpoint || tool.name}`
-            + ` after ${streamedMs}ms / ${eventCount} events — aborting`,
-          );
-          // AUDIT: fault-isolated on purpose. This runs inside a timer with no caller on
-          // the stack, so a throwing callback would surface as an unhandled exception in
-          // a detached process rather than as a failed carve. Diagnostics may never take
-          // the process down, and they may never prevent the abort below.
-          if (typeof options.onIdleAbort === 'function') {
-            try {
-              options.onIdleAbort({ streamedMs, events: eventCount, idleMs });
-            } catch (_) { /* diagnostics never break the abort */ }
-          }
-          try { stream.abort(); } catch (_) { /* already settled */ }
-        }, idleMs);
-        // Never hold the process open on a watchdog. Same posture as every other timer
-        // in this codebase.
-        if (typeof watchdog.unref === 'function') watchdog.unref();
-      };
-      // `streamEvent` fires for every SSE frame, including the periodic pings, so a
-      // healthy-but-slow generation keeps re-arming and is never cut short.
-      // AUDIT: if the SDK ever stops emitting this event the watchdog fires on every
-      // call — which is why it is opt-in and why its failure is retryable rather than
-      // fatal. A stream with no emitter (a wrapped or mocked SDK) is skipped.
-      if (typeof stream.on === 'function') {
-        // Stamp BEFORE re-arming, so lastEventMs is the moment the last frame actually
-        // arrived rather than the moment the next window opened. The two differ by
-        // microseconds here, but the field is read as "how long did it stream before it
-        // went quiet" and that reading has to stay literally true.
-        const onStreamEvent = () => {
-          const nowMs = Date.now();
-          const gap = nowMs - lastEventMs;
-          if (gap > maxGapMs) maxGapMs = gap;
-          lastEventMs = nowMs;
-          eventCount += 1;
-          arm();
-        };
-        arm();
-        stream.on('streamEvent', onStreamEvent);
-        try {
-          response = await awaitFinalMessage(stream);
-        } finally {
-          disarm();
-          // Reported on success AND on failure, and fault-isolated like onIdleAbort:
-          // a throwing stats callback must not turn a good carve into a failed one, nor
-          // mask the real error on the way out of a failing one.
-          if (typeof options.onStreamStats === 'function') {
-            try {
-              options.onStreamStats({
-                maxGapMs,
-                events: eventCount,
-                streamedMs: lastEventMs - streamStartedMs,
-                idleMs,
-              });
-            } catch (_) { /* diagnostics never change the outcome */ }
-          }
-        }
-      } else {
-        response = await awaitFinalMessage(stream);
-      }
-    } else {
-      response = await awaitFinalMessage(stream);
-    }
-  } else {
-    response = await anthropicClient.messages.create(params);
-  }
-
   // AUDIT: fault-isolated and fire-and-forget. recordFromResponse never throws,
   // but the try is belt-and-braces: a telemetry failure must never turn a
   // successful model call into a thrown error for the learner. A failed API
-  // call throws above and records nothing — deliberate, since there is no usage
+  // call throws and records nothing — deliberate, since there is no usage
   // to attribute (error-rate tracking is a separate concern, not this table's).
-  try {
-    tokenUsage.recordFromResponse(response, {
-      endpoint: options.endpoint,
-      sessionId: isValidSessionId(options.sessionId) ? options.sessionId : null,
-      // Migration 100: forwarded for EVERY caller, so a session-less call site
-      // (the headless carve) counts against its owner's spend cap. Callers with
-      // a session leave it undefined and are attributed through the join.
-      userId: options.userId || null,
-      latencyMs: Date.now() - startedAt,
-      fallbackModel: model,
-    });
-  } catch (err) {
-    console.error('[token-usage] callModelWithTool capture failed:', err.message);
+  // The one exception is a TRUNCATED tool input, which was billed in full and is
+  // recorded from the SDK's last snapshot (see the adapter's awaitFinalMessage).
+  // Which vendor? Summit's AI unless the learner's school runs its own (#117).
+  const route = await _route(options);
+  const onSchoolKey = route.ai.source === 'school';
+  const meter = (responseOrSnapshot, { latencyMs, truncated }) => {
+    try {
+      tokenUsage.recordFromResponse(responseOrSnapshot, {
+        // #117: usage on a school's own key is flagged so billing can exclude it.
+        // Absent (not false) on Summit's calls, so those rows are unchanged.
+        ...(onSchoolKey ? { schoolOwnKey: true } : {}),
+        endpoint: options.endpoint,
+        // options.meterWithoutOwner: the caller passes identity ONLY so the call
+        // routes to the learner's school's AI (#122); its usage row stays ownerless,
+        // as it always was, so it does not newly count toward the spend cap.
+        sessionId: (!options.meterWithoutOwner && isValidSessionId(options.sessionId)) ? options.sessionId : null,
+        // Migration 100: forwarded for EVERY caller, so a session-less call site
+        // (the headless carve) counts against its owner's spend cap. Callers with
+        // a session leave it undefined and are attributed through the join.
+        userId: options.meterWithoutOwner ? null : (options.userId || null),
+        latencyMs,
+        fallbackModel: model,
+      });
+    } catch (err) {
+      console.error(truncated
+        ? '[token-usage] truncated-stream capture failed:'
+        : '[token-usage] callModelWithTool capture failed:', err.message);
+    }
+  };
+
+  // How the request is shaped, the temperature allow-list, forced tool_choice,
+  // streaming + the idle watchdog, and the truncated-JSON handling are the
+  // adapter's knowledge — lib/vendors/anthropic.js callTool.
+  // The adapter may phrase the prompt and the tool(s) for its vendor (#117) —
+  // identity for Anthropic.
+  const rendered = route.adapter.renderPrompt({ systemPrompt, tools: toolList });
+  const request = {
+    systemPrompt: rendered.systemPrompt, messages, toolList: rendered.tools,
+    model, max_tokens, temperature, options,
+  };
+  if (!onSchoolKey) {
+    return anthropic.callTool(anthropic.summitClient(), request, { meter });
   }
-
-  return response;
+  return _onSchoolVendor(route, () => route.adapter.callTool(route.client, request, { meter }));
 }
 
-/**
- * The raw Anthropic SDK client, for the server.js call sites that predate this
- * gateway and call messages.create / pass `client:` themselves.
- *
- * AUDIT: this is the vendor leak named in the header. It returns the CURRENT client
- * at call time (null when no key and no test mock), exactly what those sites read
- * from the old module-level `anthropicClient` variable. New code must not call it.
- */
-function legacyRawClient() {
-  return anthropicClient;
+// ============================================================
+// createMessage — one non-streaming request whose body the caller built.
+// ============================================================
+// For the call sites that build their own request in Summit's message format
+// (= Anthropic's Messages format): A4 scoring, admin score-test, the session
+// summary, the continuation summary. Sends exactly that body and resolves to the
+// finished Message. No mock and no metering here — those sites meter themselves and
+// are driven in tests through __setMockAnthropicClient, as they always were.
+//
+// `who` = { userId?, sessionId? } (ruling #122): the learner the call is for. With
+// it, the call runs on the learner's school's AI when one is configured; the
+// returned Message then carries a NON-ENUMERABLE `schoolOwnKey: true`, which the
+// site copies onto its usage row so billing and the spend cap exclude it. Without
+// it (admin score-test, OCR) the call always runs on Summit's account.
+//
+// AUDIT: this replaced legacyRawClient().messages.create(body) on 2026-10-06. On
+// Summit's account it is byte-identical (one argument, same client) — pinned by
+// tests/contracts/legacy-model-sites.test.js.
+// createMessage(body, { userId, sessionId }?) → Promise<Message>; sends body unchanged, records nothing.
+// Surprise: without `who` it is always Summit's account; with it, a school-key answer carries a
+// NON-enumerable schoolOwnKey the caller must copy onto its usage row.
+async function createMessage(body, who = {}) {
+  const route = await _route(who);
+  if (route.ai.source !== 'school') {
+    return anthropic.createMessage(anthropic.summitClient(), body);
+  }
+  const message = await _onSchoolVendor(route, () => route.adapter.createMessage(route.client, body));
+  if (message && typeof message === 'object') {
+    Object.defineProperty(message, 'schoolOwnKey', { value: true, enumerable: false });
+  }
+  return message;
 }
+
+// The same door in the shape lib/ocr.js was written against (an injected
+// `client` with messages.create), so OCR keeps its own unit-test seam. Every call
+// goes to the CURRENT Summit client at call time, through the adapter.
+// ocrMessageClient.messages.create(body) → Promise<Message>, always on Summit's account (OCR reads professor uploads).
+const ocrMessageClient = Object.freeze({
+  messages: Object.freeze({
+    create: (body) => createMessage(body),
+  }),
+});
 
 module.exports = {
   // Public API — what Summit areas use.
   streamModel,
   callModelWithTool,
+  createMessage,
   hasApiKey,
-  // The raw streaming request under streamModel (/api/chat reads it until stage 2).
+  // lib/ocr.js's injected client, routed through createMessage.
+  ocrMessageClient,
+  // The raw streaming request under streamModel (tests only; no production caller).
   callModel,
   // Policy constants other code and tests read.
   AGENT_CONFIG,
   CHAT_STREAM_MAX_RETRIES,
   ANTHROPIC_CLIENT_OPTION_KEYS,
-  // Legacy + test seams — see the AUDITs on each.
-  legacyRawClient,
+  // Test seam — see the AUDIT on it.
   __setMockAnthropicClient,
 };

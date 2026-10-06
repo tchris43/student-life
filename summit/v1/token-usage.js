@@ -159,7 +159,12 @@ function recordTokenUsage({
   // whatever the API default is — recording a guessed 'high' for those would be
   // inventing data, so they correctly stay null.
   effort = null,
+  // Ruling #117 / migration 109. TRUE only when the call ran on a SCHOOL's own AI
+  // key: that usage is not Summit's to bill (subscription only). Left OFF the row
+  // entirely otherwise, so every Summit-paid row is unchanged.
+  schoolOwnKey = false,
 }) {
+  /** @type {any} */
   const row = {
     sessionId: sessionId || null,
     userId: userId || null,
@@ -176,6 +181,7 @@ function recordTokenUsage({
     effort: typeof effort === 'string' && effort.trim() ? effort.trim() : null,
     isTest: isSyntheticTraffic(),
     createdAt: new Date().toISOString(),
+    ...(schoolOwnKey === true ? { schoolOwnKey: true } : {}),
   };
 
   // Migration 099: what this call COST, computed here because this is the one
@@ -326,6 +332,8 @@ function buildUsageRow(response, meta = {}) {
     // the table through recordFromResponse, so without this line the one
     // endpoint the column was added for would record null.
     effort: typeof meta.effort === 'string' && meta.effort.trim() ? meta.effort.trim() : null,
+    // Ruling #117: carried only when true — see recordTokenUsage.
+    ...(meta.schoolOwnKey === true ? { schoolOwnKey: true } : {}),
   };
 }
 
@@ -541,6 +549,9 @@ async function readAllUsage({ includeTest = false } = {}) {
       // Mode). Same three-state discipline and the same reason: null must stay
       // null so an undetermined row cannot drift into a counted bucket.
       isAnonymous: typeof r.is_anonymous === 'boolean' ? r.is_anonymous : null,
+      // Migration 109 (ruling #117): usage on a SCHOOL's own AI key — not Summit's
+      // spend. aggregate() keeps these out of every Summit cost figure.
+      schoolOwnKey: r.school_own_key === true,
       createdAt: r.created_at,
     }));
   }
@@ -728,7 +739,24 @@ function aggregate(rows, prices) {
     synthetic: newTrafficBucket(),
   };
 
+  // Ruling #117: usage on a SCHOOL's own AI key. Counted here as tokens only and
+  // never priced — calcCost falls back to Opus rates for a model it does not know
+  // (an OpenAI model), which would invent a bill — and kept out of every Summit spend
+  // figure below (totals, sessions, traffic, byModel, byEndpoint).
+  const schoolKeyUsage = {
+    rowCount: 0, inputTokens: 0, outputTokens: 0, cacheCreationInputTokens: 0, cacheReadInputTokens: 0,
+  };
+
   for (const row of rows) {
+    if (row.schoolOwnKey === true) {
+      totals.rowCount -= 1;
+      schoolKeyUsage.rowCount += 1;
+      schoolKeyUsage.inputTokens += row.inputTokens;
+      schoolKeyUsage.outputTokens += row.outputTokens;
+      schoolKeyUsage.cacheCreationInputTokens += row.cacheCreationInputTokens;
+      schoolKeyUsage.cacheReadInputTokens += row.cacheReadInputTokens;
+      continue;
+    }
     const cost = calcCost(row, prices);
 
     const bucket = traffic[trafficBucketOf(row)];
@@ -819,6 +847,8 @@ function aggregate(rows, prices) {
     // they remain the all-in figures over whatever rows were read, so every
     // existing consumer keeps its current meaning. This is the additive split.
     traffic,
+    // School-key rows (ruling #117): tokens only, never priced, excluded above.
+    schoolKeyUsage,
   };
 }
 

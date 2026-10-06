@@ -580,6 +580,9 @@ async function streamDrillTurn(turn, res, usageMeta = null) {
         ttftMs: (turn.firstContentAt != null && typeof usageMeta.startedAt === 'number')
           ? turn.firstContentAt - usageMeta.startedAt
           : null,
+        // Ruling #117/#122: a turn on a SCHOOL's own AI key is flagged so billing
+        // and the spend cap exclude it. Absent on Summit-paid turns.
+        ...(turn.schoolOwnKey === true ? { schoolOwnKey: true } : {}),
       });
     } catch (err) {
       console.error('[fluency-drill] token usage write failed:', err.message);
@@ -609,6 +612,8 @@ async function runDrill(deps, res, { sessionId, systemPrompt, messages, nodeInde
     const turn = await deps.streamModel(systemPrompt, convo, {
       tools: DRILL_TOOLS,
       tool_choice: { type: 'auto' },
+      // Ruling #122: lets the gateway run this on the learner's school's AI.
+      sessionId,
     });
     // eslint-disable-next-line no-await-in-loop
     // One row per HOP (migration 066) — each hop is a separate billed call, so

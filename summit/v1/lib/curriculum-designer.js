@@ -574,6 +574,9 @@ async function streamWithToolDetection(turn, res, expectedToolName, usageMeta = 
         ttftMs: (turn.firstContentAt != null && typeof usageMeta.startedAt === 'number')
           ? turn.firstContentAt - usageMeta.startedAt
           : null,
+        // Ruling #117/#122: a turn on a SCHOOL's own AI key is flagged so billing
+        // and the spend cap exclude it. Absent on Summit-paid turns.
+        ...(turn.schoolOwnKey === true ? { schoolOwnKey: true } : {}),
       });
     } catch (err) {
       console.error('[curriculum-designer] token usage write failed:', err.message);
@@ -1306,6 +1309,9 @@ async function handleDesignChat(req, res, deps) {
 
   try {
     const turn = await deps.streamModel(systemPrompt, modelMessages, {
+      // Ruling #122: lets the gateway run this on the learner's school's AI.
+      sessionId,
+      userId: req.user_id,
       tools: [tool],
       // Force the decompose tool so the turn returns ONLY the prose (no chit-chat) —
       // mirrors the Scorer / probe-report forced-tool calls. Propose/intake stay
@@ -1618,6 +1624,9 @@ async function handleDesignChat(req, res, deps) {
             },
           ]);
           const forcedTurn = await deps.streamModel(systemPrompt, recommitMessages, {
+            // Ruling #122: same learner, same school's AI as the turn it re-commits.
+            sessionId,
+            userId: req.user_id,
             tools: [tool],
             tool_choice: { type: 'tool', name: PROPOSE_CURRICULUM_TOOL_NAME },
             max_tokens: 32000,

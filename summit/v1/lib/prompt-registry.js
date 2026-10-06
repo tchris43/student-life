@@ -1,3 +1,16 @@
+// ==== prompt-registry — which prompt text runs for an agent, and who may see a draft ====
+// PUBLIC API
+//   loadActivePromptFor(optedIn, agent) — the prompt string to run (draft only if optedIn)
+//   getDraftPromptForAgent(req, agent)  — this browser's draft, or null = use the published file
+//   browserOptedIntoDrafts(req)         — true if this browser set the summit_draft_optin cookie
+//   readDevDraft(agent)                 — ADMIN ONLY: the saved draft, ignores who is viewing
+//   livePromptPath / devPromptPath(agent) — file paths for the admin publish/save routes
+//   setCachedDraft(agent, text|null), rehydrateDraftCache() — keep the draft cache in step / fill it at boot
+//   VALID_AGENTS                        — the agent keys that may have drafts
+// USED BY: server.js, lib/probe/wiring.js, lib/probe/modes/gapfinder/turn.js
+// TO CHANGE: new draftable agent → VALID_AGENTS. Learner-facing prompt →
+//   loadActivePromptFor(browserOptedIntoDrafts(req), key).
+// ====
 // =====================================================================
 // prompt-registry.js — which prompt text runs for this agent and this viewer.
 // =====================================================================
@@ -123,6 +136,7 @@ const VALID_AGENTS = new Set([
   'agent_probe_architect',  // Compiles propose_scan; display → confirm → publish
 ]);
 
+// Absolute path of prompts/<agent>.md (published) / <agent>.dev.md (draft). No key validation.
 function livePromptPath(agent) { return path.join(PROMPTS_DIR, `${agent}.md`); }
 function devPromptPath(agent) { return path.join(PROMPTS_DIR, `${agent}.dev.md`); }
 
@@ -136,6 +150,7 @@ function devPromptPath(agent) { return path.join(PROMPTS_DIR, `${agent}.dev.md`)
 // scale. To make multi-instance-safe, switch readDevDraft to an awaited DB read.
 const _draftCache = new Map();
 
+// Boot only: loads saved drafts into the cache; resolves the count (undefined when the DB is off).
 // Load all saved drafts into _draftCache. Called once at boot. Fail-safe: if the
 // DB read errors (db.getAllDrafts catches → []), the cache stays empty and every
 // browser falls back to the live prompt — a safe degrade, never a crash.
@@ -146,6 +161,7 @@ async function rehydrateDraftCache() {
   return drafts.length;
 }
 
+// internal (test seam)
 // Test-only: seed (or clear, with content === null) one agent's entry in the draft
 // cache, so the draft-gating contract test can prove a saved draft does NOT reach a
 // non-opted-in browser WITHOUT touching the real prompt_drafts table or writing a
@@ -156,6 +172,7 @@ function __seedDraftForTest(agent, content) {
   else _draftCache.set(agent, content);
 }
 
+// Saved draft text or null. Viewer-blind: never call from a learner path (callers are test-pinned).
 // The dev draft for an agent, or null if none. DB-backed via the in-memory cache
 // when Supabase is configured; falls back to the local prompts/<agent>.dev.md
 // file for local dev with no DB (where the filesystem is durable anyway).
@@ -172,6 +189,7 @@ function readDevDraft(agent) {
 // probe pipeline ended up serving unpublished drafts to real learners. Use
 // loadActivePromptFor(optedIn, agent) below, or getDraftPromptForAgent(req, agent).
 
+// true only for cookie summit_draft_optin=1; req.headers must exist (a sweep passes { headers: {} }).
 // Per-browser draft opt-in. A saved dev draft lives in ONE global file
 // (prompts/<agent>.dev.md), but only a browser that has explicitly opted in by
 // saving a draft (the summit_draft_optin cookie) gets it served as its system
@@ -187,6 +205,7 @@ function browserOptedIntoDrafts(req) {
   return /(?:^|;\s*)summit_draft_optin=1(?:\s*;|\s*$)/.test(raw);
 }
 
+// The draft string, or null — the normal learner answer (caller reads the published file).
 // Used by /api/chat (A1/A3) + synthesis (A2): returns the dev draft to swap in, or
 // null → caller falls back to the live file. The draft is served ONLY to a browser
 // that opted in (see browserOptedIntoDrafts); all other requests get live.
@@ -196,6 +215,7 @@ function getDraftPromptForAgent(req, agent) {
   return readDevDraft(agent);
 }
 
+// RULE: drafts run only for an opted-in browser. THROWS if the published file is missing.
 // Resolve a whole prompt STRING for a caller that has already decided whether the
 // requesting browser is opted into drafts: draft if opted in and one exists, else
 // the published file. The sibling of getDraftPromptForAgent (which returns
@@ -215,6 +235,7 @@ function loadActivePromptFor(optedIn, agent) {
   return draft ?? fs.readFileSync(livePromptPath(agent), 'utf8');
 }
 
+// Sets/deletes this process's cache entry only. Write the DB first, then call this.
 // Keep the in-memory draft cache in step with an admin save (content) or delete
 // (null). Production sibling of __seedDraftForTest: the admin routes write the
 // durable copy (db.upsertDraft / db.deleteDraft) first, then call this so THIS

@@ -27,6 +27,8 @@
 // =====================================================================
 'use strict';
 
+// "Is the school-AI switch on?" (ruling #122) — decides whether to look up the owner.
+const schoolAi = require('./school-ai.js');
 const {
   requestScopedRecarve, MAX_ATTEMPTS, isEnabled: isScopedRecarveEnabled,
 } = require('./scoped-recarve.js');
@@ -66,6 +68,21 @@ async function drainPendingRecarves(deps, { projectId, logger = console } = {}) 
     const pending = await db.getPendingRecarveRequests(projectId);
     if (!Array.isArray(pending) || !pending.length) return { ...idle, reason: 'nothing_pending' };
 
+    // Ruling #122: the re-carve runs on the project owner's school's AI. Looked up only
+    // while the school switch is on (off = no lookup, production unchanged). A FAILED
+    // lookup fails closed: nothing runs and the requests stay parked with no attempt
+    // spent — guessing Summit's AI would send a school learner's material to Summit's
+    // vendor.
+    let ownerId = null;
+    if (schoolAi.settingsEnabled() && typeof db.getProjectOwnerStrict === 'function') {
+      try {
+        ownerId = await db.getProjectOwnerStrict(projectId);
+      } catch (_) {
+        logger.error(`[recarve-drain] project=${projectId} owner lookup failed — not run (fails closed)`);
+        return { ...idle, reason: 'owner_lookup_failed', remaining: pending.length };
+      }
+    }
+
     // The carve being repaired. Read ONCE and threaded through the loop, so two
     // grafts in the same drain build on each other rather than racing — the second
     // must see the first's new unit or it could mint a colliding key.
@@ -94,6 +111,7 @@ async function drainPendingRecarves(deps, { projectId, logger = console } = {}) 
       // eslint-disable-next-line no-await-in-loop
       const result = await requestScopedRecarve(deps, {
         projectId,
+        userId: ownerId,
         flag: { missing: req.missing, why: req.why },
         decomposition,
         links,

@@ -453,6 +453,41 @@ async function getSessionMeta(sessionId) {
   return data ? _sessionRowToMeta(data) : null;
 }
 
+// getProjectOwnerStrict(projectId) -> user id | null; THROWS on a database error.
+// Same contract as getSessionOwnerStrict below, for the re-carve drain (ruling #122).
+async function getProjectOwnerStrict(projectId) {
+  const client = getClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('user_id')
+    .eq('id', projectId)
+    .maybeSingle();
+  if (error) throw new Error(`getProjectOwnerStrict: ${error.message}`);
+  return data && data.user_id ? data.user_id : null;
+}
+
+// ============================================================
+// getSessionOwnerStrict — whose session is this? THROWS on a database error.
+// ============================================================
+// Unlike getSessionMeta (which returns null for "no such session" AND for "the
+// query failed"), this tells the two apart, because lib/school-ai.js must fail
+// CLOSED on a lookup error (ruling #122): treating a failed lookup as "no school"
+// would quietly send a school learner's call to Summit's AI.
+// Returns the user id, or null when Supabase is not configured or the session does
+// not exist.
+async function getSessionOwnerStrict(sessionId) {
+  const client = getClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('user_id')
+    .eq('session_id', sessionId)
+    .maybeSingle();
+  if (error) throw new Error(`getSessionOwnerStrict: ${error.message}`);
+  return data && data.user_id ? data.user_id : null;
+}
+
 function _messageRowToJson(row) {
   return {
     // The row id, 2026-08-20. The report anchors a misconception to the exact turn
@@ -1153,6 +1188,13 @@ async function _writeTokenUsage(row) {
     // this; see the AUDIT there on why an unknown price must not become 0.
     cost_usd: row.costUsd == null ? null : row.costUsd,
     created_at: row.createdAt,
+    // Migration 109 (ruling #117): usage on a SCHOOL's own AI key, which billing
+    // must exclude. Sent ONLY when true, so every Summit-paid insert is unchanged
+    // and keeps working before the migration is applied.
+    // AUDIT: apply migration 109 BEFORE configuring any school (SCHOOL_AI_SETTINGS),
+    // or every school-key usage insert fails with "column does not exist" and that
+    // spend goes unrecorded (logged, never thrown).
+    ...(row.schoolOwnKey === true ? { school_own_key: true } : {}),
   });
   if (error) throw new Error(`insert token_usage: ${error.message}`);
 }
@@ -3179,7 +3221,7 @@ async function setProjectDecomposeStatus(
   projectId,
   {
     status, reason = null, incrementAttempt = false, resetAttempts = false,
-    budgetSourceHash = null, onlyIfStatus = null, diag = undefined,
+    budgetSourceHash = null, onlyIfStatus = null, diag = undefined, refundAttempt = false,
   },
 ) {
   const client = getClient();
@@ -3234,6 +3276,18 @@ async function setProjectDecomposeStatus(
       // cross-instance case costs at most one extra auto-retry, and the alternative
       // (an RPC for an increment) is more moving parts than the risk warrants.
       fields.decompose_attempts = ((cur && cur.decompose_attempts) || 0) + 1;
+    }
+    // Ruling #122 / #33: a run that failed because the learner's SCHOOL's AI was down
+    // gives back the attempt its 'running' write charged, so an outage can never walk
+    // a project to its lifetime ceiling. Same non-atomic read-modify-write as above;
+    // never below zero.
+    if (refundAttempt && !incrementAttempt && !resetAttempts) {
+      const { data: cur } = await client
+        .from('projects')
+        .select('decompose_attempts')
+        .eq('id', projectId)
+        .maybeSingle();
+      fields.decompose_attempts = Math.max(0, ((cur && cur.decompose_attempts) || 0) - 1);
     }
     // The conditional guard. Chained as a second .eq so the check and the write are ONE
     // statement — reading the status first and then updating would reopen exactly the
@@ -8653,6 +8707,8 @@ module.exports = {
   PERSIST_AGENT_LABELS,
   checkAgentLabelDrift,
   __setMockClient,
+  getSessionOwnerStrict,
+  getProjectOwnerStrict,
   __testClient,
   updateSession,
   updateSessionPhase,

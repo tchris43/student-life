@@ -570,6 +570,55 @@ and until 2026-08-28 the lease had no way to be re-taken.
   both call `atomic_begin_scoring`, which is a single atomic UPDATE — exactly one
   wins. The RPC is the lock. Pinned by `tests/unit/probe-scoring-stampede.test.js`.
 
+## Probe engine & modes (refactor step 2, 2026-10-06)
+
+**Where the code went.** `lib/probe-v2.js` is now a facade: every name it exported is
+still exported, but the code lives in `lib/probe/`. Entries below that cite
+`lib/probe-v2.js` (and line numbers in it) predate the move — use this map:
+
+| Was in `lib/probe-v2.js` / `server.js` | Now in |
+|---|---|
+| `handleProbeV2Chat` (the turn) | `lib/probe/engine.js` `runTurn` |
+| `runScoringTrigger`, recovery ledger, `handleProbeV2Close/TransferAnswer/TranscriptRead/Result`, `sweepStrandedScorings` | `lib/probe/engine.js` (`scoreOnce`, `finish`, `answerClosingProblem`, `readTranscript`, `readResult`) |
+| `/api/probe/v2/start` and `/my-session` route bodies | `lib/probe/engine.js` `startOrResume`, `findOwnScan` |
+| `sealProberPayload`, `buildProberMessages`, `buildScanStateLine`, `_mergeProbeState`, `_classifyProbeTurn`, `END_PROBE_TOOL`, `CLOSING_PROBLEM_NOTICE`, `resolveProberPrompt` | `lib/probe/modes/gapfinder/turn.js` |
+| mode resolution, sealing flags, closing-notice injection, the counter update | `lib/probe/modes/gapfinder/index.js` |
+| `runScorer`, `EMIT_REPORTS_TOOL`, `_stripFailedTurns` | `lib/probe/modes/gapfinder/grading.js` |
+| `toLearnerGaps`, `toLearnerCards` (learner display scale) | `lib/probe/modes/gapfinder/student-view.js` |
+| `shapeProfReport`, `shapeCompletionCounts`, misconception gates | `lib/probe/modes/gapfinder/report.js` |
+| `DISCLOSURE_NOTICE(S)`, `REPORT_MODE_ORDER`, `PROF_MATERIAL_REPORT_MODE` | `lib/probe/disclosure.js` |
+| `PHASES`, `PROBE_V2_PHASES` | `lib/probe/phases.js` |
+| `buildProberDeps`, `buildProbeScoringDeps`, `makePoseTransfer`, `normalizeTesterName`, the sweep's deps | `lib/probe/wiring.js` (server.js binds the same names) |
+| `runDecomposer`, `DECOMPOSE_TOOL` (authoring) | still `lib/probe-v2.js` |
+
+**The rule the split enforces:** the engine owns the lifecycle (who may start, the
+turn's gates and SSE, persisting, scoring once, recovery, who may read a result); the
+mode owns pedagogy (model input + answer seal, signals, grading, what the learner and
+professor see). The engine never names a mode — `grep -n "gapfinder\|pretest\|lecture"
+lib/probe/engine.js` should match only comments. Pinned by
+`tests/contracts/probe-engine-{start,turn,scoring,result}.test.js` and
+`tests/contracts/probe-mode-gapfinder.test.js`.
+
+- If **a test or script that stubs a db function stops taking effect on the probe
+  path**: check `lib/probe/wiring.js` reads `db.<fn>` at call/build time, not at
+  module load. `createProbeWiring({ db })` is called once at boot; every builder
+  inside it must look the function up on `db` when it builds a bundle (as the code
+  did in server.js), or a test's `db.getProbePayload = …` swap silently misses.
+- If **a new mode or variant "doesn't take"** (the Prober runs instead): the registry
+  `lib/probe/modes/index.js` `modeFor()` returns the Gap-Finder family for EVERY
+  material today, and the variant is chosen inside it by `resolveVariant` (stored
+  `probe_config.mode` wins; a corrupt one runs the base Prober; none stored → the
+  browser's `probeMode`). A stored `lecture` mode runs the base Prober on the turn but
+  is told to the Scorer as `lecture` — that asymmetry predates the move.
+- If **the result read, the scoring wiring or the sweep behaves as if a material had
+  no config**: they call `modes.modeFor(null)` on purpose (they hold a session, not
+  the material's config). Exact while there is one mode; a second mode must read the
+  config there first (see the AUDIT in `lib/probe/modes/index.js`).
+- If **a start door lets a probe begin without terms or consent**: all three doors
+  apply `probeEngine.missingAgreements` (`lib/probe/engine.js`) — `/start`, the
+  project first-session probe and the intake hand-off (server.js). A door that
+  re-inlines its own `['terms', 'consent']` check is the drift to look for.
+
 ## Probe Mode (probe-v2)
 - If **a professor sees a student's name and gaps and asks where the sharing setting went**: there isn't one, since 2026-09-01. A completed probe reports the learner's name and gaps automatically ([lib/probe-v2.js](lib/probe-v2.js) `shapeProfReport`, which has no `min`/`max` left). The learner is told on the start screen before the first question (`DISCLOSURE_NOTICE`, duplicated character-for-character into [public/probe.html](public/probe.html) and pinned by `tests/unit/probe-disclosure-notice.test.js`). Contract: `notes/specs/probe_scoring_report_spec.md` § Consent; the learner-facing promise is `notes/legal/reviewed/CANONICAL_privacy_policy.md` §7. **If the code and that policy ever disagree, the policy is the promise and the code is the bug.**
 - If **a learner asks how to stop their results reaching their professor**: there is no post-hoc control, deliberately -- privacy policy §7 says results already sent cannot be un-told, so a "stop sharing" button would promise a retraction the product cannot perform. Their route is the §2.3 alternative assignment, taken INSTEAD of using Summit. `POST /api/probe/v2/:id/share-level` and `db.setStudentShareLevel` are DELETED (the route 404s). Do not restore either without re-ruling the consent model.
@@ -1999,8 +2048,74 @@ Contracts: `tests/contracts/ai-gateway-border.test.js`,
   `readDevDraft` (viewer-blind) instead of `loadActivePromptFor` /
   `getDraftPromptForAgent`. Grep new callers of `readDevDraft`.
 - If **`__setMockAnthropicClient` in a test stops affecting a call**: that call site
-  is holding its own client. Every server.js direct-SDK site must read
-  `legacyRawClient()` at CALL time, never cache it at load.
+  is holding its own client. Since step 3 every site asks the adapter
+  (`anthropic.summitClient()` in lib/vendors/anthropic.js) at CALL time; something
+  cached it at load.
+
+## Vendor adapters (lib/vendors/ — 2026-10-06, refactor step 3)
+
+The SDK client, request shapes, caching, the temperature allow-list, the tool
+protocol and the stream decoder (via lib/model-stream.js) live in
+lib/vendors/anthropic.js. The gateway picks the adapter and keeps mocks + metering.
+Contracts: `tests/contracts/legacy-model-sites.test.js` (the six former
+`legacyRawClient()` sites), `tests/contracts/legacy-raw-client-callers.test.js`
+(no raw-client callers; only lib/vendors/ loads the SDK).
+
+- If **A4 scoring / score-test / a summary / OCR fails with "Cannot read properties
+  of null (reading 'messages')"**: no Summit client exists (no `ANTHROPIC_API_KEY`,
+  or mock mode with no mock installed). Same failure as before the move.
+- If **the vendor-SDK guard goes red**: a file outside lib/vendors/ required
+  `@anthropic-ai/sdk`. Route the call through `createMessage` / `streamModel` /
+  `callModelWithTool` instead.
+- If **/api/chat tutoring loses text after an SDK upgrade**: it reads the stream
+  border with `skipBadFrames: true` (a non-JSON frame is skipped, logged once as
+  `non-JSON frame (skipped)`), unlike every other consumer. Pinned by
+  tests/contracts/chat-stream-read.test.js.
+- If **`empty_turn_diagnostics.end_loop_detected` rates shift around 2026-10-06**: not
+  like-for-like. Before that date a stream cut off INSIDE an end_loop block recorded
+  `true` (counted at block start); after it records `false` (counted only when the
+  block completes, ruling #57). Compare the two periods only on rows whose
+  stop_reason is `tool_use`.
+- If **A1 stops handing off / A3 stops closing after the 2026-10-06 move**: end_intake
+  and end_loop now count when their tool block COMPLETES (ruling #57). A cut-off
+  end_loop soft-fails (stays in loop); a cut-off end_intake still fires synthesis.
+
+## A school's own AI vendor (lib/school-ai.js — 2026-10-06, ruling #117)
+
+Switch: `SCHOOL_AI_SETTINGS_ENABLED=1` + `SCHOOL_AI_SETTINGS` (JSON: schools with
+`id`, `vendor`, `apiKeyEnv`, `userIds`). Off = Summit's AI for everyone.
+Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
+`school-key-usage-billed-as-summit.test.js`, `school-api-key-leaks.test.js`.
+
+- If **a school is refused with `key_env_not_allowed`**: its setting's `apiKeyEnv`
+  is not a `SCHOOL_AI_KEY_*` name. Only those may hold a school's key.
+- If **a school learner's project shows decompose reason `school_ai_unavailable`**:
+  the school's AI was down during the carve. It refunded its attempt, never
+  auto-retries, and always offers a retry (never `failed_exhausted`).
+- If **parked re-carve requests never drain with the switch on**: the project-owner
+  lookup is failing (`[recarve-drain] ... owner lookup failed`) — it fails closed.
+- If **a school's learners all see "Summit is busy right now"**: their school's vendor
+  is failing and, by rule, is never retried on Summit's. Grep the logs for
+  `[ai-gateway] school=<id> ... call failed status=` (401 = bad key) or
+  `[school-ai] school=<id> ... cannot be used:` (key_missing = the env var the
+  setting names is unset; literal_key_in_setting = someone pasted a key into the JSON).
+- If **EVERY learner's model call fails right after the switch was turned on**:
+  `SCHOOL_AI_SETTINGS` is not valid JSON — it fails closed for everyone. Log line:
+  `[school-ai] SCHOOL_AI_SETTINGS is not valid JSON`.
+- If **school-key usage rows are missing from token_usage**: migration 109 was not
+  applied (`insert token_usage: column "school_own_key" does not exist`).
+- If **a school on OpenAI fails every call**: expected — lib/vendors/openai.js is
+  interface-only (`ENABLED = false`) until the TODO there is done.
+- If **a configured school's learner still hits Summit's account**: that call site
+  passes neither `userId` nor `sessionId` to the gateway. Learner paths all pass one
+  (ruling #122); professor-side material work (carve, recarve, concept tagger, leaf
+  triage, probe design chat, OCR of uploaded material) and admin score-test always
+  run on Summit's account by design.
+- If **a school learner's spend cap fills up from school-key usage**: migration 110
+  (spend cap excludes `school_own_key`) is not applied.
+- If **every model call fails "try again shortly" while the switch is on and Supabase
+  is wobbling**: expected — a failed session-owner lookup fails CLOSED (ruling #122),
+  log line `[school-ai] could not look up whose session this is`.
 - If **a test or script sees `callModel is not a function` from server.js**: an
   export line was dropped from server.js's `module.exports`; the names now come from
   the destructured `require('./lib/ai-gateway.js')` at the top.

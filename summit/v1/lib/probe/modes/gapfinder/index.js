@@ -1,0 +1,234 @@
+// ==== Gap-Finder mode — today's probe pedagogy, behind the mode interface the engine calls ====
+// PUBLIC API (every mode exports this shape)
+//   turn:   resolveVariant, loadVariantPrompt, buildSystemPrompt, buildModelMessages, scanStateNote,
+//           turnTools, endSignal, guardsSuppliedContent, regenerateNote, detectSuppliedContent,
+//           nextScanState, transcriptLabel
+//   grade:  scoringVariant, grade, gradeSchema
+//   report: studentReportView, shapeReportSection, shapeCompletionCounts
+// USED BY: lib/probe/modes/index.js (→ engine, wiring), server.js via modeFor(null)
+// TO CHANGE: what the questioner sees → buildModelMessages / turn.js. Grading → grading.js.
+//   New variant → resolveVariant + scoringVariant + turn.js resolveProberPrompt + VALID_AGENTS.
+// ====
+// =====================================================================
+// lib/probe/modes/gapfinder/index.js — THE GAP-FINDER MODE: today's probe pedagogy.
+// =====================================================================
+//
+// IN ONE LINE: everything a probe TEACHES or MEASURES differently lives in a mode;
+// the probe engine (lib/probe/engine.js) owns only the lifecycle and asks the mode
+// these questions. Design B, rulings ledger #111/#115.
+//
+// THE MODE INTERFACE — what the engine asks, in the engine's words:
+//
+//   resolveVariant(probeConfig, clientMode)   which variant runs this turn
+//       -> 'gapfinder' | 'pretest' | 'lecture' | null (base Prober) | client value
+//   buildSystemPrompt({ variant, loadPrompt, isCloseArmed }) -> Promise<string>
+//       "build this turn's model input" part 1: the prompt, plus the closing-problem
+//       notice when one is armed
+//   buildModelMessages({ variant, payload, probeConfig, messages }) -> messages
+//       part 2: the answer-SEALED material + the learner's transcript
+//   scanStateNote(probeState) -> { role, content } | null
+//       part 3: the per-principle counter line for this turn
+//   turnTools(variant) -> tools[]            the signals the model may raise
+//   endSignal                                the tool that means "the scan is over"
+//   guardsSuppliedContent(variant) -> bool   run the anti-leading guard this turn?
+//   regenerateNote(matched) / detectSuppliedContent(text)   that guard's words
+//   nextScanState(deps, { sessionId, payload, probeState, messages, agentTurn })
+//       -> Promise<state|null>   "given the model's signals, what is covered now?"
+//   transcriptLabel(variant) -> string       the transcript's `agent` label
+//   scoringVariant(probeConfig) -> string|null   which variant the Scorer is TOLD
+//   grade(input, scorerDeps) -> reports      "grade this transcript into reports"
+//   gradeSchema                              the shape grade() must return (Ajv)
+//   studentReportView(result) -> fields      "what the student sees of a report"
+//   shapeReportSection(...) / shapeCompletionCounts(...)   the professor report
+//
+// WHAT IS NOT A MODE QUESTION (the engine's): who may start or resume, the terms +
+// consent gate, the locked disclosure, the turn's gates and SSE framing, persisting
+// the turn, scoring exactly once, recovery of a stranded score, and who may read a
+// result. A mode never sees a request or a response object.
+//
+// THE STUDENT'S SCREEN. Every variant of this mode renders on public/probe.html
+// today. A mode that needs its own student-facing screen (Taylor's rule 8) adds the
+// page and declares it here; the engine's start answer would then carry it. Not built
+// yet because no second screen exists — an unused field here would read as live.
+//
+// AUDIT: VARIANTS, NOT MODES. Prober / Gap-Finder / Pre-Test / lecture share one
+// lifecycle, one Scorer, one report and one screen, and differ only in prompt and in
+// which sealing flags apply — so they are variants INSIDE this mode, chosen by
+// resolveVariant. A pedagogy that changes the lifecycle is a new mode, not a variant.
+// =====================================================================
+'use strict';
+
+const turn = require('./turn.js');
+const grading = require('./grading.js');
+const report = require('./report.js');
+const view = require('./student-view.js');
+const suppliedContent = require('../../../supplied-content.js');
+
+// Mode resolution (Taylor 2026-07-27, project-creation mode pick): the
+// creator-chosen mode stored in probe_config.mode is AUTHORITATIVE — the
+// embedded project probe (index.html) never sends probeMode, and a client
+// value must not override the creator's ruling. So when the material CARRIES
+// a mode, config decides: a valid value selects the variant, and a corrupted/
+// invalid one degrades to the NEUTRAL base Prober (null) — NOT back to the
+// client, which would let a bad config hand control to untrusted input. Only
+// a material with NO stored mode (standalone probe.html, pre-2026-07-27
+// materials) falls back to the client-sent probeMode.
+// (Moved verbatim from handleProbeV2Chat, 2026-10-06.)
+// AUDIT: 'lecture' is NOT in the config whitelist here (a stored lecture mode runs
+// the base Prober) while scoringVariant below DOES accept it. That asymmetry is
+// today's behavior, carried unchanged by the move — flagged, not fixed.
+// Stored mode wins (invalid → null = base Prober); none stored → the browser's value, whitelisted later.
+function resolveVariant(probeConfig, clientMode) {
+  const hasConfigMode = !!(probeConfig && probeConfig.mode != null);
+  const configMode = (probeConfig && (probeConfig.mode === 'gapfinder' || probeConfig.mode === 'pretest'))
+    ? probeConfig.mode : null;
+  return hasConfigMode ? configMode : clientMode;
+}
+
+// CLOSING-PROBLEM NOTICE (2026-08-17). The Gap-Finder ends its scan by
+// announcing that it is assembling the map — correctly, because nothing tells
+// it otherwise. When a transfer close is armed there IS a step between its last
+// turn and any report, and the announcement reads as a false ending: Taylor,
+// twice, "it said it was going to put together my map and then gave me the
+// problem."
+//
+// PRECONDITION-BOUND, injected at runtime, never written into the prompt file:
+// a material with no closing problem never sees this line and behaves exactly as
+// today. Same shape as the depth cap at agent_gapfinder.md:34, which is the one
+// form of rule that has actually held in both live runs — not more prose asking
+// the model to be careful.
+// (Moved verbatim from handleProbeV2Chat, 2026-10-06. isCloseArmed is the engine's
+// read-only "will a closing problem be posed?" bound to this session.)
+// The variant prompt (+ closing-problem notice if armed). A throwing loadPrompt rejects.
+async function buildSystemPrompt({ variant, loadPrompt, isCloseArmed }) {
+  let systemPrompt = loadPrompt(variant);
+  if (isCloseArmed) {
+    let armed = false;
+    try { armed = await isCloseArmed(); } catch (_) { armed = false; }
+    if (armed) systemPrompt += `
+
+${turn.CLOSING_PROBLEM_NOTICE}`;
+  }
+  return systemPrompt;
+}
+
+// FIREWALL: payload prepended to the MODEL messages only (moved verbatim from
+// handleProbeV2Chat, 2026-10-06).
+// RULE: answer firewall — the questioner's input is always sealed. Model input only; never persist it.
+function buildModelMessages({ variant, payload, probeConfig, messages }) {
+  // #185: keep the Gap-Finder bridge premise ONLY for a process-focused run;
+  // strip it for Pre-Test / base Prober / exact-answer Gap-Finder (secure default).
+  const keepBridge = turn._shouldKeepBridgeValue(variant, probeConfig);
+  // The Gap-Finder PLACES; it does not pressure-test depth, which is what the
+  // rubric exists to steer. The deep Prober and Pre-Test keep it.
+  const stripRubric = variant === 'gapfinder';
+  // GAP-FINDER ONLY, same scoping as stripRubric above (agent_feedback 60).
+  // The Gap-Finder POSES the seed, so a "Before coding: identify the pattern"
+  // tail inside it becomes the opening question and scores the learner on a
+  // blank. The deep Prober and Pre-Test work the seed rather than reading it
+  // out as an opener, and Pre-Test in particular may legitimately want "state
+  // the complexity" — so they keep the seed whole. Measured 6/6 -> 0/6 on the
+  // tree case (agent_fix_attempts 60/4); three attempts to fix it with an
+  // instruction instead all failed (60/1-3).
+  const stripSeedTail = variant === 'gapfinder';
+  // GAP-FINDER ONLY (see the block's note in buildProberMessages).
+  const withScanOrder = variant === 'gapfinder';
+  return turn.buildProberMessages(payload, messages, probeConfig, keepBridge, stripRubric, stripSeedTail, withScanOrder);
+}
+
+// ── Probe counter (feedback 47, migration 076) ────────────────────────
+// The model cannot reliably count its own questions across a 90-message
+// transcript — that is bookkeeping, not judgment. So the runtime counts and
+// TELLS it. This turn only informs; it does not force a close (Taylor ruled
+// 2026-08-12 that forcing is a separate, separately-measured step).
+// AUDIT: appended as a transient operator message. It is NOT persisted and
+// NOT part of the cached prefix, so it never pollutes the transcript the
+// Scorer reads or the learner can resume.
+// → { role:'user', content } or null before anything is counted.
+function scanStateNote(probeState) {
+  const scanStateLine = turn.buildScanStateLine(probeState);
+  return scanStateLine ? { role: 'user', content: scanStateLine } : null;
+}
+
+// probe_meta is OFF on the questioner (see the AUDIT at the stream call in the
+// engine); end_probe is the one signal it may raise.
+// endSignal must stay a NO-ARGUMENT tool, or a truncated call fails the turn (#64).
+function turnTools() { return [turn.END_PROBE_TOOL]; }
+
+// detectSupplied: Gap-Finder ONLY. The deep Prober and Pre-Test pressure-test
+// a single mandate and legitimately reference the scenario; this gate is
+// calibrated on Gap-Finder turns and would misfire there.
+// true only for 'gapfinder'; the two below delegate to lib/supplied-content.js.
+function guardsSuppliedContent(variant) { return variant === 'gapfinder'; }
+
+// ── Update the counter from a classification made AFTER the turn streams ──
+// ABSENT or failed classification is treated as the SAME principle, so the
+// count RISES and the cap arrives sooner. Never written as {} — that would
+// read as a fresh principle and silently restore unlimited probing.
+// (Moved verbatim from handleProbeV2Chat's _updateProbeCounter, 2026-10-06; the
+// save stays in the engine, which owns sessions.probe_state.)
+// → next counter state (null = nothing to assert); one Haiku call, no DB write. Engine fires it unawaited.
+async function nextScanState(deps, { sessionId, payload, probeState, messages, agentTurn }) {
+  let declared = null;
+  let established = [];
+  try {
+    const principleList = (payload && Array.isArray(payload.principle_hierarchy)
+      // AUDIT: the field is `label` — see DECOMPOSE_TOOL's schema. It was read
+      // as `name || principle`, neither of which exists, so every principle
+      // went to the classifier as a bare id with a blank description and it
+      // answered <UNKNOWN> every turn. Because that string is STABLE, the
+      // counter then read it as one endless principle: probes climbed
+      // monotonically and the agent would have been told "you are AT the cap,
+      // move on" from turn three to the end of the session.
+      ? payload.principle_hierarchy.map((p) => `${p.id}: ${p.label || p.name || p.principle || ''}`).join(turn.EOL_LIST)
+      : '');
+    const learnerTurn = (messages && messages.length) ? messages[messages.length - 1].content : '';
+    const meta = await turn._classifyProbeTurn(deps, { sessionId, principleList, learnerTurn, agentTurn });
+    declared = meta && typeof meta.principle_id === 'string' ? meta.principle_id : null;
+    established = meta && Array.isArray(meta.established) ? meta.established : [];
+  } catch (err) {
+    console.error(`[probe-v2] probe classify failed ${sessionId}: ${err.message}`);
+  }
+  const validIds = (payload && Array.isArray(payload.principle_hierarchy))
+    ? payload.principle_hierarchy.map((p) => p && p.id).filter(Boolean)
+    : [];
+  return turn._mergeProbeState(probeState || null, declared, established, validIds);
+}
+
+// Mode → Scorer (2026-07-27): the material's creator-chosen probe mode, so
+// the Scorer's Gap-Finder "placement, not verdict" framing is told, not
+// inferred. Standalone probe.html sessions have no config.mode → null →
+// exactly today's behavior. (Moved verbatim from server.js buildProbeScoringDeps.)
+// Pure. Note runScorer labels only gapfinder/pretest, so 'lecture' injects nothing there.
+function scoringVariant(probeConfig) {
+  const m = probeConfig && probeConfig.mode;
+  // 'lecture' joins the whitelist so the Scorer is TOLD the mode rather than
+  // inferring it — a lecture probe's report is an outline, not a placement map.
+  return m === 'gapfinder' || m === 'pretest' || m === 'lecture' ? m : null;
+}
+
+module.exports = {
+  name: 'gapfinder',
+  // build this turn's model input
+  resolveVariant,
+  loadVariantPrompt: turn.resolveProberPrompt,
+  buildSystemPrompt,
+  buildModelMessages,
+  scanStateNote,
+  // the model's signals
+  turnTools,
+  endSignal: turn.END_PROBE_TOOL,
+  guardsSuppliedContent,
+  regenerateNote: (matched) => suppliedContent.regenerateNote(matched),
+  detectSuppliedContent: (text) => suppliedContent.detect(text),
+  nextScanState,
+  transcriptLabel: turn.transcriptLabel,
+  // grading
+  scoringVariant,
+  grade: grading.runScorer,
+  gradeSchema: grading.EMIT_REPORTS_TOOL.input_schema,
+  // what the student and the professor see
+  studentReportView: view.studentReportView,
+  shapeReportSection: report.shapeProfReport,
+  shapeCompletionCounts: report.shapeCompletionCounts,
+};

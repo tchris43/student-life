@@ -204,7 +204,7 @@ async function main() {
 
   const [usage, sessions, materials] = await Promise.all([
     fetchAll(sb, 'token_usage',
-      'session_id,endpoint,model,input_tokens,output_tokens,cache_creation_input_tokens,cache_read_input_tokens,created_at',
+      'session_id,endpoint,model,input_tokens,output_tokens,cache_creation_input_tokens,cache_read_input_tokens,created_at,school_own_key',
       sinceIso),
     fetchAll(sb, 'sessions', 'session_id,material_id,created_at', sinceIso),
     fetchAll(sb, 'probe_materials', 'material_id,created_at', sinceIso),
@@ -218,7 +218,10 @@ async function main() {
   );
 
   const stubs = usage.filter(isTestStub);
-  const real = usage.filter((r) => !isTestStub(r));
+  // Ruling #117: usage on a school's own AI key is the school's bill, not ours —
+  // never part of the projection (and never priced: calcCost-style fallbacks would
+  // charge an unknown vendor's model at Opus rates).
+  const real = usage.filter((r) => !isTestStub(r) && r.school_own_key !== true);
 
   const bySession = new Map();
   let learnerSidePool = 0;

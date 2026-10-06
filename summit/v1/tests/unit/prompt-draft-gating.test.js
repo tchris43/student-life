@@ -136,7 +136,10 @@ test('a cookie-gated loader threads the opt-in through resolveProberPrompt', () 
     assert.equal(resolveProberPrompt(undefined, optedIn), DRAFT, 'opted-in browser should get the Prober draft');
     assert.notEqual(resolveProberPrompt(undefined, anonymous), DRAFT, 'anonymous browser must not');
   });
-  // Counter-example: fails if buildProberDeps' loader stops consulting the cookie.
+  // Counter-example: fails if resolveProberPrompt stops using the loader it is HANDED
+  // (e.g. hardcodes its own). This test builds both loaders itself, so it can NOT see
+  // whether the real wiring reads the cookie — that is pinned against buildProberDeps
+  // and the Scorer deps in tests/contracts/probe-wiring-draft-gating.test.js.
 });
 
 // ---------------------------------------------------------------------------

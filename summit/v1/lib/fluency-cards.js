@@ -305,6 +305,10 @@ async function handleCardSubmit(req, res, deps) {
         // before — one judge call fires per drill rep, so it is high-frequency
         // traffic that was entirely absent from the cost table.
         endpoint: 'fluency-judge',
+        // Ruling #122: lets the gateway run this on the learner's school's AI. Routing
+        // only — the usage row stays ownerless (as before), off the spend cap.
+        userId: req.user_id,
+        meterWithoutOwner: true,
       });
       judged = parseJudgeResponse(response);
     } catch (err) {

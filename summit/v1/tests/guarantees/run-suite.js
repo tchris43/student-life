@@ -95,22 +95,27 @@ function parseJunit(xml) {
 // a stale pass is worse than no page, because it reads as a fresh one.
 const CACHE = path.join(V1_ROOT, 'reports', '.guarantees-cache.json');
 
-function fingerprint() {
+// `root` is a test seam only (tests/unit/guarantees-fingerprint.test.js); the
+// dashboard always fingerprints the real v1 root.
+function fingerprint(root = V1_ROOT) {
   const watched = [];
   // AUDIT: the watched list must name EVERY suite dir. A test dir missing here is
   // worse than a missing page — its edits would not bust the cache, so the dashboard
   // would keep serving yesterday's greens for tests that changed today.
   for (const dir of [...SUITE_DIRS.map((d) => `tests/${d}`), 'lib', 'schemas']) {
-    const abs = path.join(V1_ROOT, dir);
+    const abs = path.join(root, dir);
     if (!fs.existsSync(abs)) continue;
-    for (const f of fs.readdirSync(abs)) {
+    // RECURSIVE (2026-10-06): lib/probe/ is the first subfolder of lib/. A top-level
+    // read missed it, so an engine/mode edit served stale greens on /ops. Pinned by
+    // tests/unit/guarantees-fingerprint.test.js.
+    for (const f of fs.readdirSync(abs, { recursive: true })) {
       if (!f.endsWith('.js')) continue;
       const st = fs.statSync(path.join(abs, f));
-      watched.push(`${dir}/${f}:${st.size}:${st.mtimeMs}`);
+      watched.push(`${dir}/${f.split(path.sep).join('/')}:${st.size}:${st.mtimeMs}`);
     }
   }
   for (const f of ['server.js', 'db.js', 'token-usage.js']) {
-    const abs = path.join(V1_ROOT, f);
+    const abs = path.join(root, f);
     if (fs.existsSync(abs)) {
       const st = fs.statSync(abs);
       watched.push(`${f}:${st.size}:${st.mtimeMs}`);
@@ -185,4 +190,4 @@ function executeSuite() {
   return { byFile, totals, silentFiles, exitCode: res.status };
 }
 
-module.exports = { runUnitSuite, parseJunit, unitFiles, CACHE };
+module.exports = { runUnitSuite, parseJunit, unitFiles, CACHE, fingerprint };

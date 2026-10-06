@@ -33,9 +33,15 @@
 //   turn.firstContentAt  ms timestamp of the first CONTENT-BEARING delta (text or
 //                        tool JSON, never thinking), or null. Consumers turn it into
 //                        ttft_ms (migration 067).
-//   turn.stats           { events, maxGapMs, streamedMs, idleFired, aborted } — the
-//                        watchdog's numbers; `aborted` = the border cancelled the
-//                        request itself (stall or bad frame): write NO cost row.
+//   turn.stats           { events, maxGapMs, streamedMs, idleFired, aborted,
+//                          thinkingBlocks, startOutputTokens } — the watchdog's
+//                        numbers; `aborted` = the border cancelled the request itself
+//                        (stall or bad frame): write NO cost row. thinkingBlocks =
+//                        thinking blocks STARTED (even ones that streamed no text);
+//                        startOutputTokens = message_start's early output count, the
+//                        fallback when message_delta never arrives. Both added
+//                        2026-10-06 so /api/chat keeps its empty-turn forensics and
+//                        its output-token fallback behind the border (ruling #122).
 //
 // IDLE WATCHDOG (ruling #58): openTurn(sdkStream, { idleMs }). Re-armed on every raw
 // frame that arrives — NOT on every Summit event, because a forced-tool carve streams
@@ -78,7 +84,10 @@ const KNOWN_DELTAS = new Set(['text_delta', 'thinking_delta', 'input_json_delta'
 /**
  * Open one model turn over the SDK's streaming response.
  * @param {object} sdkStream  what messages.create({ stream: true }) resolved to
- * @param {{ idleMs?: number|null, label?: string }} [options]
+ * @param {{ idleMs?: number|null, label?: string, skipBadFrames?: boolean }} [options]
+ *   skipBadFrames: a frame that is not JSON is SKIPPED (logged once) instead of
+ *   failing the turn. /api/chat ONLY — it is what that route always did, kept when it
+ *   moved behind the border (2026-10-06). Default false: loud is right everywhere else.
  */
 function openTurn(sdkStream, options = {}) {
   // AUDIT: THE BORDER CHECK, on every production call. This is the exact shape L19
@@ -116,7 +125,10 @@ function openTurn(sdkStream, options = {}) {
   // `aborted`: the border cancelled this request itself (idle stall, or a frame
   // that was not JSON). Consumers write NO token_usage row for an aborted turn — the
   // output count never arrived, so a row would read as a cheap success.
-  const stats = { events: 0, maxGapMs: 0, streamedMs: 0, idleFired: false, aborted: false };
+  const stats = {
+    events: 0, maxGapMs: 0, streamedMs: 0, idleFired: false, aborted: false,
+    thinkingBlocks: 0, startOutputTokens: null,
+  };
   const startedMs = Date.now();
   let lastFrameMs = startedMs;
   let firstContentAt = null;
@@ -187,6 +199,8 @@ function openTurn(sdkStream, options = {}) {
       const b = evt.content_block || {};
       if (b.type === 'tool_use') {
         openTools.set(evt.index, { id: b.id || null, name: b.name || null, raw: '' });
+      } else if (b.type === 'thinking') {
+        stats.thinkingBlocks += 1;
       } else if (!KNOWN_BLOCKS.has(b.type)) {
         warnOnce(`content block "${b.type}"`);
       }
@@ -203,6 +217,7 @@ function openTurn(sdkStream, options = {}) {
         if (m.usage.input_tokens != null) usage.inputTokens = m.usage.input_tokens;
         usage.cacheCreationInputTokens = m.usage.cache_creation_input_tokens || 0;
         usage.cacheReadInputTokens = m.usage.cache_read_input_tokens || 0;
+        if (typeof m.usage.output_tokens === 'number') stats.startOutputTokens = m.usage.output_tokens;
       }
     } else if (t === 'message_delta') {
       // AUDIT: stop_reason and output_tokens are read INDEPENDENTLY. Coupling them
@@ -273,6 +288,13 @@ function openTurn(sdkStream, options = {}) {
         try {
           evt = JSON.parse(line);
         } catch (_) {
+          if (options.skipBadFrames === true) {
+            // /api/chat's long-standing behavior (see the param doc): skip the frame.
+            // AUDIT: a skipped frame can be a silently lost piece of the answer — that
+            // is why this is opt-in and logged.
+            warnOnce('non-JSON frame (skipped)');
+            continue;
+          }
           // AUDIT: a frame that is not JSON means the SDK's framing changed. Fail the
           // turn LOUDLY rather than skipping — a skipped frame is a silently lost
           // piece of the answer. The line itself is not echoed (learner content).
@@ -320,7 +342,12 @@ function turnFromEvents(events, { usage = null } = {}) {
     },
     get usage() { return { ...u }; },
     get firstContentAt() { return firstContentAt; },
-    get stats() { return { events: 0, maxGapMs: 0, streamedMs: 0, idleFired: false, aborted: false }; },
+    get stats() {
+      return {
+        events: 0, maxGapMs: 0, streamedMs: 0, idleFired: false, aborted: false,
+        thinkingBlocks: 0, startOutputTokens: null,
+      };
+    },
   };
 }
 

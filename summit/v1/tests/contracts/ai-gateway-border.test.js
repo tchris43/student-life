@@ -534,16 +534,23 @@ test('stream:true with idleTimeoutMs reports stream stats on success', async () 
 
 // ── post-move: the gateway module itself (added after the 2026-10-05 move) ───────
 
-test('server.js re-exports the gateway, not a copy; the legacy client accessor follows the test mock', () => {
+test('server.js re-exports the gateway, not a copy; createMessage and the OCR client follow the test mock', async () => {
+  // Step 3 (2026-10-06): legacyRawClient() was retired; its six sites now call
+  // createMessage / ocrMessageClient. The invariant it carried — the client is read at
+  // CALL time, so a test's swap reaches those sites — moved with them.
   const gateway = require('../../lib/ai-gateway.js');
   for (const name of ['callModel', 'streamModel', 'callModelWithTool', '__setMockAnthropicClient',
     'AGENT_CONFIG', 'CHAT_STREAM_MAX_RETRIES', 'ANTHROPIC_CLIENT_OPTION_KEYS']) {
     assert.equal(server[name], gateway[name], `${name} must be the gateway's own`);
   }
-  const client = fakeClient({ createReturns: {} });
+  assert.equal(/** @type {any} */ (gateway).legacyRawClient, undefined, 'the raw-client escape hatch is gone');
+  const answer = { content: [] };
+  const client = fakeClient({ createReturns: answer });
   __setMockAnthropicClient(client);
-  assert.equal(gateway.legacyRawClient(), client, 'read at call time, so a test swap reaches the legacy sites');
-  // COUNTER-EXAMPLE: have server.js cache `legacyRawClient()` in a const at load and
+  assert.equal(await gateway.createMessage({ model: 'm' }), answer);
+  assert.equal(await gateway.ocrMessageClient.messages.create({ model: 'o' }), answer);
+  assert.deepEqual(client.calls.create.map((c) => c.body.model), ['m', 'o']);
+  // COUNTER-EXAMPLE: have the gateway cache the client in a const at load and
   // A4 scoring keeps the real client while every test believes it is mocked.
 });
 
