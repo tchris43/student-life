@@ -1004,7 +1004,7 @@
         const w = data.aggregateWithheld;
         setState('The class map appears once ' + w.need + ' students have completed this probe — '
           + w.have + ' so far. Below that, a class picture would point at particular students. '
-          + 'Each student's own results are below.', false);
+          + 'Each student’s own results are below.', false);
       } else if (agg.length && !agg.some((a) => a.meanScore !== null)) {
         // Completers exist but every mean is null → nobody opted in. Rendering a
         // map of blanks here reads as a bug; name the actual cause.

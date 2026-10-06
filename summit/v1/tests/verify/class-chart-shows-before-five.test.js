@@ -83,3 +83,15 @@ test('C5: the page names the withheld chart and labels the chart as a figure', (
   assert.match(html, /aggregateWithheld/, 'the page must handle a withheld chart instead of showing nothing');
   assert.match(html, /<div id="concepts"[^>]*role="figure"[^>]*aria-label="[^"]*gap[^"]*"/i, 'the chart is a labelled figure');
 });
+
+// C6 — added after 3f2b044 shipped the withheld note with an unescaped apostrophe
+// ('Each student's …'): a syntax error that killed the WHOLE class report page,
+// while C5's source match stayed green. Every inline script must parse.
+test('C6: every inline script on the class report page parses', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'class-gap-map.html'), 'utf8');
+  const blocks = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
+  assert.ok(blocks.length > 0);
+  blocks.forEach((src, i) => {
+    assert.doesNotThrow(() => new Function(src), `inline script #${i} of class-gap-map.html must parse`);
+  });
+});
