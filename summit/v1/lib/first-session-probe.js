@@ -229,7 +229,23 @@ async function gateIntakeProbeFork(material, deps, userId) {
   return material;
 }
 
+// shouldPersistProjectMaster — does this session's A2 gameplan become the project's
+// MASTER gameplan? (ruling #109, 2026-10-05)
+// Yes on a project's first successful synthesis (no master before A2) — EXCEPT when
+// the end-of-intake hand-off resolved to a probe and skipped it for missing terms or
+// consent (gateIntakeProbeFork, #106). Writing the master there would end the
+// project's eligibility for the diagnostic for good: the probe-first door fires only
+// with no master, and isProjectTrackSession routes everything with a master to the
+// project track.
+// TRACK CONSEQUENCE (accepted, ruling #109): with no master, the rest of that session
+// runs on the STANDALONE track — standard Agent 3 with its own session gameplan,
+// standalone scoring and memory — instead of switching to the project track after A2.
+function shouldPersistProjectMaster({ synthesisSucceeded, projectId, masterBeforeA2, probeSkippedForAgreements }) {
+  return !!(synthesisSucceeded && projectId && !masterBeforeA2 && !probeSkippedForAgreements);
+}
+
 module.exports = {
+  shouldPersistProjectMaster,
   resolveIntakeProbeFork,
   gateIntakeProbeFork,
   shouldRouteToProbe,

@@ -5343,9 +5343,13 @@ app.post('/api/chat', async (req, res) => {
       // refusal, no strand, no probe row, and no probe credit (the decrement below is
       // inside the probe branch). Covers sessions the first-turn check never saw:
       // mid-intake at deploy, resumed via /?sessionId=, probe published later.
+      const forkMaterial = await probeForkPromise;
       const probeMaterial = await firstSessionProbe.gateIntakeProbeFork(
-        await probeForkPromise, db, sessionUserId,
+        forkMaterial, db, sessionUserId,
       );   // shape: { materialId, reportMode } | null
+      // The fork resolved to a probe but the gate skipped it (missing terms/consent,
+      // or the read failed). Read by the master-gameplan write below (ruling #109).
+      const probeSkippedForAgreements = !!forkMaterial && !probeMaterial;
       const isFirstSessionProbe = !!probeMaterial;
 
       if (isFirstSessionProbe) {
@@ -5594,11 +5598,17 @@ app.post('/api/chat', async (req, res) => {
           // gameplans from it. Non-fatal: master persistence failure
           // doesn't undo the session-level gameplan write — A3 still
           // runs; we just lose the master reference for next session.
-          if (
-            result.success
-            && existingSessionMeta?.projectId
-            && !masterBeforeA2
-          ) {
+          // AUDIT (ruling #109): NOT written when the probe conversion was skipped for
+          // missing agreements — the project must stay eligible for its diagnostic.
+          // Consequence: this session's remaining turns stay on the STANDALONE track
+          // (standard A3 + its session gameplan, standalone scoring/memory), because
+          // isProjectTrackSession keys on the master existing.
+          if (firstSessionProbe.shouldPersistProjectMaster({
+            synthesisSucceeded: result.success,
+            projectId: existingSessionMeta?.projectId,
+            masterBeforeA2,
+            probeSkippedForAgreements,
+          })) {
             try {
               await db.setProjectMasterGameplan({
                 projectId: existingSessionMeta.projectId,

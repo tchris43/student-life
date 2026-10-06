@@ -298,6 +298,12 @@ profiles.consent_seen_at (ruling #94). Resuming an existing probe is not checked
   hand-off and skipped the conversion (ruling #106) -- log line
   `[end_intake] probe conversion skipped — agreements missing`. Deliberate: the
   session continues, no probe row, no probe credit.
+- ...and that session does NOT write the project's master gameplan (ruling #109,
+  `shouldPersistProjectMaster`), so the project stays eligible for the diagnostic
+  on a later session once the agreements are on file. TRACK CONSEQUENCE: the rest
+  of that session runs on the STANDALONE track (standard Agent 3 + its own session
+  gameplan, standalone A4 scoring and memory), not the project track. If a project
+  "lost its curriculum" after session 1, check for this skip in the log first.
 - If a student with no terms row loops between Begin and a "You are all set"
   accept.html: someone set lib/legal-versions.js MINIMUM to null, so accept.html
   sees nothing owed and records nothing while the probe gate still requires a row.
