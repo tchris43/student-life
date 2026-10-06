@@ -1086,6 +1086,8 @@ async function runTurn(req, res, deps) {
       // Taylor ruled 2026-08-12: stay on Sonnet until the compute tool exists
       // and is measured, then test Haiku against that baseline.
       model: proberModel,
+      // Ruling #117: lets the gateway run this turn on the learner's school's AI.
+      userId: req.user_id,
       // probe_meta rides alongside the prose so the runtime can count probes per
       // principle. It ended the turn on first ship (empty assistant message, blank
       // screen — session probe-v2-aff5e753 msg 14680), so it is now backed by the
@@ -1157,6 +1159,8 @@ async function runTurn(req, res, deps) {
       ]);
       const retryTurn = await streamModel(systemPrompt, retryMessages, {
         model: proberModel,
+        // Ruling #117: lets the gateway run this turn on the learner's school's AI.
+        userId: req.user_id,
         tools: mode.turnTools(effectiveMode),
         max_tokens: 2048,
       });
@@ -1190,6 +1194,8 @@ async function runTurn(req, res, deps) {
       console.warn(`[probe-v2] empty prober turn for ${sessionId} — retrying without probe_meta`);
       const retryTurn = await streamModel(systemPrompt, modelMessages, {
         model: proberModel,
+        // Ruling #117: lets the gateway run this turn on the learner's school's AI.
+        userId: req.user_id,
         tools: mode.turnTools(effectiveMode),
         max_tokens: 2048,
       });
@@ -1544,6 +1550,7 @@ module.exports = {
   handleProbeV2TranscriptRead,
   handleProbeV2Result,
   // ── test seams ──────────────────────────────────────────────────────────
+  _sseErrorCode,
   _withTimeout: withTimeout,
   _scoringClaimIsDead,
   _claimRecoverySlot,

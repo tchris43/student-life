@@ -42,6 +42,7 @@ const Anthropic = require('@anthropic-ai/sdk').default;
 const modelStream = require('../model-stream.js');
 
 const NAME = 'anthropic';
+const ENABLED = true;
 
 // Hoisted out of the `new Anthropic(...)` call ONLY so a unit test can assert
 // what the client is built with, without the assertion depending on whether the
@@ -102,6 +103,13 @@ function clientForKey(apiKey) {
     schoolClients.set(apiKey, client);
   }
   return client;
+}
+
+// Test-only: pre-seed the client a school key resolves to, so tests never build a
+// real SDK client. Pass null to remove it.
+function __setSchoolClientForTest(apiKey, client) {
+  if (client === null) schoolClients.delete(apiKey);
+  else schoolClients.set(apiKey, client);
 }
 
 // ============================================================
@@ -534,6 +542,7 @@ function renderPrompt({ systemPrompt, tools }) {
 
 module.exports = {
   NAME,
+  ENABLED,
   // the adapter interface
   openStream,
   openTurn,
@@ -546,4 +555,5 @@ module.exports = {
   clientForKey,
   ANTHROPIC_CLIENT_OPTION_KEYS,
   __setSummitClient,
+  __setSchoolClientForTest,
 };

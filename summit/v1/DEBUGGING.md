@@ -2070,6 +2070,29 @@ Contracts: `tests/contracts/legacy-model-sites.test.js` (the six former
 - If **/api/chat breaks on an SDK upgrade but probes don't**: /api/chat still decodes
   Anthropic's raw stream itself (callModel); it was deliberately not moved (see the
   gateway header AUDIT). Check its read loop in server.js.
+
+## A school's own AI vendor (lib/school-ai.js — 2026-10-06, ruling #117)
+
+Switch: `SCHOOL_AI_SETTINGS_ENABLED=1` + `SCHOOL_AI_SETTINGS` (JSON: schools with
+`id`, `vendor`, `apiKeyEnv`, `userIds`). Off = Summit's AI for everyone.
+Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
+`school-key-usage-billed-as-summit.test.js`, `school-api-key-leaks.test.js`.
+
+- If **a school's learners all see "Summit is busy right now"**: their school's vendor
+  is failing and, by rule, is never retried on Summit's. Grep the logs for
+  `[ai-gateway] school=<id> ... call failed status=` (401 = bad key) or
+  `[school-ai] school=<id> ... cannot be used:` (key_missing = the env var the
+  setting names is unset; literal_key_in_setting = someone pasted a key into the JSON).
+- If **EVERY learner's model call fails right after the switch was turned on**:
+  `SCHOOL_AI_SETTINGS` is not valid JSON — it fails closed for everyone. Log line:
+  `[school-ai] SCHOOL_AI_SETTINGS is not valid JSON`.
+- If **school-key usage rows are missing from token_usage**: migration 109 was not
+  applied (`insert token_usage: column "school_own_key" does not exist`).
+- If **a school on OpenAI fails every call**: expected — lib/vendors/openai.js is
+  interface-only (`ENABLED = false`) until the TODO there is done.
+- If **a configured school's learner still hits Summit's account**: that call site
+  passes neither `userId` nor `sessionId` to the gateway, or is one of the sites that
+  always use Summit's account (/api/chat, A4 scoring, the summaries, OCR).
 - If **a test or script sees `callModel is not a function` from server.js**: an
   export line was dropped from server.js's `module.exports`; the names now come from
   the destructured `require('./lib/ai-gateway.js')` at the top.

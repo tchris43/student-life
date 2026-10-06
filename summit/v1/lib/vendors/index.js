@@ -10,7 +10,10 @@
 'use strict';
 
 const anthropic = require('./anthropic.js');
+const openai = require('./openai.js');
 
 module.exports = {
   anthropic,
+  // Interface only, ENABLED = false — see the TODO in openai.js.
+  openai,
 };

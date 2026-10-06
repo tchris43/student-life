@@ -159,7 +159,12 @@ function recordTokenUsage({
   // whatever the API default is — recording a guessed 'high' for those would be
   // inventing data, so they correctly stay null.
   effort = null,
+  // Ruling #117 / migration 109. TRUE only when the call ran on a SCHOOL's own AI
+  // key: that usage is not Summit's to bill (subscription only). Left OFF the row
+  // entirely otherwise, so every Summit-paid row is unchanged.
+  schoolOwnKey = false,
 }) {
+  /** @type {any} */
   const row = {
     sessionId: sessionId || null,
     userId: userId || null,
@@ -176,6 +181,7 @@ function recordTokenUsage({
     effort: typeof effort === 'string' && effort.trim() ? effort.trim() : null,
     isTest: isSyntheticTraffic(),
     createdAt: new Date().toISOString(),
+    ...(schoolOwnKey === true ? { schoolOwnKey: true } : {}),
   };
 
   // Migration 099: what this call COST, computed here because this is the one
@@ -326,6 +332,8 @@ function buildUsageRow(response, meta = {}) {
     // the table through recordFromResponse, so without this line the one
     // endpoint the column was added for would record null.
     effort: typeof meta.effort === 'string' && meta.effort.trim() ? meta.effort.trim() : null,
+    // Ruling #117: carried only when true — see recordTokenUsage.
+    ...(meta.schoolOwnKey === true ? { schoolOwnKey: true } : {}),
   };
 }
 

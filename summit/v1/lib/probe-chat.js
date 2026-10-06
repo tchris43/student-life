@@ -403,6 +403,9 @@ async function streamWithToolDetection(turn, res, expectedToolName, usageMeta = 
         ttftMs: (turn.firstContentAt != null && typeof usageMeta.startedAt === 'number')
           ? turn.firstContentAt - usageMeta.startedAt
           : null,
+        // Ruling #117: a turn that ran on a SCHOOL's own AI key says so (the gateway
+        // sets turn.schoolOwnKey); billing excludes those rows. Absent otherwise.
+        ...(turn.schoolOwnKey === true ? { schoolOwnKey: true } : {}),
       });
     } catch (err) {
       console.error('[probe-chat] token usage write failed:', err.message);

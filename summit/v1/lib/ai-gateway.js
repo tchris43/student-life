@@ -21,6 +21,13 @@
 //
 // Underneath streamModel sits callModel (the raw streaming request).
 //
+// WHICH VENDOR (ruling #117, 2026-10-06): before streamModel / callModelWithTool
+// send anything, _route() asks lib/school-ai.js "which vendor and key for this
+// learner's school?" (options.userId, else options.sessionId). Default: Summit's AI.
+// A school's own vendor that fails becomes SchoolAiUnavailableError (503, "try again
+// shortly") and is NEVER retried on Summit's account. createMessage and callModel
+// always use Summit's account.
+//
 // WHAT LIVES HERE: the per-request retry budget for the chat stream
 // (CHAT_STREAM_MAX_RETRIES), the model-resolution order and per-agent defaults, the
 // TEST_MOCK_ANTHROPIC mocks (the Prober turn and every forced-tool mock), and token
@@ -153,6 +160,8 @@ const CHAT_STREAM_MAX_RETRIES = 4;
 // The vendor adapters. Every Anthropic-specific line (the SDK client, request
 // shapes, stream format, tool protocol) lives in lib/vendors/anthropic.js now.
 const vendors = require('./vendors/index.js');
+// "Which vendor and key for this learner's school?" (ruling #117)
+const schoolAi = require('./school-ai.js');
 const anthropic = vendors.anthropic;
 // Re-exported for the existing unit test (it proves maxRetries is NOT a client option).
 const ANTHROPIC_CLIENT_OPTION_KEYS = anthropic.ANTHROPIC_CLIENT_OPTION_KEYS;
@@ -186,7 +195,9 @@ function __setMockAnthropicClient(mockClient) {
 //
 // AUDIT: Anthropic-only BY DESIGN. It always uses Summit's own account, never a
 // school's vendor, because its reader only understands Anthropic's wire format.
-async function callModel(systemPrompt, messages, options = {}) {
+// Model + length for a streamed request: explicit call-site override, then env,
+// then the default. Shared by callModel and a school's streamed turn.
+function _streamLimits(options) {
   // (The Probe v2 Prober's test mock moved to streamModel below, 2026-09-26 — the
   // Prober reads turns now, not this raw stream.)
   // AUDIT: options.model was IGNORED here until 2026-08-12, so every caller that
@@ -206,6 +217,11 @@ async function callModel(systemPrompt, messages, options = {}) {
   // Default 4096 is generous for a single conversational response.
   // Override via options.max_tokens for call sites with different caps.
   const max_tokens = options.max_tokens ?? 4096;
+  return { model, max_tokens };
+}
+
+async function callModel(systemPrompt, messages, options = {}) {
+  const { model, max_tokens } = _streamLimits(options);
   // How the request is shaped (caching, thinking, tools, effort, the per-request
   // retry budget) is the adapter's knowledge — lib/vendors/anthropic.js openStream.
   return anthropic.openStream(anthropic.summitClient(), {
@@ -234,12 +250,90 @@ async function streamModel(systemPrompt, messages, options = {}) {
       && options.tools.some((t) => t && t.name === 'end_probe')) {
     return _mockProberTurn(messages);
   }
+  // Which vendor? Summit's AI unless the learner's school runs its own (#117).
+  const route = await _route(options);
   // The adapter may phrase the prompt and its private signals (tools) for its
   // vendor (ruling #117). Identity for Anthropic, so this sends what it always did.
-  const rendered = anthropic.renderPrompt({ systemPrompt, tools: options.tools });
+  const rendered = route.adapter.renderPrompt({ systemPrompt, tools: options.tools });
   const sendOptions = rendered.tools === options.tools ? options : { ...options, tools: rendered.tools };
-  const sdkStream = await callModel(rendered.systemPrompt, messages, sendOptions);
-  return anthropic.openTurn(sdkStream, { idleMs: options.idleTimeoutMs, label: options.endpoint });
+  if (route.ai.source !== 'school') {
+    const sdkStream = await callModel(rendered.systemPrompt, messages, sendOptions);
+    return anthropic.openTurn(sdkStream, { idleMs: options.idleTimeoutMs, label: options.endpoint });
+  }
+  // A SCHOOL's vendor. Every vendor failure becomes the school's "try again
+  // shortly" — there is deliberately no path from here to Summit's client.
+  const turn = await _onSchoolVendor(route, async () => {
+    const { model, max_tokens } = _streamLimits(sendOptions);
+    const vendorStream = await route.adapter.openStream(route.client, {
+      systemPrompt: rendered.systemPrompt, messages, model, max_tokens, options: sendOptions,
+    });
+    return route.adapter.openTurn(vendorStream, { idleMs: options.idleTimeoutMs, label: options.endpoint });
+  });
+  return {
+    read: () => _onSchoolVendor(route, () => turn.read()),
+    get usage() { return turn.usage; },
+    get firstContentAt() { return turn.firstContentAt; },
+    get stats() { return turn.stats; },
+    // Usage on this turn landed on the SCHOOL's account: billing must exclude it
+    // (#117). Consumers that write the turn's usage row pass this through.
+    schoolOwnKey: true,
+  };
+}
+
+// ============================================================
+// Which vendor answers this call (ruling #117)
+// ============================================================
+// Asks lib/school-ai.js "which vendor and key for this learner's school?" using the
+// caller's options.userId, else options.sessionId. While SCHOOL_AI_SETTINGS_ENABLED
+// is off the answer is Summit's AI with no lookup.
+async function _route(options) {
+  let ai = schoolAi.resolveSchoolAi({ userId: options.userId || null, sessionId: options.sessionId || null });
+  if (ai && typeof (/** @type {any} */ (ai)).then === 'function') ai = await ai;
+  const resolved = /** @type {any} */ (ai);
+  if (resolved.source !== 'school') {
+    return { ai: resolved, adapter: anthropic, client: null };
+  }
+  const adapter = /** @type {any} */ (vendors)[resolved.vendor];
+  if (!adapter || adapter.ENABLED !== true) {
+    console.error(`[ai-gateway] school=${resolved.schoolId} vendor=${resolved.vendor} adapter not enabled — failing closed`);
+    throw new schoolAi.SchoolAiUnavailableError({
+      schoolId: resolved.schoolId, vendor: resolved.vendor, reason: 'vendor_not_enabled',
+    });
+  }
+  return { ai: resolved, adapter, client: adapter.clientForKey(resolved.apiKey) };
+}
+
+// Run one step against a school's vendor. ANY failure — an API error, a connection
+// error, or one that arrives after the stream opened with no HTTP status (an
+// in-stream overloaded_error, a dropped socket) — becomes SchoolAiUnavailableError
+// (503, "try again shortly"). It is NEVER retried on Summit's vendor (#117).
+//
+// AUDIT: the vendor's own message is NOT carried or logged: it can echo request
+// details, and the key must never reach a log or the browser. Only status + error
+// class name are kept.
+// AUDIT [ASSUMED]: three errors carry Summit's OWN meaning and pass through untouched
+// so their consumers keep their handling — the idle-watchdog stall
+// (StreamIdleTimeoutError), an SDK abort (APIUserAbortError), and a truncated tool
+// input (code 'output_truncated'). Everything else is wrapped (intent-check
+// 2026-10-06: an allow-list of "vendor failures" missed the status-less mid-stream
+// cases, which then reached the learner as "something went wrong").
+const _SUMMIT_MEANING_ERRORS = new Set(['StreamIdleTimeoutError', 'APIUserAbortError']);
+async function _onSchoolVendor(route, step) {
+  try {
+    return await step();
+  } catch (err) {
+    if (err instanceof schoolAi.SchoolAiUnavailableError) throw err;
+    const name = (err && err.name) || 'Error';
+    if (_SUMMIT_MEANING_ERRORS.has(name) || (err && err.code === 'output_truncated')) throw err;
+    const status = err && typeof err.status === 'number' ? err.status : null;
+    console.error(
+      `[ai-gateway] school=${route.ai.schoolId} vendor=${route.ai.vendor} call failed`
+      + ` status=${status === null ? 'none' : status} error=${name} — not retried on Summit's vendor`,
+    );
+    throw new schoolAi.SchoolAiUnavailableError({
+      schoolId: route.ai.schoolId, vendor: route.ai.vendor, reason: 'vendor_error', vendorStatus: status,
+    });
+  }
 }
 
 // The Prober mock as Summit events — the border's own shape, so a mock-mode run
@@ -579,9 +673,15 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
   // to attribute (error-rate tracking is a separate concern, not this table's).
   // The one exception is a TRUNCATED tool input, which was billed in full and is
   // recorded from the SDK's last snapshot (see the adapter's awaitFinalMessage).
+  // Which vendor? Summit's AI unless the learner's school runs its own (#117).
+  const route = await _route(options);
+  const onSchoolKey = route.ai.source === 'school';
   const meter = (responseOrSnapshot, { latencyMs, truncated }) => {
     try {
       tokenUsage.recordFromResponse(responseOrSnapshot, {
+        // #117: usage on a school's own key is flagged so billing can exclude it.
+        // Absent (not false) on Summit's calls, so those rows are unchanged.
+        ...(onSchoolKey ? { schoolOwnKey: true } : {}),
         endpoint: options.endpoint,
         sessionId: isValidSessionId(options.sessionId) ? options.sessionId : null,
         // Migration 100: forwarded for EVERY caller, so a session-less call site
@@ -601,9 +701,17 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
   // How the request is shaped, the temperature allow-list, forced tool_choice,
   // streaming + the idle watchdog, and the truncated-JSON handling are the
   // adapter's knowledge — lib/vendors/anthropic.js callTool.
-  return anthropic.callTool(anthropic.summitClient(), {
-    systemPrompt, messages, toolList, model, max_tokens, temperature, options,
-  }, { meter });
+  // The adapter may phrase the prompt and the tool(s) for its vendor (#117) —
+  // identity for Anthropic.
+  const rendered = route.adapter.renderPrompt({ systemPrompt, tools: toolList });
+  const request = {
+    systemPrompt: rendered.systemPrompt, messages, toolList: rendered.tools,
+    model, max_tokens, temperature, options,
+  };
+  if (!onSchoolKey) {
+    return anthropic.callTool(anthropic.summitClient(), request, { meter });
+  }
+  return _onSchoolVendor(route, () => route.adapter.callTool(route.client, request, { meter }));
 }
 
 // ============================================================

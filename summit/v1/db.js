@@ -1153,6 +1153,13 @@ async function _writeTokenUsage(row) {
     // this; see the AUDIT there on why an unknown price must not become 0.
     cost_usd: row.costUsd == null ? null : row.costUsd,
     created_at: row.createdAt,
+    // Migration 109 (ruling #117): usage on a SCHOOL's own AI key, which billing
+    // must exclude. Sent ONLY when true, so every Summit-paid insert is unchanged
+    // and keeps working before the migration is applied.
+    // AUDIT: apply migration 109 BEFORE configuring any school (SCHOOL_AI_SETTINGS),
+    // or every school-key usage insert fails with "column does not exist" and that
+    // spend goes unrecorded (logged, never thrown).
+    ...(row.schoolOwnKey === true ? { school_own_key: true } : {}),
   });
   if (error) throw new Error(`insert token_usage: ${error.message}`);
 }
