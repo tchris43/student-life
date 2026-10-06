@@ -353,7 +353,9 @@ async function sendOnce(page, text, timeout) {
   // then press Send once Summit enables it.
   await box.click();
   await page.keyboard.type(text);
-  const send = page.getByRole('button', { name: 'Send', exact: true });
+  // On the closing problem the same button reads "Submit my answer" and Enter only
+  // adds a new line, so pressing Enter there would never send.
+  const send = page.getByRole('button', { name: /^(Send|Submit my answer)$/ });
   // Summit's reply is whatever comes back from the request the Send press makes. The
   // screen alone can't say "a new reply arrived": only the latest question stays
   // visible, and the mock AI asks the same question every time.
@@ -447,6 +449,7 @@ async function finishProbe(test, page, { maxTurns = 40 } = {}) {
       if (reply === null) throw new Error(`Summit gave no reply to answer ${i + 1} of ${answers} (busy past the 2-minute wait, an error status, or no response in 60s)`);
     }
     await answer(page, `${MOCK_END_MARKER} I think that covers it.`, { timeout: 60_000 });
+    await answerClosingProblem(page);
     return;
   }
   const { studentAnswer } = require('./sim-student');
@@ -457,6 +460,23 @@ async function finishProbe(test, page, { maxTurns = 40 } = {}) {
     const transcript = await screenText(page);
     await answer(page, await studentAnswer({ material: SAMPLE_MATERIAL, transcript, style: 'right-with-reasoning' }), { timeout: 120_000 });
   }
+}
+
+/**
+ * Summit ends a scan with one "closing problem" (TRANSFER_CLOSE_ENABLED) and scores
+ * only after it is answered. Answer it if it is on screen; a run with the close
+ * switched off goes straight to scoring and this does nothing.
+ */
+async function answerClosingProblem(page, text = 'I would trace it by hand: list each value the loop takes, then check the last one.') {
+  // Keyed on the composer's button, which reads "Submit my answer" only while the
+  // closing problem is open. (The "Closing problem" label itself is not a reliable
+  // signal: the rail hides it in the split-pane layout.) isVisible() does not wait;
+  // waitFor does — the close is posed by the reply that ends the scan.
+  const closing = page.getByRole('button', { name: 'Submit my answer', exact: true });
+  const shown = await closing.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false);
+  if (!shown) return false;
+  await answer(page, text, { timeout: 60_000 });
+  return true;
 }
 
 async function waitForReport(page, timeout = 60_000) {
@@ -479,5 +499,5 @@ module.exports = {
   newWorld, setupSkip, assertRemoteIsNotProduction, newBrowserFor, freshCredentials,
   fillSignup, signUp, logIn, newPerson, newSubscribedStudent, publishProbe, probeStillPublished,
   openProbe, begin, answerBox, screenText, waitForNewText, answer, beginAndGetFirstQuestion,
-  reportLocator, finishProbe, waitForReport, openProbeResults,
+  reportLocator, finishProbe, answerClosingProblem, waitForReport, openProbeResults,
 };

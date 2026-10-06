@@ -40,7 +40,7 @@ test('subscribed student creates project with gaps', async ({ browser, world, sh
   await create.first().click();
 
   // Then: the project designer has the gaps and shows the student just those gaps.
-  await expect(student.page.getByText(/gap/i).first(), 'project designer shows the gaps').toBeVisible({ timeout: 60_000 });
+  await expect(student.page.getByText(/gap/i).filter({ visible: true }).first(), 'project designer shows the gaps').toBeVisible({ timeout: 60_000 });
 });
 
 test('signed-out student is sent to log in', async ({ browser, world, sharedProbe }) => {
@@ -91,10 +91,10 @@ test('scoring completes after the tab closes', async ({ browser, world, sharedPr
   const { context, page } = await W.newPerson(test, browser, world);
   await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Cal Closer'));
   // Send the last answer and close the tab without waiting for results.
+  // The last answer is the closing problem's: scoring starts only once it is in.
   if (W.IS_MOCK_AI) {
-    await W.answerBox(page).fill(`${W.MOCK_END_MARKER} done`);
-    await W.answerBox(page).press('Enter');
-    await page.waitForTimeout(1_500);
+    await W.answer(page, `${W.MOCK_END_MARKER} done`, { timeout: 60_000 });
+    await W.answerClosingProblem(page);
   } else {
     await W.finishProbe(test, page);
   }
@@ -116,7 +116,7 @@ test('report shows scores and gaps on an understandable scale', async ({ browser
   await W.finishProbe(test, page);
   await W.waitForReport(page);
   await expect(page.getByText(SCORE).first(), 'a score is shown').toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(/gap/i).first(), 'gaps are shown').toBeVisible();
+  await expect(page.getByText(/gap/i).filter({ visible: true }).first(), 'gaps are shown').toBeVisible();
   // Taylor 2026-10-02: the scale should not give anyone who finishes a number under 70.
   const scores = [...(await W.screenText(page)).matchAll(SCORE_ALL)].map((m) => Number(m[1]));
   console.log(`scores on the report: ${scores.join(', ')}`);
@@ -296,8 +296,8 @@ test('scoring failure tells the student what to do', async ({ browser, world, sh
   await page.route((u) => u.href.startsWith(W.BASE_URL) && /result|scor|report/i.test(u.pathname),
     (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'scoring failed' }) }));
   if (W.IS_MOCK_AI) {
-    await W.answerBox(page).fill(`${W.MOCK_END_MARKER} done`);
-    await W.answerBox(page).press('Enter');
+    await W.answer(page, `${W.MOCK_END_MARKER} done`, { timeout: 60_000 });
+    await W.answerClosingProblem(page);
   } else {
     await W.finishProbe(test, page);
   }
