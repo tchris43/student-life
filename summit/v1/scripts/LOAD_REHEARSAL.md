@@ -27,12 +27,12 @@ campus network long before any of that matters.**
 bash tests/tools/loadtest/start-server.sh     # separate terminal
 
 # 2. seed, ramp, clean up
-node tests/tools/loadtest/seed.js --students=150
+node tests/tools/loadtest/seed.js --students=335   # SUM of the ramp (10+25+50+100+150): each step uses its own user ids
 node tests/tools/loadtest/loadtest.js --ramp=10,25,50,100,150
 node tests/tools/loadtest/cleanup.js
 ```
 
-Useful flags: `--turns=8`, `--ips=shared|distinct`, `--settle=8000`, `--recovery-wait=20000`.
+Useful flags: `--turns=8`, `--settle=8000`, `--recovery-wait=20000`. (`--ips` is retired -- the limiter keys per user now.)
 
 ## Results
 
@@ -90,26 +90,21 @@ before or after the idle window. The scoring lease (`atomic_begin_scoring`) held
 under 150 simultaneous finishes with no double-scoring and no wedged claims.
 This was the failure most expected going in, and it did not happen.
 
-## The biggest pilot risk is not capacity — it's the rate limiter
+## The biggest pilot risk was the rate limiter -- FIXED 2026-10-05
 
-`server.js:609` limits `/api/chat` to **30 requests per minute per IP**, and
-`server.js:162` sets `trust proxy: 1`, so it keys on the real client address.
+When this rehearsal ran, `apiLimiter` capped `/api/chat` at **30 requests per minute
+per IP**, so a class behind one campus NAT or lecture-hall wifi shared a single
+30/min budget -- a 150-student section doing 8-turn scans needs ~1,650 requests,
+and `express-rate-limit` **rejects**, it does not queue. Running with the old
+`--ips=shared` returned 429 on every turn past the first few. That was the first
+thing this harness found, before any capacity question.
 
-- **Students on their own networks** (home wifi, cellular): each has their own
-  budget. A scan uses ~11 requests. No problem.
-- **Students sharing one address** (campus NAT, one lecture-hall wifi): the
-  *entire class* shares 30 requests per minute. A 150-student section doing
-  8-turn scans needs ~1,650 requests. At 30/min that is nearly an hour of
-  budget — and `express-rate-limit` **rejects**, it does not queue.
-
-Run with `--ips=shared` and every turn past the first few returns 429. That was
-the first thing this harness found, before any capacity question.
-
-**Whether this bites depends on a fact nobody has checked: does the target campus
-NAT its students behind a small number of public addresses?** That is worth
-answering before a pilot, and it is a question for the university's IT, not code.
-This is a finding, not a fix — a fix means keying the limiter on user id rather
-than IP, which is a scoped change with its own review.
+**Fixed (ruling #91):** the limiter now keys per signed-in user and falls back to
+the IP only for signed-out requests (`userOrIpRateLimitKey`, server.js; pinned by
+`tests/verify/classroom-shares-one-rate-limit.test.js`). Whether the campus NATs
+its students no longer matters for signed-in students. The harness's `--ips`
+switch is retired, and each ramp step now uses its own user ids so one id cannot
+accumulate requests across steps.
 
 ## The environment, and why it looks unusual
 
