@@ -278,43 +278,73 @@
       } catch (e) { /* best-effort */ }
     }
 
-    async function writeConsent() {
-      // First authed moment — persist consent to the server so the
-      // consent_seen_at gate is satisfied for future logins. Mandatory beta
-      // consent → research + memory both true. Best-effort: a failure here
-      // doesn't block account creation (the gate re-prompts if it didn't land).
-      try {
-        const { data } = await client.auth.getSession();
-        const token = data && data.session && data.session.access_token;
-        if (!token) return;
-        await fetch('/api/me/consent', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-          body: JSON.stringify({ research: true, memory: true }),
-        });
-      } catch (e) { /* best-effort */ }
+    // SIGNUP IS NOT DONE UNTIL TERMS + CONSENT ARE SAVED (Taylor, ruling #92,
+    // 2026-10-05). These two writes used to be "best-effort": the response was never
+    // read (a 500 resolved like a 200), any throw was swallowed, and the page
+    // redirected to the dashboard regardless — so an account could exist with no
+    // terms-acceptance row and no consent record, and nobody would know.
+    //
+    // Now each write must come back ok. postUntilSaved retries a failed write twice
+    // with a short backoff (0.4s, then 1.2s); if it still fails, the caller keeps the
+    // student on this page with an error, and Create account retries ONLY the writes
+    // that have not landed. WHAT is recorded is unchanged — same endpoints, same
+    // bodies.
+    // AUDIT: retrying is safe because both endpoints are idempotent: accept-terms
+    // re-posting the same versions is a no-op (migration 095), consent is a set.
+    // AUDIT: a missing token counts as a FAILURE, not a skip. A session always exists
+    // on this path (email confirmation is OFF); if it ever does not, the student sees
+    // the error instead of silently landing unrecorded.
+    const SAVE_RETRY_DELAYS_MS = [400, 1200];
+    async function postUntilSaved(url, body) {
+      for (let attempt = 0; attempt <= SAVE_RETRY_DELAYS_MS.length; attempt += 1) {
+        if (attempt > 0) await new Promise((r) => setTimeout(r, SAVE_RETRY_DELAYS_MS[attempt - 1]));
+        try {
+          const { data } = await client.auth.getSession();
+          const token = data && data.session && data.session.access_token;
+          if (!token) continue;
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify(body),
+          });
+          if (res.ok) return true;
+          console.error('[signup] ' + url + ' failed with ' + res.status + ' (attempt ' + (attempt + 1) + ')');
+        } catch (e) {
+          console.error('[signup] ' + url + ' threw (attempt ' + (attempt + 1) + '):', e);
+        }
+      }
+      return false;
     }
 
-    // Write the acceptance down server-side (migration 095). Until this existed
-    // the tick lived only in the browser, so "did they agree, and to what" had no
-    // answer outside the UI. Best-effort, deliberately: a failed insert must not
-    // stop an account from being created. Anything unrecorded is recoverable by
-    // querying profiles with no terms_acceptances row.
-    async function writeTermsAcceptance() {
-      try {
-        const { data } = await client.auth.getSession();
-        const token = data && data.session && data.session.access_token;
-        if (!token) return;
-        await fetch('/api/me/accept-terms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-          body: JSON.stringify({
-            termsVersion: TERMS_VERSION,
-            privacyVersion: PRIVACY_VERSION,
-            source: 'signup',
-          }),
-        });
-      } catch (e) { /* best-effort */ }
+    // First authed moment — persist consent to the server so the consent_seen_at
+    // gate is satisfied for future logins. Mandatory beta consent → research +
+    // memory both true. Resolves true only once it is saved.
+    function writeConsent() {
+      return postUntilSaved('/api/me/consent', { research: true, memory: true });
+    }
+
+    // Write the acceptance down server-side (migration 095), so "did they agree,
+    // and to what" has an answer outside the UI. Resolves true only once saved.
+    function writeTermsAcceptance() {
+      return postUntilSaved('/api/me/accept-terms', {
+        termsVersion: TERMS_VERSION,
+        privacyVersion: PRIVACY_VERSION,
+        source: 'signup',
+      });
+    }
+
+    // Which of the two required writes have landed. A retry click skips the saved
+    // ones. Both must be true before the student is routed anywhere.
+    const saved = { terms: false, consent: false };
+    async function saveAgreementsOrStop() {
+      if (!saved.terms) saved.terms = await writeTermsAcceptance();
+      if (saved.terms && !saved.consent) saved.consent = await writeConsent();
+      if (saved.terms && saved.consent) return true;
+      els.error.textContent = "We couldn't save your agreement to the Terms and your consent settings. "
+        + 'Your account was created — check your connection and press Try again.';
+      els.createBtn.disabled = false;
+      els.createBtn.textContent = 'Try again';
+      return false;
     }
 
     // Redeem the optional access code (if any) with the just-created session,
@@ -384,9 +414,13 @@
         return;
       }
 
-      // Retry path: account already made, only the code redemption failed.
-      // Skip signUp (would 400 "user already registered") and re-attempt the code.
+      // Retry path: account already made. Skip signUp (would 400 "user already
+      // registered"); first finish any terms/consent write that has not landed, and
+      // only then re-attempt the code.
       if (accountCreated) {
+        els.createBtn.disabled = true;
+        if (!(await saveAgreementsOrStop())) return;
+        await writeRole();
         await redeemAndRoute();
         return;
       }
@@ -415,8 +449,8 @@
       // No session → confirmation required; show the check-email step.
       if (data && data.session) {
         accountCreated = true;
-        await writeTermsAcceptance();
-        await writeConsent();
+        els.createBtn.textContent = 'Saving...';
+        if (!(await saveAgreementsOrStop())) return;   // stay here until both are saved
         await writeRole();
         await redeemAndRoute();
       } else {

@@ -249,6 +249,21 @@ until it runs, which changes what a blank column means.
   slow Prober turn is a longer silent window than it used to be; that is the known
   cost of the reveal, not a hang.
 
+## Signup: terms + consent must save before the redirect (2026-10-05)
+
+signup.html's `saveAgreementsOrStop()` posts /api/me/accept-terms then
+/api/me/consent through `postUntilSaved` (3 attempts, 0.4s/1.2s backoff) and only
+routes to the dashboard when BOTH came back ok (ruling #92).
+
+- If a new student is stuck on signup with "We couldn't save your agreement...":
+  one of the two writes kept failing -- check the server log for
+  `[POST /api/me/accept-terms] failed` / `[POST /api/me/consent] failed` and the
+  browser console for `[signup] ... failed with <status>`. The account EXISTS; the
+  Try again button skips signUp and retries only the unsaved write.
+- If an account shows up with no terms_acceptances row: it came through the
+  confirm-email path (signin.html writes `summit_pending_terms` later) or the
+  redirect was re-added without the `saveAgreementsOrStop` check.
+
 ## Rate limit on the money paths (2026-10-05)
 
 `apiLimiter` (server.js) caps /api/chat, /api/session/summary, /api/session/score

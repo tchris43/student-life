@@ -141,6 +141,7 @@ adjacent behavior is tested but this specific failure is not. `⬜` = nothing fo
 | C3 | A newly added table isn't added to the deletion list | Same as C2, arrives later | **Silent** | ⬜ no drift check on the table list | **A** |
 | C5 | A surface writes a consent flag from a local default instead of the account column | Their consent answer is not what gets recorded | **Silent** | ✅ `fluency-drill.test.js` — four behavioral tests, fails closed on a read error; ruling #39 | **A** |
 | C4 | Learner's verbatim quote crosses into a professor view | Consent breach | **Silent** | ✅ `class-misconceptions.spec.js`; ruling #14 | **A** |
+| C6 | Signup finishes even when the terms-acceptance or consent write fails | An account exists with no terms_acceptances row and no consent record; the student never knows — found by the pilot suite 2026-10-05 | **Silent** | ✅ `signup-finishes-without-consent.spec.js` (browser) — RED 3/4 → green 4/4 2026-10-05. signup.html now checks `res.ok`, retries twice (0.4s, 1.2s), and on failure stays on the page with an error; the retry click redoes only the unsaved write (ruling #92). Residual: the confirm-email path still defers the terms write to signin.html (`summit_pending_terms`), unchanged | **A** |
 
 ---
 
