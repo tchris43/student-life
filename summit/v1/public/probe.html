@@ -1540,6 +1540,19 @@
         <p class="state-msg" style="padding:8px 0">Loading your probe…</p>
       </div>
     </div>
+    <!-- Signed out (ruling #124): a probe needs an account. Log in / Sign up both
+         carry ?next= this page, so the student comes straight back (showSignedOut
+         sets the hrefs; signin/signup validate next via /safe-next.js). -->
+    <div class="screen su" id="signedOutScreen" style="display:none">
+      <div class="card">
+        <h1>Sign in to take this probe</h1>
+        <p>You need a Summit account to take this probe. Log in, or sign up if you're new — you'll come straight back here afterwards.</p>
+        <p>
+          <a class="btn" id="signedOutLogin" href="/onboarding/signin.html" style="display:inline-block; text-decoration:none;">Log in</a>
+          <a class="btn-secondary" id="signedOutSignup" href="/onboarding/signup.html" style="display:inline-block; text-decoration:none; margin-left:8px;">Sign up</a>
+        </p>
+      </div>
+    </div>
     <!-- Closed probe (ruling #82): the professor deleted it, which is how a probe is
          closed. Static markup on purpose: nothing model- or user-authored lands here. -->
     <div class="screen su" id="closedScreen" style="display:none">
@@ -1872,7 +1885,7 @@
     // Single-screen switcher: showing one screen hides every OTHER screen, so an
     // async boot (a resumed ?sessionId awaiting /result) can never leave two
     // screens painted at once. Fixes the #startScreen flash on probe entry.
-    const SCREEN_IDS = ['bootLoading', 'closedScreen', 'startScreen', 'chatScreen', 'resultScreen'];
+    const SCREEN_IDS = ['bootLoading', 'signedOutScreen', 'closedScreen', 'startScreen', 'chatScreen', 'resultScreen'];
     function show(el) {
       SCREEN_IDS.forEach((id) => { const s = $(id); if (s && s !== el) s.style.display = 'none'; });
       el.style.display = (el === $('chatScreen')) ? 'flex' : '';
@@ -4746,15 +4759,48 @@
       showFreshStart();
     }
 
-    if (resumeSessionId) {
-      // Resumed (converted) session — active probe resumes into chat; a finished
-      // one re-views its report (#2). enterResumedSession decides via /result.
-      enterResumedSession();
-    } else if (materialId) {
-      enterFromProbeLink();
-    } else {
-      showFreshStart();
+    // ── SIGNED-OUT GATE (ruling #124, 2026-10-06) ──────────────────────────
+    // A probe needs an account. Before this, a signed-out visitor got the start
+    // screen and learned they needed an account only when Begin failed. Now the
+    // page asks the browser for a session FIRST and, with none, shows the account
+    // card (Log in / Sign up, both returning here).
+    // Gate states (CLAUDE.md's auth-boundary rule): absent → card; getSession
+    // THROWS (corrupted storage) or returns an error (expired, refresh failed) →
+    // card, after purging the local auth state so a bad token cannot get sticky.
+    // FAILS TOWARD THE CARD, never a silent bounce: a student who was in fact fine
+    // logs in and lands right back here.
+    // AUDIT: this checks the BROWSER's session only. A session the server rejects
+    // still reaches the page and is handled where it always was (the 401 branch in
+    // the stream path, and /my-session's 401 → start screen).
+    async function hasLiveSession() {
+      try {
+        const { data, error } = await window.supabaseClient.auth.getSession();
+        if (!error && data && data.session && data.session.access_token) return true;
+      } catch (e) { /* unreadable session: treated as signed out */ }
+      try { await window.supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) { /* best-effort purge */ }
+      return false;
     }
+
+    function showSignedOut() {
+      const back = encodeURIComponent(window.location.pathname + window.location.search);
+      $('signedOutLogin').href = '/onboarding/signin.html?next=' + back;
+      $('signedOutSignup').href = '/onboarding/signup.html?next=' + back;
+      show($('signedOutScreen'));
+    }
+
+    async function enterProbePage() {
+      if ((resumeSessionId || materialId) && !(await hasLiveSession())) { showSignedOut(); return; }
+      if (resumeSessionId) {
+        // Resumed (converted) session — active probe resumes into chat; a finished
+        // one re-views its report (#2). enterResumedSession decides via /result.
+        enterResumedSession();
+      } else if (materialId) {
+        enterFromProbeLink();
+      } else {
+        showFreshStart();
+      }
+    }
+    enterProbePage();
     // DRAFT SURVIVES A REFRESH (pilot walk 2026-09-29: "I refreshed after typing and
     // it deleted my words"). The unsent answer is kept in sessionStorage per probe
     // session, restored when the chat opens, cleared on send. sessionStorage, not

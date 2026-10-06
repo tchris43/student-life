@@ -224,6 +224,11 @@ test('page: nothing on file, signed out, or the lookup fails -> today start scre
 });
 
 test('page boot: a link with materialId and no sessionId goes through the router', () => {
-  const boot = PROBE_HTML.slice(PROBE_HTML.indexOf('\n    if (resumeSessionId) {'));
-  assert.match(boot.slice(0, 800), /enterFromProbeLink\(\)/, 'the boot must call the router instead of painting the start screen');
+  // Since ruling #124 the boot is enterProbePage (signed-out gate first, then the
+  // same routing); see signed-out-probe-link-opens-start.test.js for the gate.
+  const at = PROBE_HTML.indexOf('\n    async function enterProbePage() {');
+  assert.ok(at !== -1, 'probe.html boots through enterProbePage');
+  const boot = PROBE_HTML.slice(at, PROBE_HTML.indexOf('\n    }\n', at));
+  assert.match(boot, /else if \(materialId\) \{\s*enterFromProbeLink\(\)/, 'the boot must call the router instead of painting the start screen');
+  assert.match(PROBE_HTML, /\n    enterProbePage\(\);\n/, 'and the boot actually runs');
 });
