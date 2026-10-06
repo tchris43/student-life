@@ -268,8 +268,10 @@ profiles.consent_seen_at (ruling #94). Resuming an existing probe is not checked
 - If a student presses Begin and lands on /legal/accept.html: they had no terms row.
   After accepting, `?next=` returns them to the probe link; Begin then proceeds.
 - If Begin sends a student to /legal/accept.html for CONSENT: consent_seen_at is
-  null. Since ruling #96 accept.html shows signup's beta-review sentence and records
-  /api/me/consent {research:true, memory:true} -- only when consent_seen_at is null
+  null. Since ruling #96 accept.html shows signup's EXACT beta-review sentence and
+  checkbox (ruling #99) and records /api/me/consent -- signup's values (both on),
+  except a browser whose `summit_consent` / `summit_consent_memory` key holds 'false'
+  records false for that flag (ruling #100, `consentToRecord`) -- only when consent_seen_at is null
   (GET /api/me/state), never over an existing record. Both writes must succeed
   (retry, then "That did not save") before it returns to the probe. If the state
   read fails it writes no consent, so the probe may bounce the student back once.

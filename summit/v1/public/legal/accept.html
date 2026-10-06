@@ -56,7 +56,7 @@
 
     <div class="card hidden" id="card-accept">
       <!-- Shown only when the account has no consent record (ruling #96). Same
-           sentence as signup.html's consent note; filled from BETA_CONSENT_NOTE. -->
+           sentence as signup.html's consent note (ruling #99); filled from BETA_CONSENT_NOTE. -->
       <p class="sub hidden" id="consent-note" style="margin-top:0;"></p>
       <ul class="doc-list" id="doc-list"></ul>
       <label class="consent-row">
@@ -108,16 +108,37 @@
     // no page could record consent for someone already signed in. So this page also
     // records it when GET /api/me/state says consent_seen_at is null:
     //   - it shows the SAME beta-review sentence signup.html shows, and
-    //   - it saves EXACTLY what signup saves: /api/me/consent {research:true, memory:true}.
+    //   - it saves what signup saves (research + memory on), except a local 'false'
+    //     carried up per flag (ruling #100, consentToRecord below).
     // AUDIT: written ONLY when consent_seen_at is null. A student with a consent
     // record — including one who withdrew research consent in Settings — is never
     // touched here; overwriting that would re-opt them in silently.
     // AUDIT: if the state read FAILS we do not know, so consent is treated as present
     // (nothing written). Worst case the probe refuses again and sends them back here;
     // the alternative — guessing "missing" — could overwrite a withdrawal.
-    // AUDIT: BETA_CONSENT_NOTE must match signup.html's short consent-note string
-    // (the consentFromLanding branch). If that wording changes, change it here too.
-    const BETA_CONSENT_NOTE = 'Summit is in private beta; your sessions may be reviewed to help improve it.';
+    // AUDIT: BETA_CONSENT_NOTE and SIGNUP_ACCEPT_LABEL_HTML are signup.html's EXACT
+    // consent sentence (the direct-arrival note) and acceptance checkbox, links
+    // included (ruling #99). If signup's wording changes, change both here too.
+    const BETA_CONSENT_NOTE = 'Summit is in private beta. Creating an account means your sessions may be reviewed to help improve it.';
+    const SIGNUP_ACCEPT_LABEL_HTML = 'I accept the <a href="/legal/terms.html" target="_blank" rel="noopener">Terms of Service</a>\n'
+      + '          and <a href="/legal/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.';
+
+    // WHAT GETS RECORDED (ruling #100). Signup's values (research + memory on) —
+    // EXCEPT where this browser already said no: signup and intro.html keep the
+    // learner's answers in localStorage (`summit_consent` = research,
+    // `summit_consent_memory` = memory). A key holding exactly 'false' records false
+    // for that flag; anything else (absent, 'true', unreadable) records true.
+    // AUDIT: this runs ONLY when the account has no consent record at all, so it can
+    // never override a server-side choice — only carry a local "no" up to the account.
+    function consentToRecord() {
+      let research = true;
+      let memory = true;
+      try {
+        if (localStorage.getItem('summit_consent') === 'false') research = false;
+        if (localStorage.getItem('summit_consent_memory') === 'false') memory = false;
+      } catch (e) { /* storage unavailable -> signup's values */ }
+      return { research, memory };
+    }
     let needTerms = false;
     let needConsent = false;
     const saved = { terms: false, consent: false };
@@ -221,9 +242,9 @@
       }
       if (!needTerms && needConsent) {
         els.headline.textContent = 'One more step';
-        els.sub.textContent = 'Before you continue, please confirm this.';
+        els.sub.textContent = '';
         els.docList.innerHTML = '';
-        els.acceptLabel.textContent = 'I agree.';
+        els.acceptLabel.innerHTML = SIGNUP_ACCEPT_LABEL_HTML;   // signup's checkbox (ruling #99)
         els.cardAccept.classList.remove('hidden');
         return;
       }
@@ -282,7 +303,7 @@
           });
         }
         if (needConsent && !saved.consent && (saved.terms || !needTerms)) {
-          saved.consent = await postUntilSaved('/api/me/consent', { research: true, memory: true });
+          saved.consent = await postUntilSaved('/api/me/consent', consentToRecord());
         }
         // Never onward — and never back to the probe — until every owed write landed.
         if ((needTerms && !saved.terms) || (needConsent && !saved.consent)) throw new Error('save_failed');

@@ -22,7 +22,8 @@ const { test, expect } = require('@playwright/test');
 const { beginNamed } = require('./helpers/probe-start.js');
 
 const NEXT = '/probe.html?materialId=m1';
-const BETA = 'Summit is in private beta; your sessions may be reviewed to help improve it.';
+// Ruling #99: signup's EXACT consent sentence (signup.html, the direct-arrival note).
+const BETA = 'Summit is in private beta. Creating an account means your sessions may be reviewed to help improve it.';
 
 async function stub(page, { behind = [], consentSeenAt = null, consentStatus = 200 } = {}) {
   await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill({
@@ -52,12 +53,39 @@ test('consent missing, terms fine: shows the beta sentence, records consent only
   await page.goto('/legal/accept.html?next=' + encodeURIComponent(NEXT));
   await expect(page.locator('#card-accept')).toBeVisible();
   await expect(page.getByText(BETA)).toBeVisible();
+  // Ruling #99: signup's checkbox, links and all — no builder-written copy.
+  const label = page.locator('#card-accept .consent-row');
+  await expect(label).toContainText('I accept the Terms of Service and Privacy Policy.');
+  await expect(label.locator('a[href="/legal/terms.html"]')).toHaveText('Terms of Service');
+  await expect(label.locator('a[href="/legal/privacy.html"]')).toHaveText('Privacy Policy');
+  await expect(page.getByText('Before you continue, please confirm this.')).toHaveCount(0);
+  await expect(page.getByText('I agree.', { exact: true })).toHaveCount(0);
   await page.locator('#accept-terms').check();
   await page.locator('#accept-btn').click();
   await expect(page.getByText('BACK AT THE PROBE')).toBeVisible();
   expect(calls.consent).toEqual([{ research: true, memory: true }]);
   expect(calls.terms).toEqual([]);
 });
+
+// Ruling #100: a browser that already said NO keeps saying no. When the account has
+// no consent record but this browser's own keys hold 'false', that is what gets
+// recorded — each flag from its own key; anything else falls back to signup's values.
+for (const [label, local, expected] of [
+  ['research refused locally', { summit_consent: 'false' }, { research: false, memory: true }],
+  ['memory refused locally', { summit_consent_memory: 'false' }, { research: true, memory: false }],
+  ['both refused locally', { summit_consent: 'false', summit_consent_memory: 'false' }, { research: false, memory: false }],
+  ['local says true', { summit_consent: 'true', summit_consent_memory: 'true' }, { research: true, memory: true }],
+]) {
+  test(`no account record, ${label}: records ${JSON.stringify(expected)}`, async ({ page }) => {
+    await page.addInitScript((kv) => { for (const k of Object.keys(kv)) localStorage.setItem(k, kv[k]); }, local);
+    const calls = await stub(page, { behind: [], consentSeenAt: null });
+    await page.goto('/legal/accept.html?next=' + encodeURIComponent(NEXT));
+    await page.locator('#accept-terms').check();
+    await page.locator('#accept-btn').click();
+    await expect(page.getByText('BACK AT THE PROBE')).toBeVisible();
+    expect(calls.consent).toEqual([expected]);
+  });
+}
 
 test('both missing: records terms AND consent, then returns', async ({ page }) => {
   const calls = await stub(page, { behind: ['terms', 'privacy'], consentSeenAt: null });
