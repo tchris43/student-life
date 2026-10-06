@@ -1,3 +1,12 @@
+// ============================================================
+// MODULE: vendor list — SECRET: which adapters exist, keyed by the vendor name a school's
+//   setting uses ('anthropic', 'openai').
+// PUBLIC INTERFACE: { anthropic, openai } — adapter modules (interface: lib/vendors/anthropic.js header)
+// CALLED BY: lib/ai-gateway.js only   ASKS: ./anthropic.js, ./openai.js
+// RULES IT ENFORCES: Design B — agents never name a vendor; only the gateway reads this list
+// TO CHANGE …: add a vendor → require it here under the name schools will use
+// NOT YET: openai is listed but ENABLED=false
+// ============================================================
 // =====================================================================
 // vendors/index.js — the list of AI vendor adapters the gateway can pick from.
 // =====================================================================

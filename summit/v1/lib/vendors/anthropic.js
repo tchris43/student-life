@@ -1,3 +1,30 @@
+// ============================================================
+// MODULE: Anthropic adapter — SECRET: everything only Anthropic's API knows: the SDK
+//   client(s), request body shapes, prompt caching, the temperature allow-list, the
+//   forced-tool protocol and its truncation quirk, and the stream format (decoded by
+//   lib/model-stream.js).
+// PUBLIC INTERFACE — the ADAPTER INTERFACE every vendor implements:
+//   NAME, ENABLED                               identity; the gateway refuses an adapter with ENABLED !== true
+//   openStream(client, request)                 start a streamed reply → the vendor's stream object
+//   openTurn(vendorStream, { idleMs, label, skipBadFrames })   that stream → a Summit TURN
+//   callTool(client, request, { meter })        a forced/any tool call → finished Message (Anthropic shape)
+//   createMessage(client, body, requestOptions?) one non-streaming request → Message
+//   renderPrompt({ systemPrompt, tools })       vendor phrasing hook (identity here, #117)
+//   clientForKey(apiKey)                        the client for a school's own key (cached per key)
+// Anthropic-only extras: initSummitClient(), summitClient(), ANTHROPIC_CLIENT_OPTION_KEYS,
+//   __setSummitClient (tests), __setSchoolClientForTest (tests)
+// CALLED BY: lib/ai-gateway.js only (via lib/vendors/index.js)   ASKS: @anthropic-ai/sdk, lib/model-stream.js
+// RULES IT ENFORCES:
+//   L19 the only runtime file that loads the Anthropic SDK (plus the offline replay worker)
+//   #117 one shared prompt — renderPrompt must not change Scott's text for Anthropic
+//   no global maxRetries on any client (retry loops multiply it)
+// TO CHANGE …:
+//   a request field for every streamed call → openStream; for every tool call → callTool
+//   a new Anthropic stream event / delta → lib/model-stream.js (the decoder), not here
+//   a model that rejects temperature → MODELS_ACCEPTING_TEMPERATURE in callTool
+// NOT YET:
+//   school clients are cached forever, one per key (fine for a handful of schools)
+// ============================================================
 // =====================================================================
 // vendors/anthropic.js — the Anthropic ADAPTER behind the AI gateway.
 // =====================================================================
@@ -41,6 +68,7 @@ const Anthropic = require('@anthropic-ai/sdk').default;
 // The ONE place that reads Anthropic's stream format. See lib/model-stream.js.
 const modelStream = require('../model-stream.js');
 
+// PUBLIC — adapter identity; ENABLED = true (this adapter is live).
 const NAME = 'anthropic';
 const ENABLED = true;
 
@@ -67,20 +95,26 @@ const ENABLED = true;
 const ANTHROPIC_CLIENT_OPTIONS = {
   apiKey: process.env.ANTHROPIC_API_KEY,
 };
+// PUBLIC (tests) — option names only; the options object holds the key and stays private.
 const ANTHROPIC_CLIENT_OPTION_KEYS = Object.keys(ANTHROPIC_CLIENT_OPTIONS);
 
 // Summit's own client. Built by the gateway at load (initSummitClient) only when a
 // model is available, exactly as before the move.
 let summitAnthropicClient = null;
+// PUBLIC — initSummitClient(): builds Summit's client from ANTHROPIC_API_KEY. Called once by
+//   the gateway at load, only when hasApiKey().
 function initSummitClient() {
   summitAnthropicClient = new Anthropic(ANTHROPIC_CLIENT_OPTIONS);
 }
+// PUBLIC — summitClient() -> the current Summit client, or null (no key, no mock).
+//   Read at CALL time by every gateway answer, so a test swap reaches all of them.
 function summitClient() {
   return summitAnthropicClient;
 }
 // Test-only: override Summit's client with a mock. Pass null to clear. Guarded in
 // production by assertNoBackdoorsInProduction (server.js), via the gateway's
 // __setMockAnthropicClient.
+// PUBLIC (tests only) — replace Summit's client; null clears. Reached via the gateway's __setMockAnthropicClient.
 function __setSummitClient(mockClient) {
   summitAnthropicClient = mockClient;
 }
@@ -96,6 +130,8 @@ function __setSummitClient(mockClient) {
 // AUDIT: unbounded by design — one entry per configured school, a handful. If the
 // settings ever hold thousands of keys this wants an LRU.
 const schoolClients = new Map();
+// PUBLIC — clientForKey(apiKey: string) -> an Anthropic client for that key, built once and reused.
+//   DON'T: log the key or the map; never pass Summit's key here.
 function clientForKey(apiKey) {
   let client = schoolClients.get(apiKey);
   if (!client) {
@@ -107,6 +143,7 @@ function clientForKey(apiKey) {
 
 // Test-only: pre-seed the client a school key resolves to, so tests never build a
 // real SDK client. Pass null to remove it.
+// PUBLIC (tests only) — pre-seed / remove the client a school key resolves to.
 function __setSchoolClientForTest(apiKey, client) {
   if (client === null) schoolClients.delete(apiKey);
   else schoolClients.set(apiKey, client);
@@ -123,6 +160,12 @@ function __setSchoolClientForTest(apiKey, client) {
 // hangs inside Express 5 route handlers on Node 24. The create() variant
 // returns a raw Stream whose toReadableStream() works reliably.
 // If Node or the SDK is upgraded, test whether messages.stream() works again.
+// PUBLIC (adapter interface) — openStream(client, { systemPrompt, messages, model, max_tokens, options })
+//     -> Promise<SDK Stream>  (messages.create({ stream: true }))
+//   PROMISES: system prompt + conversation cached (two breakpoints); optional fields
+//     (temperature, thinking, tools, tool_choice, output_config) sent ONLY when given;
+//     options.maxRetries goes as a REQUEST option, never in the body.
+//   ERRORS: SDK errors propagate (status on API errors). A null client throws a TypeError.
 /**
  * @param {any} client
  * @param {{ systemPrompt: string, messages: any[], model: string, max_tokens: number, options?: any }} request
@@ -227,6 +270,8 @@ function openStream(client, { systemPrompt, messages, model, max_tokens, options
 }
 
 // The SDK stream as a Summit TURN — lib/model-stream.js is this adapter's decoder.
+// PUBLIC (adapter interface) — openTurn(sdkStream, { idleMs?, label?, skipBadFrames? }) -> Turn
+//   Delegates to lib/model-stream.js openTurn; see the Turn shape in lib/ai-gateway.js streamModel.
 /**
  * @param {any} sdkStream
  * @param {{ idleMs?: number|null, label?: string, skipBadFrames?: boolean }} [opts]
@@ -243,6 +288,15 @@ function openTurn(sdkStream, { idleMs, label, skipBadFrames } = {}) {
 // `hooks.meter(responseOrSnapshot, { latencyMs, truncated })` is the gateway's usage
 // meter — fault-isolated by the gateway, called exactly where the wrapper used to
 // record. Returns the finished Message.
+// PUBLIC (adapter interface) — callTool(client, { systemPrompt, messages, toolList, model,
+//     max_tokens, temperature, options }, { meter }) -> Promise<Message>
+//   PROMISES: one tool → tool_choice forced; several → 'any'. temperature only for models on
+//     the allow-list. options.stream → messages.stream().finalMessage() with an optional
+//     idle watchdog (options.idleTimeoutMs; onIdleAbort / onStreamStats diagnostics).
+//   SIDE EFFECTS: calls meter(response, { latencyMs, truncated:false }) once on success, and
+//     meter(snapshot, { truncated:true }) before throwing on a truncated tool input.
+//   ERRORS: SDK errors propagate; truncation throws code 'output_truncated' (cause = the
+//     SyntaxError); an idle abort surfaces as the SDK's abort error.
 /**
  * @param {any} client
  * @param {{ systemPrompt: string, messages: any[], toolList: any[], model: string, max_tokens: number, temperature?: number, options?: any }} request
@@ -523,6 +577,8 @@ async function callTool(client, { systemPrompt, messages, toolList, model, max_t
 // scoring, admin score-test, the two summaries, the OCR page read). Sends exactly
 // that body: ONE argument unless the caller passes request options, so the request
 // is byte-identical to the `client.messages.create(body)` those sites used to make.
+// PUBLIC (adapter interface) — createMessage(client, body, requestOptions?) -> Promise<Message>
+//   PROMISES: client.messages.create(body) with ONE argument unless requestOptions is given.
 function createMessage(client, body, requestOptions) {
   if (requestOptions === undefined) return client.messages.create(body);
   return client.messages.create(body, requestOptions);
@@ -536,6 +592,8 @@ function createMessage(client, body, requestOptions) {
 // end_intake / end_loop tools) are expressed for its vendor. Summit's prompts are
 // written for Claude, so the Anthropic adapter returns them untouched — this is the
 // identity, and must stay byte-identical.
+// PUBLIC (adapter interface) — renderPrompt({ systemPrompt, tools }) -> { systemPrompt, tools }
+//   PROMISES: identity for Anthropic (Summit's prompts are written for Claude).
 function renderPrompt({ systemPrompt, tools }) {
   return { systemPrompt, tools };
 }
