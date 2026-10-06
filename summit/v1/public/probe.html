@@ -1806,8 +1806,11 @@
         <div data-su-selling="off">
           <div class="file-hint" style="margin-bottom:10px;">Full access to Summit is by access code during the beta.</div>
         </div>
+        <!-- Ruling #76 (2026-10-02): the offer IS "create a project from your gaps".
+             Still the paywall page: access (an access code today, payment later)
+             comes first, and the seed happens once they have it. -->
         <a class="btn" id="subscribeCtaBtn" href="/onboarding/paywall.html"
-           style="display:inline-block; text-decoration:none;">Continue with Summit →</a>
+           style="display:inline-block; text-decoration:none;">Create a project from these gaps →</a>
         <div data-su-selling="on" hidden>
           <div class="file-hint" style="margin-top:8px;">Have a beta access code? You can redeem it there too.</div>
         </div>
@@ -4070,7 +4073,7 @@
         // Standalone probe → the paid path (#8). Replaces the auto free-Summit
         // button. To restore the free-session button, show summitCta here.
         $('emailCta').style.display = '';
-        repEndCta = { label: 'Continue with Summit →', go: () => { window.location.href = '/onboarding/paywall.html'; } };
+        repEndCta = { label: 'Create a project from these gaps →', go: () => { window.location.href = '/onboarding/paywall.html'; } };
       }
       repPaintNext();
     }
