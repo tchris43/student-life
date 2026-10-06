@@ -1563,6 +1563,39 @@ async function getLatestTermsAcceptance(userId) {
   return { terms, privacy };
 }
 
+// getProbeStartAgreements — has this user put the two agreements a probe needs on
+// record? (Taylor, ruling #94, 2026-10-05.) A probe reports the student's name and
+// gaps to their professor, so a FRESH one does not start without:
+//   terms   — any terms_acceptances row (migration 095). Staleness against the legal
+//             floor is the landing gate's job (lib/legal-versions.js); this asks only
+//             "is there a record at all" — 47 of 67 live accounts had none on
+//             2026-10-05, because they predate the table.
+//   consent — profiles.consent_seen_at, stamped once by /api/me/consent (setConsent
+//             above). The research/memory flags may be true OR false; withdrawing
+//             research consent does not stop someone taking a probe.
+// Returns { terms: bool, consent: bool }. THROWS on a read error — unlike
+// getLatestTermsAcceptance's nulls — so the caller can tell "missing" from "could
+// not check" and refuse rather than either minting or blaming the student.
+async function getProbeStartAgreements(userId) {
+  const client = getClient();
+  if (!client) throw new Error('getProbeStartAgreements requires Supabase to be configured');
+  if (!userId) return { terms: false, consent: false };
+  const [termsRes, profileRes] = await Promise.all([
+    client.from('terms_acceptances').select('user_id').eq('user_id', userId).limit(1),
+    client.from('profiles').select('consent_seen_at').eq('user_id', userId).maybeSingle(),
+  ]);
+  const err = termsRes.error || profileRes.error;
+  if (err) {
+    console.error(`[db] getProbeStartAgreements failed user=${userId}:`, err.message);
+    throw new Error(`getProbeStartAgreements failed: ${err.message}`);
+  }
+  const termsRows = Array.isArray(termsRes.data) ? termsRes.data : (termsRes.data ? [termsRes.data] : []);
+  return {
+    terms: termsRows.length > 0,
+    consent: !!(profileRes.data && profileRes.data.consent_seen_at),
+  };
+}
+
 // Atomically decrements credit_balance by 1, only if the user has credits.
 // Returns { success: true, newBalance } on a successful decrement, or
 // { success: false, reason } when no decrement happened.
@@ -8587,6 +8620,7 @@ module.exports = {
   getProbeResult,
   mintProbeV2Session,
   getOwnProbeSessionForMaterial,
+  getProbeStartAgreements,
   getActiveProbeSessionForProject,
   mintFluencyDrillSession,
   convertSessionToProbeV2,

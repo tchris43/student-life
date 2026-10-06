@@ -52,7 +52,7 @@ const REAL_DB_ENV = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_S
 delete process.env.SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_KEY;
 
-const KEYS = ['isEnabled', 'getProbePayload', 'mintProbeV2Session', 'getOwnProbeSessionForMaterial'];
+const KEYS = ['isEnabled', 'getProbeStartAgreements', 'getProbePayload', 'mintProbeV2Session', 'getOwnProbeSessionForMaterial'];
 const ORIGINAL = {};
 for (const k of KEYS) ORIGINAL[k] = db[k];
 function restoreDb() { Object.assign(db, ORIGINAL); }
@@ -86,6 +86,7 @@ function installFakeSessions({ reportMode = 'none' } = {}) {
   const state = { rows, reportMode, status: 'published' };
   db.isEnabled = () => true;
   db.getProbePayload = async () => ({ payload: { seeds: [] }, status: state.status, reportMode: state.reportMode });
+  db.getProbeStartAgreements = async () => ({ terms: true, consent: true }); // ruling #94 gate: on file (pinned in probe-starts-without-consent.test.js)
   db.mintProbeV2Session = async ({ sessionId, userId, materialId, disclosedMode }) => {
     rows.push({ sessionId, userId, materialId, disclosedMode, phase: 'probe_v2_active' });
   };

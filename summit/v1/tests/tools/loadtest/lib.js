@@ -134,6 +134,7 @@ DELETE FROM token_usage    WHERE session_id IN (SELECT session_id FROM sessions 
 DELETE FROM messages       WHERE session_id IN (SELECT session_id FROM sessions WHERE user_id::text LIKE '${SYNTHETIC_PREFIX}-%');
 DELETE FROM sessions       WHERE user_id::text LIKE '${SYNTHETIC_PREFIX}-%';
 DELETE FROM probe_materials WHERE material_id::text LIKE '${SYNTHETIC_PREFIX}-%';
+DELETE FROM terms_acceptances WHERE user_id::text LIKE '${SYNTHETIC_PREFIX}-%';
 DELETE FROM auth.users     WHERE id::text LIKE '${SYNTHETIC_PREFIX}-%';
 `.trim();
 

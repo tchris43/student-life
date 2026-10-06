@@ -37,12 +37,13 @@ const REAL_DB_ENV = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_S
 delete process.env.SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_KEY;
 
-const ORIGINAL = { getProbePayload: db.getProbePayload };
+const ORIGINAL = { getProbePayload: db.getProbePayload, getProbeStartAgreements: db.getProbeStartAgreements };
 let fake;
 function install() {
   fake = makeProbeSessionsClient();
   db.__setMockClient(fake);
   db.getProbePayload = async () => ({ payload: { seeds: [] }, status: 'published', reportMode: 'none', ownerUserId: 'prof-1' });
+  db.getProbeStartAgreements = async () => ({ terms: true, consent: true }); // ruling #94 gate: on file (pinned in probe-starts-without-consent.test.js)
 }
 function restore() { db.__setMockClient(null); Object.assign(db, ORIGINAL); }
 

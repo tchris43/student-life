@@ -43,7 +43,7 @@ const REAL_DB_ENV = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_S
 delete process.env.SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_KEY;
 
-const KEYS = ['isEnabled', 'getSessionMeta', 'getSession', 'getProfile', 'getProbePayload',
+const KEYS = ['isEnabled', 'getProbeStartAgreements', 'getSessionMeta', 'getSession', 'getProfile', 'getProbePayload',
   'mintProbeV2Session', 'countProbeExchanges', 'beginScoring', 'persistProbeReports',
   'getProbeResult', 'recordChatExchange',
   // Read on the Prober path (lib/probe-v2.js) and previously left unstubbed — the
@@ -80,6 +80,7 @@ test('funnel: start → probe turn → end_probe → scoring → firewall result
   const persistedReports = [];
   db.isEnabled = () => true;
   db.getProbePayload = async () => ({ payload: { seeds: [{ problem: 'p', answer: 'A', rubric: 'r' }], depth_target: 'exam' }, status: 'published' });
+  db.getProbeStartAgreements = async () => ({ terms: true, consent: true }); // ruling #94 gate: on file (pinned in probe-starts-without-consent.test.js)
   db.mintProbeV2Session = async (args) => { minted.push(args); };
   db.getProfile = async () => ({ consentResearch: false, creditBalance: 5, isBypass: false });
   db.getSession = async () => ({ meta: {}, messages: [{ role: 'user', content: 'consumer surplus is...' }] });
@@ -126,6 +127,7 @@ test('funnel: probe turn that does NOT end → streams, no scoring', async (t) =
   db.isEnabled = () => true;
   db.getSessionMeta = async () => ({ userId: 'u1', phase: 'probe_v2_active', materialId: 'm1' });
   db.getProbePayload = async () => ({ payload: { seeds: [{ answer: 'A' }] }, status: 'published' });
+  db.getProbeStartAgreements = async () => ({ terms: true, consent: true }); // ruling #94 gate: on file (pinned in probe-starts-without-consent.test.js)
   db.getProfile = async () => ({ consentResearch: false });
   db.recordChatExchange = () => true;
   db.getProbeConfig = async () => null;

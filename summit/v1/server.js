@@ -11091,6 +11091,26 @@ app.post('/api/probe/v2/start', async (req, res) => {
       return res.status(200).json(out);
     }
 
+    // AGREEMENTS BEFORE A NEW SCAN (Taylor, ruling #94, 2026-10-05). A probe reports
+    // the student's name and gaps to their professor, so a FRESH one needs a terms
+    // acceptance AND a consent record on file (db.getProbeStartAgreements). Missing
+    // either -> 403 agreements_required with `missing`, and probe.html sends the
+    // student to record it and back to this link. Placed AFTER the resume branch on
+    // purpose: [ASSUMED] a student already mid-probe is never stopped in the middle.
+    // No owner exemption — a professor previewing signed up like anyone else.
+    // AUDIT: a failed check is a 503, never a mint and never a "you are missing
+    // consent" — telling a student they never agreed because the DB blinked would
+    // send them to re-agree for nothing.
+    let agreements;
+    try {
+      agreements = await db.getProbeStartAgreements(req.user_id);
+    } catch (agreeErr) {
+      console.error('[probe-v2/start] agreements check failed — refusing to mint:', agreeErr.message);
+      return res.status(503).json({ error: 'agreements_check_failed' });
+    }
+    const missing = ['terms', 'consent'].filter((k) => !agreements[k]);
+    if (missing.length) return res.status(403).json({ error: 'agreements_required', missing });
+
     // The gate for a NEW scan: a material must be published, with a payload, before
     // anyone starts one against it.
     const payloadRow = await db.getProbePayload(materialId);

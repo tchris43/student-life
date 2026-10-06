@@ -249,6 +249,23 @@ until it runs, which changes what a blank column means.
   slow Prober turn is a longer silent window than it used to be; that is the known
   cost of the reveal, not a hang.
 
+## Probe start needs terms + consent on record (2026-10-05)
+
+POST /api/probe/v2/start refuses a FRESH probe with 403
+`{ error: 'agreements_required', missing: ['terms'|'consent'] }` unless
+`db.getProbeStartAgreements` finds a terms_acceptances row AND
+profiles.consent_seen_at (ruling #94). Resuming an existing probe is not checked.
+
+- If a student presses Begin and lands on /legal/accept.html: they had no terms row.
+  After accepting, `?next=` returns them to the probe link; Begin then proceeds.
+- If Begin says "Summit needs your privacy choices on record": consent_seen_at is
+  null (a toggle in Settings -> Privacy stamps it). There is no dedicated consent
+  screen for this yet.
+- If Begin says "Could not start" and the log has `agreements check failed —
+  refusing to mint`: the terms/profile read errored (503). Deliberate fail-closed.
+- If a load rehearsal 403s every start: re-run tests/tools/loadtest/seed.js, which
+  now writes the agreements for synthetic users.
+
 ## Settings privacy toggles write the account (2026-10-05)
 
 settings.html's two consent boxes POST /api/me/consent {research, memory} on every

@@ -107,6 +107,25 @@
     // between this page and the landing redirect.
     let current = null;
 
+    // RETURN PATH (ruling #94). probe.html sends a student here with
+    // ?next=/probe.html?materialId=... when /api/probe/v2/start refuses for a missing
+    // terms acceptance; after accepting they go straight back to that probe link.
+    // AUDIT: only a same-site PATH is honoured ("/x", never "//host" or "/\host" or
+    // a full URL) — anything else is ignored and the normal landing decides, so this
+    // can never be used as an open redirect.
+    function safeNext() {
+      try {
+        const n = new URLSearchParams(window.location.search).get('next');
+        if (!n || n[0] !== '/' || n[1] === '/' || n[1] === '\\') return null;
+        return n;
+      } catch (e) { return null; }
+    }
+    const NEXT = safeNext();
+    if (NEXT) {
+      const cont = document.querySelector('#card-nothing .alt-link a');
+      if (cont) { cont.href = NEXT; cont.innerHTML = 'Continue &rarr;'; }
+    }
+
     async function token() {
       const { data } = await client.auth.getSession();
       return data && data.session ? data.session.access_token : null;
@@ -196,6 +215,8 @@
         if (!res.ok) throw new Error('save_failed');
         // Re-ask the server where to go, so the user lands wherever they would
         // have without the gate rather than always on the dashboard.
+        // A probe link that sent them here gets them straight back (see safeNext).
+        if (NEXT) { window.location.href = NEXT; return; }
         let dest = '/onboarding/dashboard.html';
         try {
           const l = await fetch('/api/me/landing', { headers: { Authorization: 'Bearer ' + t } });

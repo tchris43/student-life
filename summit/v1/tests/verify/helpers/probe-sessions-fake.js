@@ -13,7 +13,7 @@ let clock = 0;
 function nextTick() { return ++clock; }
 
 function makeProbeSessionsClient() {
-  const tables = { sessions: [], probe_materials: [] };
+  const tables = { sessions: [], probe_materials: [], terms_acceptances: [], profiles: [] };
   const client = {
     tables,
     failSelectOn: null,
