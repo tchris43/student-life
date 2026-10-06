@@ -220,7 +220,11 @@ test('configure: 202 decomposing, then background decompose → store at ready (
   assert.deepEqual(order, ['create', 'setPayload']);
   assert.equal(createdWith.ownerUserId, 'u1');
   assert.equal(createdWith.reportMode, 'named_gaps');
-  assert.ok(Array.isArray(stored.payload.seeds));
+  // The mock carve passes the probe-carve validator (2026-10-06), so this is the
+  // LIVE carve's shape — a seed on every node — not the legacy fallback's top-level
+  // `seeds` array that a rejected mock used to fall back to.
+  assert.ok(Array.isArray(stored.payload.decomposition), 'the live carve was stored');
+  assert.ok(stored.payload.decomposition.every((n) => n.seed && n.seed.problem), 'with a seed on every node');
 });
 
 test('configure: no auth → 401', async () => {
