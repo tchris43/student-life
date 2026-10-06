@@ -90,13 +90,20 @@ test('scoring completes after the tab closes', async ({ browser, world, sharedPr
   const probe = needProbe(test, sharedProbe);
   const { context, page } = await W.newPerson(test, browser, world);
   await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Cal Closer'));
-  // Send the last answer and close the tab without waiting for results.
-  // The last answer is the closing problem's: scoring starts only once it is in.
-  if (W.IS_MOCK_AI) {
-    await W.answer(page, `${W.MOCK_END_MARKER} done`, { timeout: 60_000 });
-    await W.answerClosingProblem(page);
-  } else {
-    await W.finishProbe(test, page);
+  // Answer enough to be scored (a one-answer probe ends "too short" and, by ruling
+  // #85, its link starts a fresh attempt — there would be no score to come back to).
+  // The last answer is the closing problem's: scoring starts only once it is in, so
+  // submit it and close the tab without waiting for the response.
+  await W.finishProbe(test, page, { answerClose: false });
+  const submit = page.getByRole('button', { name: 'Submit my answer', exact: true });
+  if (await submit.waitFor({ timeout: 10_000 }).then(() => true, () => false)) {
+    await W.answerBox(page).click();
+    await page.keyboard.type('I would trace it by hand and check the last value.');
+    await expect(submit).toBeEnabled({ timeout: 30_000 });
+    await Promise.all([
+      page.waitForRequest((r) => r.method() === 'POST' && r.url().includes('/api/')),
+      submit.click(),
+    ]);
   }
   await page.close();
 
@@ -290,18 +297,19 @@ test("student who quits and never returns is left out of Reynolds' report", asyn
 test('scoring failure tells the student what to do', async ({ browser, world, sharedProbe }) => {
   const probe = needProbe(test, sharedProbe);
   const { page } = await W.newPerson(test, browser, world);
+  // probe.html reads its give-up budget once, at load: set the seam before opening it.
+  await page.addInitScript(() => { window.__TEST_SHORT_BUDGET_MS = 20_000; });
   await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Sid Scorefail'));
   // AUDIT: SIMULATED. The mock scorer always succeeds, so any request for results is
   // answered with a server error. Proves what the PAGE says when scoring fails.
   await page.route((u) => u.href.startsWith(W.BASE_URL) && /result|scor|report/i.test(u.pathname),
     (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ error: 'scoring failed' }) }));
-  if (W.IS_MOCK_AI) {
-    await W.answer(page, `${W.MOCK_END_MARKER} done`, { timeout: 60_000 });
-    await W.answerClosingProblem(page);
-  } else {
-    await W.finishProbe(test, page);
-  }
-  await expect(page.getByText(/try again|refresh|come back|contact|email|we.ll (email|let you know)|retry/i).first(),
+  // The page keeps polling through failures for six minutes (POLL_BUDGET_MS in
+  // probe.html: the server never 500s a real scoring failure — it keeps the scan
+  // 'results_delayed' and re-fires it), then tells the student what to do. The
+  // page's own test seam (set before load, above) shortens that budget.
+  await W.finishProbe(test, page);
+  await expect(page.getByText(/check again|try again|come back|contact|email|we.ll (email|let you know)|retry/i).filter({ visible: true }).first(),
     'the student is told what they can do about the failed scoring').toBeVisible({ timeout: 90_000 });
 });
 

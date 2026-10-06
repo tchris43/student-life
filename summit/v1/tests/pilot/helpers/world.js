@@ -437,7 +437,7 @@ function reportLocator(page) {
  * Drive the probe to its end. With the mock AI one message ends it; with a real
  * model a simulated student answers until the probe stops asking.
  */
-async function finishProbe(test, page, { maxTurns = 40 } = {}) {
+async function finishProbe(test, page, { maxTurns = 40, answerClose = true } = {}) {
   if (IS_MOCK_AI) {
     // One answer gives "that was a short probe — not enough to map your understanding",
     // with no report. Ten gives a full report (measured 2026-10-02).
@@ -449,7 +449,9 @@ async function finishProbe(test, page, { maxTurns = 40 } = {}) {
       if (reply === null) throw new Error(`Summit gave no reply to answer ${i + 1} of ${answers} (busy past the 2-minute wait, an error status, or no response in 60s)`);
     }
     await answer(page, `${MOCK_END_MARKER} I think that covers it.`, { timeout: 60_000 });
-    await answerClosingProblem(page);
+    // answerClose:false leaves the closing problem open for the caller (a test that
+    // closes the tab the moment the answer is submitted).
+    if (answerClose) await answerClosingProblem(page);
     return;
   }
   const { studentAnswer } = require('./sim-student');
