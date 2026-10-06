@@ -363,9 +363,14 @@ async function _onSchoolVendor(route, step) {
 function _mockProberTurn(messages) {
   const last = messages[messages.length - 1];
   const wantEnd = !!(last && typeof last.content === 'string' && last.content.includes('__END_PROBE__'));
+  // NUMBERED, so every turn reads as new text (2026-10-06). The identical question
+  // every turn made the pilot suite's "wait for new text" run to its full timeout on
+  // EVERY answer (~45s of dead waiting per finished probe). Numbered by how many
+  // learner messages the turn carries; the end-marker behaviour is unchanged.
+  const asked = messages.filter((m) => m && m.role === 'user').length;
   const events = [
     { type: 'text', text: '[mock prober] ' },
-    { type: 'text', text: wantEnd ? "that's everything I need; results coming." : "what's the consumer surplus here?" },
+    { type: 'text', text: wantEnd ? "that's everything I need; results coming." : `question ${asked}: what's the consumer surplus here?` },
   ];
   if (wantEnd) events.push({ type: 'tool', id: 'toolu_mock_end_probe', name: 'end_probe', input: {} });
   events.push({ type: 'done', stopReason: wantEnd ? 'tool_use' : 'end_turn', usage: null });

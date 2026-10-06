@@ -424,7 +424,13 @@ async function beginAndGetFirstQuestion(test, page, url, name) {
     await nameBox.waitFor({ timeout: 15_000 }).catch(() => setupSkip(test, 'the probe link never showed the name box'));
   }
   const before = await screenText(page);
+  // Wait for the reply to Begin, not just for the screen to change: the chat screen
+  // and its concept rail paint first, and settling on those (before the question card
+  // lands) returned rail text as "the first question".
+  const replied = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/api/chat'), { timeout: 90_000 })
+    .then((r) => r.finished()).catch(() => null);
   await begin(page, name);
+  await replied;
   return waitForNewText(page, before);
 }
 
@@ -439,9 +445,11 @@ function reportLocator(page) {
  */
 async function finishProbe(test, page, { maxTurns = 40, answerClose = true } = {}) {
   if (IS_MOCK_AI) {
-    // One answer gives "that was a short probe — not enough to map your understanding",
-    // with no report. Ten gives a full report (measured 2026-10-02).
-    const answers = Number(process.env.PILOT_MOCK_ANSWERS || 10);
+    // Scoring needs MORE THAN MIN_EXCHANGES_TO_SCORE (5) learner messages
+    // (lib/probe/engine.js scoreOnce, counted by db.countProbeExchanges; "Begin." is
+    // not stored as one, the end-marker answer below is). So 5 answers + the end = 6
+    // is the minimum; 6 is minimum + 1, so one lost turn cannot make it "too short".
+    const answers = Number(process.env.PILOT_MOCK_ANSWERS || 6);
     for (let i = 0; i < answers; i++) {
       const reply = await answer(page, `the loop stops before n, so range(3) is 0, 1, 2 (${i})`, { timeout: 60_000 });
       // A reply that never came used to be ignored, and the next answers typed on —

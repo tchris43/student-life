@@ -208,8 +208,11 @@ test('AI error tells the student what to do', async ({ browser, world, sharedPro
       ? route.fulfill({ status: 529, contentType: 'application/json', body: JSON.stringify({ type: 'error', error: { type: 'overloaded_error', message: 'Overloaded' } }) })
       : route.continue()
   ));
-  await W.answerBox(page).fill('range(3) is 0, 1, 2 because it stops before 3');
-  await W.answerBox(page).press('Enter');
+  // Typed like a person: the answer box is an editable area that reacts to key
+  // presses, and fill() left Summit's composer empty, so Enter sent nothing at all.
+  await W.answerBox(page).click();
+  await page.keyboard.type('range(3) is 0, 1, 2 because it stops before 3');
+  await page.keyboard.press('Enter');
   await expect(page.getByText(/wait|try again|retry|refresh|in a (moment|minute)|resend/i).first(),
     'the student is told whether to wait or what to try').toBeVisible({ timeout: 45_000 });
 });
