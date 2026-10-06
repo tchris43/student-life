@@ -62,6 +62,8 @@ const db = require('../db.js');
 
 const SUMMIT_AI = Object.freeze({ source: 'summit', vendor: 'anthropic' });
 const KNOWN_VENDORS = new Set(['anthropic', 'openai']);
+// The only env var names a school's setting may point its key at.
+const SCHOOL_KEY_ENV = /^SCHOOL_AI_KEY_[A-Z0-9_]+$/;
 
 // The error a learner-facing caller turns into "try again shortly". status 503 is
 // what the probe engine (_sseErrorCode) and the other SSE paths already read as
@@ -152,6 +154,10 @@ function resolveSchoolAi({ userId = null, sessionId = null } = {}) {
     };
     if (Object.prototype.hasOwnProperty.call(school, 'apiKey')) throw refuse('literal_key_in_setting');
     if (!KNOWN_VENDORS.has(vendor)) throw refuse('unknown_vendor');
+    // Only a SCHOOL_AI_KEY_* variable may be named: pointing a school at
+    // ANTHROPIC_API_KEY would run it uncapped on Summit's key, and at the Supabase
+    // service key would send that secret to a vendor.
+    if (!SCHOOL_KEY_ENV.test(String(school.apiKeyEnv || ''))) throw refuse('key_env_not_allowed');
     const apiKey = school.apiKeyEnv ? process.env[school.apiKeyEnv] : null;
     if (!apiKey) throw refuse('key_missing');
 

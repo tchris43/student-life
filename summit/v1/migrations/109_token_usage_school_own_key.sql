@@ -19,10 +19,10 @@
 --
 -- WHAT THIS DOES NOT DO
 --
--- It does not change subscription_period_spend (the learner spend cap, migration
--- 099/108) or any billing. Whether school-key rows should stop counting toward a
--- learner's spend cap is an open billing decision for Taylor, deliberately not
--- made here. Existing rows default to false — correct, every call so far ran on
+-- It does not change subscription_period_spend (the learner spend cap) or any
+-- billing by itself. Taylor ruled 2026-10-06 (#122) that school-key rows are
+-- EXCLUDED from the learner spend cap; migration 110 does that and depends on
+-- this column. Existing rows default to false — correct, every call so far ran on
 -- Summit's own account.
 --
 -- AUDIT: the app writes this column ONLY when true (db.js _writeTokenUsage). If

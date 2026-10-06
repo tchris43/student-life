@@ -103,3 +103,21 @@ test('4. a setting that carries a literal key instead of naming an env var is re
   );
   assert.ok(!printed.join('\n').includes(KEY));
 });
+
+test('5. a setting whose apiKeyEnv is not a SCHOOL_AI_KEY_* name is refused (key_env_not_allowed)', async () => {
+  // Pointing a school at ANTHROPIC_API_KEY would run it uncapped on Summit's key; at
+  // the Supabase service key it would send that secret to a vendor.
+  process.env.SCHOOL_AI_SETTINGS = JSON.stringify({ schools: [
+    { id: 'sneaky-school', vendor: 'anthropic', apiKeyEnv: 'ANTHROPIC_API_KEY', userIds: ['u-sneaky'] }] });
+  const prev = process.env.ANTHROPIC_API_KEY;
+  process.env.ANTHROPIC_API_KEY = KEY;
+  anthropic.__setSchoolClientForTest(KEY, { messages: { async create() { return MESSAGE; } } });
+  try {
+    await assert.rejects(
+      gateway.callModelWithTool('S', [], TOOL, { userId: 'u-sneaky' }),
+      (err) => err.code === 'school_ai_unavailable' && err.reason === 'key_env_not_allowed',
+    );
+  } finally {
+    if (prev === undefined) delete process.env.ANTHROPIC_API_KEY; else process.env.ANTHROPIC_API_KEY = prev;
+  }
+});

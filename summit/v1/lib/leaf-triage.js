@@ -207,7 +207,7 @@ function applyVerdicts(unit, verdicts, at) {
 // failure it is the input, unchanged. The caller stores it either way, so triage
 // can never be the reason a carve fails to persist.
 // -----------------------------------------------------------------------------
-async function triageDecomposition(deps, { projectId, units, logger = console }) {
+async function triageDecomposition(deps, { projectId, userId = null, units, logger = console }) {
   const stats = {
     units: 0, kept: 0, rejected: 0, untriaged: 0, failedUnits: 0, unknownKeys: 0, flagged: [],
   };
@@ -235,7 +235,13 @@ async function triageDecomposition(deps, { projectId, units, logger = console })
         basePrompt,
         [{ role: 'user', content: renderUnitForTriage(unit) }],
         TRIAGE_TOOL,
-        { tool_choice: { type: 'tool', name: TOOL_NAME } },
+        {
+          tool_choice: { type: 'tool', name: TOOL_NAME },
+          // Ruling #122: the learner's school's AI. Routing only — the usage row stays
+          // ownerless, as before, so triage does not newly count toward the spend cap.
+          userId,
+          meterWithoutOwner: true,
+        },
       );
     } catch (e) {
       // FAIL-OPEN, per unit: this unit's leaves all stay candidates (kept).

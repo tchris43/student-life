@@ -2087,6 +2087,13 @@ Switch: `SCHOOL_AI_SETTINGS_ENABLED=1` + `SCHOOL_AI_SETTINGS` (JSON: schools wit
 Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 `school-key-usage-billed-as-summit.test.js`, `school-api-key-leaks.test.js`.
 
+- If **a school is refused with `key_env_not_allowed`**: its setting's `apiKeyEnv`
+  is not a `SCHOOL_AI_KEY_*` name. Only those may hold a school's key.
+- If **a school learner's project shows decompose reason `school_ai_unavailable`**:
+  the school's AI was down during the carve. It refunded its attempt, never
+  auto-retries, and always offers a retry (never `failed_exhausted`).
+- If **parked re-carve requests never drain with the switch on**: the project-owner
+  lookup is failing (`[recarve-drain] ... owner lookup failed`) — it fails closed.
 - If **a school's learners all see "Summit is busy right now"**: their school's vendor
   is failing and, by rule, is never retried on Summit's. Grep the logs for
   `[ai-gateway] school=<id> ... call failed status=` (401 = bad key) or

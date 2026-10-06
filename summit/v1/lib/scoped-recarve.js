@@ -287,7 +287,7 @@ function renderFlagRequest(flag, decomposition) {
 //     SURFACE THIS. A silently dropped flag is a learner correction that vanished.
 // -----------------------------------------------------------------------------
 async function requestScopedRecarve(deps, {
-  projectId, flag, decomposition, links = [], attempts = 0, logger = console,
+  projectId, userId = null, flag, decomposition, links = [], attempts = 0, logger = console,
 }) {
   const unchanged = { decomposition, links, attempts };
   if (!isEnabled()) return { met: false, status: 'disabled', reason: 'disabled', ...unchanged };
@@ -298,7 +298,8 @@ async function requestScopedRecarve(deps, {
   const missing = typeof flag === 'string' ? flag : (flag && flag.missing);
   if (!missing) return { met: false, status: 'unmet', reason: 'empty_flag', ...unchanged };
 
-  const prompt = loadRecallPrompt(logger);
+  // deps.loadRecallPrompt: test seam only (Scott's addendum may not be on disk).
+  const prompt = (typeof deps.loadRecallPrompt === 'function' ? deps.loadRecallPrompt : loadRecallPrompt)(logger);
   if (!prompt) return { met: false, status: 'unmet', reason: 'no_prompt', ...unchanged };
 
   let used = attempts;
@@ -313,7 +314,13 @@ async function requestScopedRecarve(deps, {
         prompt,
         [{ role: 'user', content: renderFlagRequest(flag, decomposition) }],
         RECARVE_TOOL,
-        { tool_choice: { type: 'tool', name: TOOL_NAME } },
+        {
+          tool_choice: { type: 'tool', name: TOOL_NAME },
+          // Ruling #122: the learner's school's AI. Routing only — ownerless usage row,
+          // as before, so the re-carve does not newly count toward the spend cap.
+          userId,
+          meterWithoutOwner: true,
+        },
       );
     } catch (e) {
       lastReason = 'call_failed';

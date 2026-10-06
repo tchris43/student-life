@@ -23,8 +23,10 @@
 //   * callTool              — a forced function call, returned in Summit's message
 //     shape (Anthropic-format Message: content[].type 'tool_use', stop_reason,
 //     usage.input_tokens/output_tokens) so no consumer changes
-//   * createMessage         — not needed for school calls today (the createMessage
-//     sites always run on Summit's account)
+//   * createMessage         — NEEDED: A4 scoring and both session summaries send
+//     their own request body through createMessage and route to the school's vendor
+//     (ruling #122), so it must translate an Anthropic-format body and answer
+//     in Anthropic-format Message shape
 //   * renderPrompt          — where OpenAI phrasing of the shared prompt and its
 //     private signals (the Prober's <mark> channel, end_probe) goes. Must not edit
 //     Scott's prompt text; it may only translate how signals are expressed.

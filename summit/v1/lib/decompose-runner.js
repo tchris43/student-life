@@ -117,6 +117,12 @@ const TRANSIENT_REASONS = new Set([
   // material (it is too big), and retrying it really cannot help.
   'decomposition_invalid',
 ]);
+// Ruling #122 / #33: the learner's school's own AI was down. Not transient in the
+// retry-ladder sense (an immediate auto-retry hits the same outage), not the learner's
+// material, not our bug — so it has its own handling: no auto-retry, the attempt is
+// refunded, and the learner always gets a retry button (never 'failed_exhausted').
+const SCHOOL_OUTAGE_REASON = 'school_ai_unavailable';
+
 const ACTIONABLE_REASONS = new Set([
   'truncated',             // blew the output cap — genuinely about the material's size
 ]);
@@ -645,6 +651,9 @@ function deriveDecomposeState(row, { hasSource, hasMasterGameplan }, now = Date.
   }
 
   if (status === 'failed') {
+    // A school-AI outage never exhausts the project (#122/#33): it refunded its
+    // attempt, and the learner's retry is the way out once the school is back.
+    if (reason === SCHOOL_OUTAGE_REASON) return { ...base, state: 'failed_retryable', canRetry: true };
     const bucket = bucketForReason(reason);
     if (bucket === 'transient') {
       if (exhausted) return { ...base, state: 'failed_exhausted' };
@@ -883,7 +892,10 @@ async function runProjectDecompose({
   if (!STATUS_WRITE_SKIP.has(result.reason) && !suppressFailedStatus) {
     await writeStatus(
       deps, projectId,
-      { status: 'failed', reason: result.reason, diag: runDiag.finish('failed') },
+      {
+        status: 'failed', reason: result.reason, diag: runDiag.finish('failed'),
+        ...(result.reason === SCHOOL_OUTAGE_REASON ? { refundAttempt: true } : {}),
+      },
       logger,
     );
   }
@@ -1042,7 +1054,7 @@ async function runDecomposeCore({ projectId, userId, deps, logger = console, dia
     d.phase('triage');
     let triagedUnits = finalUnits;
     try {
-      const triage = await triageDecomposition(deps, { projectId, units: finalUnits, logger });
+      const triage = await triageDecomposition(deps, { projectId, userId, units: finalUnits, logger });
       triagedUnits = triage.units;
       if (triage.ran && triage.stats.flagged.length) {
         // Item 4 — the approval-time QA signal. Logged, never enforced.
@@ -1172,7 +1184,10 @@ async function runProjectDecomposeWithRetry({
       if (!STATUS_WRITE_SKIP.has(last.reason)) {
         await writeStatus(
           deps, projectId,
-          { status: 'failed', reason: last.reason, diag: diag.finish('failed') },
+          {
+            status: 'failed', reason: last.reason, diag: diag.finish('failed'),
+            ...(last.reason === SCHOOL_OUTAGE_REASON ? { refundAttempt: true } : {}),
+          },
           logger,
         );
       }
@@ -1386,6 +1401,13 @@ async function runOneTurn({
       || kind === 'APIConnectionTimeoutError'  // the SDK's own request timeout
       || /aborted|timed out/i.test(e.message || '')
     );
+    // Ruling #122 / #33: the learner's SCHOOL's own AI is down. Its own reason, so
+    // it neither auto-retries nor spends the lifetime attempt budget (see
+    // SCHOOL_OUTAGE_REASON).
+    if (e && e.code === 'school_ai_unavailable') {
+      logger.error(`[decompose-runner] school AI unavailable project=${projectId} — not retried, attempt refunded`);
+      return { ok: false, reason: SCHOOL_OUTAGE_REASON };
+    }
     logger.error(
       `[decompose-runner] model call ${timedOut ? 'timed out' : 'failed'} `
       + `project=${projectId}:`, e && e.message,
