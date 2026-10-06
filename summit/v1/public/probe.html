@@ -1311,6 +1311,16 @@
       font-size:10.5px; font-weight:700; letter-spacing:.16em; text-transform:uppercase;
       color:var(--a-faint); margin:0;
     }
+    /* "82 · Core" — the score beside its band (ruling #116). The band word takes the
+       dial's band colour so the two read as one result. */
+    /* Unscoped on purpose: the prose fallback (no .arr) renders the same line, so
+       every var carries a literal fallback for when .arr's tokens are absent. */
+    .a-score{
+      margin:8px 0 0; font-size:15px; color:var(--a-soft,#5C6B65);
+      font-variant-numeric:tabular-nums;
+    }
+    .a-score b{font-family:"Iowan Old Style",Palatino,Georgia,serif; font-size:20px; font-weight:600; color:var(--a-ink,#1D2B27);}
+    .a-score .a-band{font-weight:700; color:var(--bandc,var(--amber,#B7791F));}
     .arr .a-verdict h2{
       margin:9px 0 12px; font-family:"Iowan Old Style",Palatino,Georgia,serif;
       font-size:clamp(23px,3.1vw,33px); font-weight:600; line-height:1.24;
@@ -2945,9 +2955,15 @@
     // The overall score placed on Scott's scale. Band cuts mirror the scale's
     // fixed anchors (agent_scorer.md:87-93): 70 = ready to advance, 85+ = expert
     // territory. This is presentation only — the number itself is untouched.
-    // SCORE HIDDEN FROM THE LEARNER (Taylor 2026-07-29): the band NAME is now all the
-    // learner sees of the overall number. The number still arrives and still picks the
-    // band — nothing upstream changed, and the prof/research surfaces are untouched.
+    // SCORE SHOWN WITH ITS BAND (ruling #116, Taylor 2026-10-06): the learner's
+    // report reads the number beside its band — "82 · Core" — on the 70-100 display
+    // scale (finishers never below 70, ruling #74). This SUPERSEDES the 2026-07-29
+    // "score hidden from the learner" call, which made the band name all the learner
+    // saw. The line is built by gvScoreLine (arrival screen + prose fallback); pinned by
+    // tests/verify/report-hides-score-number.test.js. Scoring, the firewall shift and
+    // the prof/research surfaces are untouched — this is learner presentation only.
+    // AUDIT: the number and the band must come from the SAME display value. Feeding
+    // gvBand a raw number (or bandForRaw a display one) would print "76 · Core".
     // THE BANDS LIVE IN ONE FILE: public/learner-scale.js, loaded above and shared
     // with index.html, demo/session.html and the server. This is a lookup, not a
     // second copy of the cuts — the previous version hardcoded them here and the
@@ -2964,6 +2980,17 @@
       var b = (typeof LearnerScale !== 'undefined') ? LearnerScale.bandForDisplay(score) : null;
       return b || { tag: 'forming', name: 'Forming', desc: 'The understanding is forming — real in places, with holes still to close.' };
     }
+    // "82 · Core" — the ONE builder for the learner's score-beside-band line (ruling
+    // #116). Used by the arrival screen AND the prose fallback, so a report never
+    // shows the number without its band or the band without its number.
+    // No score (lecture_score is OPTIONAL, shared-todo #51) -> no line: never an
+    // invented 70 for a measurement nobody made.
+    function gvScoreLine(score) {
+      if (typeof score !== 'number' || !isFinite(score)) return '';
+      const b = gvBand(score);
+      return '<p class="a-score"><b>' + gvEsc(score) + '</b> &middot; '
+        + '<span class="a-band ' + gvEsc(b.tag) + '">' + gvEsc(b.name) + '</span></p>';
+    }
     // The band banner. WAS the anchored-SCORE banner (a 40px number, a 0–100 track
     // with the marker's position, and copy naming 70 / 85 / "high-80s to low-90s").
     // NUMBERS REMOVED for the learner (Taylor 2026-07-29): low numbers read as failure
@@ -2971,6 +2998,8 @@
     // understood, and the number became the verdict he argued with instead of the gaps
     // he came for. Registry § Probe Mode B3 + G-scoring. Qualitative band + its
     // description survive; nothing else about the number reaches the learner here.
+    // (This banner is no longer rendered — see renderGapView below. The live report
+    // is arrBuild, which now shows the number beside its band per ruling #116.)
     // AUDIT: the 0–100 scale explainer went with the track it explained. If a future
     // redesign reintroduces any numeric display, the "deliberately harder than a school
     // grade" framing has to come back with it — a naked number with no scale is exactly
@@ -3740,6 +3769,10 @@
         +   '</div>'
         +   '<div>'
         +     '<p class="a-eyebrow">Your read</p>'
+        // THE NUMBER BESIDE ITS BAND (ruling #116, Taylor 2026-10-06): "82 · Core".
+        // Static, unlike the dial — the dial counts up from 0, so this line is the
+        // one place the final score always reads correctly. Display scale (70-100).
+        +     gvScoreLine(lectureScore)
         +     '<h2>' + gvEsc(line) + '</h2>'
         +     (fullProse ? '' : read)
         +     '<ul class="a-tally">' + tally + '</ul>'
@@ -3810,6 +3843,18 @@
       el.querySelectorAll('.a-row.jump').forEach((r) => {
         r.onclick = () => onGo(parseInt(r.getAttribute('data-note'), 10) || 0);
       });
+    }
+
+    // The PROSE FALLBACK — a report whose cards cannot draw a map (no principle_id).
+    // It still carries the score beside its band (ruling #116): before this, a
+    // learner on this path saw the Scorer's write-up and no score at all.
+    // Pure (string in, string out) so tests/verify/report-hides-score-number.test.js
+    // can pin it without a DOM.
+    function proseReportHtml(md, lectureScore) {
+      const body = (window.marked && typeof window.marked.parse === 'function')
+        ? window.marked.parse(md)
+        : '<div style="white-space:pre-wrap">' + gvEsc(md) + '</div>';
+      return gvScoreLine(lectureScore) + body;
     }
 
     function renderReport(studentReport, projectId, principleGaps, gapClasses, cards, transfer, lectureScore, headline) {
@@ -3920,11 +3965,7 @@
       } else {
         $('resultScreen').classList.remove('wide');
         if (h1) h1.style.display = '';
-        if (window.marked && typeof window.marked.parse === 'function') {
-          $('report').innerHTML = window.marked.parse(md);
-        } else {
-          $('report').textContent = md;
-        }
+        $('report').innerHTML = proseReportHtml(md, lectureScore);
       }
       showReportCta(projectId);
     }

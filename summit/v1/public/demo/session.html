@@ -102,6 +102,8 @@
   .verdict .rd .n { font: 600 34px/1 ui-sans-serif, system-ui, sans-serif; color: var(--ink); }
   .verdict .rd .d { font: 500 9.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 1.2px; text-transform: uppercase; color: var(--dim); }
   .verdict .eyebrow { font: 600 11.5px/1 ui-sans-serif, system-ui, sans-serif; letter-spacing: 1.4px; text-transform: uppercase; color: var(--dim); margin: 0 0 8px; }
+  .verdict .score { margin: 0 0 8px; font: 600 15px/1.3 ui-sans-serif, system-ui, sans-serif; color: var(--bandc); font-variant-numeric: tabular-nums; }
+  .verdict .score b { font: 600 20px/1 "Iowan Old Style", Palatino, Georgia, serif; color: var(--ink); }
   .verdict h3 { font: 600 19px/1.4 "Iowan Old Style", Palatino, Georgia, serif; color: var(--ink); margin: 0 0 14px; }
   .verdict .tally { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0; padding: 0; }
   .verdict .tally li { display: flex; align-items: center; gap: 7px; font: 500 13.5px/1 ui-sans-serif, system-ui, sans-serif; color: var(--dim); }
@@ -358,7 +360,13 @@ function verdict(d) {
       + '<span class="d">of 100</span></div></div>';
   }
 
-  h += '<div><p class="eyebrow">Your read</p><h3>' + esc(line) + '</h3>'
+  // THE NUMBER BESIDE ITS BAND (ruling #116, Taylor 2026-10-06) — same "82 · Core"
+  // line probe.html's arrBuild renders, from the same display value and band table.
+  var vb = has ? LearnerScale.bandForDisplay(d.lectureScore) : null;
+  var scoreLine = vb
+    ? '<p class="score"><b>' + esc(d.lectureScore) + '</b> &middot; ' + esc(vb.name) + '</p>'
+    : '';
+  h += '<div><p class="eyebrow">Your read</p>' + scoreLine + '<h3>' + esc(line) + '</h3>'
     + '<ul class="tally">' + tally + '</ul></div></div>';
 
   h += '<div class="stand"><span class="cnt">Weakest first &middot; ' + probed +

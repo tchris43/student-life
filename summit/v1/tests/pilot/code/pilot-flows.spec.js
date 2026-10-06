@@ -14,8 +14,11 @@ const W = require('../helpers/world');
 
 // Letters only: a digit in a student's name would satisfy "the row shows a score".
 const unique = (label) => `${label} ${Array.from({ length: 5 }, () => 'abcdefghjkmnpqrstuvwxyz'[Math.floor(Math.random() * 23)]).join('')}`;
-const SCORE = /\d{1,3}\s*(%|\/\s*100|out of 100)/;
-const SCORE_ALL = /(\d{1,3})\s*(?:%|\/\s*100|out of 100)/g;
+// A score reads as "NN%", "NN/100", "NN out of 100", or the product's own
+// "NN · Band" (ruling #116, e.g. "79 · Forming") — the flow file asks for an
+// understandable scale, and a number beside its band name is one.
+const SCORE = /\b\d{1,3}\s*(%|\/\s*100|out of 100|·\s*[A-Z][a-z]+)/;
+const SCORE_ALL = /\b(\d{1,3})\s*(?:%|\/\s*100|out of 100|·\s*[A-Z][a-z]+)/g;
 const nameBox = (page) => page.getByRole('textbox', { name: /name your professor knows you by/i });
 
 // The row (or card) on the instructor screen that holds one student's name.
