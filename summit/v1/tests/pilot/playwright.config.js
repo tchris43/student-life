@@ -23,7 +23,9 @@ if (process.env.PILOT_MEASURE === '1') projects.push({ name: 'constraints', test
 module.exports = defineConfig({
   testDir: '.',
   fullyParallel: true,
-  workers: process.env.PILOT_WORKERS ? Number(process.env.PILOT_WORKERS) : 2,
+  // 4 since 2026-10-06: the API limit is per signed-in user now (ruling #91), and every
+  // test signs in as its own student, so parallel tests no longer share one budget.
+  workers: process.env.PILOT_WORKERS ? Number(process.env.PILOT_WORKERS) : 4,
   retries: 0,
   reporter: [['list'], ['json', { outputFile: '../../test-results/pilot-results.json' }]],
   outputDir: '../../test-results/pilot',
