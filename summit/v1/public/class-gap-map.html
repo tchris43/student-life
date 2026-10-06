@@ -1001,10 +1001,16 @@
         // Ruling #81: the class chart waits for 5 completers (server-side gate in
         // shapeProfReport). Say so — an empty map reads as a broken feature. Worded
         // as a property of the class, same as the misconceptions note.
+        // The per-student list renders only in named_gaps mode, so only that mode may
+        // point "below" at it (Taylor review, 2026-10-06). Anonymous: the one fact.
         const w = data.aggregateWithheld;
-        setState('The class map appears once ' + w.need + ' students have completed this probe — '
-          + w.have + ' so far. Below that, a class picture would point at particular students. '
-          + 'Each student’s own results are below.', false);
+        if (data.mode === 'named_gaps') {
+          setState('The class map appears once ' + w.need + ' students have completed this probe — '
+            + w.have + ' so far. Below that, a class picture would point at particular students. '
+            + 'Each student’s own results are below.', false);
+        } else {
+          setState('The class map appears once ' + w.need + ' students have completed this probe.', false);
+        }
       } else if (agg.length && !agg.some((a) => a.meanScore !== null)) {
         // Completers exist but every mean is null → nobody opted in. Rendering a
         // map of blanks here reads as a bug; name the actual cause.

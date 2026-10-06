@@ -95,3 +95,20 @@ test('C6: every inline script on the class report page parses', () => {
     assert.doesNotThrow(() => new Function(src), `inline script #${i} of class-gap-map.html must parse`);
   });
 });
+
+// C10 (Taylor review, 2026-10-06): the per-student list renders ONLY in named_gaps
+// mode, so the withheld note may promise "each student's own results are below"
+// only there. In aggregate_gaps it says the class map appears at 5, and nothing else.
+test('C10: the withheld note promises per-student results only in a named report', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', '..', 'public', 'class-gap-map.html'), 'utf8').replace(/\r\n/g, '\n');
+  const a = html.indexOf('} else if (data.aggregateWithheld');
+  const b = html.indexOf('} else if (agg.length && !agg.some', a);
+  assert.ok(a !== -1 && b !== -1, 'the withheld branch is where it was');
+  const branch = new Function('data', 'setState', `if (false) {\n${html.slice(a, b)}}`);
+  const said = (mode) => { let msg = ''; branch({ mode, aggregateWithheld: { reason: 'cohort_too_small', need: 5, have: 3 } }, (m) => { msg = m; }); return msg; };
+  assert.match(said('named_gaps'), /appears once 5 students/);
+  assert.match(said('named_gaps'), /own results are below/, 'named mode lists the students below, so it may say so');
+  const agg = said('aggregate_gaps');
+  assert.match(agg, /appears once 5 students have completed/);
+  assert.doesNotMatch(agg, /below|own results|particular students/i, 'an anonymous report has no student list below and must not promise one');
+});
