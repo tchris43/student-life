@@ -49,6 +49,9 @@ Production is refused by host and by sign-in project.
 - Accounts: 23 new staging accounts a run (16 fresh students, one per student test; five
   for the Reynolds class, two instructors for the tests that publish their own probe),
   plus one instructor the first time the cache is empty.
-- Summit's API allows 30 requests a minute from one address (HTTP 429). Four workers
-  hit it; `answer()` waits as long as `Retry-After` asks, up to 2 minutes, and logs
-  `[pilot] Summit said busy`.
+- Summit's API allows 30 requests a minute per signed-in user (ruling #91; per address
+  only when signed out), so the default is 4 workers. If a run still logs
+  `[pilot] Summit said busy`, drop to `PILOT_WORKERS=2`; `answer()` waits as long as
+  `Retry-After` asks, up to 2 minutes.
+- Fixing one flow? Run just it: `npm run test:pilot -- -g "signed-out"` (seconds, not
+  the whole suite).

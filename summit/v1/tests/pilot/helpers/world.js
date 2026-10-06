@@ -12,6 +12,7 @@ const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '..', '..', '.env.pilot'), quiet: true });
 const { expect } = require('@playwright/test');
 const { installFakeAuth, newUser } = require('./fake-auth');
+const Accounts = require('./accounts');
 
 const PORT = Number(process.env.PILOT_PORT || 3089);
 const STAGING_URL = process.env.PILOT_STAGING_URL || 'https://summit-staging-qgb7.onrender.com';
@@ -189,9 +190,26 @@ async function logIn(page, { email, password }) {
   await page.waitForURL((u) => !u.pathname.includes('/signin'), { timeout: 30_000 });
 }
 
-/** A new person with their own browser, already signed up. */
+/**
+ * A new person with their own browser, already signed up and signed in.
+ *
+ * ONE FRESH ACCOUNT PER CALL, always: most tests open the same shared probe, and a
+ * reused student would land on their earlier session (ruling #84).
+ *
+ * FAST PATH (2026-10-06): with a staging database, the account is made directly
+ * (helpers/accounts.js — the same confirmed user, terms, consent, role and access
+ * code the signup form records) and the browser signs in through the real sign-in
+ * form. Tests whose SUBJECT is signup/consent/sign-in call signUp() themselves and
+ * keep the form. PILOT_FORM_SIGNUP=1 forces the form everywhere.
+ */
 async function newPerson(test, browser, world, { label, role = 'Student', accessCode, viewport } = {}) {
   const b = await newBrowserFor(browser, world, { viewport });
+  if (!USE_FAKE_AUTH && process.env.PILOT_FORM_SIGNUP !== '1' && Accounts.canMakeAccountsDirectly()) {
+    const creds = freshCredentials(test, label || role.toLowerCase());
+    const made = await Accounts.createReadyAccount(BASE_URL, { ...creds, role, accessCode });
+    await logIn(b.page, creds);
+    return { ...b, creds: { ...creds, userId: made.userId } };
+  }
   const creds = await signUp(test, b.page, { label, role, accessCode });
   return { ...b, creds };
 }
@@ -353,7 +371,9 @@ async function sendOnce(page, text, timeout) {
   // then press Send once Summit enables it.
   await box.click();
   await page.keyboard.type(text);
-  const send = page.getByRole('button', { name: 'Send', exact: true });
+  // On the closing problem the same button reads "Submit my answer" and Enter only
+  // adds a new line, so pressing Enter there would never send.
+  const send = page.getByRole('button', { name: /^(Send|Submit my answer)$/ });
   // Summit's reply is whatever comes back from the request the Send press makes. The
   // screen alone can't say "a new reply arrived": only the latest question stays
   // visible, and the mock AI asks the same question every time.
@@ -422,7 +442,13 @@ async function beginAndGetFirstQuestion(test, page, url, name) {
     await nameBox.waitFor({ timeout: 15_000 }).catch(() => setupSkip(test, 'the probe link never showed the name box'));
   }
   const before = await screenText(page);
+  // Wait for the reply to Begin, not just for the screen to change: the chat screen
+  // and its concept rail paint first, and settling on those (before the question card
+  // lands) returned rail text as "the first question".
+  const replied = page.waitForResponse((r) => r.request().method() === 'POST' && r.url().includes('/api/chat'), { timeout: 90_000 })
+    .then((r) => r.finished()).catch(() => null);
   await begin(page, name);
+  await replied;
   return waitForNewText(page, before);
 }
 
@@ -435,11 +461,13 @@ function reportLocator(page) {
  * Drive the probe to its end. With the mock AI one message ends it; with a real
  * model a simulated student answers until the probe stops asking.
  */
-async function finishProbe(test, page, { maxTurns = 40 } = {}) {
+async function finishProbe(test, page, { maxTurns = 40, answerClose = true } = {}) {
   if (IS_MOCK_AI) {
-    // One answer gives "that was a short probe — not enough to map your understanding",
-    // with no report. Ten gives a full report (measured 2026-10-02).
-    const answers = Number(process.env.PILOT_MOCK_ANSWERS || 10);
+    // Scoring needs MORE THAN MIN_EXCHANGES_TO_SCORE (5) learner messages
+    // (lib/probe/engine.js scoreOnce, counted by db.countProbeExchanges; "Begin." is
+    // not stored as one, the end-marker answer below is). So 5 answers + the end = 6
+    // is the minimum; 6 is minimum + 1, so one lost turn cannot make it "too short".
+    const answers = Number(process.env.PILOT_MOCK_ANSWERS || 6);
     for (let i = 0; i < answers; i++) {
       const reply = await answer(page, `the loop stops before n, so range(3) is 0, 1, 2 (${i})`, { timeout: 60_000 });
       // A reply that never came used to be ignored, and the next answers typed on —
@@ -447,6 +475,9 @@ async function finishProbe(test, page, { maxTurns = 40 } = {}) {
       if (reply === null) throw new Error(`Summit gave no reply to answer ${i + 1} of ${answers} (busy past the 2-minute wait, an error status, or no response in 60s)`);
     }
     await answer(page, `${MOCK_END_MARKER} I think that covers it.`, { timeout: 60_000 });
+    // answerClose:false leaves the closing problem open for the caller (a test that
+    // closes the tab the moment the answer is submitted).
+    if (answerClose) await answerClosingProblem(page);
     return;
   }
   const { studentAnswer } = require('./sim-student');
@@ -457,6 +488,37 @@ async function finishProbe(test, page, { maxTurns = 40 } = {}) {
     const transcript = await screenText(page);
     await answer(page, await studentAnswer({ material: SAMPLE_MATERIAL, transcript, style: 'right-with-reasoning' }), { timeout: 120_000 });
   }
+}
+
+/**
+ * Summit ends a scan with one "closing problem" (TRANSFER_CLOSE_ENABLED) and scores
+ * only after it is answered. Answer it if it is on screen; a run with the close
+ * switched off goes straight to scoring and this does nothing.
+ */
+async function answerClosingProblem(page, text = 'I would trace it by hand: list each value the loop takes, then check the last one.') {
+  // Keyed on the composer's button, which reads "Submit my answer" only while the
+  // closing problem is open. (The "Closing problem" label itself is not a reliable
+  // signal: the rail hides it in the split-pane layout.) isVisible() does not wait;
+  // waitFor does — the close is posed by the reply that ends the scan.
+  const closing = page.getByRole('button', { name: 'Submit my answer', exact: true });
+  const shown = await closing.waitFor({ state: 'visible', timeout: 10_000 }).then(() => true, () => false);
+  if (!shown) return false;
+  await answer(page, text, { timeout: 60_000 });
+  return true;
+}
+
+/** The signed-in person's user id, read from the page's own stored Supabase session. */
+async function userIdOf(page) {
+  const id = await page.evaluate(() => {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!/^sb-.*-auth-token$/.test(k)) continue;
+      try { const v = JSON.parse(localStorage.getItem(k)); return (v && v.user && v.user.id) || null; } catch { return null; }
+    }
+    return null;
+  });
+  if (!id) throw new Error('no signed-in Supabase session on this page');
+  return id;
 }
 
 async function waitForReport(page, timeout = 60_000) {
@@ -479,5 +541,5 @@ module.exports = {
   newWorld, setupSkip, assertRemoteIsNotProduction, newBrowserFor, freshCredentials,
   fillSignup, signUp, logIn, newPerson, newSubscribedStudent, publishProbe, probeStillPublished,
   openProbe, begin, answerBox, screenText, waitForNewText, answer, beginAndGetFirstQuestion,
-  reportLocator, finishProbe, waitForReport, openProbeResults,
+  reportLocator, finishProbe, answerClosingProblem, waitForReport, openProbeResults, userIdOf,
 };

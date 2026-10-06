@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <script src="/supabase-config.js"></script>
+  <script src="/safe-next.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Updated terms — Summit</title>
   <!-- The re-acceptance screen (2026-08-28). decideLanding sends an existing user
@@ -189,20 +190,11 @@
     // the parsed pathname+search+hash, never the raw string. Anything else -> null and
     // the normal landing decides. Both consumers below (the Continue link and the
     // post-accept redirect) read NEXT, so neither can see an unparsed value.
+    // The check itself now lives in /safe-next.js (one copy for accept, signin and
+    // signup — ruling #124). Same rule, moved verbatim: parse against this origin,
+    // same origin only, refuse a "//" pathname (ruling #105).
     function safeNext() {
-      try {
-        const n = new URLSearchParams(window.location.search).get('next');
-        if (!n) return null;
-        const u = new URL(n, window.location.origin);
-        if (u.origin !== window.location.origin) return null;
-        // A same-origin parse can still NORMALISE to a path starting "//":
-        // "/.//evil.example" and "/..//evil.example" both resolve to pathname
-        // "//evil.example", which the browser then reads as protocol-relative —
-        // off-site (ruling #105). Refused rather than returning u.href, so the value
-        // handed on is always a plain same-site path.
-        if (u.pathname.startsWith('//')) return null;
-        return u.pathname + u.search + u.hash;
-      } catch (e) { return null; }
+      return window.summitSafeNext ? window.summitSafeNext(window.location.search, window.location.origin) : null;
     }
     const NEXT = safeNext();
     if (NEXT) {

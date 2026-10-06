@@ -50,6 +50,13 @@
 // Run: npx playwright test tests/browser/probe-disclosure.spec.js
 
 const { test, expect } = require('@playwright/test');
+// The stubbed student is signed in but has no probe on file. Without this the real
+// /my-session answers 401 to the stub token, and since the 2026-10-06 review a 401
+// (server refused the login) shows the signed-out card instead of the start screen.
+// A spec that stubs my-session itself registers later, and the later route wins.
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/probe/v2/my-session*', (r) => r.fulfill({ json: { sessionId: null } }));
+});
 const { SHORT, PHONE, expectBottomReachable, wheelToBottom } = require('./helpers/scroll.js');
 const { beginNamed } = require('./helpers/probe-start.js');
 

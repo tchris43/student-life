@@ -1540,6 +1540,28 @@
         <p class="state-msg" style="padding:8px 0">Loading your probe…</p>
       </div>
     </div>
+    <!-- Signed out (ruling #124): a probe needs an account. Log in / Sign up both
+         carry ?next= this page, so the student comes straight back (showSignedOut
+         sets the hrefs; signin/signup validate next via /safe-next.js). -->
+    <div class="screen su" id="signedOutScreen" style="display:none">
+      <div class="card">
+        <h1>Sign in to take this probe</h1>
+        <p>You need a Summit account to take this probe. Log in, or sign up if you're new — you'll come straight back here afterwards.</p>
+        <p>
+          <a class="btn" id="signedOutLogin" href="/onboarding/signin.html" style="display:inline-block; text-decoration:none;">Log in</a>
+          <a class="btn-secondary" id="signedOutSignup" href="/onboarding/signup.html" style="display:inline-block; text-decoration:none; margin-left:8px;">Sign up</a>
+        </p>
+      </div>
+    </div>
+    <!-- Closed probe (ruling #82): the professor deleted it, which is how a probe is
+         closed. Static markup on purpose: nothing model- or user-authored lands here. -->
+    <div class="screen su" id="closedScreen" style="display:none">
+      <div class="card">
+        <h1>This probe has been closed</h1>
+        <p>Your professor has closed this probe, so it can't be started from this link any more.</p>
+        <p><a class="btn" href="/onboarding/dashboard.html" style="display:inline-block; text-decoration:none;">Back to your dashboard</a></p>
+      </div>
+    </div>
     <!-- start (hidden by default — revealed only for a fresh materialId session) -->
     <div class="screen su" id="startScreen" style="display:none">
       <!-- NO band here. This screen sits inside the page-global <header class="header">
@@ -1806,8 +1828,12 @@
         <div data-su-selling="off">
           <div class="file-hint" style="margin-bottom:10px;">Full access to Summit is by access code during the beta.</div>
         </div>
+        <!-- Ruling #76 (2026-10-02): the offer IS "create a project from your gaps".
+             Still the paywall page: access (an access code today, payment later)
+             comes first, and the seed happens once they have it.
+             AUDIT: the access-code path does NOT create the project yet — that lands with the pilot-money branch. -->
         <a class="btn" id="subscribeCtaBtn" href="/onboarding/paywall.html"
-           style="display:inline-block; text-decoration:none;">Continue with Summit →</a>
+           style="display:inline-block; text-decoration:none;">Create a project from these gaps →</a>
         <div data-su-selling="on" hidden>
           <div class="file-hint" style="margin-top:8px;">Have a beta access code? You can redeem it there too.</div>
         </div>
@@ -1860,7 +1886,7 @@
     // Single-screen switcher: showing one screen hides every OTHER screen, so an
     // async boot (a resumed ?sessionId awaiting /result) can never leave two
     // screens painted at once. Fixes the #startScreen flash on probe entry.
-    const SCREEN_IDS = ['bootLoading', 'startScreen', 'chatScreen', 'resultScreen'];
+    const SCREEN_IDS = ['bootLoading', 'signedOutScreen', 'closedScreen', 'startScreen', 'chatScreen', 'resultScreen'];
     function show(el) {
       SCREEN_IDS.forEach((id) => { const s = $(id); if (s && s !== el) s.style.display = 'none'; });
       el.style.display = (el === $('chatScreen')) ? 'flex' : '';
@@ -4070,7 +4096,7 @@
         // Standalone probe → the paid path (#8). Replaces the auto free-Summit
         // button. To restore the free-session button, show summitCta here.
         $('emailCta').style.display = '';
-        repEndCta = { label: 'Continue with Summit →', go: () => { window.location.href = '/onboarding/paywall.html'; } };
+        repEndCta = { label: 'Create a project from these gaps →', go: () => { window.location.href = '/onboarding/paywall.html'; } };
       }
       repPaintNext();
     }
@@ -4608,20 +4634,18 @@
       sessionId = resumeId;
       stampSessionUrl(sessionId);
       try {
-        const res = await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
+        const r = await authedFetchRefreshing('/api/probe/v2/' + encodeURIComponent(sessionId) + '/result');
+        if (r.signedOut) { await purgeAndShowSignedOut(r.signedOut === 'purge'); return; }
+        const res = r.res;
         // SIGNED OUT ON A REPORT LINK. Before this, a 401 fell through to resume(),
         // which tries to continue an ACTIVE probe — so a scored report opened
         // without a session showed a dead screen and no reason. Taylor hit exactly
         // this after clearing site data. Say what happened and where to go; never a
         // silent bounce (CLAUDE.md, the auth-boundary rule).
-        if (res.status === 401) {
-          hide($('chatScreen')); hide($('resultScreen')); show($('startScreen'));
-          $('startState').innerHTML = 'Sign in to read this report, then open this link again.'
-            + ' <a href="/" style="color:inherit;text-decoration:underline">Go to sign in &rarr;</a>';
-          $('startState').className = 'state-msg err';
-          setModeButtonsDisabled(true);
-          return;
-        }
+        // REVISED 2026-10-06 (Taylor review, ruling #129): a 401 is handled above by
+        // authedFetchRefreshing — refresh once, retry, and only a definite refusal
+        // gets the account card (with ?next back to this link), never the start
+        // screen with a bare "Go to sign in" link to "/", which lost the link.
         // 404 covers both "no such session" and "not yours" — the endpoint never
         // distinguishes them, and neither does this.
         if (res.status === 404) {
@@ -4689,6 +4713,8 @@
     $('startSummitBtn').addEventListener('click', startWhySummit);
     // The fresh start screen — disclosure, name choice, Begin. Shown only when the
     // learner has no probe of their own on this material (or we could not tell).
+    function showClosedProbe() { show($('closedScreen')); }
+
     function showFreshStart() {
       show($('startScreen'));   // fresh session → reveal the join card (hidden by default)
       wireNameChoice();         // also sets Begin's initial disabled state
@@ -4716,26 +4742,117 @@
     // longer spinner, not a flash of the start screen.
     async function enterFromProbeLink() {
       let ownId = null;
+      let closed = false;
       try {
-        const res = await window.authedFetch('/api/probe/v2/my-session?materialId=' + encodeURIComponent(materialId));
+        // The browser had a login and the server refused it: refresh once and retry
+        // (ruling #129); only a definite refusal gets the account card. Never a start
+        // screen whose Begin can only fail.
+        const r = await authedFetchRefreshing('/api/probe/v2/my-session?materialId=' + encodeURIComponent(materialId));
+        if (r.signedOut) { await purgeAndShowSignedOut(r.signedOut === 'purge'); return; }
+        const res = r.res;
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
           if (j && typeof j.sessionId === 'string' && j.sessionId) ownId = j.sessionId;
+          else if (j && j.closed === true) closed = true;
         }
       } catch (e) { /* network — fall back to the start screen */ }
       if (ownId) { stampSessionUrl(ownId); await enterResumedSession(ownId); return; }
+      // Ruling #82: the probe was deleted (= closed). Only an explicit closed:true from
+      // a successful read gets here — an error still falls to the start screen.
+      if (closed) { showClosedProbe(); return; }
       showFreshStart();
     }
 
-    if (resumeSessionId) {
-      // Resumed (converted) session — active probe resumes into chat; a finished
-      // one re-views its report (#2). enterResumedSession decides via /result.
-      enterResumedSession();
-    } else if (materialId) {
-      enterFromProbeLink();
-    } else {
-      showFreshStart();
+    // ── SIGNED-OUT GATE (ruling #124, 2026-10-06) ──────────────────────────
+    // A probe needs an account. Before this, a signed-out visitor got the start
+    // screen and learned they needed an account only when Begin failed. Now the
+    // page asks the browser for a session FIRST and, with none, shows the account
+    // card (Log in / Sign up, both returning here).
+    // Gate states (CLAUDE.md's auth-boundary rule): absent → card; getSession
+    // THROWS (corrupted storage) or returns an error (expired, refresh failed) →
+    // card, after purging the local auth state so a bad token cannot get sticky.
+    // FAILS TOWARD THE CARD, never a silent bounce: a student who was in fact fine
+    // logs in and lands right back here.
+    // AUDIT: this checks the BROWSER's session only. A session the server rejects
+    // still reaches the page and is handled where it always was (the 401 branch in
+    // the stream path, and /my-session's 401 → start screen).
+    // PURGE ONLY ON A POSITIVE "NO SESSION" (Taylor review, 2026-10-06). A thrown or
+    // returned ERROR is not proof the login is bad — a network blip during a token
+    // refresh looks the same — and purging then would destroy a valid refresh token.
+    // Either way the card is shown; logging in again fixes both cases.
+    async function hasLiveSession() {
+      try {
+        const { data, error } = await window.supabaseClient.auth.getSession();
+        if (!error && data && data.session && data.session.access_token) return true;
+        if (error) return false;   // unknown state: card, but keep the stored login
+      } catch (e) { return false; } // unreadable: card, but keep the stored login
+      try { await window.supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) { /* best-effort purge */ }
+      return false;
     }
+
+    // The account card with ?next back here. `purge` = the server DEFINITELY refused
+    // the stored login, so clear it so it cannot get sticky. false = we could not
+    // tell (the auth service was unreachable): keep the login, since logging in
+    // again fixes both cases and a blip must never destroy a valid one.
+    async function purgeAndShowSignedOut(purge = true) {
+      if (purge) {
+        try { await window.supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) { /* best-effort purge */ }
+      }
+      showSignedOut();
+    }
+
+    // A refresh error the auth service actually SENT (4xx: bad/expired/revoked
+    // refresh token) is a refusal. No status, 5xx or a retryable fetch error is a
+    // blip — we did not get an answer.
+    function isDefiniteAuthRejection(err) {
+      const st = err && err.status;
+      return typeof st === 'number' && st >= 400 && st < 500 && err.name !== 'AuthRetryableFetchError';
+    }
+
+    // ONE REFRESH, ONE RETRY on a 401 (ruling #129, 2026-10-06). The server can 401 a
+    // token the browser still holds — it expired a second ago, the clock is off —
+    // and purging then would sign a fine student out. So: refresh the stored login
+    // once and retry the request once.
+    //   -> { res }                      the request (or its retry) got through
+    //   -> { res, signedOut: 'purge' }  definite refusal: refresh rejected, no
+    //                                   session after it, or the retry still 401s
+    //   -> { res, signedOut: 'keep' }   the auth service could not be reached
+    // Same shape of guard as the stream path's 401 branch (handleSendGateFailure),
+    // which checks the browser's session before purging.
+    async function authedFetchRefreshing(url) {
+      let res = await window.authedFetch(url);
+      if (res.status !== 401) return { res };
+      let refreshed;
+      try { refreshed = await window.supabaseClient.auth.refreshSession(); }
+      catch (e) { return { res, signedOut: 'keep' }; }
+      const err = refreshed && refreshed.error;
+      if (err) return { res, signedOut: isDefiniteAuthRejection(err) ? 'purge' : 'keep' };
+      if (!(refreshed && refreshed.data && refreshed.data.session)) return { res, signedOut: 'purge' };
+      res = await window.authedFetch(url);
+      if (res.status === 401) return { res, signedOut: 'purge' };
+      return { res };
+    }
+
+    function showSignedOut() {
+      const back = encodeURIComponent(window.location.pathname + window.location.search);
+      $('signedOutLogin').href = '/onboarding/signin.html?next=' + back;
+      $('signedOutSignup').href = '/onboarding/signup.html?next=' + back;
+      show($('signedOutScreen'));
+    }
+
+    async function enterProbePage() {
+      if ((resumeSessionId || materialId) && !(await hasLiveSession())) { showSignedOut(); return; }
+      if (resumeSessionId) {
+        // Resumed (converted) session — active probe resumes into chat; a finished
+        // one re-views its report (#2). enterResumedSession decides via /result.
+        enterResumedSession();
+      } else if (materialId) {
+        enterFromProbeLink();
+      } else {
+        showFreshStart();
+      }
+    }
+    enterProbePage();
     // DRAFT SURVIVES A REFRESH (pilot walk 2026-09-29: "I refreshed after typing and
     // it deleted my words"). The unsent answer is kept in sessionStorage per probe
     // session, restored when the chat opens, cleared on send. sessionStorage, not

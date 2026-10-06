@@ -53,6 +53,12 @@ const probeV2 = require('../lib/probe-v2');
     n: a.n,
     completerCount: a.completerCount,
   }));
+  // Ruling #81: the class chart is WITHHELD below 5 completers (shapeProfReport sets
+  // aggregateWithheld). Say that, rather than blaming the data.
+  if (shaped.aggregateWithheld && shaped.aggregateWithheld.reason === 'cohort_too_small') {
+    const w = shaped.aggregateWithheld;
+    throw new Error(`the class map is withheld below ${w.need} completers (ruling #81) — this material has ${w.have}; nothing to publish until ${w.need} have finished`);
+  }
   if (!aggregate.length) throw new Error('no aggregate rows — nothing to publish');
 
   const out = {

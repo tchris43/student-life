@@ -197,7 +197,7 @@ test('streamModel mock Prober: ordinary turn yields two text events then done, a
   const turn = await streamModel('S', [{ role: 'user', content: 'hello' }], { tools: [END_PROBE] });
   assert.deepEqual(await drain(turn), [
     { type: 'text', text: '[mock prober] ' },
-    { type: 'text', text: "what's the consumer surplus here?" },
+    { type: 'text', text: "question 1: what's the consumer surplus here?" },
     { type: 'done', stopReason: 'end_turn', usage: null },
   ]);
   assert.equal(client.calls.create.length, 0);

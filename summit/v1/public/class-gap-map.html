@@ -525,7 +525,7 @@
       <p class="scale-anchor" id="scaleAnchor" style="display:none"></p>
       <div class="hero-stat" id="heroStat" style="display:none"></div>
       <div id="state"></div>
-      <div id="concepts"></div>
+      <div id="concepts" role="figure" aria-label="Class gaps chart"></div>
       <div class="students-section" id="studentsSection" style="display:none">
         <h2>Individual students</h2>
         <p class="students-sub">Select a student to see the specific ideas they struggled with.</p>
@@ -997,6 +997,20 @@
       } else if (completed === 0) {
         // No completers yet → no 0%-everything map, and NO "where to spend review time".
         setState('No students have completed this probe yet — the class map will appear here once they do.', false);
+      } else if (data.aggregateWithheld && data.aggregateWithheld.reason === 'cohort_too_small') {
+        // Ruling #81: the class chart waits for 5 completers (server-side gate in
+        // shapeProfReport). Say so — an empty map reads as a broken feature. Worded
+        // as a property of the class, same as the misconceptions note.
+        // The per-student list renders only in named_gaps mode, so only that mode may
+        // point "below" at it (Taylor review, 2026-10-06). Anonymous: the one fact.
+        const w = data.aggregateWithheld;
+        if (data.mode === 'named_gaps') {
+          setState('The class map appears once ' + w.need + ' students have completed this probe — '
+            + w.have + ' so far. Below that, a class picture would point at particular students. '
+            + 'Each student’s own results are below.', false);
+        } else {
+          setState('The class map appears once ' + w.need + ' students have completed this probe.', false);
+        }
       } else if (agg.length && !agg.some((a) => a.meanScore !== null)) {
         // Completers exist but every mean is null → nobody opted in. Rendering a
         // map of blanks here reads as a bug; name the actual cause.
@@ -1006,16 +1020,15 @@
       } else if (agg.length) {
         const c = $('concepts');
 
-        // PER-CONCEPT DISTRIBUTIONS, and the reason this is scoped the way it is.
-        // shapeProfReport returns per-student scores ONLY in named_gaps mode
-        // (students[].principleGaps); anonymous mode gets meanScore + n and nothing
-        // else. So dots render from data the client ALREADY holds, and anonymous
-        // mode keeps its bar.
-        //
-        // ⚠ DO NOT "fix" this by emitting a distribution in anonymous mode. In a
-        // class of 24 a lone dot at 12 is not anonymous — it is one identifiable
-        // student. Widening that payload is a CONSENT decision (Taylor's to rule),
-        // not a rendering one.
+        // PER-CONCEPT DISTRIBUTIONS. Dots render from students[].principleGaps, data
+        // the client already holds. CORRECTED 2026-10-06 (ruling #132): since
+        // auto-report (2026-09-01) shapeProfReport sends students[] — names and
+        // per-concept scores — in EVERY mode that shares at all, aggregate_gaps
+        // included, and every mode shows the same name-and-gaps disclosure. The
+        // named_gaps check below is a RENDERING choice (aggregate_gaps keeps the
+        // single mean bar), not a privacy boundary: nothing is withheld from the
+        // payload in the other modes. Changing what renders there is a display
+        // decision; changing what the server SENDS is still a consent decision.
         const byConcept = {};
         if (data.mode === 'named_gaps' && Array.isArray(data.students)) {
           data.students.forEach((st) => {
@@ -1036,11 +1049,11 @@
         //
         // So: how many are below the bar, DESC; ties broken by the mean, ASC.
         //
-        // AUDIT: the below-70 count exists ONLY in named_gaps mode — the anonymous
-        // payload carries meanScore + n and nothing per-student (see the warning
-        // above; widening it is a CONSENT ruling, not a rendering one). belowOf()
-        // returns null there and the sort degrades to the old mean order for the
-        // whole list. Anonymous classes therefore still order by depth. That is a
+        // AUDIT: the below-70 count is computed ONLY in named_gaps mode, because
+        // byConcept above is only filled there (a rendering choice — the payload has
+        // per-student scores in every mode since auto-report; see the note above).
+        // belowOf() returns null in other modes and the sort degrades to the old mean
+        // order for the whole list. Anonymous classes therefore still order by depth. That is a
         // known limit of this fix, not an oversight.
         const belowOf = (a) => {
           const d = byConcept[a.principleId];
@@ -1057,6 +1070,9 @@
         // cohort, min 3, and is capped by the cohort itself so a 2-student class
         // does not classify its whole map as thin.
         //
+        // NOTE (2026-10-06): the eff>=1/2/3 sharing tiers below are from the opt-in
+        // era and no longer exist (auto-report); the reasoning about n vs completed
+        // still holds where a concept was not probed for some students.
         // AUDIT: the denominator is the BEST-COVERED concept's n, deliberately NOT
         // `completed`. `completed` counts every visible completer (eff>=1, which
         // includes completion-only sharers) while `n` counts only the students who

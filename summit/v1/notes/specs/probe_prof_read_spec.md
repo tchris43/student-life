@@ -239,6 +239,10 @@ to publish it, Then publishing is refused.
 **F8 — Small classes are shown anyway (no suppression).**
 Given very few students have completed, When the owner views anonymous gaps or named
 gaps, Then the report is still shown — small-class results are **not** suppressed.
+> **Superseded for the class chart by ruling #81 (Taylor, 2026-10-05: "both should
+> wait for 5").** The class concept chart now waits for 5 completers, like the
+> misconceptions list. The roster and each named student's own scores are still
+> shown in a small class.
 
 **F9 — Gap data referencing an unknown concept is ignored.**
 Given a scored gap result references a concept not in the material's decomposition,

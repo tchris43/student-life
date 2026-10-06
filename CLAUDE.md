@@ -406,6 +406,27 @@ the bug and watch it go red* (see "Layout claims need a browser, not a diff" in
 file covers it, that it was seen red for the right reason, and that it is now green.
 Missing that line means step 5 was skipped.
 
+### Inner dev loop — smallest test first, full suites once (Origin: Taylor 2026-10-06)
+
+The 2026-10-06 pilot-reds fix spent ~85 of ~135 minutes waiting on test runs: six full
+pilot runs and three full deploy gates, because single-flow runs were blocked and the
+loop defaulted to "run everything". The fixes were 3–11 minutes each.
+
+**While fixing, run only what the change can break, smallest first:**
+1. The bug's verify test (`node --test tests/verify/<file>`) — seconds.
+2. The one affected pilot flow (`npm run test:pilot -- -g "<name>"`) or browser spec.
+3. Before the full gate, grep `tests/browser/` and `tests/unit/` for what the change
+   touches (a page, an endpoint, a stub that fakes it) and run those files. A change to
+   a shared entry path (sign-in, probe start, report) breaks the specs that stub it —
+   find that in 30 seconds, not in a 6-minute gate.
+
+**Full deploy gate and full pilot suite run ONCE, at the end**, before offering to land.
+A red there means step 3 missed a consumer — fix it, rerun only the failed files, then
+one more full run.
+
+**Run test runs in the background and keep diagnosing**, never sit idle on one. Log any
+run over a minute when Taylor asks where the time went.
+
 ---
 
 ## Feedback registry — update on every real-feedback signal

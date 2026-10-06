@@ -189,7 +189,9 @@ const PROBE_HTML = fs.readFileSync(
 function loadRouter() {
   return new Function(
     'window', 'materialId', 'stampSessionUrl', 'enterResumedSession', 'showFreshStart',
-    `${liftAsync(PROBE_HTML, 'enterFromProbeLink')}\nreturn enterFromProbeLink;`,
+    `${liftAsync(PROBE_HTML, 'authedFetchRefreshing')}
+${liftAsync(PROBE_HTML, 'purgeAndShowSignedOut')}
+${liftAsync(PROBE_HTML, 'enterFromProbeLink')}\nreturn enterFromProbeLink;`,
   );
 }
 function runRouter(fetchImpl) {
@@ -210,10 +212,11 @@ test('page: a student with a probe on file goes straight to it — no start scre
   assert.ok(calls.urls[0].includes('materialId=m1'));
 });
 
-test('page: nothing on file, signed out, or the lookup fails -> today start screen', async () => {
+// A 401 (server refused the stored login) no longer lands here: since the 2026-10-06
+// review it gets the account card — pinned in signed-out-probe-link-opens-start C6.
+test('page: nothing on file, or the lookup fails -> today start screen', async () => {
   for (const f of [
     () => json(200, { sessionId: null }),
-    () => json(401, { error: 'sign_in_required' }),
     () => json(500, { error: 'internal' }),
     () => { throw new Error('network'); },
   ]) {
@@ -224,6 +227,11 @@ test('page: nothing on file, signed out, or the lookup fails -> today start scre
 });
 
 test('page boot: a link with materialId and no sessionId goes through the router', () => {
-  const boot = PROBE_HTML.slice(PROBE_HTML.indexOf('\n    if (resumeSessionId) {'));
-  assert.match(boot.slice(0, 800), /enterFromProbeLink\(\)/, 'the boot must call the router instead of painting the start screen');
+  // Since ruling #124 the boot is enterProbePage (signed-out gate first, then the
+  // same routing); see signed-out-probe-link-opens-start.test.js for the gate.
+  const at = PROBE_HTML.indexOf('\n    async function enterProbePage() {');
+  assert.ok(at !== -1, 'probe.html boots through enterProbePage');
+  const boot = PROBE_HTML.slice(at, PROBE_HTML.indexOf('\n    }\n', at));
+  assert.match(boot, /else if \(materialId\) \{\s*enterFromProbeLink\(\)/, 'the boot must call the router instead of painting the start screen');
+  assert.match(PROBE_HTML, /\n    enterProbePage\(\);\n/, 'and the boot actually runs');
 });

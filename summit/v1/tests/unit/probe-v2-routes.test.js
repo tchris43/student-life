@@ -220,7 +220,11 @@ test('configure: 202 decomposing, then background decompose → store at ready (
   assert.deepEqual(order, ['create', 'setPayload']);
   assert.equal(createdWith.ownerUserId, 'u1');
   assert.equal(createdWith.reportMode, 'named_gaps');
-  assert.ok(Array.isArray(stored.payload.seeds));
+  // The mock carve passes the probe-carve validator (2026-10-06), so this is the
+  // LIVE carve's shape — a seed on every node — not the legacy fallback's top-level
+  // `seeds` array that a rejected mock used to fall back to.
+  assert.ok(Array.isArray(stored.payload.decomposition), 'the live carve was stored');
+  assert.ok(stored.payload.decomposition.every((n) => n.seed && n.seed.problem), 'with a seed on every node');
 });
 
 test('configure: no auth → 401', async () => {
@@ -467,7 +471,9 @@ test('reports: owner → 200, shaped by shapeProfReport (named_gaps)', async (t)
   assert.equal(j.mode, 'named_gaps');
   assert.equal(j.roster.length, 1);
   assert.equal(j.students[0].name, 'Alex');
-  assert.ok(j.aggregate.find((a) => a.principleId === 'p1'));
+  // One completer: the class chart waits for 5 (ruling #81) and says so.
+  assert.deepEqual(j.aggregate, []);
+  assert.deepEqual(j.aggregateWithheld, { reason: 'cohort_too_small', need: 5, have: 1 });
 });
 
 // End-to-end through the real endpoint. Under auto-report the assertion INVERTS:
@@ -486,7 +492,7 @@ test('reports: a session with no stored opt-in still reports in full', async (t)
   assert.equal(j.roster.length, 1);
   assert.equal(j.students.length, 1, 'the per-student gaps cross automatically now');
   assert.equal(j.students[0].name, 'Alex');
-  assert.equal(j.aggregate.find((a) => a.principleId === 'p1').n, 1);
+  assert.equal(j.aggregateWithheld.have, 1, 'and it counts toward the five the class chart waits for');
 });
 
 // —— POST .../share-level IS DELETED (auto-report, 2026-09-01) ——

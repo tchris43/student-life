@@ -11,6 +11,7 @@ const base = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 const W = require('./world');
+const Accounts = require('./accounts');
 
 // The published probe (and the instructor who owns it) is remembered per target in a
 // gitignored file, so a run does not sign up an instructor and build a probe in every
@@ -70,8 +71,20 @@ function withDeadline(promise, ms, what) {
   return Promise.race([promise, deadline]).finally(() => clearTimeout(timer));
 }
 
-/** Log in as the cached instructor and check the cached probe is still published. */
+/**
+ * Check the cached probe is still published.
+ *
+ * FAST PATH (2026-10-06): with a staging DB, ask the app's owner-scoped status
+ * endpoint with a token for the cached instructor — no browser, no sign-in form, no
+ * professor page. That used to cost ~10s of every single-flow run. The instructor's
+ * browser is then opened only if a test asks for it (result.profPage()).
+ */
 async function useCachedProbe(browser, world, cached) {
+  if (Accounts.canMakeAccountsDirectly() && cached.creds) {
+    const materialId = new URL(cached.url).searchParams.get('materialId');
+    const live = await Accounts.materialIsPublished(W.BASE_URL, cached.creds, materialId).catch(() => false);
+    return live ? { url: cached.url, title: cached.title, prof: null, creds: cached.creds } : null;
+  }
   const prof = await W.newBrowserFor(browser, world);
   try {
     await W.logIn(prof.page, cached.creds);
@@ -115,6 +128,7 @@ async function buildSharedProbe(browser, world, result, recorder) {
         result.prof = prof;
         const probe = await W.publishProbe(recorder, prof.page);
         Object.assign(result, probe);
+        result.creds = prof.creds;
         writeProbeCache({ url: probe.url, title: probe.title, creds: prof.creds, createdAt: new Date().toISOString() });
         return;
       } finally { unlock(); }
@@ -148,7 +162,16 @@ const test = base.test.extend({
     await request.dispose();
 
     const world = W.newWorld();
-    const result = { error: null, url: null, title: null, prof: null, world };
+    const result = { error: null, url: null, title: null, prof: null, creds: null, world };
+    // The instructor's page, opened on first use (most tests never need it).
+    result.profPage = async () => {
+      if (!result.prof) {
+        const prof = await W.newBrowserFor(browser, world);
+        await W.logIn(prof.page, result.creds);
+        result.prof = prof;
+      }
+      return result.prof.page;
+    };
     // A throwaway `test`-shaped object: setupSkip throws, we keep the message.
     const recorder = { skip: (_c, reason) => { throw new Error(reason); } };
     const started = Date.now();

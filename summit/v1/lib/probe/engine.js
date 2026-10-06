@@ -1385,13 +1385,42 @@ async function runTurn(req, res, deps) {
 // screen for an EMPTY transcript (commit 170ed44). If resume() ever loses that
 // empty-transcript branch, this endpoint becomes a way around the disclosure.
 //
-// → 200 { sessionId | null }; 500 on a failed lookup (never a fake null). Never mints.
+// → 200 { sessionId | null [, closed:true when the material row is gone] }; 500 on a failed lookup (never a fake null). Never mints.
 async function findOwnScan(req, res, deps) {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
     const materialId = typeof req.query.materialId === 'string' ? req.query.materialId : '';
     if (!materialId) return res.status(400).json({ error: 'material_id_required' });
     const own = await deps.getOwnProbeSessionForMaterial(req.user_id, materialId);
+    // A FINISHED scan stays reachable even after the probe is deleted (Taylor
+    // confirmed 2026-10-06): the report is the student's, and it needs no material
+    // to show. A scan in SCORING is finished too (ruling #131) — the student did
+    // their part and the page polls it to the report — so only ACTIVE is closed.
+    if (own && (own.phase === PHASES.REPORT || own.phase === PHASES.SCORING)) {
+      return res.status(200).json({ sessionId: own.sessionId });
+    }
+    // CLOSED PROBE (ruling #82, 2026-10-06): deleting a probe is how a professor
+    // closes it, and db.deleteProbeMaterial HARD-deletes the row. With no own session
+    // and NO ROW AT ALL, the link points at nothing: say so, and the page shows the
+    // closed card instead of a start screen whose Begin can only fail.
+    // AUDIT: only a null read is "closed". A row that is unpublished, decomposing or
+    // failed is NOT (a professor mid-re-carve has not closed anything), and a lookup
+    // that THROWS falls to the catch below — a 500, which the page treats as today
+    // (start screen). A DB blip must never tell a student their probe was closed.
+    // An UNFINISHED (active) scan on a deleted probe is closed too (Taylor, 2026-10-06): with
+    // the material gone there is nothing left to ask from or score against, so
+    // handing it back would drop the student into a chat that can only fail.
+    // AUDIT: with a session of their own in hand, a FAILED material read hands that
+    // session back (today's behaviour) rather than a 500 — a DB blip must neither
+    // say "closed" nor drop a mid-scan student onto the start screen.
+    let material;
+    try {
+      material = deps.getProbePayload ? await deps.getProbePayload(materialId) : undefined;
+    } catch (err) {
+      if (own) return res.status(200).json({ sessionId: own.sessionId });
+      throw err;
+    }
+    if (material === null) return res.status(200).json({ sessionId: null, closed: true });
     return res.status(200).json({ sessionId: own ? own.sessionId : null });
   } catch (err) {
     console.error('[probe-v2/my-session] failed:', err.message);

@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <script src="/supabase-config.js"></script>
+  <script src="/safe-next.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Create your Summit account</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
@@ -244,6 +245,20 @@
     // only re-attempts the code.
     let accountCreated = false;
 
+    // CARRY ?next THROUGH THE CROSS LINKS (Taylor review, 2026-10-06). A student who
+    // reached this page from a probe's signed-out card and switches between Log in and
+    // Sign up must still come back to the probe. Only a value the shared check accepts
+    // is carried (rulings #97/#105); anything else leaves the links as they were.
+    // Pinned by tests/contracts/probe-signed-out-routes.test.js.
+    function carryNextIntoLinks() {
+      const next = window.summitSafeNext ? window.summitSafeNext(location.search, location.origin) : null;
+      if (!next) return;
+      const to = '/onboarding/signin.html?next=' + encodeURIComponent(next);
+      document.querySelectorAll('#alt-login a').forEach((a) => { a.href = to; });
+      document.querySelectorAll('#step-confirm a').forEach((a) => { a.href = to; });
+    }
+    carryNextIntoLinks();
+
     function routeToDashboard() {
       // Role is client-side for now; decides which experience you land on.
       //   instructor → /professor.html   (existing)
@@ -257,6 +272,11 @@
       let dest = '/onboarding/dashboard.html';
       if (selectedRole === 'instructor') dest = '/professor.html';
       else if (selectedRole === 'student') dest = '/onboarding/dashboard.html';
+      // RETURN PATH (ruling #124): back to the probe link they signed up from. Only
+      // reached AFTER saveAgreementsOrStop — consent/terms are still required first
+      // (#92, #78). Validated by /safe-next.js (rulings #97/#105).
+      const next = window.summitSafeNext ? window.summitSafeNext(location.search, location.origin) : null;
+      if (next) dest = next;
       window.location.href = dest;
     }
 

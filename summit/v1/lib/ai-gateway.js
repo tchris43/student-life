@@ -363,9 +363,14 @@ async function _onSchoolVendor(route, step) {
 function _mockProberTurn(messages) {
   const last = messages[messages.length - 1];
   const wantEnd = !!(last && typeof last.content === 'string' && last.content.includes('__END_PROBE__'));
+  // NUMBERED, so every turn reads as new text (2026-10-06). The identical question
+  // every turn made the pilot suite's "wait for new text" run to its full timeout on
+  // EVERY answer (~45s of dead waiting per finished probe). Numbered by how many
+  // learner messages the turn carries; the end-marker behaviour is unchanged.
+  const asked = messages.filter((m) => m && m.role === 'user').length;
   const events = [
     { type: 'text', text: '[mock prober] ' },
-    { type: 'text', text: wantEnd ? "that's everything I need; results coming." : "what's the consumer surplus here?" },
+    { type: 'text', text: wantEnd ? "that's everything I need; results coming." : `question ${asked}: what's the consumer surplus here?` },
   ];
   if (wantEnd) events.push({ type: 'tool', id: 'toolu_mock_end_probe', name: 'end_probe', input: {} });
   events.push({ type: 'done', stopReason: wantEnd ? 'tool_use' : 'end_turn', usage: null });
@@ -502,6 +507,59 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
     // on every leaf, and a links array. Kept schema-valid on purpose: a mock that skipped
     // the required fields would make the runner's validator reject in mock mode, which
     // would look like a runner bug on every smoke test.
+    // The PROBE carve calls the same tool name with the probe-shaped schema
+    // (lib/probe-decompose-tool.js adds a required top-level depth_target). It gets
+    // a carve that passes lib/probe-carve-validate.js, so a mock-mode run exercises
+    // the LIVE probe carve rather than three rejected retries and the legacy
+    // fallback (2026-10-06). Minimal and structural — a mock, not content. Unit ids
+    // are p1/p2 so the emit_reports mock's principle_gaps land on real nodes.
+    if (tool.name === 'decompose_source' && tool.input_schema && tool.input_schema.properties
+        && tool.input_schema.properties.depth_target) {
+      const probeNode = (id, label, dependsOn, n) => ({
+        unit_id: id,
+        label,
+        depends_on: dependsOn,
+        canonical_branch: { label, canonical_text: `[mock] the ${label.toLowerCase()} kernel` },
+        leaves: [{ leaf_key: `${id}.term`, label: 'a term', kind: 'conceptual' }],
+        open_question: `[mock] What does ${label.toLowerCase()} tell you here?`,
+        scoring_path: [
+          { step_key: `${id}.s1`, prompt: `[mock] Reason through ${label.toLowerCase()}.`, kind: 'derivable',
+            element: `[mock] ${label} step ${n}`, canonical: `[mock] the ${label.toLowerCase()} step`, builds_on: [] },
+        ],
+        scoring_n: 1,
+        seed: {
+          problem: '[mock] A firm cuts the price of an inelastic good by 10%. What happens to total revenue?',
+          answer: 'Total revenue falls.',
+          rubric: 'Must connect elasticity to the revenue direction.',
+          extensions: [{ condition: 'Learner says revenue rises', answer: 'Revenue falls', rubric: 'Probe the elasticity-quantity link.' }],
+        },
+      });
+      return {
+        id: 'mock_msg_id',
+        type: 'message',
+        role: 'assistant',
+        model: process.env.MODEL || 'claude-sonnet-4-6',
+        content: [
+          {
+            type: 'tool_use',
+            id: 'mock_tool_use_id',
+            name: tool.name,
+            input: {
+              decomposed_source_material: '[mock] Teaching material for the source.',
+              depth_target: '[mock] Predict the direction of total revenue from elasticity on an unseen good.',
+              decomposition: [
+                probeNode('p1', 'Price elasticity of demand', [], 1),
+                probeNode('p2', 'Elasticity sets the direction of total revenue', ['p1'], 2),
+              ],
+              links: [{ from_unit_id: 'p1', to_unit_id: 'p2', statement: '[mock] one grounds two' }],
+            },
+          },
+        ],
+        stop_reason: 'tool_use',
+        stop_sequence: null,
+        usage: { input_tokens: 100, output_tokens: 200 },
+      };
+    }
     if (tool.name === 'decompose_source') {
       return {
         id: 'mock_msg_id',

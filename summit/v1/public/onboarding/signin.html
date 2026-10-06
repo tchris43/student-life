@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <script src="/supabase-config.js"></script>
+  <script src="/safe-next.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Log in to Summit</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
@@ -209,8 +210,39 @@
       } catch (e) { /* best-effort; a 5xx or offline keeps the stash for next login */ }
     }
 
+    // CARRY ?next THROUGH THE CROSS LINKS (Taylor review, 2026-10-06). A student who
+    // reached this page from a probe's signed-out card and switches between Log in and
+    // Sign up must still come back to the probe. Only a value the shared check accepts
+    // is carried (rulings #97/#105); anything else leaves the links as they were.
+    // Pinned by tests/contracts/probe-signed-out-routes.test.js.
+    function carryNextIntoLinks() {
+      const next = window.summitSafeNext ? window.summitSafeNext(location.search, location.origin) : null;
+      if (!next) return;
+      document.querySelectorAll('#alt-signup a').forEach((a) => { a.href = '/onboarding/signup.html?next=' + encodeURIComponent(next); });
+    }
+    carryNextIntoLinks();
+
+    // Where the magic link returns. ?next rides along so account-success.html can
+    // finish on the probe.
+    // AUDIT: Supabase only honours emailRedirectTo values on the project's redirect
+    // allow-list. If the list holds account-success.html WITHOUT a wildcard, a URL
+    // with ?next is refused and the email falls back to the Site URL — the student
+    // signs in fine but lands on the default page. Check the allow-list (staging and
+    // prod) accepts a query string, e.g. ".../onboarding/account-success.html**".
+    function magicLinkRedirectTo() {
+      const next = window.summitSafeNext ? window.summitSafeNext(location.search, location.origin) : null;
+      return window.location.origin + '/onboarding/account-success.html'
+        + (next ? '?next=' + encodeURIComponent(next) : '');
+    }
+
     async function routeAfterAuth() {
       await flushPendingTerms();
+
+      // RETURN PATH (ruling #124): a signed-out student sent here from a probe link
+      // goes straight back to it. Validated by the shared check (/safe-next.js,
+      // rulings #97/#105); anything off-site or malformed → the role routing below.
+      const next = window.summitSafeNext ? window.summitSafeNext(location.search, location.origin) : null;
+      if (next) { window.location.href = next; return; }
 
       // The hint is now only a fallback, never the decision.
       let dest = null;
@@ -282,7 +314,7 @@
         try { await client.auth.signOut({ scope: 'local' }); } catch (e) { /* ignore */ }
         const { error } = await client.auth.signInWithOtp({
           email,
-          options: { emailRedirectTo: window.location.origin + '/onboarding/account-success.html' },
+          options: { emailRedirectTo: magicLinkRedirectTo() },
         });
         els.loginBtn.disabled = false;
         els.loginBtn.textContent = 'Send magic link';
