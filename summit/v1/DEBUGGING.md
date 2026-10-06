@@ -288,9 +288,16 @@ profiles.consent_seen_at (ruling #94). Resuming an existing probe is not checked
   existing project probe still resumes. The legacy end_intake fork
   (convertSessionToProbeV2) is checked on the session's FIRST turn instead (ruling
   #104, the session-start gate in /api/chat) -- only when the project is in
-  first_session with a published probe; plain tutoring sessions are not gated. If
-  a probe-bound intake session slips through, check that block's resolver still
-  matches probeForkPromise.
+  first_session with a published probe; plain tutoring sessions are not gated.
+  That check and the hand-off share ONE predicate,
+  `firstSessionProbe.resolveIntakeProbeFork` (ruling #108, pinned cell-by-cell in
+  tests/contracts/intake-probe-fork-predicate.test.js). It has no curriculum term
+  because the hand-off never had one.
+- If a probe-bound project session ends its intake and becomes plain tutoring
+  instead of a probe: `gateIntakeProbeFork` found terms or consent missing at the
+  hand-off and skipped the conversion (ruling #106) -- log line
+  `[end_intake] probe conversion skipped — agreements missing`. Deliberate: the
+  session continues, no probe row, no probe credit.
 - If a student with no terms row loops between Begin and a "You are all set"
   accept.html: someone set lib/legal-versions.js MINIMUM to null, so accept.html
   sees nothing owed and records nothing while the probe gate still requires a row.

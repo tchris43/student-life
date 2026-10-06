@@ -3806,28 +3806,19 @@ app.post('/api/chat', async (req, res) => {
     // first_session stage and resolves to a published probe (the same resolver the
     // probe-first door uses). Plain tutoring sessions are untouched, and a session
     // already under way never reaches this block (first turn only).
-    // AUDIT: [ASSUMED] resolveFirstSessionProbeRoute matches the end_intake fork's
-    // own resolution (probeForkPromise: own published probe, else the course-wide
-    // one, stage first_session). If either changes alone, a probe-bound session can
-    // slip past this check, or a plain one can be blocked — keep them in step.
+    // ONE PREDICATE (ruling #108): this check and the hand-off (probeForkPromise)
+    // both call firstSessionProbe.resolveIntakeProbeFork, so they cannot drift.
+    // Pinned cell-by-cell in tests/contracts/intake-probe-fork-predicate.test.js.
+    // No curriculum / master-gameplan term: the hand-off has none, and adding one
+    // here alone would let curriculum-present probe sessions slip past.
+    // AUDIT: getProjectProbeRouting reads a read error as "no probe", so this check
+    // does not gate then — the hand-off gate (#106) still stops the conversion.
     // AUDIT: any read error here refuses (503); it never creates the session.
     if (projectIdFromBody) {
       let agreementsRefusal = null;
       try {
-        const ownedForProbe = await db.getProject(req.user_id, projectIdFromBody);
-        let ownProbe = null;
-        if (ownedForProbe && ownedForProbe.probeOptIn && ownedForProbe.probeMaterialId) {
-          const st = await db.getProbeMaterialStatusById(ownedForProbe.probeMaterialId);
-          if (st) ownProbe = { materialId: ownedForProbe.probeMaterialId, reportMode: st.reportMode, status: st.status };
-        }
-        let courseProbe = null;
-        if (ownedForProbe && (!ownProbe || ownProbe.status !== 'published') && ownedForProbe.courseId) {
-          courseProbe = await db.getPublishedProbeMaterialByCourse(ownedForProbe.courseId);
-        }
-        const forkRoute = ownedForProbe
-          ? firstSessionProbe.resolveFirstSessionProbeRoute({ stage: ownedForProbe.stage, ownProbe, courseProbe })
-          : { kind: 'none' };
-        if (forkRoute.kind === 'probe') {
+        const forkMaterial = await firstSessionProbe.resolveIntakeProbeFork(db, req.user_id, projectIdFromBody);
+        if (forkMaterial) {
           const agreements = await db.getProbeStartAgreements(req.user_id);
           const missing = ['terms', 'consent'].filter((k) => !agreements[k]);
           if (missing.length) agreementsRefusal = { status: 403, body: { error: 'agreements_required', missing } };
@@ -4582,26 +4573,10 @@ app.post('/api/chat', async (req, res) => {
     const probeForkPromise = (phase === 'intake' && existingSessionMeta?.projectId)
       ? (async () => {
         try {
-          const proj = await db.getProjectProbeRouting(sessionUserId, existingSessionMeta.projectId);
-          if (proj?.stage !== 'first_session') return null;
-          // NEW (migration 040) — the project's OWN probe takes precedence: a
-          // learner self-probe, a professor template, or an inherited student copy.
-          // getProbeMaterialStatusById is NON-owner-scoped so a student copy (whose
-          // material is owned by the prof) resolves too. Only a PUBLISHED material
-          // routes — the session-start gate already blocked unpublished ones, so by
-          // here it's published in the normal flow; this re-check is defense-in-depth.
-          if (proj.probeOptIn && proj.probeMaterialId) {
-            const st = await db.getProbeMaterialStatusById(proj.probeMaterialId);
-            if (st && st.status === 'published') {
-              return { materialId: proj.probeMaterialId, reportMode: st.reportMode };
-            }
-          }
-          // LEGACY fallback (pre-040 projects only — they carry no probe_material_id):
-          // the course-wide published material by courseId.
-          if (proj.courseId) {
-            return await db.getPublishedProbeMaterialByCourse(proj.courseId);
-          }
-          return null;
+          // The ONE predicate shared with the first-turn agreements check (#104/#108):
+          // stage first_session + own published probe, else the course-wide one.
+          // Moved verbatim into lib/first-session-probe.js resolveIntakeProbeFork.
+          return await firstSessionProbe.resolveIntakeProbeFork(db, sessionUserId, existingSessionMeta.projectId);
         } catch (err) {
           // AUDIT: any failure resolving the fork → fall through to normal A2
           // (safe degrade — learner gets a normal session, never a hang/dead-end).
@@ -5362,7 +5337,15 @@ app.post('/api/chat', async (req, res) => {
       // reaches the browser immediately after A1's last token instead of a
       // round-trip later. Resolution logic and its safe-degrade are unchanged;
       // only WHEN it runs moved.
-      const probeMaterial = await probeForkPromise;   // shape: { materialId, reportMode } | null
+      // AGREEMENTS AT THE HAND-OFF (ruling #106). Even a session that resolved to a
+      // probe is converted ONLY if the student has terms + consent on file at this
+      // moment; otherwise it simply continues as plain tutoring (A2 below) — no
+      // refusal, no strand, no probe row, and no probe credit (the decrement below is
+      // inside the probe branch). Covers sessions the first-turn check never saw:
+      // mid-intake at deploy, resumed via /?sessionId=, probe published later.
+      const probeMaterial = await firstSessionProbe.gateIntakeProbeFork(
+        await probeForkPromise, db, sessionUserId,
+      );   // shape: { materialId, reportMode } | null
       const isFirstSessionProbe = !!probeMaterial;
 
       if (isFirstSessionProbe) {

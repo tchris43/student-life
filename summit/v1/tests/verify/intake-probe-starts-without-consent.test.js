@@ -33,7 +33,7 @@ const REAL_DB_ENV = { url: process.env.SUPABASE_URL, key: process.env.SUPABASE_S
 delete process.env.SUPABASE_URL;
 delete process.env.SUPABASE_SERVICE_KEY;
 
-const KEYS = ['isEnabled', 'getSessionMeta', 'getProfile', 'getProject', 'getProbeMaterialStatusById',
+const KEYS = ['isEnabled', 'getSessionMeta', 'getProfile', 'getProject', 'getProjectProbeRouting', 'getProbeMaterialStatusById',
   'getPublishedProbeMaterialByCourse', 'getProjectMasterGameplan', 'countClosedSessions', 'insertSessionStub',
   'getProbeStartAgreements'];
 const ORIGINAL = {};
@@ -46,6 +46,8 @@ function install({ agreements = { terms: true, consent: true }, project = {}, ex
   db.getSessionMeta = async () => existingMeta;
   db.getProfile = async () => ({ userId: 'u1', isBypass: true, creditBalance: 0 });
   db.getProject = async () => ({ stage: 'first_session', probeOptIn: true, probeMaterialId: 'm1', courseId: null, ...project });
+  // The first-turn check reads the shared predicate's routing row (ruling #108).
+  db.getProjectProbeRouting = async () => ({ stage: 'first_session', probeOptIn: true, probeMaterialId: 'm1', courseId: null, ...project });
   db.getProbeMaterialStatusById = async () => ({ reportMode: 'named_gaps', status: 'published' });
   db.getPublishedProbeMaterialByCourse = async () => null;
   db.getProjectMasterGameplan = async () => null;
