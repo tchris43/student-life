@@ -171,6 +171,7 @@ test('decomposition view says only "concepts" when a carve has no recall items',
 
 // ── learner probe: start → stream (no disclosure banner) ──────────────
 test('probe page: begin → streamed Prober message, no disclosure banner', async ({ page }) => {
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));   // signed in (ruling #124)
   await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1', disclosure: { mode: 'named_gaps', notice: 'Your instructor will see which ideas you found hardest.' } } }));
   await page.route('**/api/chat', (r) => r.fulfill({ status: 200, contentType: 'text/event-stream', body: 'data: {"type":"token","content":"Let\'s begin. Walk me through a negative externality."}\n\ndata: {"type":"done"}\n\n' }));
   await page.goto('/probe.html?materialId=m1');
@@ -195,11 +196,13 @@ test('probe page with no materialId shows an error + disabled Begin', async ({ p
 // never shows "Try again", the retry never re-POSTs /finish, and this test fails.
 test('probe trigger failure after end_probe → error on result screen with a re-trigger retry', async ({ page }) => {
   let finishCalled = false;
+  // A SIGNED-IN stub (ruling #124: a signed-out visitor now gets the account card, not
+  // the probe — see signed-out-probe-link-opens-start.test.js).
   // Stub the external Supabase CDN so probe.html's top-level createClient() + authedFetch
   // init succeeds offline (page.route fulfills before the network — no external egress).
   await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill({
     contentType: 'application/javascript',
-    body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) };',
+    body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: "t" } } }), signOut: async () => ({}) } }) };',
   }));
   await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1' } }));
   // /result keeps reporting in_progress so pollResult stays in its poll loop (no report, no crash).
@@ -239,7 +242,7 @@ test('probe trigger failure after end_probe → error on result screen with a re
 // stream close → the text still arrives, `.landed` never appears, and this fails.
 const SUPA_STUB = {
   contentType: 'application/javascript',
-  body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: null } }) } }) };',
+  body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: "t" } } }), signOut: async () => ({}) } }) };',
 };
 
 // A spine the rail will actually render: one reached concept, nothing else.
