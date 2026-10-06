@@ -133,13 +133,15 @@ test('a mixed class lists both, in input order, without collapsing them together
 test('a session with no stored name still feeds the class totals', () => {
   const out = shapeProfReport({
     reportMode: PROF_MATERIAL_REPORT_MODE,
-    sessions: [sess({ name: null })],
+    // Four named completers scored on nothing: the class chart waits for 5 (ruling
+    // #81), and these add nothing to p1's mean or n.
+    sessions: [sess({ name: null }), ...Array.from({ length: 4 }, (_, i) => ({ sessionId: `pad${i}`, studentKey: `pad${i}`, name: `Pad ${i}`, completion: 'complete', phase: 'probe_v2_report', principleGaps: [] }))],
     principleLabels: LABELS,
   });
   const p1 = out.aggregate.find((a) => a.principleId === 'p1');
   assert.equal(p1.n, 1);
   assert.equal(p1.meanScore, 70);
-  assert.equal(out.students.length, 1, 'and it reaches the named block like any other');
+  assert.equal(out.students.length, 5, 'and it reaches the named block like any other');
   assert.equal(out.students[0].name, 'Anonymous', 'under the fallback, never an identifier');
 });
 

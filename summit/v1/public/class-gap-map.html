@@ -525,7 +525,7 @@
       <p class="scale-anchor" id="scaleAnchor" style="display:none"></p>
       <div class="hero-stat" id="heroStat" style="display:none"></div>
       <div id="state"></div>
-      <div id="concepts"></div>
+      <div id="concepts" role="figure" aria-label="Class gaps chart"></div>
       <div class="students-section" id="studentsSection" style="display:none">
         <h2>Individual students</h2>
         <p class="students-sub">Select a student to see the specific ideas they struggled with.</p>
@@ -997,6 +997,14 @@
       } else if (completed === 0) {
         // No completers yet → no 0%-everything map, and NO "where to spend review time".
         setState('No students have completed this probe yet — the class map will appear here once they do.', false);
+      } else if (data.aggregateWithheld && data.aggregateWithheld.reason === 'cohort_too_small') {
+        // Ruling #81: the class chart waits for 5 completers (server-side gate in
+        // shapeProfReport). Say so — an empty map reads as a broken feature. Worded
+        // as a property of the class, same as the misconceptions note.
+        const w = data.aggregateWithheld;
+        setState('The class map appears once ' + w.need + ' students have completed this probe — '
+          + w.have + ' so far. Below that, a class picture would point at particular students. '
+          + 'Each student's own results are below.', false);
       } else if (agg.length && !agg.some((a) => a.meanScore !== null)) {
         // Completers exist but every mean is null → nobody opted in. Rendering a
         // map of blanks here reads as a bug; name the actual cause.

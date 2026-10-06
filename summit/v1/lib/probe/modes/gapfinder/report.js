@@ -394,13 +394,25 @@ function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconc
     // One row per principle in the decomposition (a concept no one was scored on still
     // shows, meanScore=null). n = completers scored on THIS principle (the mean's
     // denominator) — differs per principle since unprobed principles are omitted.
-    out.aggregate = Object.keys(principleLabels || {}).map((pid) => ({
-      principleId: pid,
-      label: principleLabels[pid],
-      meanScore: scoreCount[pid] ? Math.round(scoreSum[pid] / scoreCount[pid]) : null,
-      n: scoreCount[pid] || 0,
-      completerCount,
-    }));
+    // THE CLASS CHART WAITS FOR FIVE TOO (ruling #81, Taylor 2026-10-05: "both
+    // should wait for 5"). Same constant, same completer count (after the dedupe),
+    // same withheld shape as the misconceptions gate below, so the two halves of the
+    // map always appear together. Supersedes spec F8 ("small classes are shown
+    // anyway") for the chart. The roster and each named student's own scores are NOT
+    // gated — the ruling holds back the class picture, not the students.
+    // AUDIT: like the misconceptions gate, LOWERING this is a consent change.
+    if (completerCount < MIN_MISCONCEPTION_CLASS_SIZE) {
+      out.aggregate = [];
+      out.aggregateWithheld = { reason: 'cohort_too_small', need: MIN_MISCONCEPTION_CLASS_SIZE, have: completerCount };
+    } else {
+      out.aggregate = Object.keys(principleLabels || {}).map((pid) => ({
+        principleId: pid,
+        label: principleLabels[pid],
+        meanScore: scoreCount[pid] ? Math.round(scoreSum[pid] / scoreCount[pid]) : null,
+        n: scoreCount[pid] || 0,
+        completerCount,
+      }));
+    }
 
     // The beliefs behind the numbers (blocker 7). SAME cohort as the means above —
     // the completers — so the two halves of the map can never disagree about who is

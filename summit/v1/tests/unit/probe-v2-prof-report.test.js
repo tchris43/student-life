@@ -31,6 +31,19 @@ function sess(over = {}) {
   };
 }
 
+// THE CLASS CHART WAITS FOR FIVE (ruling #81, 2026-10-05). shapeProfReport now
+// withholds `aggregate` below 5 completers. Tests about the MEAN MATH pad the class
+// with completers scored on nothing: they count toward the five but add nothing to
+// any concept's mean or n, so every number those tests pin is unchanged.
+function padToFive(sessions, students = sessions.length) {  // students: distinct people in `sessions`
+  const pad = [];
+  for (let i = students; i < 5; i++) {
+    pad.push({ sessionId: `pad${i}`, studentKey: `pad${i}`, name: `Pad ${i}`, completion: 'complete',
+      phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [] });
+  }
+  return [...sessions, ...pad];
+}
+
 // REPORT_MODE_ORDER survives only as the shares-anything-at-all check and the
 // derivation of the professor-material pin. It is NOT a per-student ladder now.
 test('REPORT_MODE_ORDER still carries the four modes', () => {
@@ -59,20 +72,20 @@ test('any mode above none → roster AND aggregate AND per-student gaps', () => 
 test('aggregate_gaps → roster + per-principle MEAN score, and per-student too', () => {
   const r = shapeProfReport({
     reportMode: 'aggregate_gaps',
-    sessions: [
+    sessions: padToFive([
       sess({ disclosedMode: 'aggregate_gaps' }), // p1=80, p2=40
       sess({ sessionId: 's2', name: 'Bo', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p2', score: 20 }, { principle_id: 'p1', score: 60 }] }),
-    ],
+    ]),
     principleLabels: LABELS,
   });
   const p1 = r.aggregate.find((a) => a.principleId === 'p1');
   assert.equal(p1.meanScore, 70, 'mean of 80 and 60');
   assert.equal(p1.n, 2);
-  assert.equal(p1.completerCount, 2);
+  assert.equal(p1.completerCount, 5, 'two scored + three padding completers');
   // THE OLD FIREWALL IS GONE, and that is the change: 'aggregate_gaps' used to mean
   // "class map, nobody named". There is no anonymous middle rung any more, so a
   // material at this mode reports its learners by name like any other.
-  assert.deepEqual(r.students.map((x) => x.name).sort(), ['Alex', 'Bo']);
+  assert.deepEqual(r.students.map((x) => x.name).filter((x) => !x.startsWith('Pad')).sort(), ['Alex', 'Bo']);
 });
 
 test('named_gaps → roster + aggregate + per-student scores', () => {
@@ -161,8 +174,8 @@ test('CONTRACT: an unfinished session is named, with no gap content', () => {
   assert.deepEqual(r.students[0].principleGaps, [], 'nor any scores');
   assert.deepEqual(r.students[0].coverage, { scanned: 0, total: 3 },
     'zero of three is a fact about the session; an absent field reads as a broken report');
-  assert.equal(r.aggregate.find((a) => a.principleId === 'p1').n, 0,
-    'an unfinished session contributes nothing to the class map');
+  assert.equal(r.aggregateWithheld.have, 0,
+    'an unfinished session contributes nothing to the class map (not even a completer)');
 });
 
 // ── statuses (F4 + in-progress + incomplete) ──────────────────────────
@@ -188,10 +201,10 @@ test('F2: no sessions → empty roster; aggregate all-null with n=0', () => {
 test('aggregate denominator = completers only — an incomplete session contributes no score', () => {
   const r = shapeProfReport({
     reportMode: 'aggregate_gaps',
-    sessions: [
+    sessions: padToFive([
       sess({ sessionId: 'done', disclosedMode: 'aggregate_gaps', completion: 'complete', principleGaps: [{ principle_id: 'p1', score: 55 }] }),
       sess({ sessionId: 'inc', disclosedMode: 'aggregate_gaps', completion: 'incomplete', phase: 'probe_v2_incomplete', principleGaps: [{ principle_id: 'p1', score: 10 }] }),
-    ],
+    ]).concat([{ sessionId: 'pad-extra', studentKey: 'pad-extra', name: 'Pad x', completion: 'complete', phase: 'probe_v2_report', principleGaps: [] }]),
     principleLabels: LABELS,
   });
   const p1 = r.aggregate.find((a) => a.principleId === 'p1');
@@ -207,7 +220,7 @@ test('a principle nobody was scored on → meanScore null, n 0 (never a false 0)
     sess({ sessionId: 'a', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 70 }] }),
     sess({ sessionId: 'b', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 50 }] }),
   ];
-  const r = shapeProfReport({ reportMode: 'aggregate_gaps', sessions, principleLabels: LABELS });
+  const r = shapeProfReport({ reportMode: 'aggregate_gaps', sessions: padToFive(sessions), principleLabels: LABELS });
   const p1 = r.aggregate.find((a) => a.principleId === 'p1');
   const p2 = r.aggregate.find((a) => a.principleId === 'p2');
   assert.equal(p1.meanScore, 60);
@@ -222,10 +235,10 @@ test('a principle nobody was scored on → meanScore null, n 0 (never a false 0)
 test('transition-safe: old {status} rows are skipped; mean over numeric entries only', () => {
   const r = shapeProfReport({
     reportMode: 'aggregate_gaps',
-    sessions: [
+    sessions: padToFive([
       sess({ sessionId: 'old', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', status: 'gap' }] }),
       sess({ sessionId: 'new', disclosedMode: 'aggregate_gaps', principleGaps: [{ principle_id: 'p1', score: 90 }] }),
-    ],
+    ]),
     principleLabels: LABELS,
   });
   const p1 = r.aggregate.find((a) => a.principleId === 'p1');
@@ -637,12 +650,13 @@ test('cohort gate: the withheld marker carries no beliefs', () => {
   assert.deepEqual(Object.keys(r.misconceptionsWithheld).sort(), ['have', 'need', 'reason']);
 });
 
-// The gate is about beliefs only. Scores were ruled long ago under F8 (no
-// small-class suppression) and must not start disappearing in small classes.
-test('cohort gate: the mean scores are untouched in a small class', () => {
+// RE-RULED 2026-10-05 (ruling #81, "both should wait for 5"): the class chart's
+// means now wait for 5 too — F8 no longer holds for the class chart. The roster
+// (and each student's own scores) still shows in a small class.
+test('cohort gate: a small class withholds the class chart too, but keeps the roster', () => {
   const r = agg(cohortOf(2));
-  const p1 = r.aggregate.find((a) => a.principleId === 'p1');
-  assert.equal(p1.completerCount, 2, 'F8 still holds for scores');
+  assert.deepEqual(r.aggregate, []);
+  assert.deepEqual(r.aggregateWithheld, { reason: 'cohort_too_small', need: 5, have: 2 });
   assert.equal(r.roster.length, 2);
 });
 
@@ -676,8 +690,9 @@ test('dedupe: nine attempts by one student are ONE roster row', () => {
 test('dedupe: completerCount counts students, not attempts', () => {
   const nine = Array.from({ length: 9 }, (_, i) => attempt('stu1', i + 1));
   const r = shapeProfReport({ reportMode: 'named_gaps', sessions: nine, principleLabels: LABELS });
-  assert.equal(r.aggregate.find((a) => a.principleId === 'p1').completerCount, 1);
-  assert.equal(r.aggregate.find((a) => a.principleId === 'p1').n, 1, 'the mean is over one student');
+  assert.equal(r.aggregateWithheld.have, 1, 'one student, not nine (the class chart counts people)');
+  const padded = shapeProfReport({ reportMode: 'named_gaps', sessions: padToFive(nine, 1), principleLabels: LABELS });
+  assert.equal(padded.aggregate.find((a) => a.principleId === 'p1').n, 1, 'the mean is over one student');
 });
 
 // THE PRIVACY ONE. The gate exists so a professor cannot read a small class's
@@ -696,7 +711,7 @@ test('dedupe: the LATEST attempt is the one shown', () => {
   const older = attempt('stu1', 1, { profReport: 'OLD narrative', principleGaps: [{ principle_id: 'p1', score: 10 }] });
   const newer = attempt('stu1', 2, { profReport: 'NEW narrative', principleGaps: [{ principle_id: 'p1', score: 90 }] });
   // Passed oldest-last on purpose: the pick must come from createdAt, not array order.
-  const r = shapeProfReport({ reportMode: 'named_gaps', sessions: [newer, older], principleLabels: LABELS });
+  const r = shapeProfReport({ reportMode: 'named_gaps', sessions: padToFive([newer, older], 1), principleLabels: LABELS });
   assert.equal(r.students[0].sessionId, 'stu1-a2');
   // The prose narrative no longer crosses (2026-09-19), so the LATEST-attempt pick
   // is pinned on the score instead -- which is the field a professor now reads.

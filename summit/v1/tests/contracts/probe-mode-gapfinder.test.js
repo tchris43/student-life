@@ -119,8 +119,15 @@ test('class report: one row per STUDENT, their finished attempt wins', async () 
   const ann = out.students.find((s) => s.name === 'ann');
   assert.equal(ann.status, 'completed');
   assert.equal(ann.principleGaps[0].score, 80);
-  assert.equal(out.aggregate.find((a) => a.principleId === 'p1').completerCount, 2);
-  assert.equal(out.aggregate.find((a) => a.principleId === 'p1').meanScore, 60);
+  // The class chart waits for 5 (ruling #81): count read off the withheld marker,
+  // and the mean checked with three more students added.
+  assert.equal(out.aggregateWithheld.have, 2);
+  const five = probeV2.shapeProfReport({ reportMode: 'named_gaps', principleLabels: LABELS, sessions: [
+    { ...done('ann', 20), completion: null, phase: 'probe_v2_active', principleGaps: null, createdAt: '2026-10-03' },
+    done('ann', 80, { createdAt: '2026-10-01' }), done('bo', 40), done('cy', 60), done('di', 60), done('ed', 60),
+  ] });
+  assert.equal(five.aggregate.find((a) => a.principleId === 'p1').completerCount, 5);
+  assert.equal(five.aggregate.find((a) => a.principleId === 'p1').meanScore, 60, '(80+40+60+60+60)/5 — the abandoned 20 is not averaged in');
   // COUNTER-EXAMPLE: count session rows and Ann's abandoned retry is a third "student".
 });
 
@@ -159,7 +166,8 @@ test('class report: the professor own preview runs are left out', async (t) => {
   const data = await db.getProbeReportsForMaterial('m1', 'prof');
   const out = probeV2.shapeProfReport(data);
   assert.deepEqual(out.roster.map((r) => r.name), ['Stu']);
-  assert.equal(out.aggregate[0].meanScore, 40);
+  assert.equal(out.aggregateWithheld.have, 1, 'one completer: the student (the class chart itself waits for 5, ruling #81)');
+  assert.equal(out.students.find((s) => s.name === 'Stu').principleGaps[0].score, 40);
   assert.equal(await db.getProbeReportsForMaterial('m1', 'someone-else'), null, 'only the owner reads it');
   // COUNTER-EXAMPLE: drop the owner-session filter and the professor's 99 inflates
   // the class mean.

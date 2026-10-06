@@ -193,7 +193,9 @@ test('the pinned mode reports its sessions in full, with no session-level cap', 
   assert.deepEqual(r.roster.map((x) => x.name).sort(), ['Alex', 'Bo']);
   assert.deepEqual(r.students.map((x) => x.name).sort(), ['Alex', 'Bo'],
     'the pin is a mint value, not a ceiling — nothing on the session reduces it');
-  assert.equal(r.aggregate.find((a) => a.principleId === 'p1').n, 2);
+  // Both count as completers. The class chart itself waits for 5 (ruling #81), so
+  // the count is read off the withheld marker.
+  assert.equal(r.aggregateWithheld.have, 2);
 });
 
 // ── THE NOTICE ──────────────────────────────────────────────────────────────
