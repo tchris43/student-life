@@ -1,0 +1,278 @@
+// @covers L26 L22
+//
+// CONTRACT — the probe engine's SECOND answer: "run this turn of the scan with the
+// material's mode."
+//
+// WHAT THE BORDER IS. Every learner message in a probe rides /api/chat and is handed
+// to the probe turn handler (today lib/probe-v2.js handleProbeV2Chat; after refactor
+// step 2 the probe engine, which asks the material's MODE to build the model input
+// and to read the model's signals). This file pins what goes IN to the model and
+// what comes OUT to the learner and the database — never how the code is arranged —
+// so it holds on both sides of the move (Design B, rulings #111/#115).
+//
+// WHY IT IS SILENT-EXPENSIVE. The questioner must never hold the answer key: if a
+// seed answer, an extension answer, a scoring-path canonical step or (for the
+// Gap-Finder) the rubric reaches the model, it leads the learner and nothing errors.
+// And a turn that misreads "the scan is over" either never scores or scores twice.
+//
+// WHAT EACH TEST PINS, in plain words:
+//   * the gates answer as JSON before any stream opens (400/401/404/409)
+//   * THE ANSWER FIREWALL — the model input never carries seed.answer,
+//     extensions[].answer, scoring_path[].canonical or leaves[].canonical_text, in
+//     any mode; the Gap-Finder additionally never gets the rubric; bridge_value
+//     never crosses. Checked through the real server wiring (buildProberDeps), so
+//     the new-shape carve conversion is inside the pin.
+//   * the mode: the material's stored mode wins over the browser's; a corrupt stored
+//     mode falls to the base Prober, never to the browser's value
+//   * the closing-problem notice is appended to the prompt only when one is armed
+//   * the per-principle counter line is appended when there is scan state, and the
+//     model's signals update that state after the turn
+//   * the end signal: scoring fires ONCE (or the closing problem is posed instead);
+//     no signal -> nothing fires
+//   * the transcript row is labelled with the mode that actually ran
+//
+// HONEST FLOOR. The stream itself is faked here (the real-SDK stream is pinned by
+// tests/contracts/stream-consumers-probe.test.js). Whether the model USES what it is
+// handed well is prompt behavior, not pinned.
+//
+// Run: node --test tests/contracts/probe-engine-turn.test.js
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+
+const db = require('../../db.js');
+const server = require('../../server.js');
+const probeV2 = require('../../lib/probe-v2.js');
+
+const SID = 'probe-v2-contract-turn-0001';
+
+// Secret strings: if any of these appears ANYWHERE in what the model is sent, the
+// firewall leaked.
+const SECRETS = ['SECRET_SEED_ANSWER', 'SECRET_EXT_ANSWER', 'SECRET_PATH_ANSWER', 'SECRET_LEAF_ANSWER', 'SECRET_BRIDGE'];
+const RUBRIC = 'RUBRIC_STEERING_TEXT';
+
+const OLD_SHAPE = () => ({
+  principle_hierarchy: [
+    { id: 'p1', label: 'Base case', depends_on: [], kind: 'conceptual', bridge_value: 'SECRET_BRIDGE' },
+    { id: 'p2', label: 'Recursion', depends_on: ['p1'], kind: 'conceptual' },
+  ],
+  seeds: [{
+    problem: 'Seed problem one.', answer: 'SECRET_SEED_ANSWER', rubric: RUBRIC,
+    extensions: [{ condition: 'n=0', answer: 'SECRET_EXT_ANSWER', rubric: RUBRIC }],
+  }],
+  depth_target: 'trace it',
+});
+const NEW_SHAPE = () => ({
+  depth_target: 'Hand-trace a short program.',
+  decomposition: [{
+    unit_id: 'u1', label: 'Sequences', depends_on: [],
+    scoring_path: [{ prompt: 'what does range give', canonical: 'SECRET_PATH_ANSWER' }],
+    leaves: [{ leaf_key: 'u1_leaf', label: 'range args', canonical_text: 'SECRET_LEAF_ANSWER' }],
+    seed: { problem: 'NEW SEED: what prints?', answer: 'SECRET_SEED_ANSWER', rubric: RUBRIC,
+      extensions: [{ condition: 'c', answer: 'SECRET_EXT_ANSWER', rubric: RUBRIC }] },
+  }],
+});
+
+function harness({
+  phase = 'probe_v2_active', owner = 'u1', configMode, clientMode, payload = OLD_SHAPE(),
+  result = { fullResponse: 'What would you check first?', toolDetected: false, toolInputParsed: null },
+  closeArmed, poseTransfer, probeState = null, classify = null, viaServerWiring = false,
+} = {}) {
+  const rec = { model: [], streamTokensArgs: [], persisted: [], triggered: [], prompts: [], saved: [], classified: [] };
+  const sseRes = {
+    sse: [], statusCode: null, ended: false,
+    writeHead(c) { this.statusCode = c; },
+    write(chunk) { const m = /^data: (.*)\n\n$/s.exec(chunk); if (m) this.sse.push(JSON.parse(m[1])); },
+    end() { this.ended = true; },
+    status(c) { this.statusCode = c; return this; },
+    json(b) { this.body = b; return this; },
+  };
+  let getPayload = async () => payload;
+  if (viaServerWiring) {
+    // The real server wiring: db.getProbePayload -> legacy view -> the handler.
+    db.getProbePayload = async () => ({ payload, config: configMode !== undefined ? { mode: configMode } : null });
+    getPayload = server.buildProberDeps({ headers: {}, body: {} }).getPayload;
+  }
+  const deps = {
+    isValidSessionId: (id) => typeof id === 'string' && id.startsWith('probe-v2-'),
+    getSessionMeta: async () => ({ userId: owner, phase, materialId: 'm1' }),
+    getPayload,
+    getProbeConfig: async () => (configMode !== undefined ? { mode: configMode } : null),
+    loadProberPrompt: (mode) => { rec.prompts.push(mode); return `PROMPT(${mode || 'base'})`; },
+    streamModel: async (sys, messages, opts) => { rec.model.push({ sys, messages, opts }); return { turn: rec.model.length }; },
+    streamTokens: async (...args) => { rec.streamTokensArgs.push(args); return { ...result }; },
+    persist: async (row) => { rec.persisted.push(row); },
+    runScoringTrigger: async (sd, args) => { rec.triggered.push(args); return { scored: true }; },
+    scoringDeps: { marker: 'scoring-deps' },
+    newEndId: () => 'end-1',
+    getProbeState: async () => probeState,
+    saveProbeState: async (sid, s) => { rec.saved.push(s); },
+    callModelWithTool: async (sys, msgs) => {
+      rec.classified.push(msgs);
+      return classify ? { content: [{ type: 'tool_use', name: 'probe_meta', input: classify }] } : { content: [] };
+    },
+  };
+  if (closeArmed !== undefined) deps.isCloseArmed = async () => closeArmed;
+  if (poseTransfer) deps.poseTransfer = poseTransfer;
+  const req = { user_id: 'u1', headers: {}, body: { sessionId: SID, messages: [{ role: 'user', content: 'Begin.' }], ...(clientMode !== undefined ? { probeMode: clientMode } : {}) } };
+  return { deps, rec, req, res: sseRes };
+}
+
+async function runTurn(opts) {
+  const h = harness(opts);
+  const errs = console.error; const warns = console.warn;
+  console.error = () => {}; console.warn = () => {};
+  try { await probeV2.handleProbeV2Chat(h.req, h.res, h.deps); }
+  finally { console.error = errs; console.warn = warns; }
+  // the counter update is fire-and-forget after the turn; let it land.
+  for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r));
+  return h;
+}
+
+const modelInputText = (h) => JSON.stringify(h.rec.model.map((c) => ({ sys: c.sys, messages: c.messages })));
+
+// ── gates ────────────────────────────────────────────────────────────────────
+
+test('gates answer as JSON before any stream opens', async () => {
+  const cases = [
+    [{ body: { sessionId: SID } }, 400],
+    [{ body: { sessionId: 'nope', messages: [] } }, 400],
+    [{ user_id: null }, 401],
+  ];
+  for (const [patch, code] of cases) {
+    const h = harness();
+    Object.assign(h.req, patch.user_id === null ? { user_id: null } : {});
+    if (patch.body) h.req.body = patch.body;
+    await probeV2.handleProbeV2Chat(h.req, h.res, h.deps);
+    assert.equal(h.res.statusCode, code);
+    assert.equal(h.rec.model.length, 0);
+  }
+  const other = await runTurn({ owner: 'someone-else' });
+  assert.equal(other.res.statusCode, 404, 'another student session reads as not found');
+  const done = await runTurn({ phase: 'probe_v2_report' });
+  assert.equal(done.res.statusCode, 409);
+  assert.equal(done.rec.model.length, 0);
+  // COUNTER-EXAMPLE: open the stream before the owner check and a cross-user turn
+  // costs a model call and streams into another student's session.
+});
+
+// ── THE ANSWER FIREWALL ───────────────────────────────────────────────────────
+
+for (const configMode of ['gapfinder', 'pretest', null]) {
+  for (const shape of ['old', 'new']) {
+    test(`firewall: no answer-key content reaches the model (mode=${configMode || 'base'}, ${shape}-shape carve)`, async (t) => {
+      const saved = db.getProbePayload;
+      t.after(() => { db.getProbePayload = saved; });
+      const h = await runTurn({ configMode, payload: shape === 'old' ? OLD_SHAPE() : NEW_SHAPE(), viaServerWiring: true });
+      const text = modelInputText(h);
+      for (const s of SECRETS) assert.ok(!text.includes(s), `${s} leaked to the questioner`);
+      assert.ok(text.includes(shape === 'old' ? 'Seed problem one.' : 'NEW SEED: what prints?'), 'the seed problem itself does reach it');
+      if (configMode === 'gapfinder') assert.ok(!text.includes(RUBRIC), 'the Gap-Finder never gets the rubric');
+      else assert.ok(text.includes(RUBRIC), 'the deep Prober / Pre-Test keep the rubric');
+      // COUNTER-EXAMPLE: forward `answer` in sealProberPayload's seed allowlist, or skip
+      // payloadForProber in the wiring, and SECRET_* appears in the model input.
+    });
+  }
+}
+
+// ── the mode ─────────────────────────────────────────────────────────────────
+
+test('mode: the material stored mode wins over the browser; corrupt -> base; none stored -> browser', async () => {
+  assert.equal((await runTurn({ configMode: 'gapfinder', clientMode: 'pretest' })).rec.prompts[0], 'gapfinder');
+  assert.equal((await runTurn({ configMode: 'pretest', clientMode: 'gapfinder' })).rec.prompts[0], 'pretest');
+  assert.equal((await runTurn({ configMode: 'bogus', clientMode: 'gapfinder' })).rec.prompts[0], null,
+    'a corrupt stored mode degrades to the base Prober, never to the browser value');
+  assert.equal((await runTurn({ clientMode: 'gapfinder' })).rec.prompts[0], 'gapfinder');
+  assert.equal((await runTurn({})).rec.prompts[0], undefined);
+  // COUNTER-EXAMPLE: prefer req.body.probeMode and a learner picks their own pedagogy
+  // on a material whose creator chose another.
+});
+
+test('mode: the Gap-Finder alone runs the supplied-content guard; the persisted row carries the mode that ran', async () => {
+  const g = await runTurn({ configMode: 'gapfinder' });
+  assert.equal(g.rec.streamTokensArgs[0][4], true);
+  assert.equal(g.rec.persisted[0].probeMode, 'gapfinder');
+  const p = await runTurn({ configMode: 'pretest' });
+  assert.equal(p.rec.streamTokensArgs[0][4], false);
+  assert.equal(p.rec.persisted[0].probeMode, 'pretest');
+  // the model is offered exactly one tool: the end signal.
+  assert.deepEqual(g.rec.model[0].opts.tools.map((x) => x.name), ['end_probe']);
+  // COUNTER-EXAMPLE: run the guard for every mode and the deep Prober's legitimate
+  // references to the scenario get regenerated.
+});
+
+test('closing-problem notice: appended to the prompt only when a closing problem is armed', async () => {
+  const armed = await runTurn({ configMode: 'gapfinder', closeArmed: true });
+  assert.ok(armed.rec.model[0].sys.endsWith(probeV2.CLOSING_PROBLEM_NOTICE));
+  assert.ok(armed.rec.model[0].sys.startsWith('PROMPT(gapfinder)'));
+  const notArmed = await runTurn({ configMode: 'gapfinder', closeArmed: false });
+  assert.equal(notArmed.rec.model[0].sys, 'PROMPT(gapfinder)');
+  const noDep = await runTurn({ configMode: 'gapfinder' });
+  assert.equal(noDep.rec.model[0].sys, 'PROMPT(gapfinder)');
+  // COUNTER-EXAMPLE: always append it and a material with no closing problem tells
+  // the learner one is coming.
+});
+
+// ── scan state in, signals out ────────────────────────────────────────────────
+
+test('scan state: the counter line rides the turn, and the signals update the state after it', async () => {
+  const h = await runTurn({
+    probeState: { principle_id: 'p1', probes: 1, established: ['the base case stops it'] },
+    classify: { principle_id: 'p1', probe_type: 'reasoning', established: ['it recurses on n-1'] },
+  });
+  const last = h.rec.model[0].messages[h.rec.model[0].messages.length - 1];
+  assert.equal(last.role, 'user');
+  assert.ok(last.content.startsWith('[SCAN STATE] You have already asked 1 question(s) about principle p1.'));
+  assert.equal(h.rec.saved.length, 1);
+  assert.equal(h.rec.saved[0].principle_id, 'p1');
+  assert.equal(h.rec.saved[0].probes, 2);
+  assert.deepEqual(h.rec.saved[0].established, ['the base case stops it', 'it recurses on n-1']);
+  // A move to a NEW principle resets the count; an unknown id is ignored.
+  const moved = await runTurn({ probeState: { principle_id: 'p1', probes: 2, established: [] }, classify: { principle_id: 'p2', probe_type: 'new_aspect', established: [] } });
+  assert.equal(moved.rec.saved[0].principle_id, 'p2');
+  assert.equal(moved.rec.saved[0].probes, 1);
+  const junk = await runTurn({ probeState: { principle_id: 'p1', probes: 1, established: [] }, classify: { principle_id: 'P99', probe_type: 'neither', established: [] } });
+  assert.equal(junk.rec.saved[0].principle_id, 'p1', 'a hallucinated id reads as "same principle"');
+  assert.equal(junk.rec.saved[0].probes, 2);
+  // the counter line is NOT persisted — the transcript holds only the learner turn.
+  assert.deepEqual(h.rec.persisted[0].messages, [{ role: 'user', content: 'Begin.' }]);
+  // COUNTER-EXAMPLE: accept an unknown principle id and a stable junk id pins the
+  // count climbing on one phantom principle for the rest of the scan.
+});
+
+// ── the end signal ───────────────────────────────────────────────────────────
+
+test('end signal: the client switches to scoring and scoring fires exactly once', async () => {
+  const h = await runTurn({ result: { fullResponse: "That's everything I need.", toolDetected: true, toolInputParsed: {} } });
+  assert.ok(h.res.sse.some((e) => e.type === 'phase_transition' && e.to === 'scoring'));
+  assert.equal(h.rec.triggered.length, 1);
+  assert.deepEqual(h.rec.triggered[0], { sessionId: SID, userId: 'u1', endId: 'end-1' });
+  assert.equal(h.res.sse[h.res.sse.length - 1].type, 'done');
+  // COUNTER-EXAMPLE: trigger on the client's say-so (or twice: once here and once
+  // from a finish click) and a scan is scored on half a transcript or billed twice.
+});
+
+test('end signal with a closing problem armed: the problem is posed and scoring waits', async () => {
+  const h = await runTurn({
+    result: { fullResponse: "That's everything I need.", toolDetected: true, toolInputParsed: {} },
+    poseTransfer: async () => ({ problem: 'Closing problem text' }),
+  });
+  assert.ok(h.res.sse.some((e) => e.type === 'transfer_problem' && e.problem === 'Closing problem text'));
+  assert.ok(!h.res.sse.some((e) => e.type === 'phase_transition'));
+  assert.equal(h.rec.triggered.length, 0);
+  // and a pose that comes back empty falls through to scoring, as before.
+  const none = await runTurn({
+    result: { fullResponse: 'Done.', toolDetected: true, toolInputParsed: {} },
+    poseTransfer: async () => null,
+  });
+  assert.equal(none.rec.triggered.length, 1);
+});
+
+test('no end signal: nothing is scored; the turn is persisted and the stream closes', async () => {
+  const h = await runTurn({});
+  assert.equal(h.rec.triggered.length, 0);
+  assert.equal(h.rec.persisted.length, 1);
+  assert.equal(h.rec.persisted[0].fullResponse, 'What would you check first?');
+  assert.deepEqual(h.res.sse.map((e) => e.type), ['done']);
+});
