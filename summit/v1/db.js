@@ -6909,6 +6909,8 @@ async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode
 // Read by TWO callers: POST /api/probe/v2/start (resume-before-mint) and
 // GET /api/probe/v2/my-session (probe.html's read-only lookup on page load).
 //
+// THROWS (code PROBE_LOOKUP_FAILED) when the query errors; null means "nothing".
+//
 // disclosedMode is returned because callers must echo the ORIGINAL locked value
 // rather than re-deriving it from the material's payload row — see the privacy
 // invariant on mintProbeV2Session above. A null column reads back as 'none'.
@@ -6935,9 +6937,16 @@ async function getOwnProbeSessionForMaterial(userId, materialId) {
     .in('phase', [PHASES.ACTIVE, PHASES.SCORING, PHASES.REPORT, PHASES.INCOMPLETE])
     .order('created_at', { ascending: false })
     .limit(1);
+  // FAILED IS NOT "NOTHING FOUND" (ruling #88). Returning null here made /start
+  // mint a second attempt on a Supabase blip — the duplicate this lookup exists to
+  // prevent. Throw, and let each caller pick its own safe direction: /start refuses
+  // (never mints), /my-session errors and the page shows the start screen.
+  // AUDIT: any NEW caller must catch this; an uncaught throw is a 500, not a mint.
   if (error) {
     console.error(`[db] getOwnProbeSessionForMaterial failed user=${userId} material=${materialId}:`, error.message);
-    return null;                    // fail SAFE -> caller does today's thing (start screen / mint), never someone else's row
+    const err = new Error(`getOwnProbeSessionForMaterial failed: ${error.message}`);
+    err.code = 'PROBE_LOOKUP_FAILED';
+    throw err;
   }
   const row = Array.isArray(data) ? data[0] : data;
   if (!row || row.phase === PHASES.INCOMPLETE) return null;   // incomplete newest -> new attempt

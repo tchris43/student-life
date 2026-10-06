@@ -10973,7 +10973,8 @@ app.get('/api/fluency/plan', async (req, res) => {
 //
 // NEVER MINTS — a page load must not create a session. Returns { sessionId } or
 // { sessionId: null }; the page falls back to the start screen on null, on 401, and
-// on any error. Only the caller's own rows are ever considered (user_id filter in
+// on any error. A FAILED lookup is a 500 here, never { sessionId: null } — the page
+// shows the start screen either way, and Begin then fails closed (ruling #88). Only the caller's own rows are ever considered (user_id filter in
 // the db function); another learner's session reads as null, not as a 403, so the
 // endpoint never reveals that someone else has a probe on this material.
 //
@@ -11017,8 +11018,8 @@ app.post('/api/probe/v2/start', async (req, res) => {
     // FINISHED WITH A REPORT ALSO COMES BACK (Taylor, rulings #75/#84/#85,
     // 2026-10-05) — resumed:true routes probe.html to /result, which renders the
     // learner's report. Only an INCOMPLETE ending ("too short to map you") still
-    // mints, because that re-entry is a genuinely new attempt. Unfinished beats
-    // finished when both exist. The selection lives in db.getOwnProbeSessionForMaterial.
+    // mints, because that re-entry is a genuinely new attempt. The NEWEST row decides
+    // (ruling #86). The selection lives in db.getOwnProbeSessionForMaterial.
     //
     // AUDIT: there is no "start over" escape yet, so after a real report this route
     // can never mint again for that (user, material) — including a professor's own
@@ -11034,7 +11035,18 @@ app.post('/api/probe/v2/start', async (req, res) => {
     // probe_payload without checking status (the deps block below), so a resumed
     // session keeps taking turns normally. Resuming is therefore a live session, not
     // a dead end.
-    const existing = await db.getOwnProbeSessionForMaterial(req.user_id, materialId);
+    //
+    // FAIL CLOSED (ruling #88): a lookup that ERRORED is not "no probe on file".
+    // Minting here would hand a student with a report or a half-finished scan a second
+    // attempt because of one database hiccup. Refuse instead; probe.html shows "Could
+    // not start. Please try again." for any non-200 that is not probe_not_ready.
+    let existing;
+    try {
+      existing = await db.getOwnProbeSessionForMaterial(req.user_id, materialId);
+    } catch (lookupErr) {
+      console.error('[probe-v2/start] resume lookup failed — refusing to mint:', lookupErr.message);
+      return res.status(503).json({ error: 'resume_lookup_failed' });
+    }
     if (existing) {
       // PRIVACY INVARIANT — echo the mode this session was LOCKED to at its own
       // mint, NOT payloadRow.reportMode. The professor may have raised the

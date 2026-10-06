@@ -274,6 +274,11 @@ that ending re-mints (rulings #75/#84/#85/#86/#89).
   always wins" was the first cut and resurrected abandoned copies (ruling #86).
 - If a student's PROJECT probe answers the professor's class link: the
   `.is('project_id', null)` filter is missing (ruling #89).
+- If Begin says "Could not start. Please try again." and the server logs
+  `[probe-v2/start] resume lookup failed — refusing to mint`: the lookup threw
+  (`PROBE_LOOKUP_FAILED`, a Supabase error). That refusal is deliberate (ruling #88)
+  -- minting there would hand the student a duplicate attempt. Fix the database
+  side; never change /start to mint on a lookup error.
 - A professor's "Preview as student" uses the same route, so after one finished
   preview the link always shows that preview's report. There is no "start over" yet.
 

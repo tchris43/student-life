@@ -305,9 +305,12 @@ test('getOwnProbeSessionForMaterial: null disclosed_mode reads back as none', as
   db.__setMockClient(null);
 });
 
-test('getOwnProbeSessionForMaterial fails SAFE: an error or no rows returns null so /start mints', async () => {
+// FLIPPED 2026-10-05 (ruling #88): an error used to read back as null, so /start
+// minted a second attempt on a database blip. Now an error THROWS (/start refuses)
+// and only "no rows" is null.
+test('getOwnProbeSessionForMaterial: an error THROWS (never reads as "nothing"); no rows is null', async () => {
   db.__setMockClient(listClient({ data: null, error: { message: 'boom' } }));
-  assert.equal(await db.getOwnProbeSessionForMaterial('u1', 'm1'), null);
+  await assert.rejects(() => db.getOwnProbeSessionForMaterial('u1', 'm1'), (e) => e.code === 'PROBE_LOOKUP_FAILED');
   db.__setMockClient(null);
 
   db.__setMockClient(listClient({ data: [], error: null }));
