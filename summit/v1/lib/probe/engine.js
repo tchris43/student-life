@@ -1392,7 +1392,10 @@ async function findOwnScan(req, res, deps) {
     const materialId = typeof req.query.materialId === 'string' ? req.query.materialId : '';
     if (!materialId) return res.status(400).json({ error: 'material_id_required' });
     const own = await deps.getOwnProbeSessionForMaterial(req.user_id, materialId);
-    if (own) return res.status(200).json({ sessionId: own.sessionId });
+    // A FINISHED scan with a report stays reachable even after the probe is deleted
+    // (Taylor confirmed 2026-10-06): the report is the student's, and it needs no
+    // material to show.
+    if (own && own.phase === PHASES.REPORT) return res.status(200).json({ sessionId: own.sessionId });
     // CLOSED PROBE (ruling #82, 2026-10-06): deleting a probe is how a professor
     // closes it, and db.deleteProbeMaterial HARD-deletes the row. With no own session
     // and NO ROW AT ALL, the link points at nothing: say so, and the page shows the
@@ -1401,11 +1404,21 @@ async function findOwnScan(req, res, deps) {
     // failed is NOT (a professor mid-re-carve has not closed anything), and a lookup
     // that THROWS falls to the catch below — a 500, which the page treats as today
     // (start screen). A DB blip must never tell a student their probe was closed.
-    // A student who already has a session on a deleted probe keeps it (returned
-    // above) — [ASSUMED] their report stays reachable.
-    const material = deps.getProbePayload ? await deps.getProbePayload(materialId) : undefined;
+    // An UNFINISHED scan on a deleted probe is closed too (Taylor, 2026-10-06): with
+    // the material gone there is nothing left to ask from or score against, so
+    // handing it back would drop the student into a chat that can only fail.
+    // AUDIT: with a session of their own in hand, a FAILED material read hands that
+    // session back (today's behaviour) rather than a 500 — a DB blip must neither
+    // say "closed" nor drop a mid-scan student onto the start screen.
+    let material;
+    try {
+      material = deps.getProbePayload ? await deps.getProbePayload(materialId) : undefined;
+    } catch (err) {
+      if (own) return res.status(200).json({ sessionId: own.sessionId });
+      throw err;
+    }
     if (material === null) return res.status(200).json({ sessionId: null, closed: true });
-    return res.status(200).json({ sessionId: null });
+    return res.status(200).json({ sessionId: own ? own.sessionId : null });
   } catch (err) {
     console.error('[probe-v2/my-session] failed:', err.message);
     return res.status(500).json({ error: 'internal' });

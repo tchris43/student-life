@@ -97,7 +97,7 @@ test('C3: a failed material lookup keeps today\'s 500, never "closed"', async (t
   assert.notEqual(out.body.closed, true);
 });
 
-test('C4 [ASSUMED]: a student with their own session on it still goes to that session', async (t) => {
+test('C4 (Taylor confirmed): a FINISHED own session with a report on a deleted probe stays reachable', async (t) => {
   t.after(restore);
   const fake = install(async () => null);
   seedSession(fake, { session_id: 'probe-v2-mine', user_id: 'u1', material_id: 'gone', phase: 'probe_v2_report' });
@@ -134,4 +134,40 @@ test('C5: the page shows the closed card, not the start screen, on closed:true',
   assert.match(cardHtml, /This probe has been closed/);
   assert.match(cardHtml, /<a[^>]*href="\/onboarding\/dashboard\.html"[^>]*>Back to your dashboard<\/a>/);
   assert.doesNotMatch(cardHtml, /beginBtn|name your professor/i, 'no name box or Begin on the closed card');
+});
+
+// ── ROUND 2 (Taylor, review 2026-10-06) ─────────────────────────────────────
+// C4 was [ASSUMED]; Taylor confirmed it for a FINISHED session with a report, and
+// ruled the opposite for an UNFINISHED one: a half-done scan on a deleted probe
+// cannot be continued (there is nothing left to ask from or score against), so the
+// student is told the probe is closed rather than dropped into a dead chat.
+test('C7: an UNFINISHED own session on a deleted probe reads as closed', async (t) => {
+  t.after(restore);
+  for (const phase of ['probe_v2_active', 'probe_v2_scoring']) {
+    const fake = install(async () => null);
+    seedSession(fake, { session_id: 'probe-v2-half', user_id: 'u1', material_id: 'gone', phase });
+    const out = await mine('gone');
+    assert.equal(out.status, 200);
+    assert.equal(out.body.closed, true, `a ${phase} session on a deleted probe must be reported closed`);
+    assert.equal(out.body.sessionId, null, 'and the dead session is not handed back');
+  }
+});
+
+test('C8: an unfinished own session on a probe that still exists resumes as before', async (t) => {
+  t.after(restore);
+  const fake = install(async () => ({ payload: {}, status: 'published', reportMode: 'named_gaps', config: null }));
+  seedSession(fake, { session_id: 'probe-v2-half', user_id: 'u1', material_id: 'm1', phase: 'probe_v2_active' });
+  const out = await mine('m1');
+  assert.equal(out.body.sessionId, 'probe-v2-half');
+  assert.notEqual(out.body.closed, true);
+});
+
+test('C9: mid-scan with the material read FAILING → their own session, never closed, never a 500', async (t) => {
+  t.after(restore);
+  const fake = install(async () => { throw new Error('db down'); });
+  seedSession(fake, { session_id: 'probe-v2-half', user_id: 'u1', material_id: 'm1', phase: 'probe_v2_active' });
+  const out = await mine('m1');
+  assert.equal(out.status, 200);
+  assert.equal(out.body.sessionId, 'probe-v2-half');
+  assert.notEqual(out.body.closed, true);
 });
