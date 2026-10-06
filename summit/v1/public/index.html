@@ -2777,6 +2777,16 @@
             window.location.href = '/onboarding/paywall.html';
             return;
           }
+          // 403 agreements_required (ruling #103, mirroring #94) = the project's
+          // first-session probe would start, but the student has no terms acceptance
+          // or no consent record on file. Same treatment as probe.html: go to
+          // /legal/accept.html, which records what is missing and returns here via
+          // ?next=, where the kickoff runs again and the probe is minted. Sits with
+          // the other gates above the silent retry, which would only re-hit it.
+          if (err.status === 403 && err.message === 'agreements_required') {
+            window.location.href = '/legal/accept.html?next=' + encodeURIComponent(window.location.pathname + window.location.search);
+            return;
+          }
           // 409 probe_preparing = the project's diagnostic is still being built, so
           // the server refused to start a session under it. NOT an error the learner
           // did anything about — but it used to fall all the way through to the

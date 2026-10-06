@@ -279,6 +279,11 @@ profiles.consent_seen_at (ruling #94). Resuming an existing probe is not checked
   refusing to mint`: the terms/profile read errored (503). Deliberate fail-closed.
 - If a load rehearsal 403s every start: re-run tests/tools/loadtest/seed.js, which
   now writes the agreements for synthetic users.
+- The project FIRST-SESSION probe (probe-first branch of /api/chat's first turn)
+  runs the same check (ruling #103): 403 agreements_required before any SSE, and
+  index.html sends the student to /legal/accept.html?next=<this project URL>. An
+  existing project probe still resumes. The legacy end_intake fork
+  (convertSessionToProbeV2) does NOT check yet -- see the AUDIT there.
 - If a student with no terms row loops between Begin and a "You are all set"
   accept.html: someone set lib/legal-versions.js MINIMUM to null, so accept.html
   sees nothing owed and records nothing while the probe gate still requires a row.

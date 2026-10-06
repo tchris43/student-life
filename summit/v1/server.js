@@ -3450,10 +3450,34 @@ app.post('/api/chat', async (req, res) => {
             // to 'normal', so the next open falls through to the designer.
             if (probeRoute.kind === 'probe') {
               let probeSid = null;
+              // AGREEMENTS BEFORE A NEW PROBE — this door too (ruling #103, mirroring
+              // #94 on /api/probe/v2/start). A course first-session probe reports to
+              // the professor exactly like a standalone one, so it is not minted
+              // without a terms acceptance AND a consent record. Refusal is the same
+              // 403 agreements_required JSON, sent BEFORE any SSE header, and
+              // index.html sends the student to /legal/accept.html with a return path
+              // to this project. A probe the student already has here still resumes.
+              // AUDIT: set inside the try below but answered AFTER it, so the
+              // existing "mint failed -> fall through to the designer" degrade can
+              // never swallow a refusal (a refusal is not a failure to degrade from).
+              let agreementsRefusal = null;
               try {
                 const existing = await db.getActiveProbeSessionForProject(req.user_id, req.body.projectId);
                 if (existing && existing.sessionId) probeSid = existing.sessionId; // resume-guard (F1)
                 if (!probeSid) {
+                  let agreements = null;
+                  try {
+                    agreements = await db.getProbeStartAgreements(req.user_id);
+                  } catch (agreeErr) {
+                    console.error(`[probe-first] agreements check failed — refusing to mint project=${req.body.projectId}:`, agreeErr.message);
+                    agreementsRefusal = { status: 503, body: { error: 'agreements_check_failed' } };
+                  }
+                  if (agreements) {
+                    const missing = ['terms', 'consent'].filter((k) => !agreements[k]);
+                    if (missing.length) agreementsRefusal = { status: 403, body: { error: 'agreements_required', missing } };
+                  }
+                }
+                if (!probeSid && !agreementsRefusal) {
                   probeSid = 'probe-v2-' + require('crypto').randomUUID();
                   await db.mintProbeV2Session({
                     sessionId: probeSid,
@@ -3470,6 +3494,7 @@ app.post('/api/chat', async (req, res) => {
                 console.error(`[probe-first] mint/resume failed project=${req.body.projectId}:`, err.message);
                 probeSid = null;
               }
+              if (agreementsRefusal) return res.status(agreementsRefusal.status).json(agreementsRefusal.body);
               if (probeSid) {
                 res.setHeader('Content-Type', 'text/event-stream');
                 res.setHeader('Cache-Control', 'no-cache');
@@ -5331,6 +5356,11 @@ app.post('/api/chat', async (req, res) => {
           }
         }
 
+        // AUDIT: NO TERMS+CONSENT CHECK ON THIS DOOR YET (ruling #103 left it open).
+        // /api/probe/v2/start and the probe-first branch refuse a new probe without
+        // db.getProbeStartAgreements; this legacy end_intake fork does not, because
+        // it fires MID-CONVERSATION after the intake — there is no clean redirect and
+        // no way to re-trigger end_intake on return. Reported to Taylor as a fork.
         if (canStartProbe) {
           try {
             await db.convertSessionToProbeV2({
