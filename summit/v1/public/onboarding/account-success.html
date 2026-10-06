@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <script src="/supabase-config.js"></script>
+  <script src="/safe-next.js"></script>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Summit — Account Created</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'><polygon points='14,4 26,24 2,24' fill='%238a8ab0' opacity='0.6'/><polygon points='14,4 20,24 8,24' fill='%23c0c0d8'/><polygon points='14,4 17,10 11,10' fill='white'/><line x1='14' y1='4' x2='14' y2='1' stroke='white' stroke-width='0.8'/><polygon points='14,1 19,2.5 14,4' fill='%23e85d4a'/></svg>">
@@ -146,20 +147,31 @@
       // Post-signin landing is decided server-side by GET /api/me/landing
       // (lib/landing.js decideLanding): consent → welcome → dashboard/chat.
       // Falls back to the dashboard if the call fails.
-      continueBtn.onclick = async () => {
-        let dest = '/onboarding/dashboard.html';
-        try {
-          const res = await fetch('/api/me/landing', {
-            headers: { Authorization: 'Bearer ' + session.access_token },
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data && data.landing) dest = data.landing;
-          }
-        } catch (e) { /* fall back to dashboard */ }
-        window.location.href = dest;
-      };
+      continueBtn.onclick = async () => { window.location.href = await landingAfterMagicLink(session); };
     })();
+
+    // Where Continue goes. The server's landing decides, EXCEPT that a validated
+    // ?next (a probe link the student signed in from — ruling #124) replaces a plain
+    // destination. The gates still come first: first-run consent (/intro.html) is
+    // never skipped, and the terms re-acceptance page is handed ?next so it returns
+    // to the probe afterwards (ruling #94's path). Taylor review, 2026-10-06.
+    async function landingAfterMagicLink(session) {
+      let dest = '/onboarding/dashboard.html';
+      try {
+        const res = await fetch('/api/me/landing', {
+          headers: { Authorization: 'Bearer ' + session.access_token },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data && data.landing) dest = data.landing;
+        }
+      } catch (e) { /* fall back to dashboard */ }
+      const next = window.summitSafeNext ? window.summitSafeNext(location.search, location.origin) : null;
+      if (!next) return dest;
+      if (dest === '/intro.html') return dest;
+      if (dest === '/legal/accept.html') return dest + '?next=' + encodeURIComponent(next);
+      return next;
+    }
   </script>
 
 </body>

@@ -245,6 +245,20 @@
     // only re-attempts the code.
     let accountCreated = false;
 
+    // CARRY ?next THROUGH THE CROSS LINKS (Taylor review, 2026-10-06). A student who
+    // reached this page from a probe's signed-out card and switches between Log in and
+    // Sign up must still come back to the probe. Only a value the shared check accepts
+    // is carried (rulings #97/#105); anything else leaves the links as they were.
+    // Pinned by tests/contracts/probe-signed-out-routes.test.js.
+    function carryNextIntoLinks() {
+      const next = window.summitSafeNext ? window.summitSafeNext(location.search, location.origin) : null;
+      if (!next) return;
+      const to = '/onboarding/signin.html?next=' + encodeURIComponent(next);
+      document.querySelectorAll('#alt-login a').forEach((a) => { a.href = to; });
+      document.querySelectorAll('#step-confirm a').forEach((a) => { a.href = to; });
+    }
+    carryNextIntoLinks();
+
     function routeToDashboard() {
       // Role is client-side for now; decides which experience you land on.
       //   instructor → /professor.html   (existing)
