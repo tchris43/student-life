@@ -155,17 +155,25 @@
     // destination. The gates still come first: first-run consent (/intro.html) is
     // never skipped, and the terms re-acceptance page is handed ?next so it returns
     // to the probe afterwards (ruling #94's path). Taylor review, 2026-10-06.
+    //
+    // ?next WINS ONLY WHEN THE GATE LOOKUP SUCCEEDED (ruling #130, 2026-10-06). The
+    // landing is what says whether a consent or terms gate stands in the way; if it
+    // cannot be read, honouring ?next could carry the student past one. One retry,
+    // then the default page with ?next dropped.
     async function landingAfterMagicLink(session) {
-      let dest = '/onboarding/dashboard.html';
-      try {
-        const res = await fetch('/api/me/landing', {
-          headers: { Authorization: 'Bearer ' + session.access_token },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data && data.landing) dest = data.landing;
-        }
-      } catch (e) { /* fall back to dashboard */ }
+      let dest = null;
+      for (let attempt = 0; attempt < 2 && dest === null; attempt++) {
+        try {
+          const res = await fetch('/api/me/landing', {
+            headers: { Authorization: 'Bearer ' + session.access_token },
+          });
+          if (res.ok) {
+            const data = await res.json();
+            dest = (data && data.landing) || '/onboarding/dashboard.html';
+          }
+        } catch (e) { /* retried once, then the default below */ }
+      }
+      if (dest === null) return '/onboarding/dashboard.html';   // lookup failed: ?next dropped
       const next = window.summitSafeNext ? window.summitSafeNext(location.search, location.origin) : null;
       if (!next) return dest;
       if (dest === '/intro.html') return dest;

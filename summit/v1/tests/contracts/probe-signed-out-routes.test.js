@@ -183,3 +183,41 @@ test('R8: a hostile ?next is dropped at every hop', async () => {
   assert.equal(magicLinkRedirect(bad), `${ORIGIN}/onboarding/account-success.html`);
   assert.equal(await accountSuccess(`/onboarding/account-success.html?next=${encodeURIComponent('//evil.example')}`, '/onboarding/dashboard.html'), '/onboarding/dashboard.html');
 });
+
+// R9 (ruling #130, 2026-10-06): ?next only wins when the GATE LOOKUP succeeded.
+// /api/me/landing is what says whether a consent or terms gate stands in the way;
+// if it cannot be read, honouring ?next could carry a student past a gate. So:
+// retry the lookup once, and if it still fails go to the default page and DROP next.
+async function accountSuccessWith(at, answers) {
+  const l = loc(at);
+  const queue = answers.slice();
+  let calls = 0;
+  const fetchImpl = async () => {
+    calls += 1;
+    const a = queue.length > 1 ? queue.shift() : queue[0];
+    if (a === 'throw') throw new TypeError('Failed to fetch');
+    return { ok: a.status === 200, status: a.status, json: async () => a.body };
+  };
+  const fn = new Function('window', 'location', 'fetch', 'summitSafeNext',
+    `${lift(read('onboarding/account-success.html'), 'async function landingAfterMagicLink(session) {')}\nreturn landingAfterMagicLink;`,
+  )({ location: l, summitSafeNext }, l, fetchImpl, summitSafeNext);
+  return { dest: await fn({ access_token: 't' }), calls: () => calls };
+}
+
+test('R9: the landing lookup failing twice → the default page, ?next DROPPED', async () => {
+  const at = `/onboarding/account-success.html?next=${encodeURIComponent(PROBE)}`;
+  for (const fail of ['throw', { status: 500, body: {} }, { status: 401, body: {} }]) {
+    const r = await accountSuccessWith(at, [fail]);
+    assert.equal(r.dest, '/onboarding/dashboard.html', `a failed gate lookup (${JSON.stringify(fail)}) must not let ?next win`);
+    assert.equal(r.calls(), 2, 'the lookup is retried once before giving up');
+  }
+});
+
+test('R10: the landing lookup fails once, then answers → normal ?next handling', async () => {
+  const at = `/onboarding/account-success.html?next=${encodeURIComponent(PROBE)}`;
+  const r = await accountSuccessWith(at, ['throw', { status: 200, body: { landing: '/onboarding/dashboard.html' } }]);
+  assert.equal(r.dest, PROBE);
+  assert.equal(r.calls(), 2);
+  const gate = await accountSuccessWith(at, [{ status: 500, body: {} }, { status: 200, body: { landing: '/intro.html' } }]);
+  assert.equal(gate.dest, '/intro.html', 'a gate found on the retry still comes first');
+});
