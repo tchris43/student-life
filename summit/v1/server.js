@@ -6261,7 +6261,8 @@ async function scoreSession({
         tools: [scoringTool],
         tool_choice: { type: 'tool', name: 'record_score' },
         messages: scoringMessages,
-      });
+      // Ruling #122: the learner's school's AI when one is configured.
+      }, { sessionId, userId: session.meta?.userId || null });
     } catch (err) {
       console.error(`[score] Anthropic call failed attempt ${attempt}/2:`, err.message);
       if (attempt === 2) {
@@ -6291,6 +6292,8 @@ async function scoreSession({
         // needing a guessed created_at cutoff.
         effort: scoringEffort,
         fallbackModel: process.env.AGENT4_MODEL || 'claude-sonnet-4-6',
+        // Ruling #117/#122: school-key usage is excluded from billing and the cap.
+        ...(response.schoolOwnKey === true ? { schoolOwnKey: true } : {}),
       });
     } catch (err) {
       console.error('[score] token usage write failed:', err.message);
@@ -6720,7 +6723,8 @@ app.post('/api/session/summary', async (req, res) => {
       max_tokens: 1024,
       system: [{ type: 'text', text: combinedPrompt, cache_control: { type: 'ephemeral' } }],
       messages: augmentedMessages,
-    });
+    // Ruling #122: the learner's school's AI when one is configured.
+    }, { sessionId: isValidSessionId(sessionId) ? sessionId : null, userId: req.user_id || null });
     const latencyMs = Date.now() - startedAt;
 
     const summaryText = response.content[0].text;
@@ -6733,6 +6737,8 @@ app.post('/api/session/summary', async (req, res) => {
       tokenUsage.recordTokenUsage({
         sessionId: isValidSessionId(sessionId) ? sessionId : null,
         endpoint: 'summary',
+        // Ruling #117/#122: school-key usage is excluded from billing and the cap.
+        ...(response.schoolOwnKey === true ? { schoolOwnKey: true } : {}),
         model: response.model || process.env.MODEL || 'claude-opus-4-6',
         inputTokens: u.input_tokens || 0,
         outputTokens: u.output_tokens || 0,
@@ -6745,6 +6751,11 @@ app.post('/api/session/summary', async (req, res) => {
     }
   } catch (err) {
     console.error('Summary error:', err.message);
+    // Ruling #117/#122: the school's own AI is down — "try again shortly", never
+    // a retry on Summit's AI.
+    if (err && err.code === 'school_ai_unavailable') {
+      return res.status(503).json({ error: 'school_ai_unavailable', detail: 'The AI service is unavailable right now — try again shortly.' });
+    }
     res.status(500).json({ error: 'Failed to generate summary' });
   }
 });
@@ -6797,7 +6808,8 @@ Be specific. Use the learner's actual words and concepts where possible. This su
       max_tokens: 1024,
       system: [{ type: 'text', text: continuationPrompt, cache_control: { type: 'ephemeral' } }],
       messages: augmentedMessages,
-    });
+    // Ruling #122: the learner's school's AI when one is configured.
+    }, { sessionId: isValidSessionId(sessionId) ? sessionId : null, userId: req.user_id || null });
     const latencyMs = Date.now() - startedAt;
 
     res.json({ summary: response.content[0].text });
@@ -6809,6 +6821,8 @@ Be specific. Use the learner's actual words and concepts where possible. This su
       tokenUsage.recordTokenUsage({
         sessionId: isValidSessionId(sessionId) ? sessionId : null,
         endpoint: 'continue-summary',
+        // Ruling #117/#122: school-key usage is excluded from billing and the cap.
+        ...(response.schoolOwnKey === true ? { schoolOwnKey: true } : {}),
         model: response.model || process.env.MODEL || 'claude-opus-4-6',
         inputTokens: u.input_tokens || 0,
         outputTokens: u.output_tokens || 0,
@@ -6821,6 +6835,10 @@ Be specific. Use the learner's actual words and concepts where possible. This su
     }
   } catch (err) {
     console.error('Continuation summary error:', err.message);
+    // Ruling #117/#122: same as /api/session/summary.
+    if (err && err.code === 'school_ai_unavailable') {
+      return res.status(503).json({ error: 'school_ai_unavailable', detail: 'The AI service is unavailable right now — try again shortly.' });
+    }
     res.status(500).json({ error: 'Failed to generate continuation summary' });
   }
 });

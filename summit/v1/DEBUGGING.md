@@ -2091,8 +2091,15 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If **a school on OpenAI fails every call**: expected — lib/vendors/openai.js is
   interface-only (`ENABLED = false`) until the TODO there is done.
 - If **a configured school's learner still hits Summit's account**: that call site
-  passes neither `userId` nor `sessionId` to the gateway, or is one of the sites that
-  always use Summit's account (/api/chat, A4 scoring, the summaries, OCR).
+  passes neither `userId` nor `sessionId` to the gateway. Learner paths all pass one
+  (ruling #122); professor-side material work (carve, recarve, concept tagger, leaf
+  triage, probe design chat, OCR of uploaded material) and admin score-test always
+  run on Summit's account by design.
+- If **a school learner's spend cap fills up from school-key usage**: migration 110
+  (spend cap excludes `school_own_key`) is not applied.
+- If **every model call fails "try again shortly" while the switch is on and Supabase
+  is wobbling**: expected — a failed session-owner lookup fails CLOSED (ruling #122),
+  log line `[school-ai] could not look up whose session this is`.
 - If **a test or script sees `callModel is not a function` from server.js**: an
   export line was dropped from server.js's `module.exports`; the names now come from
   the destructured `require('./lib/ai-gateway.js')` at the top.

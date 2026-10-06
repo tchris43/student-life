@@ -558,7 +558,14 @@ async function _classifyProbeTurn(deps, { sessionId, principleList, learnerTurn,
 
 <scanner_reply>${agentTurn}</scanner_reply>` }],
     PROBE_META_TOOL,
-    { model: process.env.PROBE_CLASSIFIER_MODEL || 'claude-haiku-4-5', max_tokens: 200, tool_choice: { type: 'tool', name: PROBE_META_TOOL.name } },
+    {
+      model: process.env.PROBE_CLASSIFIER_MODEL || 'claude-haiku-4-5', max_tokens: 200,
+      tool_choice: { type: 'tool', name: PROBE_META_TOOL.name },
+      // Ruling #122: the learner's school's AI. Also attributes this call's cost to
+      // the session (it was unattributed before), so on Summit's account it now
+      // counts toward the learner's spend cap.
+      sessionId,
+    },
   );
   const block = (res && res.content || []).find((b) => b.type === 'tool_use' && b.name === PROBE_META_TOOL.name);
   return block && block.input && typeof block.input.principle_id === 'string' ? block.input : null;

@@ -591,6 +591,9 @@ async function runProbeTriagePhase(req, res, deps, { sessionId, messages, consen
   const turn = await deps.streamModel(systemPrompt, messages, {
     tools: [probeReportTool],
     max_tokens: 4096,
+    // Ruling #122: lets the gateway run this on the learner's school's AI.
+    sessionId,
+    userId: req.user_id,
   });
 
   const result = await streamWithToolDetection(turn, res, TOOL_NAMES.PRODUCE_PROBE_REPORT, {
@@ -703,6 +706,9 @@ Select the FIRST distinct gap from the report above. Work on ONLY that gap this 
   const turn = await deps.streamModel(systemPrompt, messages, {
     tools: [markGapClosedTool],
     max_tokens: 4096,
+    // Ruling #122: lets the gateway run this on the learner's school's AI.
+    sessionId,
+    userId: req.user_id,
   });
 
   // 'probe-taste' kept distinct from 'probe-chat': the taste loop is a separate

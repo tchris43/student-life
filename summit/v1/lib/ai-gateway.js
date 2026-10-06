@@ -719,16 +719,29 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
 // ============================================================
 // For the call sites that build their own request in Summit's message format
 // (= Anthropic's Messages format): A4 scoring, admin score-test, the session
-// summary, the continuation summary. Sends exactly that body on Summit's account
-// and resolves to the finished Message. No mock and no metering here — those sites
-// meter themselves and are driven in tests through __setMockAnthropicClient, as
-// they always were.
+// summary, the continuation summary. Sends exactly that body and resolves to the
+// finished Message. No mock and no metering here — those sites meter themselves and
+// are driven in tests through __setMockAnthropicClient, as they always were.
 //
-// AUDIT: this replaced legacyRawClient().messages.create(body) on 2026-10-06. It is
-// byte-identical (one argument, same client) — pinned by
+// `who` = { userId?, sessionId? } (ruling #122): the learner the call is for. With
+// it, the call runs on the learner's school's AI when one is configured; the
+// returned Message then carries a NON-ENUMERABLE `schoolOwnKey: true`, which the
+// site copies onto its usage row so billing and the spend cap exclude it. Without
+// it (admin score-test, OCR) the call always runs on Summit's account.
+//
+// AUDIT: this replaced legacyRawClient().messages.create(body) on 2026-10-06. On
+// Summit's account it is byte-identical (one argument, same client) — pinned by
 // tests/contracts/legacy-model-sites.test.js.
-function createMessage(body, requestOptions) {
-  return anthropic.createMessage(anthropic.summitClient(), body, requestOptions);
+async function createMessage(body, who = {}) {
+  const route = await _route(who);
+  if (route.ai.source !== 'school') {
+    return anthropic.createMessage(anthropic.summitClient(), body);
+  }
+  const message = await _onSchoolVendor(route, () => route.adapter.createMessage(route.client, body));
+  if (message && typeof message === 'object') {
+    Object.defineProperty(message, 'schoolOwnKey', { value: true, enumerable: false });
+  }
+  return message;
 }
 
 // The same door in the shape lib/ocr.js was written against (an injected
