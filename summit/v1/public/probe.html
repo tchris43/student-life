@@ -4639,14 +4639,10 @@
         // without a session showed a dead screen and no reason. Taylor hit exactly
         // this after clearing site data. Say what happened and where to go; never a
         // silent bounce (CLAUDE.md, the auth-boundary rule).
-        if (res.status === 401) {
-          hide($('chatScreen')); hide($('resultScreen')); show($('startScreen'));
-          $('startState').innerHTML = 'Sign in to read this report, then open this link again.'
-            + ' <a href="/" style="color:inherit;text-decoration:underline">Go to sign in &rarr;</a>';
-          $('startState').className = 'state-msg err';
-          setModeButtonsDisabled(true);
-          return;
-        }
+        // REVISED 2026-10-06 (Taylor review): the account card, with ?next back to
+        // this link, after purging the login the server just refused — not the start
+        // screen with a bare "Go to sign in" link to "/", which lost the link.
+        if (res.status === 401) { await purgeAndShowSignedOut(); return; }
         // 404 covers both "no such session" and "not yours" — the endpoint never
         // distinguishes them, and neither does this.
         if (res.status === 404) {
@@ -4746,6 +4742,9 @@
       let closed = false;
       try {
         const res = await window.authedFetch('/api/probe/v2/my-session?materialId=' + encodeURIComponent(materialId));
+        // The browser had a login and the server refused it (revoked, expired past
+        // refresh): the account card, not a start screen whose Begin can only fail.
+        if (res.status === 401) { await purgeAndShowSignedOut(); return; }
         if (res.ok) {
           const j = await res.json().catch(() => ({}));
           if (j && typeof j.sessionId === 'string' && j.sessionId) ownId = j.sessionId;
@@ -4772,13 +4771,25 @@
     // AUDIT: this checks the BROWSER's session only. A session the server rejects
     // still reaches the page and is handled where it always was (the 401 branch in
     // the stream path, and /my-session's 401 → start screen).
+    // PURGE ONLY ON A POSITIVE "NO SESSION" (Taylor review, 2026-10-06). A thrown or
+    // returned ERROR is not proof the login is bad — a network blip during a token
+    // refresh looks the same — and purging then would destroy a valid refresh token.
+    // Either way the card is shown; logging in again fixes both cases.
     async function hasLiveSession() {
       try {
         const { data, error } = await window.supabaseClient.auth.getSession();
         if (!error && data && data.session && data.session.access_token) return true;
-      } catch (e) { /* unreadable session: treated as signed out */ }
+        if (error) return false;   // unknown state: card, but keep the stored login
+      } catch (e) { return false; } // unreadable: card, but keep the stored login
       try { await window.supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) { /* best-effort purge */ }
       return false;
+    }
+
+    // The SERVER refused the stored login (a 401): purge it, so it cannot get sticky,
+    // then the account card with ?next back here.
+    async function purgeAndShowSignedOut() {
+      try { await window.supabaseClient.auth.signOut({ scope: 'local' }); } catch (e) { /* best-effort purge */ }
+      showSignedOut();
     }
 
     function showSignedOut() {

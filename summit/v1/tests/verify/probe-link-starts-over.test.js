@@ -210,10 +210,11 @@ test('page: a student with a probe on file goes straight to it — no start scre
   assert.ok(calls.urls[0].includes('materialId=m1'));
 });
 
-test('page: nothing on file, signed out, or the lookup fails -> today start screen', async () => {
+// A 401 (server refused the stored login) no longer lands here: since the 2026-10-06
+// review it gets the account card — pinned in signed-out-probe-link-opens-start C6.
+test('page: nothing on file, or the lookup fails -> today start screen', async () => {
   for (const f of [
     () => json(200, { sessionId: null }),
-    () => json(401, { error: 'sign_in_required' }),
     () => json(500, { error: 'internal' }),
     () => { throw new Error('network'); },
   ]) {
