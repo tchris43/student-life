@@ -279,6 +279,13 @@ that ending re-mints (rulings #75/#84/#85/#86/#89).
   (`PROBE_LOOKUP_FAILED`, a Supabase error). That refusal is deliberate (ruling #88)
   -- minting there would hand the student a duplicate attempt. Fix the database
   side; never change /start to mint on a lookup error.
+- "How does a student RETAKE a probe?" -- the only path in the pilot is deleting
+  the scan from their report ("Delete this scan", `DELETE /api/my-sessions/:id`).
+  Accepted as-is (ruling #90): there is no "start over" button. Deleting removes the
+  row, so the next link open finds nothing (or an OLDER row, if they had one) and
+  Begin mints a new attempt. Side effect: the student DROPS OUT of the class report
+  counts until they finish again -- a professor seeing a completer vanish should
+  check for a deletion before suspecting the report query.
 - If a professor's "Preview as student" / "Take it as a student" opens an OLD
   preview report: the owner rule in `getOwnProbeSessionForMaterial` (ruling #87) is
   not firing -- it reads `probe_materials.owner_user_id` only when the newest row is
