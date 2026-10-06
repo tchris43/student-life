@@ -1,3 +1,33 @@
+// ============================================================
+// MODULE: Gap-Finder professor report — SECRET: what a professor may see of a class's
+//   probes (roster, mean-score map, misconceptions, per-student gaps) and the strip counts.
+// PUBLIC INTERFACE (what other code may call):
+//   shapeProfReport({ reportMode, sessions, principleLabels, includeMisconceptions? })
+//                                — the class report payload (pure)
+//   shapeCompletionCounts({ reportMode, status, sessions }) — the completion strip (pure)
+//   MIN_MISCONCEPTION_COHORT (2)     — students who must share a missed concept
+//   MIN_MISCONCEPTION_CLASS_SIZE (5) — completers before any misconception is shown
+// CALLED BY: server.js (GET …/materials/:id/reports, GET …/materials/completion) via the
+//   lib/probe-v2.js re-exports; ./index.js (shapeReportSection)   ASKS: ../../phases.js,
+//   ../../disclosure.js
+// RULES IT ENFORCES: class report counts PEOPLE (one row per student, latest attempt;
+//   strip counts distinct students); misconceptions withheld below 5 completers and
+//   need 2 students per concept, beliefs sorted (privacy, not tidiness); report_mode
+//   'none' -> no report and no numbers; unfinished students appear named with NO gaps;
+//   no prof prose crosses (scores + coverage only); roster never falls back to an id.
+//   Owner runs are excluded UPSTREAM — db.js isNotOwnersOwnSession in both reads that
+//   feed this file (any new reader must apply it).
+// TO CHANGE …:
+//   add a column to the professor table → add it in shapeProfReport's students map
+//     AND to the read in db.getProbeReportsForMaterial; check it is not answer-key or prose
+//   change a privacy threshold → DON'T without a re-ruling (rule 7, #115 brief)
+//   second mode shaping its own section → lift the privacy floor (counting people,
+//     cohort gate) into a shared class-report module first (AUDIT below)
+// NOT YET: the gap-score map (aggregate means) has no class-size minimum here — only the
+//   misconception section is gated at 5 (verify that matches the intended "gap chart at 5").
+// TESTS THAT PIN IT: tests/contracts/probe-mode-gapfinder.test.js,
+//   tests/unit/probe-roster-name.test.js
+// ============================================================
 // =====================================================================
 // lib/probe/modes/gapfinder/report.js — the Gap-Finder's section of the professor
 // report, and the completion strip.
@@ -22,6 +52,7 @@
 const { PHASES } = require('../../phases.js');
 const { REPORT_MODE_ORDER } = require('../../disclosure.js');
 
+// internal — not part of the interface (helpers below, down to shapeProfReport)
 function _probeSessionStatus(s) {
   if (s.completion === 'complete') return 'completed';
   if (s.completion === 'incomplete') return 'incomplete';
@@ -312,6 +343,17 @@ function _rosterName(name) {
   return (typeof name === 'string' && name.trim()) ? name.trim() : 'Anonymous';
 }
 
+// CONTRACT shapeProfReport({ reportMode: 'none'|'completion'|'aggregate_gaps'|'named_gaps',
+//   sessions: [{ sessionId, studentKey, name, completion, phase, createdAt, principleGaps,
+//   cards, … }], principleLabels: { [principleId]: label }, includeMisconceptions?: boolean })
+//   -> { mode:'none', reportsDisabled:true }  for a 'none' (or unknown) mode, else
+//      { mode, roster: [{ sessionId, name, status }],
+//        aggregate: [{ principleId, label, meanScore|null, n, completerCount }],
+//        misconceptionFloor?, misconceptions?, misconceptionsWithheld?: { reason, need, have },
+//        students: [{ sessionId, name, status, coverage: { scanned, total },
+//                     principleGaps: [{ principleId, label, score, misconception? }] }] }
+//   Pure. PRECONDITIONS: sessions already owner-gated and owner-filtered by db.js.
+//   DON'T: spread a session row into the output — every field that crosses is named.
 function shapeProfReport({ reportMode, sessions, principleLabels, includeMisconceptions = false }) {
   const mat = REPORT_MODE_ORDER[reportMode] ?? 0;
   if (mat === 0) return { mode: 'none', reportsDisabled: true };       // F3
@@ -505,6 +547,8 @@ const _COMPLETION_STAGES = [
 //   state:  'sharing_off' | 'unpublished' | 'empty' | 'live'
 //   counts: { started, finished, incomplete, scored, sawReport, scoringStuck }
 //           — all distinct-student figures.
+// CONTRACT (above, in brief): pure; 'none' -> { mode:'none', state:'sharing_off' } with
+//   no counts at all; every count is distinct students, `attempts` is the raw row count.
 function shapeCompletionCounts({ reportMode, status, sessions }) {
   const mat = REPORT_MODE_ORDER[reportMode] ?? 0;
   // F3 parity: the report endpoint refuses entirely at 'none', so the strip does

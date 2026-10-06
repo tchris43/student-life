@@ -1,3 +1,25 @@
+// ============================================================
+// MODULE: probe mode registry — SECRET: which mode module serves a given material.
+//   The only file that names a mode; the engine never does.
+// PUBLIC INTERFACE (what other code may call):
+//   modeFor(probeConfig) — the mode object for this material's probe_config (or null)
+//   MODES                — frozen { name: modeModule } table of every registered mode
+// CALLED BY: lib/probe/engine.js (runTurn, readResult), lib/probe/wiring.js, server.js
+//   ASKS: lib/probe/modes/gapfinder/index.js
+// RULES IT ENFORCES: #111 engine owns lifecycle, modes own pedagogy — this registry is
+//   the single seam between them.
+// TO CHANGE …:
+//   add a probe mode → new folder lib/probe/modes/<name>/ whose index.js exports the
+//     same interface as gapfinder/index.js; add it to MODES; make modeFor read
+//     probeConfig (probably a new `pedagogy` key — `mode` already means "variant");
+//     engine untouched; mirror tests/contracts/probe-mode-gapfinder.test.js
+//   then fix every modeFor(null) call (grep it) so result + scoring read the config first
+// NOT YET: modeFor ignores its argument (one mode today); modeFor(null) is used on the
+//   result read (engine.js), the scoring/prober wiring (wiring.js) and server.js's
+//   resolveProberPrompt alias, because those paths hold no material config.
+// TESTS THAT PIN IT: tests/contracts/probe-mode-gapfinder.test.js,
+//   tests/contracts/probe-engine-turn.test.js, tests/contracts/probe-engine-result.test.js
+// ============================================================
 // =====================================================================
 // lib/probe/modes/index.js — the mode registry: which pedagogy runs this material?
 // =====================================================================
@@ -28,6 +50,10 @@ const gapfinder = require('./gapfinder/index.js');
 
 const MODES = Object.freeze({ gapfinder });
 
+// CONTRACT modeFor(probeConfig: object | null) -> mode object   (synchronous)
+//   The mode interface documented at the top of lib/probe/modes/gapfinder/index.js.
+//   PROMISES: never null, never throws — any config (absent, corrupt, unknown mode)
+//     gets a mode. Variant choice is the mode's job (mode.resolveVariant), not this one.
 // eslint-disable-next-line no-unused-vars
 function modeFor(probeConfig) {
   return gapfinder;
