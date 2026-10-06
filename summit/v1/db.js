@@ -6921,6 +6921,11 @@ async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode
 // newest row, and a finished report is returned forever. Ruled deliberately (Taylor
 // 2026-08-24): an expiry is the same restart bug on a timer. Deleting the scan from
 // the report is the only retake path today (see DEBUGGING.md).
+// AUDIT: AFTER A DELETE, THE NEXT-NEWEST REMAINING ROW DECIDES (accepted for the
+// pilot, ruling #93). A student who deletes their newest report but still has an
+// OLDER report or abandoned scan on this material is routed to that older row, not
+// to a fresh start. The proper fix is an explicit learner-facing "start over" that
+// records the intent to retake — not more cleverness in this query.
 // AUDIT: phases come from lib/probe-v2.js PHASES so a rename cannot silently drop a
 // phase from this filter. Required lazily: probe-v2.js does not require db.js today,
 // but a top-level require here would turn any future reverse import into a cycle.

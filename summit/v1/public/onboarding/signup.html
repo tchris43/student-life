@@ -458,6 +458,13 @@
         // record the acceptance with yet. Stash the versions the user agreed to
         // and let signin.html write them at the first real authed moment —
         // otherwise a confirm-email account would never get an acceptance row.
+        // AUDIT: TURNING ON EMAIL CONFIRMATION REOPENS THE CONSENT GAP #92 CLOSED.
+        // This branch skips saveAgreementsOrStop(): the terms write is deferred to
+        // signin.html's flushPendingTerms (best-effort, keeps the stash on a 5xx,
+        // drops it on a 4xx) and the CONSENT write (/api/me/consent) is not deferred
+        // at all. Confirmation is OFF today, so this branch does not run. Before
+        // turning it on, make the first authed sign-in enforce both writes the way
+        // signup now does.
         try {
           localStorage.setItem('summit_pending_terms', JSON.stringify({
             termsVersion: TERMS_VERSION, privacyVersion: PRIVACY_VERSION, source: 'signup',

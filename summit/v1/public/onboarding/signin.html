@@ -180,6 +180,11 @@
     // (migration 095). Cleared on success AND on a 4xx, so a permanently-rejected
     // stash cannot retry on every future login. Called from routeAfterAuth so it
     // covers the magic-link return as well as the password path.
+    // AUDIT: TURNING ON EMAIL CONFIRMATION REOPENS THE CONSENT GAP #92 CLOSED. This
+    // flush is best-effort (a failure never blocks the redirect) and there is no
+    // matching flush for /api/me/consent, so a confirm-email account can land with
+    // neither record — the exact state signup.html now refuses to finish in. Make
+    // this enforce both writes before enabling confirmation in Supabase.
     async function flushPendingTerms() {
       let stashed = null;
       try { stashed = localStorage.getItem('summit_pending_terms'); } catch (e) { return; }

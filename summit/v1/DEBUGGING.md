@@ -329,6 +329,10 @@ that ending re-mints (rulings #75/#84/#85/#86/#89).
   Begin mints a new attempt. Side effect: the student DROPS OUT of the class report
   counts until they finish again -- a professor seeing a completer vanish should
   check for a deletion before suspecting the report query.
+- If a student deletes their report and the link takes them to an OLDER probe
+  instead of a fresh start: accepted for the pilot (ruling #93) -- after a delete,
+  the next-newest remaining row decides. The fix is a "start over" button, not a
+  query change.
 - If a professor's "Preview as student" / "Take it as a student" opens an OLD
   preview report: the owner rule in `getOwnProbeSessionForMaterial` (ruling #87) is
   not firing -- it reads `probe_materials.owner_user_id` only when the newest row is
