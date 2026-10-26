@@ -404,6 +404,9 @@ function _sessionRowToMeta(row) {
     // Projects feature (2026-05-27, migration 012). NULL on standalone
     // sessions; UUID when the session belongs to a project.
     projectId: row.project_id ?? null,
+    // Migration 111 (ruling #141). The probe pedagogy this session was LOCKED to at
+    // mint; NULL is a pre-lock row and reads as the only mode that existed then.
+    pedagogy: row.pedagogy ?? 'gapfinder',
     // Standalone-in-project flag (migration 014, 2026-05-27). When true,
     // session has project_id set (memories accumulate) but A2's project
     // context block omits master_gameplan/curriculum/decomposed_source —
@@ -6943,7 +6946,7 @@ async function mintProbeDesignSession({ sessionId, userId, materialId, phase }) 
   if (error) throw new Error(`mintProbeDesignSession failed: ${error.message}`);
 }
 
-async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode, projectId = null }) {
+async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode, projectId = null, pedagogy }) {
   const client = getClient();
   if (!client) throw new Error('mintProbeV2Session requires Supabase to be configured');
   if (!sessionId || !userId) throw new Error('mintProbeV2Session: sessionId and userId are required');
@@ -6961,6 +6964,11 @@ async function mintProbeV2Session({ sessionId, userId, materialId, disclosedMode
     // PRIVACY INVARIANT: lock the disclosure level at probe start. Written once,
     // never updated → a later report_mode change can't retroactively expose gaps.
     disclosed_mode: disclosedMode || 'none',
+    // LOCK the pedagogy at probe start too (ruling #141) — written once, never
+    // updated, so a professor changing the material's mode can't switch a student
+    // mid-scan. AUDIT: no caller passes it yet (one mode); CM-04 makes the material
+    // decide. Until then the default IS the material's answer.
+    pedagogy: pedagogy || 'gapfinder',
   };
   // PROBE-FIRST (2026-07-21): a project's first-session diagnostic minted straight
   // to probe_v2_active carries its project_id so onScored's first-session bridge
@@ -7145,7 +7153,7 @@ async function mintFluencyDrillSession({ sessionId, userId }) {
 // never updated, so a later report_mode change can't retroactively expose gaps).
 // The phase='intake' WHERE guard makes it a no-op if the session already moved on
 // (idempotent / no clobber). Fire-and-forget, mirrors updateSessionPhase.
-async function convertSessionToProbeV2({ sessionId, materialId, disclosedMode }) {
+async function convertSessionToProbeV2({ sessionId, materialId, disclosedMode, pedagogy }) {
   const client = getClient();
   if (!client) throw new Error('convertSessionToProbeV2 requires Supabase to be configured');
   if (!sessionId || !materialId) {
@@ -7157,6 +7165,7 @@ async function convertSessionToProbeV2({ sessionId, materialId, disclosedMode })
       phase: 'probe_v2_active',
       material_id: materialId,
       disclosed_mode: disclosedMode || 'none',
+      pedagogy: pedagogy || 'gapfinder',   // locked here too, ruling #141 (see mintProbeV2Session)
     })
     .eq('session_id', sessionId)
     .eq('phase', 'intake');   // GUARD: only convert a still-in-intake session
