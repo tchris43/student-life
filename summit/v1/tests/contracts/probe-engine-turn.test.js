@@ -30,6 +30,9 @@
 //   * the end signal: scoring fires ONCE (or the closing problem is posed instead);
 //     no signal -> nothing fires
 //   * the transcript row is labelled with the mode that actually ran
+//   * the two retries: a reply that hands over content is regenerated ONCE and the
+//     second reply is what lands; a blank reply is retried ONCE, and a still-blank
+//     one saves the failed-turn marker, never an empty assistant row
 //
 // HONEST FLOOR. The stream itself is faked here (the real-SDK stream is pinned by
 // tests/contracts/stream-consumers-probe.test.js). Whether the model USES what it is
@@ -44,6 +47,7 @@ const assert = require('node:assert/strict');
 const db = require('../../db.js');
 const server = require('../../server.js');
 const probeV2 = require('../../lib/probe-v2.js');
+const { TURN_FAILED_MARKER } = require('../../lib/generation-failures.js');
 
 const SID = 'probe-v2-contract-turn-0001';
 
@@ -77,7 +81,7 @@ const NEW_SHAPE = () => ({
 function harness({
   phase = 'probe_v2_active', owner = 'u1', configMode, clientMode, payload = OLD_SHAPE(),
   result = { fullResponse: 'What would you check first?', toolDetected: false, toolInputParsed: null },
-  closeArmed, poseTransfer, probeState = null, classify = null, viaServerWiring = false,
+  results, closeArmed, poseTransfer, probeState = null, classify = null, viaServerWiring = false,
 } = {}) {
   const rec = { model: [], streamTokensArgs: [], persisted: [], triggered: [], prompts: [], saved: [], classified: [] };
   const sseRes = {
@@ -101,7 +105,13 @@ function harness({
     getProbeConfig: async () => (configMode !== undefined ? { mode: configMode } : null),
     loadProberPrompt: (mode) => { rec.prompts.push(mode); return `PROMPT(${mode || 'base'})`; },
     streamModel: async (sys, messages, opts) => { rec.model.push({ sys, messages, opts }); return { turn: rec.model.length }; },
-    streamTokens: async (...args) => { rec.streamTokensArgs.push(args); return { ...result }; },
+    // `results` scripts one reply per model call (first try, then the retry);
+    // the last entry repeats if the engine asks for more.
+    streamTokens: async (...args) => {
+      rec.streamTokensArgs.push(args);
+      const next = results ? results[Math.min(rec.streamTokensArgs.length - 1, results.length - 1)] : result;
+      return { ...next };
+    },
     persist: async (row) => { rec.persisted.push(row); },
     runScoringTrigger: async (sd, args) => { rec.triggered.push(args); return { scored: true }; },
     scoringDeps: { marker: 'scoring-deps' },
@@ -275,4 +285,45 @@ test('no end signal: nothing is scored; the turn is persisted and the stream clo
   assert.equal(h.rec.persisted.length, 1);
   assert.equal(h.rec.persisted[0].fullResponse, 'What would you check first?');
   assert.deepEqual(h.res.sse.map((e) => e.type), ['done']);
+});
+
+// ── the two retries ───────────────────────────────────────────────────────────
+
+const LEAKED = (text) => ({ fullResponse: '', toolDetected: false, toolInputParsed: null, suppliedTurn: { matched: 'the technique is', discarded: text } });
+const CLEAN = (text) => ({ fullResponse: text, toolDetected: false, toolInputParsed: null, suppliedTurn: null });
+
+test('supplied content: a leaking reply is regenerated ONCE and the second reply is the one sent', async () => {
+  const h = await runTurn({ configMode: 'gapfinder', results: [LEAKED('The technique is recursion.'), CLEAN('What happens when n is 0?')] });
+  assert.equal(h.rec.model.length, 2, 'exactly one retry');
+  // the retry sees what it said and is told why it is being asked again.
+  const retryMsgs = h.rec.model[1].messages;
+  assert.deepEqual(retryMsgs[retryMsgs.length - 2], { role: 'assistant', content: 'The technique is recursion.' });
+  assert.equal(retryMsgs[retryMsgs.length - 1].role, 'user');
+  // the retry runs UNGATED, so it can always emit something.
+  assert.equal(h.rec.streamTokensArgs[1][4], false);
+  assert.equal(h.rec.persisted.length, 1);
+  assert.equal(h.rec.persisted[0].fullResponse, 'What happens when n is 0?');
+  // A retry that leaks again is still sent: a bad turn beats a dead one.
+  const twice = await runTurn({ configMode: 'gapfinder', results: [LEAKED('The technique is recursion.'), CLEAN('The material says it is recursion.')] });
+  assert.equal(twice.rec.model.length, 2, 'no second retry');
+  assert.equal(twice.rec.persisted[0].fullResponse, 'The material says it is recursion.');
+  // COUNTER-EXAMPLE: drop the retry and the learner gets a blank turn where the leak
+  // was held back; loop it and one stubborn leak burns calls with no ceiling.
+});
+
+test('empty reply: retried ONCE; still empty saves the failed-turn marker, never a blank row', async () => {
+  const fixed = await runTurn({ results: [CLEAN(''), CLEAN('Where would you start?')] });
+  assert.equal(fixed.rec.model.length, 2, 'exactly one retry');
+  assert.equal(fixed.rec.persisted.length, 1);
+  assert.equal(fixed.rec.persisted[0].fullResponse, 'Where would you start?');
+  const dead = await runTurn({ results: [CLEAN(''), CLEAN('   ')] });
+  assert.equal(dead.rec.model.length, 2, 'no second retry');
+  assert.ok(dead.rec.persisted.every((r) => String(r.fullResponse).trim()), 'no blank assistant row');
+  assert.equal(dead.rec.persisted.length, 1);
+  assert.equal(dead.rec.persisted[0].fullResponse, TURN_FAILED_MARKER);
+  // A silent close (end signal, no prose) is NOT empty: no retry.
+  const close = await runTurn({ results: [{ fullResponse: '', toolDetected: true, toolInputParsed: {} }] });
+  assert.equal(close.rec.model.length, 1);
+  // COUNTER-EXAMPLE: drop the retry and every blank model reply is a dead pane; retry a
+  // silent close and the model re-opens a scan it just ended.
 });
