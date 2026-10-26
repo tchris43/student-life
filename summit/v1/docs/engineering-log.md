@@ -66,3 +66,20 @@ No code or test changed. Policy rules under test: rulings #134, #137, #138, #139
   2 equivalent mutants that no test can kill (`iv.bestRung != null` → `true` in
   `nextStage`; `x != null` → `true` in `hi()`, since `null >= t` is already false).
 **Lesson:** (Taylor)
+
+## 2026-10-26 — CM-03: a probe session locks its pedagogy at creation
+
+**Problem:** if the material mode changed mid probe, the the probe mode would change too and mess with the grading.
+**Options considered:** we could allow that, or lock at creation.
+**Chose / why:** I chose to lock at creation so that the student gets graded on waht they expeccted (ruling #141)
+**What changed:** New `sessions.pedagogy` column (migration 111, applied to staging + prod).
+`mintProbeV2Session` and `convertSessionToProbeV2` stamp it (default `gapfinder`);
+`getSessionMeta` reads it, NULL → `gapfinder`. The ticket named two creation paths; there
+are three (the intake hand-off was missing). Nothing reads it to choose the mode until CM-04.
+Commit 4f70489.
+**Before → after:**
+- `db.js`: 8,884 → 8,893 lines.
+- New verify test `probe-mode-switches-mid-scan.test.js`: red 5/5 → green 5/5.
+- Affected tests (the verify test + 46 files touching these functions): 780/780 pass, 59 s.
+  Full gate and pilot suite not run (no measurement for those).
+**Lesson:** (Taylor)
