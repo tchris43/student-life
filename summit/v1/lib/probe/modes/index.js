@@ -1,6 +1,6 @@
 // ==== probe mode registry — which mode serves a material; the only file that names a mode ====
 // PUBLIC API
-//   modeFor(probeConfig) — the mode object (today always Gap-Finder)
+//   modeFor(pedagogy)    — the mode object for a session's locked pedagogy name
 //   MODES                — frozen { name: modeModule } table
 // USED BY: lib/probe/engine.js, lib/probe/wiring.js, server.js
 // TO CHANGE: new mode → lib/probe/modes/<name>/index.js with gapfinder's export shape; add to MODES.
@@ -9,23 +9,21 @@
 // lib/probe/modes/index.js — the mode registry: which pedagogy runs this material?
 // =====================================================================
 //
-// IN ONE LINE: the probe engine asks modeFor(probeConfig) and gets a mode object
+// IN ONE LINE: the probe engine asks modeFor(session.pedagogy) and gets a mode object
 // (see lib/probe/modes/gapfinder/index.js for the interface). The engine never names
 // a mode itself — this registry is the only place that does.
 //
-// TODAY THERE IS ONE MODE. Every material — a stored probe_config.mode of
-// 'gapfinder' / 'pretest' / 'lecture', a corrupt one, or none at all — runs the
-// Gap-Finder family, and the mode itself picks the VARIANT (resolveVariant). So
-// modeFor() ignores its argument and the result is the same on every path.
+// THE INPUT IS THE SESSION'S LOCKED PEDAGOGY (ruling #141, CM-04), never the
+// material's config: a professor changing the material must not move an in-flight
+// scan onto another interviewer or grader. The pedagogy picks the MODE; the
+// material's probe_config.mode still picks the VARIANT inside it (resolveVariant).
 //
 // AUDIT: THE BET (Design B rationale, logged 2026-10-06). Modes differ in pedagogy,
 // not lifecycle. When a SECOND mode lands, three things change here and in the
 // engine, and nowhere else:
-//   1. modeFor() reads probeConfig (probably a new `pedagogy` key, so the existing
-//      `mode` key keeps meaning "variant") and returns the matching module;
-//   2. the paths that today call modeFor(null) because they hold a session but not
-//      its material's config — the result read and the scoring wiring — must read
-//      the config first (one more query each). Grep `modeFor(null)`;
+//   1. its module is added to MODES below (the key is the sessions.pedagogy value);
+//   2. the mint paths stamp that name (CM-03 wrote the column; what the MATERIAL
+//      stores to choose it is still an open ruling — CM-04's key-name question);
 //   3. a mode whose lifecycle differs (several sittings, no single finish) breaks the
 //      bet and changes the engine too.
 // =====================================================================
@@ -35,10 +33,13 @@ const gapfinder = require('./gapfinder/index.js');
 
 const MODES = Object.freeze({ gapfinder });
 
-// Never null, never throws. Ignores its argument today (one mode).
-// eslint-disable-next-line no-unused-vars
-function modeFor(probeConfig) {
-  return gapfinder;
+// Never null, never throws. A NULL/absent pedagogy is a pre-lock row and reads as
+// Gap-Finder (ruling #141).
+// AUDIT: an UNKNOWN name also falls back to Gap-Finder, silently. Right while
+// gapfinder is the only mode; once challenge exists, a typo'd stamp would grade a
+// challenge scan with the Gap-Finder grader. Consider a console line here then.
+function modeFor(pedagogy) {
+  return Object.prototype.hasOwnProperty.call(MODES, pedagogy) ? MODES[pedagogy] : gapfinder;
 }
 
 module.exports = { modeFor, MODES };

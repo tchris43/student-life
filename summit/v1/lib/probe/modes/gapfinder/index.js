@@ -5,7 +5,7 @@
 //           nextScanState, transcriptLabel
 //   grade:  scoringVariant, grade, gradeSchema
 //   report: studentReportView, shapeReportSection, shapeCompletionCounts
-// USED BY: lib/probe/modes/index.js (→ engine, wiring), server.js via modeFor(null)
+// USED BY: lib/probe/modes/index.js (→ engine, wiring), server.js via modeFor('gapfinder')
 // TO CHANGE: what the questioner sees → buildModelMessages / turn.js. Grading → grading.js.
 //   New variant → resolveVariant + scoringVariant + turn.js resolveProberPrompt + VALID_AGENTS.
 // ====

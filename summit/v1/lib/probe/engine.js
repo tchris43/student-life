@@ -599,9 +599,9 @@ async function handleProbeV2Result(req, res, deps) {
       // (studentReportView — an allowlist, scores on the learner's display scale);
       // WHETHER and WHEN, the phase, the owner check and the disclosure are the
       // engine's. Keys keep the pre-move order: status, the mode's fields, projectId,
-      // then the disclosure. modeFor(null): a result row carries no material config,
-      // and today every material runs the one mode (see lib/probe/modes/index.js).
-      return res.status(200).json({ status: 'ready', ...modes.modeFor(null).studentReportView(result), projectId: result.projectId, ...share });
+      // then the disclosure. The view is the session's LOCKED pedagogy's (ruling #141),
+      // read off the result row, so the report is shaped by the mode that ran the scan.
+      return res.status(200).json({ status: 'ready', ...modes.modeFor(result.pedagogy).studentReportView(result), projectId: result.projectId, ...share });
     case PHASES.INCOMPLETE:
       return res.status(200).json({ status: 'incomplete', ...share });
     case PHASES.SCORING: {
@@ -964,7 +964,7 @@ function questionerModel() { return process.env.PROBER_MODEL || 'claude-sonnet-4
 //
 // deps: { isValidSessionId, getSessionMeta, getPayload(materialId), loadProberPrompt,
 //         streamModel, streamTokens(turn,res,toolName)→{fullResponse,toolDetected},
-//         persist({sessionId,messages,fullResponse,systemPromptChars}),
+//         persist({sessionId,messages,fullResponse,systemPromptChars,probeMode,pedagogy}),
 //         runScoringTrigger, scoringDeps, newEndId? }
 // Ruling #64: may a truncated tool call still move session state? Only a no-argument one.
 const { takesNoArguments } = require('../model-stream.js');
@@ -1024,12 +1024,14 @@ async function runTurn(req, res, deps) {
     // "build this turn's model input from scan state"; the order of the reads
     // (prompt, close-armed, messages, probe_state) is unchanged from the pre-move
     // handler, so a failure lands at the same step with the same systemPrompt.
-    mode = modes.modeFor(probeConfig);
+    // The MODE is the session's locked pedagogy (ruling #141), never the material's
+    // config; the config only picks the VARIANT inside that mode.
+    mode = modes.modeFor(session.pedagogy);
     effectiveMode = mode.resolveVariant(probeConfig, req.body && req.body.probeMode);
 
     systemPrompt = await mode.buildSystemPrompt({
       variant: effectiveMode,
-      loadPrompt: loadProberPrompt,
+      loadPrompt: (variant) => loadProberPrompt(variant, session.pedagogy),
       isCloseArmed: deps.isCloseArmed ? () => deps.isCloseArmed(sessionId) : null,
     });
     // DEFENSIVE: drop any empty-content turn the CLIENT sends. Anthropic rejects
@@ -1201,7 +1203,7 @@ async function runTurn(req, res, deps) {
     // The empty-turn guard above should make this unreachable; this is the
     // backstop, because the cost of being wrong is a dead session, not a bad turn.
     if (String(result.fullResponse || '').trim()) {
-      await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPrompt.length, probeMode: effectiveMode });
+      await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPrompt.length, probeMode: effectiveMode, pedagogy: session.pedagogy });
       turnPersisted = true;
     } else if (!result.toolDetected) {
       // ── THE EMPTY TURN IS A FAILED TURN ───────────────────────────────
@@ -1248,6 +1250,7 @@ async function runTurn(req, res, deps) {
           fullResponse: TURN_FAILED_MARKER,
           systemPromptChars: systemPrompt ? systemPrompt.length : 0,
           probeMode: effectiveMode,
+          pedagogy: session.pedagogy,
         })).catch((e) => console.error(`[probe-v2] empty-turn persist lost session=${sessionId}: ${e && e.message}`));
       } catch (e) {
         console.error(`[probe-v2] empty-turn persist threw session=${sessionId}: ${e && e.message}`);
@@ -1353,6 +1356,7 @@ async function runTurn(req, res, deps) {
           fullResponse: TURN_FAILED_MARKER,
           systemPromptChars: systemPrompt ? systemPrompt.length : 0,
           probeMode: effectiveMode,
+          pedagogy: session.pedagogy,
         })).catch((e) => console.error(`[probe-v2] failed-turn persist lost session=${sessionId}: ${e && e.message}`));
       } catch (e) {
         console.error(`[probe-v2] failed-turn persist threw session=${sessionId}: ${e && e.message}`);

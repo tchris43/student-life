@@ -31,10 +31,10 @@
 // pedagogy) plus the model calls now coming from lib/ai-gateway.js directly rather
 // than through server.js's copy of the same functions.
 //
-// AUDIT: modeFor(null) BELOW. These bundles are built per request before anyone has
-// read the material's config, so they bind the registry's mode for "a material with
-// no stored config". Today that is the only mode, so it is exact. When a second mode
-// lands, scoring must resolve the mode per session (see lib/probe/modes/index.js).
+// THE MODE IS PER SESSION (CM-04, ruling #141). Nothing here binds a mode at boot:
+// grading, the transcript label and the Prober prompt each ask the registry for the
+// session's locked pedagogy. The engine hands the turn paths that name; the scoring
+// paths read it off the session row.
 // =====================================================================
 'use strict';
 
@@ -55,12 +55,29 @@ const modes = require('./modes/index.js');
 // Throws if db is missing. Read db.<fn> inside lambdas, never destructure (tests swap them).
 function createProbeWiring({ db }) {
   if (!db) throw new Error('createProbeWiring requires the db module');
-  const materialMode = modes.modeFor(null);
 
   // Probe v2 Scorer (emit_reports) validator — the firewall contract (two string
   // fields) compiled from the mode's grade schema. Same Ajv options server.js's
   // _scoringAjv used ({ allErrors: true, strict: false }), so it validates the same.
-  const validateEmitReportsFn = new Ajv({ allErrors: true, strict: false }).compile(materialMode.gradeSchema);
+  // Compiled once per mode on first use, not per scoring run.
+  const validatorByMode = new Map();
+  function validatorFor(mode) {
+    if (!validatorByMode.has(mode)) {
+      validatorByMode.set(mode, new Ajv({ allErrors: true, strict: false }).compile(mode.gradeSchema));
+    }
+    return validatorByMode.get(mode);
+  }
+
+  // The session's locked mode, for the scoring paths (which hold a session id only).
+  // AUDIT: THROWS on a failed session read rather than guessing Gap-Finder —
+  // getSessionMeta returns null on a DB error, and grading a challenge scan with the
+  // wrong grader would be silent. The throw lands in runScoringTrigger's retry loop
+  // and degrades to "results delayed", which the stranded-scoring sweep recovers.
+  async function modeForSession(sessionId) {
+    const meta = await db.getSessionMeta(sessionId);
+    if (!meta) throw new Error(`probe mode: no session row for ${sessionId}`);
+    return modes.modeFor(meta.pedagogy);
+  }
 
   // RULE: answer firewall — this getPayload is RAW (full answer key, Scorer only).
   // buildProbeScoringDeps assembles the db-backed deps for runScoringTrigger.
@@ -97,11 +114,14 @@ function createProbeWiring({ db }) {
       },
       // AUDIT: BORDER. Grading is the mode's answer; the retries, the claim and the
       // write around it are the engine's (scoreOnce).
-      runScorer: (input) => materialMode.grade(input, {
-        callModelWithTool,
-        systemPrompt: loadActivePromptFor(draftsOptedIn, 'agent_scorer'),
-        validateReports: validateEmitReportsFn,
-      }),
+      runScorer: async (input) => {
+        const mode = await modeForSession(input.sessionId);
+        return mode.grade(input, {
+          callModelWithTool,
+          systemPrompt: loadActivePromptFor(draftsOptedIn, 'agent_scorer'),
+          validateReports: validatorFor(mode),
+        });
+      },
       // Mode → Scorer (2026-07-27): the material's creator-chosen probe mode, so
       // the Scorer's Gap-Finder "placement, not verdict" framing is told, not
       // inferred. Standalone probe.html sessions have no config.mode → null →
@@ -112,7 +132,7 @@ function createProbeWiring({ db }) {
         const cfg = await db.getProbeConfig(meta.materialId);
         // Which variant the Scorer is told is the mode's whitelist (scoringVariant,
         // moved verbatim with its note to lib/probe/modes/gapfinder/index.js).
-        return materialMode.scoringVariant(cfg);
+        return modes.modeFor(meta.pedagogy).scoringVariant(cfg);
       },
       setIncomplete: db.setProbeIncomplete,
       markResultsDelayed: db.markProbeResultsDelayed,
@@ -258,8 +278,8 @@ function createProbeWiring({ db }) {
     // server-side (probe_config.mode wins over client input) and hands it back via
     // persist({probeMode}) / loadProberPrompt(mode). The req.body fallbacks below
     // only cover older callers that don't pass the resolved value.
-    // The mapping itself is the mode's (transcriptLabel); moved verbatim 2026-10-06.
-    const labelForMode = materialMode.transcriptLabel;
+    // The mapping itself is the session's mode's (transcriptLabel); the engine passes
+    // the locked pedagogy into persist() and loadProberPrompt() (CM-04).
     return {
       // recordGenerationFailure reads deps.db.insertGenerationFailure and returns
       // FALSE when it is absent — silently, because it still prints its
@@ -334,13 +354,13 @@ function createProbeWiring({ db }) {
       // Pre-Test draft only runs for the browser that opted in — every learner keeps
       // the published prompt until someone publishes. (Before 2026-08-05 this used the
       // un-gated loadActivePrompt default and shipped drafts to everyone.)
-      loadProberPrompt: (mode) => materialMode.loadVariantPrompt(
+      loadProberPrompt: (mode, pedagogy) => modes.modeFor(pedagogy).loadVariantPrompt(
         mode !== undefined ? mode : (req.body && req.body.probeMode),
         (agent) => loadActivePromptFor(browserOptedIntoDrafts(req), agent),
       ),
       streamModel,
       streamTokens: probeChat.streamWithToolDetection,
-      persist: async ({ sessionId, messages, fullResponse, systemPromptChars, probeMode }) => {
+      persist: async ({ sessionId, messages, fullResponse, systemPromptChars, probeMode, pedagogy }) => {
         let consent = false;
         try {
           const prof = await db.getProfile(req.user_id);
@@ -350,7 +370,7 @@ function createProbeWiring({ db }) {
           sessionId, messages, fullResponse, systemPromptChars,
           // Label by the handler-resolved effective mode (config wins); fall back
           // to the raw client value for older callers. Whitelist-mapped either way.
-          agent: labelForMode(probeMode !== undefined ? probeMode : (req.body && req.body.probeMode)),
+          agent: modes.modeFor(pedagogy).transcriptLabel(probeMode !== undefined ? probeMode : (req.body && req.body.probeMode)),
           // THE NAME (2026-08-27). This was hardcoded `null`, which made the whole
           // probe-v2 path nameless: `tester_name` was NULL on 92 of 99 live sessions
           // and every roster row read 'Anonymous', under a disclosure telling the

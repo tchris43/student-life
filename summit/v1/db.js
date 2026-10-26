@@ -7191,7 +7191,7 @@ async function getProbeResult(sessionId) {
     // same disclosure sentence /start showed -- it is provenance (what this learner
     // was told), the learner's own state, not prof content. student_share_level is
     // NO LONGER read here: auto-report removed the share ask that consumed it.
-    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, tester_name, probe_scoring_started_at')
+    .select('user_id, phase, probe_completion, probe_student_report, probe_principle_gaps, probe_gap_classes, probe_cards, probe_transfer, probe_lecture_score, project_id, disclosed_mode, pedagogy, tester_name, probe_scoring_started_at')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeResult failed: ${error.message}`);
@@ -7228,6 +7228,7 @@ async function getProbeResult(sessionId) {
     lectureScore: data.probe_lecture_score ?? null,     // 0-100 rollup; null until the Scorer emits it
     projectId: data.project_id ?? null,   // non-null → a project probe (offer "next session", not the free-Summit CTA)
     shareMode: data.disclosed_mode ?? null,        // provenance: what this learner was told at their own mint
+    pedagogy: data.pedagogy ?? 'gapfinder',        // migration 111 / ruling #141: NULL = pre-lock row
     // The learner's OWN display name, read so handleProbeV2Result can answer "do
     // your gaps arrive with your name on them" (2026-08-27). It is reduced to a
     // BOOLEAN there and never leaves the server as a string — this is the learner's

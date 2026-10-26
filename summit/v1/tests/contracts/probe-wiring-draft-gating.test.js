@@ -63,15 +63,19 @@ test('questioner: the draft only with the opt-in cookie, for every variant', () 
 });
 
 test('Scorer: the agent_scorer draft only with the opt-in cookie', async (t) => {
-  const mode = modes.modeFor(null);
+  const mode = modes.modeFor('gapfinder');
   const realGrade = mode.grade;
   const seen = [];
   mode.grade = async (input, scorerDeps) => { seen.push(scorerDeps.systemPrompt); return { student_report: 's', prof_report: 'p', principle_gaps: [] }; };
-  t.after(() => { mode.grade = realGrade; });
+  // Grading resolves the session's locked mode (CM-04), so the scorer needs a row.
+  const realGetSessionMeta = db.getSessionMeta;
+  db.getSessionMeta = async () => ({ pedagogy: 'gapfinder' });
+  t.after(() => { mode.grade = realGrade; db.getSessionMeta = realGetSessionMeta; });
 
-  await server.buildProberDeps(OPTED_IN).scoringDeps.runScorer({ transcript: [], payload: {} });
-  await server.buildProberDeps(ANONYMOUS).scoringDeps.runScorer({ transcript: [], payload: {} });
-  await server.buildProberDeps(NO_COOKIE).scoringDeps.runScorer({ transcript: [], payload: {} });
+  const input = { transcript: [], payload: {}, sessionId: 'probe-v2-draftgate' };
+  await server.buildProberDeps(OPTED_IN).scoringDeps.runScorer(input);
+  await server.buildProberDeps(ANONYMOUS).scoringDeps.runScorer(input);
+  await server.buildProberDeps(NO_COOKIE).scoringDeps.runScorer(input);
 
   assert.equal(seen.length, 3, 'the wiring must route grading through the mode');
   assert.ok(seen[0].startsWith(DRAFT), 'opted-in browser should be scored with the draft');

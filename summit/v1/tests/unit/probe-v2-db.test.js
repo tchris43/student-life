@@ -502,7 +502,9 @@ test('getProbeResult selects student_report + principle scores (+status) and NEV
   // the share ask's top rung. It is reduced to a BOOLEAN (`hasName`) there and never
   // leaves the server as a string. Null here — this fake row has no tester_name,
   // which is the state 92 of 99 live sessions were in before the name choice shipped.
-  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], headline: null, gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, transfer: { problem: 'Write uniquePaths(grid).', answer: 'memoise on (r,c)', read: null }, lectureScore: 55, projectId: 'proj-x', shareMode: 'named_gaps', testerName: null, scoringStartedAt: null });
+  // pedagogy (migration 111, CM-04) picks which mode shapes the student view; the
+  // fake row has none, i.e. a pre-lock session, which reads 'gapfinder' (#141).
+  assert.deepEqual(r, { userId: 'u1', phase: 'probe_v2_report', completion: 'complete', studentReport: { s: 1 }, principleGaps: [{ principle_id: 'P1', score: 68 }], headline: null, gapClasses: [{ principle_id: 'P1', class: 'term' }], cards: null, transfer: { problem: 'Write uniquePaths(grid).', answer: 'memoise on (r,c)', read: null }, lectureScore: 55, projectId: 'proj-x', shareMode: 'named_gaps', pedagogy: 'gapfinder', testerName: null, scoringStartedAt: null });
   // FIREWALL (081): the stored transfer block holds the material's rubric AND its
   // answer key. Returning either would hand the learner the solution to the problem
   // they were just graded on, and leak the grading standard for every future learner

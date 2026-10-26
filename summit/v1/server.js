@@ -9321,9 +9321,10 @@ app.post('/api/probe/force-finish', async (req, res) => {
 // engine. Lifecycle rules live in lib/probe/engine.js, pedagogy in lib/probe/modes/.
 const probeWiring = createProbeWiring({ db });
 const { buildProbeScoringDeps, buildProberDeps, makePoseTransfer } = probeWiring;
-// The Prober prompt for a variant — the Gap-Finder mode's answer now
-// (lib/probe/modes/gapfinder/turn.js resolveProberPrompt, moved verbatim).
-const resolveProberPrompt = probeModes.modeFor(null).loadVariantPrompt;
+// The Gap-Finder Prober prompt for a variant (lib/probe/modes/gapfinder/turn.js
+// resolveProberPrompt). Test-only export; named explicitly because it IS
+// Gap-Finder's resolver — live turns ask modeFor(session.pedagogy) (CM-04).
+const resolveProberPrompt = probeModes.modeFor('gapfinder').loadVariantPrompt;
 
 // POST /api/probe/v2/finish — end_probe / finish button → trigger scoring.
 app.post('/api/probe/v2/finish', async (req, res) => {
