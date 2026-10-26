@@ -83,3 +83,19 @@ Commit 4f70489.
 - Affected tests (the verify test + 46 files touching these functions): 780/780 pass, 59 s.
   Full gate and pilot suite not run (no measurement for those).
 **Lesson:** (Taylor)
+
+## 2026-10-26 — CM-06a: Gap-Finder owns its turn
+
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor) — ruling #146
+**What changed:** The turn body (variant, prompt, sealing, counter note, tools, the model
+call, the leak retry, the empty-reply retry, reading the end signal) moved out of the
+engine's `runTurn` into `takeTurn` in `lib/probe/modes/gapfinder/index.js`. The engine keeps
+gates, persistence, the failure row, the closing problem and scoring. The mode gets narrow
+doors and a write-only `out`. Pure move, no test edits. Commit 2580e03.
+**Before → after:**
+- `engine.js`: 1,580 → 1,459 lines. `gapfinder/index.js`: 234 → 380.
+- Mode interface the engine calls for a turn: 10 hooks → 1 (`takeTurn`).
+- Border tests 105/105 before and after; `test:affected` 613/613; pilot suite 25/25 (2.5 min).
+**Lesson:** (Taylor)

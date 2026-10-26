@@ -1,5 +1,5 @@
 # CM-06a · Gap-Finder owns its turn: move the body into the mode
-Status: not started · Depends: CM-05 · Type: pure move
+Status: done (2580e03) · Depends: CM-05 · Type: pure move
 - Why: the engine stops knowing what a Gap-Finder turn looks like, so a second kind of turn can sit beside it (Ruling A).
 - Today: `runTurn` ([`engine.js:974`](../../../lib/probe/engine.js#L974), ~400 lines) builds the prompt, messages and counter note by calling ~10 small mode hooks ([`:1027–1116`](../../../lib/probe/engine.js#L1027-L1116)), streams, retries, persists, then updates the counter after the reply ([`:1269`](../../../lib/probe/engine.js#L1269)). The hooks are listed at [`modes/gapfinder/index.js:20-39`](../../../lib/probe/modes/gapfinder/index.js#L20-L39).
 - Interface: **Taylor writes** `takeTurn` (design doc's revised interface: `{ input: {text, editor, signal}, history, state, sealedMaterial } → { stream, state, decision, ended }`). Open in the interface: does the mode return a stream, or get a write function?

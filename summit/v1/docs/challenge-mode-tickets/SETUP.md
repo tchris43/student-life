@@ -46,7 +46,7 @@ Already in force for challenge mode (check for newer ones with the query above):
 | What | Where (grep this name) |
 |---|---|
 | Start or resume a scan | `startOrResume` — `lib/probe/engine.js` |
-| One learner turn (body still here until CM-06a) | `runTurn` — `lib/probe/engine.js` |
+| One learner turn: gates + save in `runTurn` (engine.js); the turn itself in `takeTurn` | `lib/probe/modes/gapfinder/index.js` |
 | Scoring, once per session | `runScoringTrigger` — `lib/probe/engine.js` |
 | Result poll + stranded-score recovery | `handleProbeV2Result`, `sweepStrandedScorings` — `lib/probe/engine.js` |
 | Pick a mode from probe config (only file naming modes) | `modeFor` — `lib/probe/modes/index.js` |
