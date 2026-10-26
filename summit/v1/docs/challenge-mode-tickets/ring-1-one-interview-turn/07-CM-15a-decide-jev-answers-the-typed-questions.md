@@ -1,7 +1,7 @@
 # CM-15a · Decide: Jev answers the typed questions
-Status: not started · Depends: CM-06b, CM-07 · Type: new module
+Status: **done** (11ef683) · Depends: CM-06b, CM-07 · Type: new module
 - Why: the interviewer's judgment (committed, stuck, mid-thought, question, slip) is typed and logged, not buried in a prompt (P1–P4 root cause).
-- Today: prototype only, `decide` ([`template.html:396`](../../../prototype/interview/template.html#L396)) asks `jevAsk` ([`:361`](../../../prototype/interview/template.html#L361)). In the codebase, Gap-Finder's only judgment is a Haiku classifier that runs after the reply ([`engine.js:1269`](../../../lib/probe/engine.js#L1269)), one turn late.
+- Today: prototype only, `decide` ([`template.html:396`](../../../prototype/interview/template.html#L396)) asks `jevAsk` ([`:361`](../../../prototype/interview/template.html#L361)). In the codebase, Gap-Finder's only judgment is a Haiku classifier that runs after the reply ([`gapfinder/index.js:195`](../../../lib/probe/modes/gapfinder/index.js#L195)), one turn late.
 - Interface: Taylor writes. Question wording (including the new `slip`): Taylor approves.
 - Tests: Taylor writes. Suggested: "given Jev's answers, then they map onto chooseAction's input"; "given a missing answer, then it reads as unknown, never as 0".
 - Files (likely): `lib/probe/modes/challenge/decide.js` (guess)
