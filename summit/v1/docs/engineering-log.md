@@ -1,0 +1,61 @@
+# Summit engineering log
+
+One entry per decision or landed change. Claude fills in the **facts and numbers**. Taylor
+writes the **problem, options, choice, why and lesson** in his own words. See `CLAUDE.md` §3.
+
+Entry template:
+
+```
+## YYYY-MM-DD — <short name>
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor)
+**What changed:** (Claude, facts only)
+**Before → after:** (Claude, numbers with how they were measured)
+**Lesson:** (Taylor)
+```
+
+---
+
+## 2026-10-13 — Target architecture ruled; process reset
+
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor; the seven rulings and their Whys are in `docs/target-architecture.md`)
+**What changed:** Ruled D1–D7 in `docs/target-architecture.md`. Added `CLAUDE.md` (Taylor
+writes interfaces and test names for core modules; measure before/after; log prompt). Built a
+browser prototype of the probe, report and decomposer for fast product iteration.
+**Before → after (baselines recorded today, from production unless noted):**
+- Codebase: `server.js` 12,280 lines, `db.js` 8,884 lines.
+- Old single-call probe decomposer (`probe_decompose`, Opus 5, 9 calls, Sept 1–30): avg 322 s,
+  max 661 s per call; avg 23.8K output tokens; hit the 32K output cap at least once.
+- Split probe decomposer (`probe_decompose_split`, Opus 5, 144 calls since Sept 20): avg 51 s,
+  max 152 s per call; avg 4.1K output tokens; about 15 calls and ~$2 per carve (estimated).
+- Probe decomposer outcomes since instrumentation (`probe_carve_outcomes`, production): 7 of 8
+  real attempts succeeded; the 1 failure was the Anthropic account out of credit. Two
+  broken-JSON model outputs recorded in `generation_failures` (Sept 19, Sept 30).
+- Test coverage gap: on staging, all 612 decomposer runs from the test suite failed validation
+  and fell back to the old decomposer, so the pilot suite has never exercised the real probe
+  decomposer.
+**Lesson:** (Taylor)
+
+## 2026-10-26 — Mutation score on the interviewer policy (CM-21)
+
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor)
+**What changed:** Added `stryker-challenge-policy.json` (copy of `stryker-spike.json`,
+scoped to `lib/probe/modes/challenge/policy.js` and `tests/unit/challenge-policy.test.js`).
+No code or test changed. Policy rules under test: rulings #134, #137, #138, #139, #140.
+**Before → after (measurement only, no after yet):**
+- Mutation score: **61.19%** (164 killed / 268 mutants; 66 survived, 38 never reached by
+  any test, 0 timeouts, 1 runtime error on the `module.exports` object). Score on covered
+  code: 71.30%. Run time 15 s. `npx stryker run stryker-challenge-policy.json`, Stryker 10,
+  tap runner; JSON report at `reports/mutation/challenge-policy.json` (git-ignored).
+- Tests under measurement: 26 table cases, all green.
+- Where the 104 surviving mutants sit: stage text (labels/goals/asks) 27; `nextStage`
+  (skip optimize) 20, never called by any test; state the next turn reads (`listens`,
+  `probes`, reset on advance, `stageTurns`, `bestRung`, `aloud`, `checked`) 25; the
+  clarify-stage auto-advance 17, never reached; asking for the answer while stuck 9;
+  the wrong-approach check 4; the 8-turns-per-stage limit 2.
+**Lesson:** (Taylor)
