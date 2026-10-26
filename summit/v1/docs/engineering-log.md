@@ -55,7 +55,8 @@ No code or test changed. Policy rules under test: rulings #134, #137, #138, #139
 - Tests under measurement: 26 table cases, all green.
 - Where the 104 surviving mutants sit: stage text (labels/goals/asks) 27; `nextStage`
   (skip optimize) 20, never called by any test; state the next turn reads (`listens`,
-  `probes`, reset on advance, `stageTurns`, `bestRung`, `aloud`, `checked`) 25; the
-  clarify-stage auto-advance 17, never reached; asking for the answer while stuck 9;
-  the wrong-approach check 4; the 8-turns-per-stage limit 2.
+  `probes`, reset on advance, `stageTurns`, `bestRung`, `aloud`) 24; the clarify-stage
+  auto-advance 13, mostly never reached; asking for the answer while stuck 9; the
+  wrong-approach check (incl. `checked`) 5; the score-threshold helper `hi()` 2; asking
+  for a hint after being stuck once 2; the 8-turns-per-stage limit 2.
 **Lesson:** (Taylor)
