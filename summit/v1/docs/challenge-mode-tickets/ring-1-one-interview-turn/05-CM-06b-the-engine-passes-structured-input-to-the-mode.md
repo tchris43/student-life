@@ -1,5 +1,5 @@
 # CM-06b · The engine passes structured input to the mode
-Status: not started · Depends: CM-06a · Type: behavior change (Gap-Finder ignores the new fields)
+Status: done (7b483b4) · Depends: CM-06a · Type: behavior change (Gap-Finder ignores the new fields)
 - Why: the editor contents and the buttons reach the mode (play-test U3, G2).
 - Today: `runTurn` reads only `messages`, `sessionId` and `probeMode` from the body ([`engine.js:974`](../../../lib/probe/engine.js#L974)); the hand-off from `/api/chat` is [`server.js:2290`](../../../server.js#L2290). Any other field is dropped.
 - Ruled 2026-10-26 (rulings #149–#151):

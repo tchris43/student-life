@@ -99,3 +99,18 @@ doors and a write-only `out`. Pure move, no test edits. Commit 2580e03.
 - Mode interface the engine calls for a turn: 10 hooks → 1 (`takeTurn`).
 - Border tests 105/105 before and after; `test:affected` 613/613; pilot suite 25/25 (2.5 min).
 **Lesson:** (Taylor)
+
+## 2026-10-26 — CM-06b: the engine passes structured input to the mode
+
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor) — rulings #149, #150, #151
+**What changed:** Each mode exports `parseInput(body)`; the engine calls it before the
+stream opens and answers a bad value with a 400, then hands `input: { editor, signal }` to
+`takeTurn`. Typed text stays in the history only. Gap-Finder accepts both and ignores them.
+Saving editor/signal with the turn is carried to CM-09a. Commit 7b483b4.
+**Before → after:**
+- `engine.js`: 1,459 → 1,466 lines. `gapfinder/index.js`: 380 → 402.
+- Turn contract tests: 16 → 20 (4 new, seen red, now green). `test:affected` 572/572.
+- Full gate: 3,766 pass, 0 fail, 2 min 45 s (no before run; before = after − 4 new tests).
+**Lesson:** (Taylor)
