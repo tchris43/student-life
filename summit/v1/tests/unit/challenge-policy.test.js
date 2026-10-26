@@ -12,7 +12,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert');
-const { STAGES, chooseAction } = require('../../lib/probe/modes/challenge/policy.js');
+const { STAGES, nextStage, chooseAction } = require('../../lib/probe/modes/challenge/policy.js');
 
 const S = (id) => STAGES.findIndex((s) => s.id === id);
 const iv = (stage, extra = {}) => ({ stage: S(stage), stageTurns: 0, stuckRun: 0, hints: 0, aloud: {}, bestRung: null, skipped: [], done: [], listens: 0, probes: 0, checked: {}, ...extra });
@@ -50,6 +50,19 @@ const cases = [
   ['a small slip mid-thought: corrected, then invited to carry on', iv('approach'), d({ slip: 0.9, mid: 0.9 }), { type: 'correct', alsoContinue: true }],
   ['a small slip with a question: the question is answered and the slip corrected', iv('why'), d({ slip: 0.9, question: 0.85 }), { type: 'clarify', correctSlip: true }],
   ['no slip: no correction', iv('why'), d({ slip: 0.1, committed: 0.9 }), { type: 'advance', correctSlip: undefined }],
+  // CM-21 mutation survivors, 2026-10-26. Names marked (T) are Taylor's; the rest Claude's, at his say-so.
+  ['asking for a hint gets a small nudge (T)', iv('approach'), d({ intent: 'asks_hint', stuck: 0.9 }), { type: 'hint' }],
+  ['check for wrong approach in optimize (T)', iv('optimize'), d({ committed: 0.9, rung: 0.1 }), { type: 'probe', check: true }],
+  ['committed with no rung scored: moves on, no check', iv('approach'), d({ committed: 0.9, rung: null }), { type: 'advance' }],
+  ['committed at rung exactly 0.6: not wrong, moves on', iv('approach'), d({ committed: 0.9, rung: 0.6 }), { type: 'advance' }],
+  ['committed exactly at the 0.6 bar counts as committed', iv('why'), d({ committed: 0.6 }), { type: 'advance' }],
+  ['clarify stage: answering moves on to approach', iv('clarify'), d({ intent: 'stage_answer' }), { type: 'advance', started: true }],
+  ['clarify stage: thinking aloud moves on to approach', iv('clarify'), d({ intent: 'thinking_aloud' }), { type: 'advance', started: true }],
+  ['clarify stage: an unrelated message does not move on', iv('clarify'), d({ intent: 'other' }), { type: 'probe' }],
+  ['asks for the answer while stuck twice: declines and nudges', iv('approach', { stuckRun: 1 }), d({ intent: 'asks_solution', stuck: 0.9 }), { type: 'hint', offered: true, declined: true }],
+  ['asks for the answer while stuck once: just declines', iv('approach'), d({ intent: 'asks_solution', stuck: 0.9 }), { type: 'decline' }],
+  ['eighth turn in a stage: moves on', iv('tests', { stageTurns: 7 }), d({}), { type: 'advance', forced: true }],
+  ['seventh turn in a stage: keeps going', iv('tests', { stageTurns: 6 }), d({}), { type: 'probe' }],
 ];
 
 for (const [name, state, dec, want, pending] of cases) {
@@ -58,3 +71,61 @@ for (const [name, state, dec, want, pending] of cases) {
     for (const [k, v] of Object.entries(want)) assert.deepStrictEqual(got[k], v, k);
   });
 }
+
+// nextStage — Optimize is skipped only when the approach is already tight (best rung ≥ 1.6).
+test('skip optimizer if optimized (T)', () => {
+  for (const bestRung of [1.9, 1.6]) {
+    const state = iv('why', { bestRung });
+    assert.strictEqual(nextStage(state, S('why')), S('tests'), `bestRung ${bestRung}`);
+    assert.deepStrictEqual(state.skipped, ['optimize']);
+  }
+});
+test("don't skip optimizer in un-optimized (T)", () => {
+  for (const bestRung of [1.5, null]) {
+    const state = iv('why', { bestRung });
+    assert.strictEqual(nextStage(state, S('why')), S('optimize'), `bestRung ${bestRung}`);
+    assert.deepStrictEqual(state.skipped, []);
+  }
+  const fromApproach = iv('approach', { bestRung: 1.9 });  // a tight approach only skips Optimize, not Why
+  assert.strictEqual(nextStage(fromApproach, S('approach')), S('why'));
+  assert.deepStrictEqual(fromApproach.skipped, []);
+});
+
+// Multi-turn: the state chooseAction carries from one turn to the next (same iv, no clone).
+test('the wrong-approach check fires once per stage', () => {
+  const state = iv('approach');
+  assert.deepStrictEqual(chooseAction(state, d({ committed: 0.9, rung: 0.1 })), { type: 'probe', check: true });
+  assert.strictEqual(chooseAction(state, d({ committed: 0.9, rung: 0.1 })).type, 'advance');
+});
+test('listens stop after two in a row, and a probe resets the count', () => {
+  const state = iv('approach');
+  assert.strictEqual(chooseAction(state, d({ mid: 0.9 })).type, 'listen');
+  assert.strictEqual(chooseAction(state, d({ mid: 0.9 })).type, 'listen');
+  assert.strictEqual(chooseAction(state, d({ mid: 0.9 })).type, 'probe');
+  assert.strictEqual(state.listens, 0);
+  assert.strictEqual(chooseAction(state, d({ mid: 0.9 })).type, 'listen');
+});
+test('three probes in a stage force a move on, and advancing resets the counts', () => {
+  const state = iv('tests');
+  for (let i = 0; i < 3; i++) assert.strictEqual(chooseAction(state, d({})).type, 'probe', `turn ${i + 1}`);
+  assert.deepStrictEqual(chooseAction(state, d({})), { type: 'advance', forced: true });
+  assert.strictEqual(state.probes, 0);
+  assert.strictEqual(state.listens, 0);
+  assert.strictEqual(state.stageTurns, 4);
+});
+test('thinking aloud earlier in the stage earns a hint later', () => {
+  const state = iv('approach');
+  chooseAction(state, d({ aloud: 0.9, mid: 0.9 }));
+  assert.strictEqual(state.aloud.approach, true);
+  assert.strictEqual(chooseAction(state, d({ intent: 'asks_hint' })).type, 'hint');
+});
+test('best rung keeps the highest seen, and an unscored turn leaves it alone', () => {
+  const state = iv('approach');
+  chooseAction(state, d({ rung: null }));
+  assert.strictEqual(state.bestRung, null);
+  chooseAction(state, d({ rung: 0.5 }));
+  assert.strictEqual(state.bestRung, 0.5);
+  chooseAction(state, d({ rung: 1.8 }));
+  chooseAction(state, d({ rung: 0.3 }));
+  assert.strictEqual(state.bestRung, 1.8);
+});

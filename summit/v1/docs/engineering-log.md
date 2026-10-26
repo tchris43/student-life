@@ -59,4 +59,10 @@ No code or test changed. Policy rules under test: rulings #134, #137, #138, #139
   auto-advance 13, mostly never reached; asking for the answer while stuck 9; the
   wrong-approach check (incl. `checked`) 5; the score-threshold helper `hi()` 2; asking
   for a hint after being stuck once 2; the 8-turns-per-stage limit 2.
+- **After** (same day, same command): tests 26 → 45 (12 table cases, 2 `nextStage` tests,
+  5 multi-turn state tests; 4 names Taylor's, the rest Claude's at his say-so). Mutation
+  score **61.19% → 89.93%** (241 killed / 269; 27 survived, 0 no coverage, 1 error).
+  Left surviving: 25 stage-text blanks (deliberately untested, wording not behavior) and
+  2 equivalent mutants that no test can kill (`iv.bestRung != null` → `true` in
+  `nextStage`; `x != null` → `true` in `hi()`, since `null >= t` is already false).
 **Lesson:** (Taylor)
