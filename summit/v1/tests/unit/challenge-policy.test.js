@@ -44,10 +44,12 @@ const cases = [
   ['a question that also asks for the answer: the question is answered, not declined', iv('approach'), d({ intent: 'asks_solution', question: 0.85 }), { type: 'clarify' }],
   ['a question plus "can we move on": answered, then moves on', iv('why'), d({ intent: 'move_on', question: 0.85 }), { type: 'advance', by: 'candidate', answerQuestion: true }],
   ['a wrong idea outside approach/optimize (wrong cost in "why"): moves on with their idea', iv('why'), d({ committed: 0.9, rung: 0.1 }), { type: 'advance' }],
-  // Ruling #137: small slips corrected directly.
-  // PENDING: needs a typed Jev `slip` score and a `correct` action whose writer wording Taylor approves.
-  ['a small slip (e.g. arithmetic in "why"): corrected directly', iv('why'), d({ slip: 0.9, committed: 0.9, rung: 0.1 }), { type: 'correct' }, 'slip rule (#137) not built'],
-  ['a small slip mid-thought: corrected, then invited to carry on', iv('approach'), d({ slip: 0.9, mid: 0.9 }), { type: 'correct', alsoContinue: true }, 'slip rule (#137) not built'],
+  // Rulings #137 + #140: small slips are corrected directly, inside whatever the move already is.
+  // The writer wording for the correction is approved when takeTurn is built.
+  ['a small slip in a committed answer: corrected, and moves on in the same reply', iv('why'), d({ slip: 0.9, committed: 0.9, rung: 0.1 }), { type: 'advance', correctSlip: true }],
+  ['a small slip mid-thought: corrected, then invited to carry on', iv('approach'), d({ slip: 0.9, mid: 0.9 }), { type: 'correct', alsoContinue: true }],
+  ['a small slip with a question: the question is answered and the slip corrected', iv('why'), d({ slip: 0.9, question: 0.85 }), { type: 'clarify', correctSlip: true }],
+  ['no slip: no correction', iv('why'), d({ slip: 0.1, committed: 0.9 }), { type: 'advance', correctSlip: undefined }],
 ];
 
 for (const [name, state, dec, want, pending] of cases) {

@@ -1,6 +1,7 @@
 // ==== challenge-mode interviewer policy — pure (interview state, typed decision) -> action ====
 // PUBLIC API
-//   chooseAction(iv, d) — the next move: listen | probe | clarify | hint | think_first | decline | advance
+//   chooseAction(iv, d) — the next move: listen | probe | clarify | hint | think_first | decline | advance | correct
+//                         (any move may carry correctSlip: true — "correct the small slip as part of it")
 //   nextStage(iv, from) — the stage after `from` (skips optimize when the approach is already tight)
 //   STAGES, POLICY      — the stage list and the thresholds chooseAction reads
 // USED BY: tests/unit/challenge-policy.test.js (the mode's takeTurn, once built)
@@ -38,14 +39,23 @@ function nextStage(iv, from) {
   return n;
 }
 // The interviewer's policy. Pure: (interview state, typed decision) -> action. This is what gets ported and table-tested.
-const POLICY = { commit: 0.6, question: 0.6, stuck: 0.7, mid: 0.7, aloud: 0.6, maxListens: 2, maxProbes: 3, stuckNudgeAfter: 2, stuckMoveOnAfter: 4, maxStageTurns: 8 };
+const POLICY = { commit: 0.6, question: 0.6, slip: 0.7, stuck: 0.7, mid: 0.7, aloud: 0.6, maxListens: 2, maxProbes: 3, stuckNudgeAfter: 2, stuckMoveOnAfter: 4, maxStageTurns: 8 };
 function chooseAction(iv, d) {
   const st = STAGES[iv.stage], P = POLICY, hi = (x, t) => x != null && x >= t;
   if (hi(d.aloud, P.aloud)) iv.aloud[st.id] = true;
   if (d.rung != null) iv.bestRung = Math.max(iv.bestRung ?? -1, d.rung);
   iv.stageTurns++;
   iv.listens = iv.listens || 0; iv.probes = iv.probes || 0; iv.checked = iv.checked || {};
-  const pick = (a) => { iv.listens = a.type === "listen" ? iv.listens + 1 : 0; if (a.type === "probe") iv.probes++; if (a.type === "advance") { iv.probes = 0; iv.listens = 0; } return a; };
+  // A small slip is corrected directly (rulings #137, #140), INSIDE whatever move was chosen:
+  // committed → correct and move on, question → answer and correct. The one exception is
+  // listening — a silent "go on" can't carry a correction, so it becomes correct-and-carry-on.
+  // AUDIT: `slip` is a Jev score that does not exist yet (typed question added with takeTurn);
+  // until then d.slip is undefined, hi() is false, and nothing here changes behavior.
+  const slip = hi(d.slip, P.slip);
+  const pick = (chosen) => {
+    let a = chosen;
+    if (slip) a = a.type === "listen" ? { type: "correct", alsoContinue: true } : { ...a, correctSlip: true };
+    iv.listens = a.type === "listen" ? iv.listens + 1 : 0; if (a.type === "probe") iv.probes++; if (a.type === "advance") { iv.probes = 0; iv.listens = 0; } return a; };
   const stuck = hi(d.stuck, P.stuck);
   iv.stuckRun = stuck ? (iv.stuckRun || 0) + 1 : 0;
   // A real question is answered first, even when the same message asks for the answer
