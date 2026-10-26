@@ -38,7 +38,7 @@ Work inside out. A ring is done before the next one starts, except where a ticke
 - [x] [CM-05 · Fill the gaps in the turn pins before the move](ring-1-one-interview-turn/03-CM-05-fill-the-gaps-in-the-turn-pins-before-the-move.md) · **done** (f5b0ca8)
 - [x] [CM-06a · Gap-Finder owns its turn: move the body into the mode](ring-1-one-interview-turn/04-CM-06a-gap-finder-owns-its-turn-move-the-body-into-the.md) · **done** (2580e03)
 - [x] [CM-06b · The engine passes structured input to the mode](ring-1-one-interview-turn/05-CM-06b-the-engine-passes-structured-input-to-the-mode.md) · **done** (7b483b4)
-- [ ] [CM-07 · Jev door behind the AI gateway, with a mock](ring-1-one-interview-turn/06-CM-07-jev-door-behind-the-ai-gateway-with-a-mock.md) · decision 3
+- [x] [CM-07 · Jev door behind the AI gateway, with a mock](ring-1-one-interview-turn/06-CM-07-jev-door-behind-the-ai-gateway-with-a-mock.md) · **done** (a572dc0)
 - [ ] [CM-15a · Decide: Jev answers the typed questions](ring-1-one-interview-turn/07-CM-15a-decide-jev-answers-the-typed-questions.md)
 - [ ] [CM-15b · Speak: the writer phrases the chosen action](ring-1-one-interview-turn/08-CM-15b-speak-the-writer-phrases-the-chosen-action.md)
 - [ ] [CM-15c · Tone rules enforced in code](ring-1-one-interview-turn/09-CM-15c-tone-rules-enforced-in-code.md)

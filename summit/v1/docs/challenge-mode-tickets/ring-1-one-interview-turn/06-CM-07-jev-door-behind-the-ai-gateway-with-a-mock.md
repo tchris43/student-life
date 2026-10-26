@@ -1,8 +1,8 @@
 # CM-07 · Jev door behind the AI gateway, with a mock
-Status: blocked on ruling (decision 3) · Depends: — · Type: new module
+Status: **done** (a572dc0) · Depends: — · Type: new module
 - Why: the interviewer's judgments come from one place that tests can replace and ops can watch.
 - Today: Jev is called only from the prototype (`jevAsk`, [`template.html:361`](../../../prototype/interview/template.html#L361)) through the local MCP server ([`tools/jev-mcp/server.js`](../../../tools/jev-mcp/server.js), `evaluate` at [`:42`](../../../tools/jev-mcp/server.js#L42)), with a Claude stand-in when it's unreachable. The codebase's model calls all go through [`lib/ai-gateway.js`](../../../lib/ai-gateway.js) (`streamModel` [`:264`](../../../lib/ai-gateway.js#L264), `callModelWithTool` [`:388`](../../../lib/ai-gateway.js#L388)); there is no Jev door.
-- RULING NEEDED: What may Jev receive about a student, and what must TypeSafe tell us about retention before a real student's messages go to it? **Ruling:**
+- RULING NEEDED: What may Jev receive about a student, and what must TypeSafe tell us about retention before a real student's messages go to it? **Ruling:** stage, chat history, problem and code only, never identity; school-vendor students may still use Jev; not gated on research consent; TypeSafe's retention answer not required yet (#152, #153).
   <details><summary>Claude's earlier take (open only after you've proposed)</summary>what Jev may receive. Rec: problem + transcript, no names/ids; TypeSafe retention answered before CM-23.</details>
 - Interface: Taylor writes `jevAsk(questions, state)`'s shape. The key is `TYPESAFE_API_KEY` in `.env` and Render, never in source.
 - Tests: Taylor writes. Suggested: "given the mock, then typed answers come back in Jev's format"; "given Jev times out, then the turn fails loud, never a silent Claude fallback" (#117 pattern).

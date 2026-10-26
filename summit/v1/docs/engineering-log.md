@@ -114,3 +114,19 @@ Saving editor/signal with the turn is carried to CM-09a. Commit 7b483b4.
 - Turn contract tests: 16 → 20 (4 new, seen red, now green). `test:affected` 572/572.
 - Full gate: 3,766 pass, 0 fail, 2 min 45 s (no before run; before = after − 4 new tests).
 **Lesson:** (Taylor)
+
+## 2026-10-26 — CM-07: Jev door behind the AI gateway
+
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor) — rulings #152, #153
+**What changed:** New `lib/jev.js`: `jevAsk(questions, { stage, history, problem, code })`,
+re-exported by `lib/ai-gateway.js`. Only those four fields reach TypeSafe; every failure
+throws `JevUnavailableError` (no Claude stand-in); mock under `TEST_MOCK_ANTHROPIC=1`.
+Nothing calls it yet (CM-15a). Commit a572dc0.
+**Before → after:**
+- `lib/jev.js`: 0 → 126 lines. `ai-gateway.js`: 862 → 866.
+- New `tests/unit/jev-door.test.js`: red 9/9 (stub) → green 9/9. Gateway border 39/39 unchanged.
+- Jev latency and cost per call: not measurable yet (no caller, no pricing from TypeSafe).
+  Play-test 1 baseline: ~290 ms per decision through the local server.
+**Lesson:** (Taylor)
