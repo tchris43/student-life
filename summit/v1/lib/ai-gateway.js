@@ -5,6 +5,7 @@
 //   createMessage(body, who) — the Message for a request body you built (A4, summaries, score-test)
 //   ocrMessageClient — createMessage in the { messages.create } shape lib/ocr.js takes
 //   hasApiKey() — whether any model is available
+//   jevAsk(questions, { stage, history, problem, code }) — TypeSafe's Jev answers typed questions (lib/jev.js)
 //   AGENT_CONFIG, CHAT_STREAM_MAX_RETRIES, ANTHROPIC_CLIENT_OPTION_KEYS — policy constants
 //   callModel(...) / __setMockAnthropicClient(client) — tests only
 // USED BY: server.js (and the lib/ modules it injects these into), lib/probe/engine.js, lib/probe/wiring.js
@@ -76,6 +77,8 @@ const tokenUsage = require('../token-usage.js');
 // Summit's event shape for mock turns (the Anthropic decoder is the adapter's).
 const modelStream = require('./model-stream.js');
 const { isValidSessionId } = require('./session-id.js');
+// Jev (TypeSafe) lives in its own file; re-exported so every model-ish call has one door (CM-07).
+const { jevAsk } = require('./jev.js');
 
 // ============================================================
 // AGENT CONFIGURATION
@@ -849,6 +852,7 @@ module.exports = {
   callModelWithTool,
   createMessage,
   hasApiKey,
+  jevAsk,
   // lib/ocr.js's injected client, routed through createMessage.
   ocrMessageClient,
   // The raw streaming request under streamModel (tests only; no production caller).
