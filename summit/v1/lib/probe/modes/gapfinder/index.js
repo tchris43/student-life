@@ -1,6 +1,6 @@
 // ==== Gap-Finder mode — today's probe pedagogy, behind the mode interface the engine calls ====
 // PUBLIC API (every mode exports this shape)
-//   turn:   takeTurn, loadVariantPrompt, transcriptLabel
+//   turn:   parseInput, takeTurn, loadVariantPrompt, transcriptLabel
 //   grade:  scoringVariant, grade, gradeSchema
 //   report: studentReportView, shapeReportSection, shapeCompletionCounts
 // USED BY: lib/probe/modes/index.js (→ engine, wiring), server.js via modeFor('gapfinder')
@@ -17,7 +17,11 @@
 //
 // THE MODE INTERFACE — what the engine asks, in the engine's words:
 //
-//   takeTurn(doors, { sessionId, requestedVariant, history, state, material, out })
+//   parseInput(body) -> { input: { editor, signal } } | { error }
+//       "what does this turn's body say beyond the chat?" Called by the engine
+//       BEFORE the stream opens, so an error is a 400 (CM-06b, ruling #150).
+//
+//   takeTurn(doors, { sessionId, requestedVariant, input, history, state, material, out })
 //       -> { reply, ended, variant, promptChars, nextState() }
 //       "run this learner's turn": everything below down to nextScanState is now
 //       PRIVATE to this file and called only by takeTurn (CM-06a, ruling #146).
@@ -216,6 +220,23 @@ function scoringVariant(probeConfig) {
 // Moved from the engine's runTurn, 2026-10-26, as a pure move: same order of
 // reads, same model calls, same retries. The engine now only gates, persists,
 // records failures and ends the scan.
+// parseInput: the turn input this mode accepts from a /api/chat body, or why not.
+// Hides which body fields the mode reads; the engine only turns `error` into a 400.
+// Gap-Finder has no editor and no buttons of its own, so it accepts both and its
+// turn ignores them: a page that starts sending them does not move its output.
+// → { input: { editor: string|null, signal: string|null } }
+//   | { error: 'invalid_editor' | 'unknown_signal' }
+// AUDIT: 'end' is the ENGINE's word (ruling #151), accepted here so every mode
+// shares it. The engine does not act on it yet; until it does, a press of End
+// sent this way runs an ordinary turn. The finish route still ends the scan.
+const TURN_SIGNALS = Object.freeze(['end']);
+function parseInput(body) {
+  const { editor = null, signal = null } = body || {};
+  if (editor !== null && typeof editor !== 'string') return { error: 'invalid_editor' };
+  if (signal !== null && !TURN_SIGNALS.includes(signal)) return { error: 'unknown_signal' };
+  return { input: { editor, signal } };
+}
+
 // takeTurn: run one turn and report how the scan ended. Hides the variant, the
 // prompt, sealing, tools, the end signal and both retries.
 // → { reply, ended: 'none'|'clean'|'cut', variant, promptChars, nextState() }.
@@ -366,6 +387,7 @@ async function takeTurn(doors, { sessionId, requestedVariant, history, state, ma
 module.exports = {
   name: 'gapfinder',
   // one learner turn
+  parseInput,
   takeTurn,
   loadVariantPrompt: turn.resolveProberPrompt,
   transcriptLabel: turn.transcriptLabel,

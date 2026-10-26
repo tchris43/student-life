@@ -985,12 +985,26 @@ async function runTurn(req, res, deps) {
   // Only an in-progress probe session chats. scoring/report/incomplete → 409.
   if (session.phase !== PHASES.ACTIVE) return res.status(409).json({ error: 'wrong_phase', phase: session.phase });
 
+  // THE MODE (Design B, ruling #146). The mode owns the whole turn: which variant
+  // runs, the prompt, sealing the material, the model call and both retries. The
+  // engine hands it narrow doors and a write-only `out` for reply text, and keeps
+  // the gates, persistence, the failure row and the end of the scan.
+  // The MODE is the session's locked pedagogy (ruling #141), never the material's
+  // config; the config only picks the VARIANT inside that mode.
+  const mode = modes.modeFor(session.pedagogy);
+
+  // THE TURN INPUT (CM-06b, ruling #150). The mode says what it reads from the body
+  // (editor contents, a button signal) and the engine turns a refusal into a 400,
+  // here, while it can still answer as JSON. Typed text stays in `messages` (#149).
+  // AUDIT: the mode gets the BODY, never the request, so it cannot read the user.
+  const parsedInput = mode.parseInput(req.body || {});
+  if (parsedInput.error) return res.status(400).json({ error: parsedInput.error });
+
   // Hoisted OUT of the try so the catch below can describe the failure: which
   // prompt variant ran, how big its system prompt was, and whether the turn had
   // already been written down. Reading them from inside the catch is the whole
   // reason the failure row is worth having.
   let effectiveMode = null;
-  let mode = null;
   let systemPromptChars = null;
   let turnPersisted = false;
 
@@ -1012,14 +1026,6 @@ async function runTurn(req, res, deps) {
     if (typeof getProbeConfig === 'function') {
       try { probeConfig = await getProbeConfig(session.materialId); } catch (_) { probeConfig = null; }
     }
-
-    // THE MODE (Design B, ruling #146). The mode owns the whole turn: which variant
-    // runs, the prompt, sealing the material, the model call and both retries. The
-    // engine hands it narrow doors and a write-only `out` for reply text, and keeps
-    // the gates, persistence, the failure row and the end of the scan.
-    // The MODE is the session's locked pedagogy (ruling #141), never the material's
-    // config; the config only picks the VARIANT inside that mode.
-    mode = modes.modeFor(session.pedagogy);
 
     // AUDIT: probe_state is read here, BEFORE the mode loads its prompt. Before
     // CM-06a it was read after. Both are fail-soft reads, so the only difference is
@@ -1057,6 +1063,7 @@ async function runTurn(req, res, deps) {
     const outcome = await mode.takeTurn(doors, {
       sessionId,
       requestedVariant: req.body && req.body.probeMode,
+      input: parsedInput.input,
       history: messages,
       state: probeState,
       material: { payload, probeConfig },

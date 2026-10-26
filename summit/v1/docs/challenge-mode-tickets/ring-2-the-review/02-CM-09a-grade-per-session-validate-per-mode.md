@@ -3,6 +3,7 @@ Status: not started · Depends: CM-04, CM-08 · Type: behavior change (Gap-Finde
 - Why: a challenge session is graded by the challenge grader, not Gap-Finder's schema.
 - Today: the validator is compiled once at boot from Gap-Finder's `gradeSchema` ([`wiring.js:63`](../../../lib/probe/wiring.js#L63)), which requires `principle_gaps`. A different shape fails 3 times and the session sits at "results delayed" ([`engine.js:173`](../../../lib/probe/engine.js#L173) `runScoringTrigger`).
 - Tests: Taylor writes. Suggested: "given a challenge session, when grade returns the challenge shape, then it validates and persists"; "given a Gap-Finder session, then scoring is byte-identical".
+- Carried from CM-06b: the turn's editor contents and signal reach the mode but are NOT saved with the turn ([`engine.js:1080`](../../../lib/probe/engine.js#L1080) persists `messages` only). The grader cannot grade code it never sees, so decide here whether they're saved and where.
 - Files (likely): [`lib/probe/wiring.js`](../../../lib/probe/wiring.js), [`lib/probe/engine.js`](../../../lib/probe/engine.js)
 - Done when: validator chosen per session; pilot suite unchanged.
 - Measure: pilot suite; unit + gate.

@@ -18,7 +18,7 @@ select:mcp__task-timer__plan,mcp__task-timer__step,mcp__task-timer__done,mcp__su
 ## Rulings ledger (shared-todos project)
 
 Columns: `id, seam, question, ruling, rule, why, scope, source, ruled_by, ruled_on,
-superseded_by, notes, created_at, search, plain`. There is **no `context` column**.
+superseded_by, notes, created_at, search, plain`. There is **no `context` column**. Inserts: `ruled_by` is lowercase `'taylor'`/`'scott'`, `scope` is `'summit'` or `'all'` (check constraints).
 
 ```sql
 select id, seam, left(rule,200) rule from rulings

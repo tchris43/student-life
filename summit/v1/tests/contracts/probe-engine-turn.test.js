@@ -30,6 +30,9 @@
 //   * the end signal: scoring fires ONCE (or the closing problem is posed instead);
 //     no signal -> nothing fires
 //   * the transcript row is labelled with the mode that actually ran
+//   * structured input (CM-06b): the editor and a button signal reach the mode as
+//     `input`, never as a chat turn; a value the mode can't read is a 400 before the
+//     stream opens; a page that sends neither changes nothing
 //   * the two retries: a reply that hands over content is regenerated ONCE and the
 //     second reply is what lands; a blank reply is retried ONCE, and a still-blank
 //     one saves the failed-turn marker, never an empty assistant row
@@ -81,7 +84,7 @@ const NEW_SHAPE = () => ({
 function harness({
   phase = 'probe_v2_active', owner = 'u1', configMode, clientMode, payload = OLD_SHAPE(),
   result = { fullResponse: 'What would you check first?', toolDetected: false, toolInputParsed: null },
-  results, closeArmed, poseTransfer, probeState = null, classify = null, viaServerWiring = false,
+  results, closeArmed, poseTransfer, probeState = null, classify = null, viaServerWiring = false, extraBody = {},
 } = {}) {
   const rec = { model: [], streamTokensArgs: [], persisted: [], triggered: [], prompts: [], saved: [], classified: [] };
   const sseRes = {
@@ -125,7 +128,7 @@ function harness({
   };
   if (closeArmed !== undefined) deps.isCloseArmed = async () => closeArmed;
   if (poseTransfer) deps.poseTransfer = poseTransfer;
-  const req = { user_id: 'u1', headers: {}, body: { sessionId: SID, messages: [{ role: 'user', content: 'Begin.' }], ...(clientMode !== undefined ? { probeMode: clientMode } : {}) } };
+  const req = { user_id: 'u1', headers: {}, body: { sessionId: SID, messages: [{ role: 'user', content: 'Begin.' }], ...(clientMode !== undefined ? { probeMode: clientMode } : {}), ...extraBody } };
   return { deps, rec, req, res: sseRes };
 }
 
@@ -326,4 +329,71 @@ test('empty reply: retried ONCE; still empty saves the failed-turn marker, never
   assert.equal(close.rec.model.length, 1);
   // COUNTER-EXAMPLE: drop the retry and every blank model reply is a dead pane; retry a
   // silent close and the model re-opens a scan it just ended.
+});
+
+// ── structured input (CM-06b, rulings #149-#151) ──────────────────────────────
+
+const gapfinder = require('../../lib/probe/modes/gapfinder/index.js');
+
+// Records what the mode is handed, then runs the real Gap-Finder turn.
+function spyOnMode(t) {
+  const seen = { takeTurn: [], parseInput: [] };
+  const realTake = gapfinder.takeTurn;
+  const realParse = gapfinder.parseInput;
+  gapfinder.takeTurn = (doors, args) => { seen.takeTurn.push(args); return realTake(doors, args); };
+  if (realParse) gapfinder.parseInput = (body) => { seen.parseInput.push(body); return realParse(body); };
+  t.after(() => { gapfinder.takeTurn = realTake; gapfinder.parseInput = realParse; });
+  return seen;
+}
+
+test('given a body with editor text, when a turn runs, then the mode receives it as input.editor', async (t) => {
+  const seen = spyOnMode(t);
+  const h = await runTurn({ extraBody: { editor: 'def f(n): return n' } });
+  assert.equal(seen.takeTurn.length, 1);
+  assert.equal(seen.takeTurn[0].input && seen.takeTurn[0].input.editor, 'def f(n): return n');
+  // parseInput is handed the body, never the request: no user id rides along.
+  assert.equal(seen.parseInput.length, 1);
+  assert.ok(!('user_id' in seen.parseInput[0]));
+  assert.equal(h.rec.persisted.length, 1);
+  // COUNTER-EXAMPLE: read only messages/sessionId/probeMode from the body (today) and
+  // the editor never reaches the mode.
+});
+
+test('given signal=end, when a turn runs, then the mode receives the signal, not a typed word', async (t) => {
+  const seen = spyOnMode(t);
+  await runTurn({ extraBody: { signal: 'end' } });
+  assert.equal(seen.takeTurn[0].input && seen.takeTurn[0].input.signal, 'end');
+  assert.deepEqual(seen.takeTurn[0].history, [{ role: 'user', content: 'Begin.' }],
+    'the history is what the page sent: no "end" turn is added');
+  // COUNTER-EXAMPLE: turn the button into a chat message ("end") and the model reads a
+  // press as something the learner typed.
+});
+
+test('given a page that sends neither, when a turn runs, then the mode gets an empty input and the model input is unchanged', async (t) => {
+  const seen = spyOnMode(t);
+  const plain = await runTurn({ configMode: 'gapfinder' });
+  assert.deepEqual(seen.takeTurn[0].input, { editor: null, signal: null });
+  const withBoth = await runTurn({ configMode: 'gapfinder', extraBody: { editor: 'x = 1', signal: 'end' } });
+  assert.equal(modelInputText(withBoth), modelInputText(plain), 'Gap-Finder ignores the new fields');
+  assert.deepEqual(withBoth.rec.persisted, plain.rec.persisted);
+  // COUNTER-EXAMPLE: have Gap-Finder append the editor to the model messages and its
+  // output moves for every page that starts sending it.
+});
+
+test('given a value the mode cannot read, when a turn runs, then it is a 400 before any stream opens', async (t) => {
+  spyOnMode(t);
+  for (const [extraBody, error] of [
+    [{ signal: 'next_idea' }, 'unknown_signal'],
+    [{ signal: 7 }, 'unknown_signal'],
+    [{ editor: { code: 'x' } }, 'invalid_editor'],
+  ]) {
+    const h = await runTurn({ extraBody });
+    assert.equal(h.res.statusCode, 400, JSON.stringify(extraBody));
+    assert.deepEqual(h.res.body, { error });
+    assert.equal(h.res.sse.length, 0, 'no stream frame was written');
+    assert.equal(h.rec.model.length, 0, 'no model call');
+    assert.equal(h.rec.persisted.length, 0);
+  }
+  // COUNTER-EXAMPLE: validate inside the mode's turn, after the stream opens, and a bad
+  // press costs a model call and arrives as an error frame instead of a 400.
 });
