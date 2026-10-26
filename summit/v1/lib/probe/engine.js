@@ -966,8 +966,6 @@ function questionerModel() { return process.env.PROBER_MODEL || 'claude-sonnet-4
 //         streamModel, streamTokens(turn,res,toolName)→{fullResponse,toolDetected},
 //         persist({sessionId,messages,fullResponse,systemPromptChars,probeMode,pedagogy}),
 //         runScoringTrigger, scoringDeps, newEndId? }
-// Ruling #64: may a truncated tool call still move session state? Only a no-argument one.
-const { takesNoArguments } = require('../model-stream.js');
 
 // runTurn: JSON 400/401/404/409 before the stream, then SSE frames; ALWAYS ends { type:'done' }.
 // RULE: never branch on a mode/variant name here — ask the mode (#111).
@@ -993,7 +991,7 @@ async function runTurn(req, res, deps) {
   // reason the failure row is worth having.
   let effectiveMode = null;
   let mode = null;
-  let systemPrompt = null;
+  let systemPromptChars = null;
   let turnPersisted = false;
 
   _openSse(res);
@@ -1015,182 +1013,58 @@ async function runTurn(req, res, deps) {
       try { probeConfig = await getProbeConfig(session.materialId); } catch (_) { probeConfig = null; }
     }
 
-    // THE MODE (Design B). The registry picks the material's mode; the mode picks
-    // the variant and builds the model input. The engine never branches on a mode
-    // or variant name — see lib/probe/modes/gapfinder/index.js for the notes that
-    // used to sit here (mode resolution, the closing-problem notice, the sealing
-    // flags, the probe counter), moved verbatim on 2026-10-06.
-    // AUDIT: BORDER. Everything from here to the stream call is the mode's answer to
-    // "build this turn's model input from scan state"; the order of the reads
-    // (prompt, close-armed, messages, probe_state) is unchanged from the pre-move
-    // handler, so a failure lands at the same step with the same systemPrompt.
+    // THE MODE (Design B, ruling #146). The mode owns the whole turn: which variant
+    // runs, the prompt, sealing the material, the model call and both retries. The
+    // engine hands it narrow doors and a write-only `out` for reply text, and keeps
+    // the gates, persistence, the failure row and the end of the scan.
     // The MODE is the session's locked pedagogy (ruling #141), never the material's
     // config; the config only picks the VARIANT inside that mode.
     mode = modes.modeFor(session.pedagogy);
-    effectiveMode = mode.resolveVariant(probeConfig, req.body && req.body.probeMode);
 
-    systemPrompt = await mode.buildSystemPrompt({
-      variant: effectiveMode,
-      loadPrompt: (variant) => loadProberPrompt(variant, session.pedagogy),
-      isCloseArmed: deps.isCloseArmed ? () => deps.isCloseArmed(sessionId) : null,
-    });
-    // DEFENSIVE: drop any empty-content turn the CLIENT sends. Anthropic rejects
-    // an empty assistant message, and the client holds its own in-memory copy of
-    // the transcript — so one blank response poisons that tab until it reloads,
-    // and clearing the DB row does not fix it. Session probe-v2-aff5e753 died this
-    // way. Filtering here means a bad turn can never brick a conversation again,
-    // whatever produced it.
-    // AUDIT: this silently drops turns. That is right for EMPTY content (nothing
-    // is lost) and would be wrong for anything else — do not widen this filter.
-    const cleanMessages = (messages || []).filter((m) => {
-      if (typeof m.content === 'string') return m.content.trim().length > 0;
-      return Array.isArray(m.content) ? m.content.length > 0 : !!m.content;
-    });
-    if (cleanMessages.length !== (messages || []).length) {
-      console.warn(`[probe-v2] dropped ${(messages || []).length - cleanMessages.length} empty turn(s) from the client transcript for ${sessionId}`);
-    }
-    const modelMessages = mode.buildModelMessages({ variant: effectiveMode, payload, probeConfig, messages: cleanMessages });
-
+    // AUDIT: probe_state is read here, BEFORE the mode loads its prompt. Before
+    // CM-06a it was read after. Both are fail-soft reads, so the only difference is
+    // one wasted read when the prompt load throws.
     let probeState = null;
     if (deps.getProbeState) {
       try { probeState = await deps.getProbeState(sessionId); } catch (_) { probeState = null; }
     }
-    const scanStateNote = mode.scanStateNote(probeState);
-    if (scanStateNote) modelMessages.push(scanStateNote);
+
+    // AUDIT: the model was 'claude-haiku-4-5' until 2026-08-12, but callModel IGNORED
+    // options.model, so every Prober/Gap-Finder session actually ran on
+    // process.env.MODEL — token_usage records claude-sonnet-4-6 for every
+    // instrumented session. Fixing callModel would therefore have SILENTLY
+    // moved the agent onto a model it had never run on. Replay at n=8 says
+    // that would cost ~3x the defect rate (Sonnet 13% vs Haiku 40% on the
+    // held-out cases), so the default is set to what it has always been.
+    // Taylor ruled 2026-08-12: stay on Sonnet until the compute tool exists
+    // and is measured, then test Haiku against that baseline.
     const proberModel = questionerModel();
-    const proberStartedAt = Date.now();
-    // streamModel resolves to a model-stream TURN (lib/model-stream.js) — Summit's own
-    // events, never the SDK object — drained by streamTokens below.
-    const turn = await streamModel(systemPrompt, modelMessages, {
-      // AUDIT: was 'claude-haiku-4-5' until 2026-08-12, but callModel IGNORED
-      // options.model, so every Prober/Gap-Finder session actually ran on
-      // process.env.MODEL — token_usage records claude-sonnet-4-6 for every
-      // instrumented session. Fixing callModel would therefore have SILENTLY
-      // moved the agent onto a model it had never run on. Replay at n=8 says
-      // that would cost ~3x the defect rate (Sonnet 13% vs Haiku 40% on the
-      // held-out cases), so the default is set to what it has always been.
-      // Taylor ruled 2026-08-12: stay on Sonnet until the compute tool exists
-      // and is measured, then test Haiku against that baseline.
-      model: proberModel,
-      // Ruling #117: lets the gateway run this turn on the learner's school's AI.
-      userId: req.user_id,
-      // probe_meta rides alongside the prose so the runtime can count probes per
-      // principle. It ended the turn on first ship (empty assistant message, blank
-      // screen — session probe-v2-aff5e753 msg 14680), so it is now backed by the
-      // empty-turn guard below AND an explicit prompt rule. Belt and braces: the
-      // prompt asks for prose, the guard guarantees it.
-      // probe_meta is OFF. Direct API test 2026-08-12: given both tools, the model
-      // returns stop_reason='tool_use' with a tool_use block and NO text block at
-      // all -- deterministically, even with an explicit 'always write your message'
-      // rule in the prompt. The retry guard below rescues the turn but would fire on
-      // EVERY turn, doubling cost and latency. The 'metadata rides alongside the
-      // prose' design does not hold on this model. Next attempt: a separate cheap
-      // classify call fired AFTER the response has streamed, so the learner waits for
-      // nothing. Counter code, column and injection stay in place, dormant.
-      tools: mode.turnTools(effectiveMode),
-      max_tokens: 2048,
-    });
-    // ── Update the counter from a classification made AFTER the turn streams ──
-    // ABSENT or failed classification is treated as the SAME principle, so the
-    // count RISES and the cap arrives sooner. Never written as {} — that would
-    // read as a fresh principle and silently restore unlimited probing.
-    // "Given the model's signals, what is covered now?" is the mode's answer; the
-    // engine only saves it (sessions.probe_state is lifecycle state).
-    async function _updateProbeCounter(agentTurn) {
-      if (!deps.saveProbeState) return;
-      const next = await mode.nextScanState(deps, { sessionId, payload, probeState, messages, agentTurn });
-      if (!next) return;
-      try { await deps.saveProbeState(sessionId, next); } catch (_) { /* fail-soft */ }
-    }
-
-    // Cost/latency capture (migration 066). streamTokens IS probe-chat's
-    // streamWithToolDetection, wired in from server.js — so it takes the same
-    // optional usageMeta. Without this the Prober's conversational turns (every
-    // turn of a probe session) record nothing while runScorer below DOES, which
-    // would make per-session probe cost look instrumented while showing only
-    // the scoring call.
-    // detectSupplied: whether this variant runs the anti-leading guard is the
-    // mode's call (mode.guardsSuppliedContent).
-    const firstResult = await streamTokens(turn, res, mode.endSignal.name, {
-      endpoint: 'probe-prober',
+    const doors = {
+      // Model choice and the learner's routing are lifecycle/vendor, bound here so the
+      // mode never sees the user. Ruling #117: lets the gateway run this turn on the
+      // learner's school's AI.
+      streamModel: (system, modelMessages, { tools, max_tokens }) =>
+        streamModel(system, modelMessages, { model: proberModel, userId: req.user_id, tools, max_tokens }),
+      streamTokens,
+      loadPrompt: (variant) => loadProberPrompt(variant, session.pedagogy),
+      isCloseArmed: deps.isCloseArmed ? () => deps.isCloseArmed(sessionId) : null,
+      callModelWithTool: deps.callModelWithTool,
+    };
+    // `out` is write-only: the mode's stream writes reply tokens through it and
+    // never touches the response itself.
+    const out = { write: (chunk) => res.write(chunk) };
+    // A throw from here carries err.turnInfo, which the catch below reads.
+    const outcome = await mode.takeTurn(doors, {
       sessionId,
-      startedAt: proberStartedAt,
-    }, mode.guardsSuppliedContent(effectiveMode));
-
-    // Count this turn BEFORE persisting, so a persist failure cannot leave the
-    // counter behind. Fail-soft inside; never blocks the learner's turn.
-    let result = firstResult;
-
-
-    // ── SUPPLIED-CONTENT GUARD (feedback 46 — leading) ────────────────────
-    // The turn handed over content the learner never produced — it named the
-    // technique, or announced what the source material says. Nothing reached the
-    // socket (the check runs inside the 60-char opener buffer, before the first
-    // token is written), so the learner sees only the replacement.
-    //
-    // Retry ONCE. If the second attempt trips too, the ORIGINAL is emitted rather
-    // than leaving the learner with nothing — same posture as neutral-opener's
-    // unrepairable case. A bad turn beats a dead turn, and the log says which.
-    //
-    // Why this is code and not a prompt rule: "never introduce a fact they did not
-    // say themselves" is already IN the prompt and three separate prompt attempts
-    // at leading failed against it (agent_fix_attempts, feedback 46). The one
-    // intervention that ever reached 100% enforcement was moving the banned-opener
-    // list into code.
-    if (result.suppliedTurn) {
-      console.warn(`[probe-v2] supplied-content retry for ${sessionId} — matched "${result.suppliedTurn.matched}"`);
-      const retryMessages = modelMessages.concat([
-        { role: 'assistant', content: result.suppliedTurn.discarded },
-        { role: 'user', content: mode.regenerateNote(result.suppliedTurn.matched) },
-      ]);
-      const retryTurn = await streamModel(systemPrompt, retryMessages, {
-        model: proberModel,
-        // Ruling #117: lets the gateway run this turn on the learner's school's AI.
-        userId: req.user_id,
-        tools: mode.turnTools(effectiveMode),
-        max_tokens: 2048,
-      });
-      const retried = await streamTokens(retryTurn, res, mode.endSignal.name, {
-        endpoint: 'probe-prober-supplied-retry',
-        sessionId,
-        startedAt: Date.now(),
-      }, false); // second pass is NOT gated — it must be allowed to emit something
-      result = retried;
-      // The retry runs UNGATED, so retried.suppliedTurn is always null — check the
-      // emitted text directly instead. This only logs: the turn is already on the
-      // learner's screen and cannot be recalled. It is the signal that says the
-      // detector is catching a case the regenerate note cannot talk the model out
-      // of, which is when the fix belongs in the prompt or the payload instead.
-      const stillSupplied = mode.detectSuppliedContent(retried.fullResponse);
-      if (stillSupplied) {
-        console.error(`[probe-v2] supplied-content retry ALSO tripped for ${sessionId} — matched "${stillSupplied}", emitted anyway`);
-      }
-    }
-
-    // ── EMPTY-TURN GUARD ──────────────────────────────────────────────────
-    // A turn that produced no prose is a BLANK SCREEN for the learner. That is
-    // what probe_meta caused on first ship: the model called the tool and ended
-    // the turn, exactly as end_probe is designed to do in this same agent.
-    // Retry ONCE with probe_meta removed, so there is no metadata tool to stop on.
-    // Cost: one extra call on the failure path only. The counter already recorded
-    // the first attempt's declaration, so the retry does not double-count.
-    // AUDIT: end_probe firing with no prose is NOT empty — that is a legitimate
-    // silent close, and retrying it would re-open a scan the model just ended.
-    if (!String(result.fullResponse || '').trim() && !result.toolDetected) {
-      console.warn(`[probe-v2] empty prober turn for ${sessionId} — retrying without probe_meta`);
-      const retryTurn = await streamModel(systemPrompt, modelMessages, {
-        model: proberModel,
-        // Ruling #117: lets the gateway run this turn on the learner's school's AI.
-        userId: req.user_id,
-        tools: mode.turnTools(effectiveMode),
-        max_tokens: 2048,
-      });
-      result = await streamTokens(retryTurn, res, mode.endSignal.name, {
-        endpoint: 'probe-prober-retry',
-        sessionId,
-        startedAt: Date.now(),
-      });
-    }
+      requestedVariant: req.body && req.body.probeMode,
+      history: messages,
+      state: probeState,
+      material: { payload, probeConfig },
+      out,
+    });
+    effectiveMode = outcome.variant;
+    systemPromptChars = outcome.promptChars;
+    const { reply: result, ended } = outcome;
 
     // FIREWALL: persist the CLIENT messages (learner turn) + prober response —
     // NOT the injected payload. countProbeExchanges stays honest.
@@ -1200,12 +1074,12 @@ async function runTurn(req, res, deps) {
     // the transcript is re-sent on every later turn and Anthropic rejects it, so
     // one blank response permanently bricks the session ('Something went wrong'
     // forever after). That is exactly what happened in probe-v2-aff5e753 msg 14680.
-    // The empty-turn guard above should make this unreachable; this is the
+    // The mode's empty-reply retry should make this unreachable; this is the
     // backstop, because the cost of being wrong is a dead session, not a bad turn.
     if (String(result.fullResponse || '').trim()) {
-      await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPrompt.length, probeMode: effectiveMode, pedagogy: session.pedagogy });
+      await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPromptChars || 0, probeMode: effectiveMode, pedagogy: session.pedagogy });
       turnPersisted = true;
-    } else if (!result.toolDetected) {
+    } else if (ended === 'none') {
       // ── THE EMPTY TURN IS A FAILED TURN ───────────────────────────────
       // Until 2026-08-28 this branch logged and fell through, and that made it
       // the LAST silent path in the probe: the guard above correctly refuses the
@@ -1237,7 +1111,7 @@ async function runTurn(req, res, deps) {
         model: questionerModel(),
         phase: PHASE.STREAM,
         error: emptyErr,
-        systemPromptChars: systemPrompt ? systemPrompt.length : null,
+        systemPromptChars,
         meta: { turnPersisted: false, emptyTurn: true },
       });
       // Same fire-and-forget posture as the catch: the learner is already looking
@@ -1248,7 +1122,7 @@ async function runTurn(req, res, deps) {
           sessionId,
           messages,
           fullResponse: TURN_FAILED_MARKER,
-          systemPromptChars: systemPrompt ? systemPrompt.length : 0,
+          systemPromptChars: systemPromptChars || 0,
           probeMode: effectiveMode,
           pedagogy: session.pedagogy,
         })).catch((e) => console.error(`[probe-v2] empty-turn persist lost session=${sessionId}: ${e && e.message}`));
@@ -1269,22 +1143,25 @@ async function runTurn(req, res, deps) {
 
     // Counter runs AFTER the learner already has their answer. Fire-and-forget:
     // never awaited, so it cannot delay or fail the turn.
-    _updateProbeCounter(result.fullResponse).catch((e) => console.error(`[probe-v2] counter: ${e.message}`));
+    // "Given the model's signals, what is covered now?" is the mode's answer; the
+    // engine only saves it (sessions.probe_state is lifecycle state).
+    (async () => {
+      if (!deps.saveProbeState) return;
+      const next = await outcome.nextState();
+      if (!next) return;
+      try { await deps.saveProbeState(sessionId, next); } catch (_) { /* fail-soft */ }
+    })().catch((e) => console.error(`[probe-v2] counter: ${e.message}`));
 
-    // RULING #64 (2026-09-27, refines #57): a TRUNCATED end_probe (cut off, or its JSON
-    // did not parse) may still end the scan ONLY because end_probe takes no arguments —
-    // it is a pure signal. Decided from its schema, not its name: if end_probe ever
-    // gains a required field, a truncated call fails the turn visibly here instead of
-    // triggering scoring.
-    if (result.toolDetected && result.toolInputParsed === null
-        && !takesNoArguments(mode.endSignal.input_schema)) {
+    // Ruling #64: the mode reports 'cut' when the end signal was truncated and so
+    // cannot safely end the scan.
+    if (ended === 'cut') {
       console.error(`[probe-v2] truncated end_probe call — failing the turn ${sessionId}`);
       _writeSse(res, { type: 'error', error: 'turn_truncated' });
       return;   // finally still emits `done` and closes the stream
     }
 
     // ✅ COLD-READ VERIFIED 2026-07-13 — end_probe→scoring handoff + emit-before-trigger ordering
-    if (result.toolDetected) {
+    if (ended === 'clean') {
       // Tell the client to switch to the scoring screen NOW — BEFORE the slow Scorer
       // call — so the loading animation runs during the wait instead of after it.
       // Mirrors the finish button, which flips to scoring on click and lets pollResult
@@ -1317,6 +1194,8 @@ async function runTurn(req, res, deps) {
     // else: no tool → next turn re-enters this phase; or the user clicks finish.
   } catch (err) {
     console.error(`[probe-v2] chat handler failed session=${sessionId}:`, err.message);
+    // A turn that died inside the mode says which variant ran and how big its prompt was.
+    if (err && err.turnInfo) ({ variant: effectiveMode, promptChars: systemPromptChars } = err.turnInfo);
     // #282 - record the turn that did not happen. Fire-and-forget and NOT awaited,
     // same posture as fluency-drill.js and probe-chat.js: the learner is already
     // staring at an error, so logging must not add latency to it or turn one
@@ -1332,7 +1211,7 @@ async function runTurn(req, res, deps) {
       model: questionerModel(),
       phase: PHASE.STREAM,
       error: err,
-      systemPromptChars: systemPrompt ? systemPrompt.length : null,
+      systemPromptChars,
       meta: { turnPersisted },
     });
     // The learner's own question is otherwise lost too: the persist above sits
@@ -1354,7 +1233,7 @@ async function runTurn(req, res, deps) {
           sessionId,
           messages,
           fullResponse: TURN_FAILED_MARKER,
-          systemPromptChars: systemPrompt ? systemPrompt.length : 0,
+          systemPromptChars: systemPromptChars || 0,
           probeMode: effectiveMode,
           pedagogy: session.pedagogy,
         })).catch((e) => console.error(`[probe-v2] failed-turn persist lost session=${sessionId}: ${e && e.message}`));
