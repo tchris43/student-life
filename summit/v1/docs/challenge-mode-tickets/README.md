@@ -7,9 +7,9 @@ From the slip rule to "first test student on staging", then out to professors an
 Each ticket is a folder with one [`README.md`](../../prototype/interview/README.md):
 - **Why**: what it changes for a student or professor.
 - **Today**: what the code does now, with `file:line` so you can look for yourself before deciding anything.
-- **RULING NEEDED**: the decision only you can make, with Claude's recommendation.
+- **RULING NEEDED**: the decision only you can make, as a question. Propose your answer first; Claude critiques it. Claude's earlier take sits in a collapsed block underneath: open it only after you've proposed.
 - **Shared setup** lives in [`SETUP.md`](SETUP.md): tools to load, the rulings query and challenge ruling ids, a code map of the probe seams, test commands, known traps. Every prompt reads it first. **When a session has to look something up that every ticket would need, add it there.**
-- **Prompt to start this ticket**: paste it into a fresh Claude Code session. It makes the session confirm "Today" is still true, stop for your ruling, ask you for the interface and test names, show red tests before code, and have you predict the diff before it is shown.
+- **Prompt to start this ticket**: paste it into a fresh Claude Code session. It makes the session confirm "Today" is still true, give you questions to think about (never options), critique the ruling, interface and test names you propose, show red tests before code, and have you predict the diff before it is shown.
 
 **Update a ticket's Status (in its file and in the list below) the same turn it finishes**, with the commit hash.
 
@@ -81,6 +81,23 @@ Work inside out. A ring is done before the next one starts, except where a ticke
 
 ## Decisions waiting on Taylor
 
+| # | Ticket | Decision |
+|---|---|---|
+| 1 | CM-03 | When a professor changes a material's mode, do students already partway through keep the mode they started with? |
+| 2 | CM-04 | Where a material says which mode it is |
+| 3 | CM-07 | What Jev may receive, and whether TypeSafe's retention answer is required before a real student's messages go to it |
+| 4 | CM-08 | Where the evidence record is stored |
+| 5 | CM-09b | Port Scott's move-by-move grader now, or ship challenge with its own grade() first |
+| 6 | CM-10 | Does "Strong hire" require every area ≥ 65? |
+| 7 | CM-11b | How generated Python is run safely on the server |
+| 8 | CM-13 | Who owns a self-serve problem's material, given ruling #87 |
+| 9 | CM-15d | Where the per-turn decision log lives |
+| 10 | CM-16 | Separate student page or a mode of `probe.html` |
+| 11 | CM-18 | Should success.html's "newest session" pick include interviews? |
+| 12 | CM-19a | Is an interview ended early still graded? |
+
+<details><summary>Claude's earlier recommendations (open only after you've proposed your own)</summary>
+
 | # | Ticket | Decision | Claude's recommendation |
 |---|---|---|---|
 | 1 | CM-03 | When a professor changes a material's mode, do students already partway through keep the mode they started with? | **Yes, lock it at session creation** (same pattern as `disclosed_mode`) |
@@ -95,5 +112,7 @@ Work inside out. A ring is done before the next one starts, except where a ticke
 | 10 | CM-16 | Separate student page or a mode of `probe.html` | **Separate `challenge.html`** |
 | 11 | CM-18 | Should success.html's "newest session" pick include interviews? | **No: interviews seed only with an explicit session id** |
 | 12 | CM-19a | Is an interview ended early still graded? | **Yes, with a per-mode minimum** (Taylor said this in the step 1 quiz; not yet a logged ruling) |
+
+</details>
 
 Prompt wording (CM-09b, CM-11a, CM-15a, CM-15b) is approved by Taylor before any eval runs; it comes with those tickets.
