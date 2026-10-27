@@ -44,21 +44,35 @@ const PROBLEM = {
   approaches: [{ name: 'sliding window', rung: 'tight' }],
 };
 
-// Six exchanges, the fewest the engine will grade (MIN_EXCHANGES_TO_SCORE is 5, "more than").
-//   1 question            → answered, stays in clarify
-//   2 approach            → clarify → approach (started early) → why & cost
-//   3 cost                → optimize skipped (the approach is tight) → tests
-//   4 question            → answered, stays in tests
-//   5 trace + edge cases  → implement
-//   6 done                → past the last stage: close, interview ends
+// Nine exchanges. Pacing (#164): a stage after Clarify takes 2 student messages, and
+// Implement closes only with code in the editor.
+//   1 question                  → answered, stays in clarify
+//   2 approach                  → clarify → approach (started early); 1st approach message: one more question
+//   3 why it works              → 2nd approach message → why & cost
+//   4 cost                      → 1st why message: one more question
+//   5 cost again                → 2nd → optimize skipped (the approach is tight) → tests
+//   6 trace                     → 1st tests message: one more question
+//   7 edge cases                → 2nd → implement
+//   8 code (editor filled)      → 1st implement message: one more question
+//   9 done (editor filled)      → past the last stage: close, interview ends
 const SCRIPT = [
   'Can values be negative?',
   'A sliding window works since values are non-negative, so the sum only grows as I extend.',
+  'When the sum goes over k I move the left end in until it fits, and keep the best length.',
   'Each index enters and leaves the window once, so O(n) time and O(1) space.',
-  'Should an empty stretch count as 0?',
-  'Trace [1,2,1,0,3] with k=3 gives 3. Edge cases: everything too big, zeros with k=0.',
-  'Done, the function is written in the editor.',
+  'Both pointers only move forward, so it stays linear for n up to 100000.',
+  'Trace [1,2,1,0,3] with k=3: the windows grow to [2,1,0] and the answer is 3.',
+  'Edge cases: everything too big gives 0, zeros with k=0 still count.',
+  'Here is the function, it is in the editor.',
+  'Done, that is my solution.',
 ];
+const CODE = 'def longest_quiet(nums, k):\n    best = s = l = 0\n    for r, x in enumerate(nums):\n        s += x\n        while s > k:\n            s -= nums[l]; l += 1\n        best = max(best, r - l + 1)\n    return best';
+const codeFor = (i) => (i >= 7 ? CODE : null);
+async function play(world, n = SCRIPT.length) {
+  let res;
+  for (let i = 0; i < n; i += 1) res = await say(world, SCRIPT[i], { code: codeFor(i) });
+  return res;
+}
 
 // ── MOCK Jev: answers every question in its own type. A line ending in '?' asks the
 // interviewer something; every other line is a committed, thought-out stage answer.
@@ -97,6 +111,8 @@ function makeWorld() {
   };
   world.scoringDeps = {
     countExchanges: async () => world.rows.length,
+    // Same lookup as lib/probe/wiring.js: the mode's own minimum (#163).
+    incompleteAtOrBelow: async () => modes.modeFor('challenge').incompleteAtOrBelow,
     setIncomplete: async () => { world.phase = 'probe_v2_incomplete'; },
     getPayload: async () => PROBLEM,
     beginScoring: async () => {
@@ -163,13 +179,13 @@ function spyOnChallenge(t, world) {
 async function settle() { for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r)); }
 
 // One learner message, sent the way the page sends it: the whole history, latest last.
-async function say(world, text, { resend = false } = {}) {
+async function say(world, text, { resend = false, code = null } = {}) {
   if (!resend) world.history.push({ role: 'user', content: text });
   const res = sseRes();
   const quiet = [console.error, console.warn, console.log];
   console.error = console.warn = console.log = () => {};
   try {
-    await engine.runTurn({ user_id: 'u1', headers: {}, body: { sessionId: SID, messages: world.history.map((m) => ({ ...m })) } }, res, world.deps);
+    await engine.runTurn({ user_id: 'u1', headers: {}, body: { sessionId: SID, messages: world.history.map((m) => ({ ...m })), editor: code } }, res, world.deps);
   } finally { [console.error, console.warn, console.log] = quiet; }
   await settle();
   const last = world.rows.at(-1);
@@ -199,11 +215,11 @@ const isChallenge = () => assert.ok(modes.MODES.challenge, 'challenge is registe
 
 // ── the skeleton ─────────────────────────────────────────────────────────────
 
-test('given the canned 6-turn interview, when it runs to the end, then it ends, a grade is saved, and every turn has one log row', async (t) => {
+test('given the canned 9-turn interview, when it runs to the end, then it ends, a grade is saved, and every turn has one log row', async (t) => {
   isChallenge();
   const world = setup(t, 'up');
   let lastRes;
-  for (const line of SCRIPT) lastRes = await say(world, line);
+  lastRes = await play(world);
 
   assert.ok(lastRes.sse.some((e) => e.type === 'phase_transition' && e.to === 'scoring'), 'the last turn ends the interview');
   assert.equal(world.graded, 1, 'the grade ran once');
@@ -213,7 +229,7 @@ test('given the canned 6-turn interview, when it runs to the end, then it ends, 
     assert.ok(o.logRow && typeof o.logRow === 'object', `turn ${i + 1} returns one log row`);
   }
   assert.equal(world.state.log.length, SCRIPT.length, 'the saved state keeps one row per turn (#162)');
-  assert.deepEqual(world.state.log.map((r) => r.at), [1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(world.state.log.map((r) => r.at), [1, 2, 3, 4, 5, 6, 7, 8, 9]);
   // COUNTER-EXAMPLE: have takeTurn never return ended 'clean' (or end a stage early)
   // and the phase_transition / grade assertions go red.
 });
@@ -245,7 +261,17 @@ test('given the student quits on turn 1, when the interview ends, then it is not
   assert.equal(res.body && res.body.scored, false);
   assert.equal(world.graded, 0, 'the grader never ran');
   assert.equal(world.phase, 'probe_v2_incomplete');
-  // COUNTER-EXAMPLE: lower MIN_EXCHANGES_TO_SCORE to 0 and the grader runs.
+  // COUNTER-EXAMPLE: set challenge's incompleteAtOrBelow to 0 and the grader runs.
+});
+
+test('given the student ends the interview after 3 messages, when it ends, then it is still graded (#163)', async (t) => {
+  const world = setup(t, 'up');
+  await play(world, 3);
+  const res = await finish(world);
+  assert.equal(res.body && res.body.scored, true);
+  assert.equal(world.graded, 1);
+  // COUNTER-EXAMPLE: drop incompleteAtOrBelow from the challenge mode and the engine's
+  // default (more than 5) marks this interview incomplete.
 });
 
 test('given the saved state is missing mid-interview, when the student sends a turn, then it fails loud instead of restarting at Clarify', async (t) => {
@@ -257,12 +283,12 @@ test('given the saved state is missing mid-interview, when the student sends a t
   const res = await say(world, SCRIPT[2]);
   assert.ok(res.sse.some((e) => e.type === 'error'), 'the student sees an error');
   assert.equal(world.outcomes.length, 2, 'no turn ran on a fresh state');
-  assert.equal(world.state.stage, 2, 'the real state was not overwritten');
+  assert.equal(world.state.stage, 1, 'the real state (approach) was not overwritten');
 
   world.deps.getProbeState = real;
   await say(world, SCRIPT[2], { resend: true });
   assert.equal(world.outcomes.length, 3, 'the resend runs the turn from the real stage');
-  assert.equal(world.outcomes[2].logRow.stage, 'why', 'judged in the stage it was really in');
+  assert.equal(world.outcomes[2].logRow.stage, 'approach', 'judged in the stage it was really in');
   // COUNTER-EXAMPLE: drop the state-missing guard in takeTurn and the third turn runs
   // from Clarify, then saves stage 0 over the real stage 2.
 });
@@ -281,7 +307,7 @@ test('given the same message is sent twice, when the second arrives, then it is 
 test('given the interview has ended, when another message arrives, then it is rejected: no new turn, no log row', async (t) => {
   isChallenge();
   const world = setup(t, 'up');
-  for (const line of SCRIPT) await say(world, line);
+  await play(world);
   const turns = world.outcomes.length;
   const rows = world.rows.length;
 

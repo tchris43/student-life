@@ -5,7 +5,7 @@ Skill: shared-module interface design.
 Status: blocked on ruling (decision 5) · Depends: CM-09a · Type: new module
 - Why: every mode gets the same review (key moments, misconception gate, "you got this"), and modes supply only their answer key (G4).
 - Today: Gap-Finder grades with one Scorer call ([`modes/gapfinder/grading.js`](../../../lib/probe/modes/gapfinder/grading.js), `runScorer`). Scott's move review exists only in prototypes: [`prototype/session-review/summit-feedback.html`](../../../prototype/session-review/summit-feedback.html) and the interview's `scoreInterview` ([`template.html:566`](../../../prototype/interview/template.html#L566)).
-- RULING NEEDED: When does Scott's move-by-move grader come in, and does challenge share it or start with its own grade()? **Ruling:**
+- RULING NEEDED: When does Scott's move-by-move grader come in, and does challenge share it or start with its own grade()? **Ruling:** challenge uses Scott's move-by-move review from day one (#163; playtest 1).
   <details><summary>Claude's earlier take (open only after you've proposed)</summary>port now as the shared grader (rec) / challenge-only grade first.</details>
 - Interface: Taylor writes. Prompt wording: Taylor approves before any eval run.
 - Tests: Taylor writes. Suggested: "a wrong claim is never green" (prototype review rule); "a key moment needs the misconception gate to pass".

@@ -17,6 +17,7 @@ const { createClient } = require('@supabase/supabase-js');
 // The assistant-side stand-in probe-v2 writes when a turn failed. Read here so
 // countProbeExchanges can keep those rows OUT of the scoring gate - see there.
 const { TURN_FAILED_MARKER } = require('./lib/generation-failures.js');
+const { checkEvidence } = require('./lib/probe/evidence.js');
 
 let _client = null;
 
@@ -6407,12 +6408,18 @@ async function beginScoring(sessionId, userId, endId) {
 
 // FIREWALL: persist the two reports to SEPARATE columns and complete the
 // session. One UPDATE writes reports + phase + completion + scored_at.
-async function persistProbeReports(sessionId, { student, prof, principleGaps, lectureScore, gapClasses, headline }) {
+async function persistProbeReports(sessionId, { student, prof, principleGaps, lectureScore, gapClasses, headline, evidence }) {
   const client = getClient();
   if (!client) throw new Error('persistProbeReports requires Supabase to be configured');
+  // Migration 112 (CM-08). The ONLY writer of sessions.evidence, gated by the shared
+  // envelope check (#136): a fifth status never reaches a consumer. Named in the update
+  // ONLY when a grader returned one, so Gap-Finder's writes never touch the column and
+  // keep working on a database the migration hasn't reached yet.
+  const evidenceField = evidence != null ? { evidence: checkEvidence(evidence) } : {};
   const { error } = await client
     .from('sessions')
     .update({
+      ...evidenceField,
       probe_student_report: student,
       probe_prof_report: prof,
       probe_principle_gaps: principleGaps ?? null,    // [{principle_id, score}] → class mean-score map

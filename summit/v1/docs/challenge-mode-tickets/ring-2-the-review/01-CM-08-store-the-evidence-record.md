@@ -5,7 +5,7 @@ Skill: data modeling and ownership.
 Status: blocked on ruling (decision 4) · Depends: CM-03 · Type: behavior change
 - Why: the report, class view and project seeder read one record whatever mode produced it (#136).
 - Today: scoring saves six fixed fields ([`engine.js:330`](../../../lib/probe/engine.js#L330) → [`db.js:6407`](../../../db.js#L6407) `persistProbeReports`): student, prof, principleGaps, lectureScore, headline, gapClasses. Anything else a mode returns is dropped. Everything is keyed by principle id.
-- RULING NEEDED: Where should the evidence record be stored? **Ruling:**
+- RULING NEEDED: Where should the evidence record be stored? **Ruling:** a new jsonb `evidence` column on the session (#163).
   <details><summary>Claude's earlier take (open only after you've proposed)</summary>jsonb columns on `sessions` (rec) / a new reports table.</details>
 - Interface: the record shape is ruled (#135/#136); Taylor writes the persist function's signature.
 - Tests: Taylor writes. Suggested: "given an evidence record with status missed, then it is stored and read back unchanged"; "given a status outside the four, then it is rejected".

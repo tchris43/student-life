@@ -13,9 +13,9 @@
 // IN ONE LINE: one interview turn is decide (Jev) → chooseAction (policy) → writer,
 // plus one decision-log row that rides back with the turn.
 //
-// SKELETON STATE (2026-10-27). The writer is real (CM-15b, writer.js) with the tone
-// check (CM-15c, tone.js). Grading and both reports are not built until ring 2 and
-// ring 6, so they throw rather than return something that reads as real.
+// STATE (2026-10-27). Turn: decide → policy → writer + tone check. Grade: grade.js (Scott's
+// move review + Jev area scores + verdict.js). The student/professor views are built in
+// rings 4 and 6; until then they throw rather than return something that reads as real.
 // Nothing stamps a session `challenge` yet (CM-04), so no real learner reaches this.
 // =====================================================================
 'use strict';
@@ -23,6 +23,7 @@
 const { decide } = require('./decide.js');
 const { chooseAction, nextStage, STAGES, POLICY } = require('./policy.js');
 const { writeLine } = require('./writer.js');
+const grading = require('./grade.js');
 
 // The turn's structured input (CM-06b, ruling #149): the editor's contents, the one
 // thing the chat history can't carry. Same body key the probe page already sends.
@@ -88,6 +89,10 @@ async function takeTurn(doors, { input, history, state, material, out }) {
   const startedAt = Date.now();
   const d = await decide(iv, { history, problem: material.payload, code: input && input.code });
   const ms = Date.now() - startedAt;
+  // The policy reads this: Implement never closes on an empty editor (#164).
+  iv.hasCode = !!(input && input.code && input.code.trim());
+  // Kept for the review's coding score: the transcript holds only the chat (CM-09b).
+  if (iv.hasCode) iv.code = input.code;
 
   let action = applyAdvance(iv, d, chooseAction(iv, d));
   // Counted on the action actually taken, so a hint from the clarify second pass counts
@@ -100,7 +105,8 @@ async function takeTurn(doors, { input, history, state, material, out }) {
 
   // `stage` is where the message was judged; `to` is where the interview is now.
   // `why` is what answers "why did / didn't it move on?" (same field as the prototype's log).
-  const why = action.by || (action.forced && 'forced') || (action.offered && 'nudge') || (action.check && 'check') || undefined;
+  const why = action.by || (action.forced && 'forced') || (action.offered && 'nudge') || (action.check && 'check')
+    || (action.deepen && 'pacing') || (action.needsCode && 'no_code') || undefined;
   const logRow = { at: iv.turn, stage: stageAtStart, to: STAGES[iv.stage].id, ...d, action: action.type, why, hints: iv.hints, rewritten, engine: 'jev', ms };
   // The log is saved with the state it explains (#162): lost together, never out of step.
   // AUDIT: grows by one row (~300 bytes) per turn inside probe_state; a 40-turn
@@ -128,9 +134,11 @@ module.exports = {
   loadVariantPrompt: notBuilt('loadVariantPrompt', 'CM-15b'),
   transcriptLabel: () => 'challenge',
   // grading
+  // An interview ended early is still graded once the student sent 3 messages (#163).
+  incompleteAtOrBelow: 2,
   scoringVariant: () => null,
-  grade: notBuilt('grade', 'CM-09a/CM-09b'),
-  gradeSchema: null,
+  grade: grading.grade,
+  gradeSchema: grading.EMIT_REVIEW_TOOL.input_schema,
   // what the student and the professor see
   studentReportView: notBuilt('studentReportView', 'CM-17c'),
   shapeReportSection: notBuilt('shapeReportSection', 'CM-17b'),

@@ -20,7 +20,8 @@
 //
 // AUDIT: chooseAction MUTATES `iv` (aloud, bestRung, stageTurns, listens, probes,
 // checked, stuckRun) — that is how the state for the next turn is carried. A caller
-// that wants a dry run must pass a copy.
+// that wants a dry run must pass a copy. It READS iv.hasCode (set by the caller from the
+// editor each turn): the Implement stage never closes on an empty editor.
 // =====================================================================
 'use strict';
 
@@ -39,7 +40,10 @@ function nextStage(iv, from) {
   return n;
 }
 // The interviewer's policy. Pure: (interview state, typed decision) -> action. This is what gets ported and table-tested.
-const POLICY = { commit: 0.6, question: 0.6, slip: 0.7, stuck: 0.7, mid: 0.7, aloud: 0.6, maxListens: 2, maxProbes: 3, stuckNudgeAfter: 2, stuckMoveOnAfter: 4, maxStageTurns: 8 };
+// minStageTurns (ruling #164, 2026-10-27): the first live eval showed Jev scoring nearly every
+// message "committed" (0.85–0.99), so each stage lasted ONE message and interviews ended in 4–6
+// turns. A stage after Clarify now takes at least 2 student messages before a plain advance.
+const POLICY = { commit: 0.6, question: 0.6, slip: 0.7, stuck: 0.7, mid: 0.7, aloud: 0.6, maxListens: 2, maxProbes: 3, stuckNudgeAfter: 2, stuckMoveOnAfter: 4, maxStageTurns: 8, minStageTurns: 2 };
 function chooseAction(iv, d) {
   const st = STAGES[iv.stage], P = POLICY, hi = (x, t) => x != null && x >= t;
   if (hi(d.aloud, P.aloud)) iv.aloud[st.id] = true;
@@ -76,6 +80,11 @@ function chooseAction(iv, d) {
     // One chance to check a wrong approach against an example before moving on (an interviewer would).
     const wrong = (st.id === "approach" || st.id === "optimize") && d.rung != null && d.rung < 0.6;
     if (wrong && !iv.checked[st.id]) { iv.checked[st.id] = true; return pick({ type: "probe", check: true }); }
+    // Pacing (#164): one committed message doesn't finish a stage; ask one more about it first.
+    // Clarify is exempt: it ends when they start on the problem.
+    if (st.id !== "clarify" && iv.stageTurns < P.minStageTurns) return pick({ type: "probe", deepen: true });
+    // No close before there is code in the editor (#164). Asking to end still ends it (above).
+    if (st.id === "implement" && !iv.hasCode) return pick({ type: "probe", needsCode: true });
     return pick({ type: "advance" });
   }
   if (iv.stuckRun >= P.stuckMoveOnAfter) { iv.stuckRun = 0; return pick({ type: "advance", forced: true }); }

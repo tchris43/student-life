@@ -251,6 +251,34 @@ test('persistProbeReports: absent lectureScore → probe_lecture_score NULL', as
   assert.equal(u.args.probe_lecture_score, null);
 });
 
+// ── sessions.evidence (migration 112, CM-08, rulings #136 #163) ───────
+// The only writer of the shared evidence record. Gap-Finder returns none, so its
+// write must not name the column at all (it ships before the migration reaches prod).
+test('persistProbeReports: evidence is written when a grader returns one, and the column is not named otherwise', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  const evidence = { mode: 'challenge', items: [{ status: 'missed', lane: 'syllabus', kind: 'wrong_turn', label: 'Complexity of a DP', said: 'O(n)' }] };
+  await db.persistProbeReports('s1', { student: {}, prof: {}, principleGaps: [], evidence });
+  assert.deepEqual(calls.updates.find((c) => c.table === 'sessions').args.evidence, evidence);
+
+  const second = buildFakeClient();
+  db.__setMockClient(second.client);
+  await db.persistProbeReports('s1', { student: {}, prof: {}, principleGaps: [] });
+  assert.ok(!('evidence' in second.calls.updates.find((c) => c.table === 'sessions').args), 'Gap-Finder never names the column');
+  // COUNTER-EXAMPLE: always write `evidence: evidence ?? null` and every Gap-Finder
+  // score fails on a database without migration 112.
+});
+
+test('persistProbeReports: an evidence record with a status outside the four is refused before anything is written', async () => {
+  const { client, calls } = buildFakeClient();
+  db.__setMockClient(client);
+  const bad = { mode: 'challenge', items: [{ status: 'half_shown', lane: 'syllabus', kind: 'x', label: 'y' }] };
+  await assert.rejects(() => db.persistProbeReports('s1', { student: {}, prof: {}, principleGaps: [], evidence: bad }), /evidence record: item 0 has status/);
+  assert.equal(calls.updates.length, 0, 'the phase never flips on a bad record');
+  // COUNTER-EXAMPLE: write evidence without checkEvidence and a fifth status reaches
+  // the report, the class view and the seeder.
+});
+
 // ── probe_headline (migration 088) ────────────────────────────────────
 // The arrival screen's opening sentence. Every assertion here exists because the
 // alternative is a learner-visible failure on the most-read line in the report.

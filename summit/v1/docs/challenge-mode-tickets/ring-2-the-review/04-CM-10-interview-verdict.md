@@ -4,7 +4,7 @@ SHARE FROM PROTOTYPE: move `verdictOf` and its 8 tests (`prototype/interview/tes
 Status: blocked on ruling (decision 6) · Depends: CM-09b · Type: new module (pure)
 - Why: the student gets a hire/no-hire verdict built from four areas, weighted 40/25/20/15, with any area under 40 capping it at "Lean no hire".
 - Today: prototype only. `verdictOf` ([`template.html:564`](../../../prototype/interview/template.html#L564): ≥80 Strong hire, ≥65 Hire, ≥50 Lean no hire) and its 8 tests in [`prototype/interview/test/verdict.test.js`](../../../prototype/interview/test/verdict.test.js).
-- RULING NEEDED: Should "Strong hire" require a floor on every area, and if so what? **Ruling:**
+- RULING NEEDED: Should "Strong hire" require a floor on every area, and if so what? **Ruling:** no extra floor; weighted 40/25/20/15, one area under 40 caps at Lean no hire (#163; Taylor 2026-10-21).
   <details><summary>Claude's earlier take (open only after you've proposed)</summary>Strong hire requires all areas ≥ 65 (rec) / no floor.</details>
 - Tests: Taylor writes. Suggested: start from [`verdict.test.js`](../../../prototype/interview/test/verdict.test.js).
 - Files (likely): `lib/probe/modes/challenge/verdict.js` (guess)

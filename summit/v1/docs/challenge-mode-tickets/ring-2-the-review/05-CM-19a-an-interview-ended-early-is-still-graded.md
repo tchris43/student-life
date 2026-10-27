@@ -3,7 +3,7 @@ Tag: **STEER**: you make the ruling and write the test names; it's built with Ba
 Status: blocked on ruling (decision 12) · Depends: CM-15d · Type: behavior change
 - Why: a candidate who ends the interview after a few exchanges still gets a review.
 - Today: any probe with ≤ 5 exchanges is marked incomplete and never graded ([`engine.js:45`](../../../lib/probe/engine.js#L45) `MIN_EXCHANGES_TO_SCORE`, checked at the top of `runScoringTrigger` [`:173`](../../../lib/probe/engine.js#L173)).
-- RULING NEEDED: Is an interview that ends early still graded, and is there a minimum? **Ruling:**
+- RULING NEEDED: Is an interview that ends early still graded, and is there a minimum? **Ruling:** graded if the student sent at least 3 messages; fewer is incomplete. The minimum comes from the mode (#163).
   <details><summary>Claude's earlier take (open only after you've proposed)</summary>per-mode minimum, early end still graded (rec, from Taylor's step 1 answer) / keep ≤ 5 exchanges = incomplete.</details>
 - Tests: Taylor writes. Suggested: "given 4 exchanges and End, then the interview is graded"; "given a Gap-Finder probe with 4 exchanges, then it is still incomplete".
 - Files (likely): [`lib/probe/engine.js`](../../../lib/probe/engine.js), the mode interface (a per-mode minimum)

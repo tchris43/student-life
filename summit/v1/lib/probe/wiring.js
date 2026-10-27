@@ -39,7 +39,7 @@
 'use strict';
 
 const Ajv = require('ajv');
-const { callModelWithTool, streamModel } = require('../ai-gateway.js');
+const { callModelWithTool, streamModel, jevAsk } = require('../ai-gateway.js');
 const { loadActivePromptFor, browserOptedIntoDrafts } = require('../prompt-registry.js');
 const { isFlagOn } = require('../feature-flags.js');
 const { isValidSessionId } = require('../session-id.js');
@@ -92,6 +92,12 @@ function createProbeWiring({ db }) {
     const draftsOptedIn = browserOptedIntoDrafts(req);
     return {
       countExchanges: db.countProbeExchanges,
+      // The mode's own minimum to grade (CM-19a, #163). A mode that names none keeps
+      // the engine's default (Gap-Finder: more than 5).
+      incompleteAtOrBelow: async (sessionId) => {
+        const mode = await modeForSession(sessionId);
+        return mode.incompleteAtOrBelow != null ? mode.incompleteAtOrBelow : engine.MIN_EXCHANGES_TO_SCORE;
+      },
       getPayload: async (sessionId) => {
         const meta = await db.getSessionMeta(sessionId);
         if (!meta || !meta.materialId) return null;
@@ -120,6 +126,10 @@ function createProbeWiring({ db }) {
           callModelWithTool,
           systemPrompt: loadActivePromptFor(draftsOptedIn, 'agent_scorer'),
           validateReports: validatorFor(mode),
+          // Challenge's review reads the saved interview state (hints, final code) and asks
+          // Jev the four area questions (CM-09b, #164). Gap-Finder ignores both.
+          getState: (sessionId) => db.getProbeState(sessionId),
+          jevAsk,
         });
       },
       // Mode → Scorer (2026-07-27): the material's creator-chosen probe mode, so

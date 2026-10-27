@@ -76,6 +76,19 @@ test('a thin scan (<= 5 exchanges) is marked incomplete and never claimed or sco
   // COUNTER-EXAMPLE: `<` instead of `<=` scores a five-exchange scan.
 });
 
+test('the minimum is the mode\'s: a mode that grades from 3 scores 3 exchanges and not 2; a failed lookup claims nothing (#163)', async () => {
+  const three = scoringDeps({ countExchanges: async () => 3, incompleteAtOrBelow: async () => 2 });
+  assert.equal((await trigger(three.deps)).scored, true);
+  const two = scoringDeps({ countExchanges: async () => 2, incompleteAtOrBelow: async () => 2 });
+  assert.deepEqual(await trigger(two.deps), { scored: false, reason: 'incomplete', exchanges: 2 });
+  const broken = scoringDeps({ incompleteAtOrBelow: async () => { throw new Error('no session row'); } });
+  await assert.rejects(() => trigger(broken.deps));
+  assert.equal(broken.rec.incomplete + broken.rec.claims, 0, 'left untouched, so it can be retried');
+  // COUNTER-EXAMPLE: keep comparing against MIN_EXCHANGES_TO_SCORE and the 3-exchange
+  // interview is marked incomplete; catch the lookup failure and fall back to 5 and a
+  // 3-5 exchange interview is marked incomplete for good.
+});
+
 test('no payload: nothing is claimed and nothing is scored', async () => {
   const { deps, rec } = scoringDeps({ getPayload: async () => null });
   const r = await quiet(() => trigger(deps));

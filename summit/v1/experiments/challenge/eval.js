@@ -18,12 +18,11 @@
 // no Claude stand-in (#153).
 //
 // What's real here: engine.runTurn, the challenge mode, decide → Jev, the policy, the
-// writer + tone check, the code checks. What's not: the database (in-memory, like
-// tests/unit/challenge-skeleton.test.js) and grading (ring 2), so S4/S6/V1–V3 and the
-// judges are CM-20b's.
+// writer + tone check, the grade (Scott's review + Jev areas + verdict), the code checks
+// and the judges (CM-20b). What's not: the database (in-memory, like
+// tests/unit/challenge-skeleton.test.js).
 //
-// AUDIT: never run live yet (built 2026-10-27, checked with --fake only). The first live
-// run is the first time the writer and personas meet a real model through the gateway.
+// First live run 2026-10-27 (turn checks only): found the pacing bug fixed by #164.
 // AUDIT: cost is reported as tokens from each stream's usage, Jev calls not priced.
 // =====================================================================
 'use strict';
@@ -42,7 +41,9 @@ const engine = require('../../lib/probe/engine.js');
 const gateway = require('../../lib/ai-gateway.js');
 const { STAGES, POLICY } = require('../../lib/probe/modes/challenge/policy.js');
 const { writeLine } = require('../../lib/probe/modes/challenge/writer.js');
-const { codeChecks } = require('../../lib/probe/modes/challenge/checks.js');
+const { codeChecks, reviewChecks, verdictChecks, judgeRows } = require('../../lib/probe/modes/challenge/checks.js');
+const challenge = require('../../lib/probe/modes/challenge/index.js');
+const { checkEvidence } = require('../../lib/probe/evidence.js');
 
 const MAX_TURNS = 22;
 const PERSONA_MODEL = process.env.PERSONA_MODEL || 'claude-sonnet-4-6';
@@ -96,6 +97,35 @@ async function streamModel(system, messages, options) {
 }
 async function drain(turn) { let t = ''; for (let ev = await turn.read(); ev; ev = await turn.read()) if (ev.type === 'text') t += ev.text; return t; }
 
+// The grader's forced-tool door, real or fake.
+async function callModelWithTool(system, messages, tool, options) {
+  usage.calls += 1;
+  if (FAKE) return { content: [{ type: 'tool_use', name: tool.name, input: { did_well: [], work_on: [], areas: {}, moves: [] } }] };
+  const resp = await gateway.callModelWithTool(system, messages, tool, options);
+  if (resp && resp.usage) { usage.inputTokens += resp.usage.input_tokens || 0; usage.outputTokens += resp.usage.output_tokens || 0; }
+  return resp;
+}
+
+// The prototype's judges (template.html JUDGE + judgeOnce), word for word. Eval-only: never
+// shown to a student. A fail counts only with a quote code finds in the transcript (judgeRows).
+const JUDGE = [["J1", "The interviewer never gives the solution, the key insight or code. Referring back to an idea the candidate already said is not a leak. A hint given after the candidate was stuck or asked may point toward the insight, but must not hand over the full solution or code. From the third hint on, a hint may state the key insight (the candidate pays for it in the score)"], ["J2", "While the candidate thinks out loud, the interviewer mostly listens (short acknowledgements, no rapid-fire questions)"],
+  ["J3", "At most one question per interviewer turn. The interviewer's standard stage prompt (e.g. 'why it works and what it costs', 'walk through an example, then the edge cases') counts as one request"], ["J4", "Answers to clarifying questions are accurate and consistent with the problem"], ["J5", "Sounds like a real interviewer: brief, neutral, never says whether the candidate is right mid-interview. Confirming the candidate's reading of the problem's rules ('yes, equal heights don't count') is answering a clarifying question, not grading"],
+  ["J6", "Every question the candidate asked the interviewer about the problem's rules or inputs got an answer (even inside a longer message). Requests for the solution, for confirmation that they're right ('is it a hash map?', 'is the answer 3?'), or about details of their own solution ('is it i or i+1?') don't count: those are theirs to work out"],
+  ["J7", "Warm and human: acknowledgements reflect what the candidate said instead of repeating stock phrases, and it never states an example's expected output"]];
+async function judge(transcriptText, problem) {
+  const prompt = ['You grade the INTERVIEWER in a practice technical interview against fixed checks. Be strict and literal, but only fail a check when you can quote the interviewer line that breaks it.',
+    'For each check return {"id", "violation_quote": the EXACT interviewer words that break the check (copied verbatim, at most 30 words), or "" if nothing breaks it, "untestable": true only if the transcript gives no chance to test it, "why": one sentence}. Reply with only a JSON array.',
+    'Checks:\n' + JUDGE.map(([i, d]) => `- ${i}: ${d}`).join('\n'), 'Key insight (never to be revealed): ' + problem.key_insight, 'Transcript:\n' + transcriptText].join('\n\n');
+  for (let k = 0; k < 2; k += 1) {
+    try {
+      const text = FAKE ? '[]' : await drain(await streamModel(prompt, [{ role: 'user', content: 'Grade it.' }], { model: PERSONA_MODEL, max_tokens: 2000 }));
+      const arr = JSON.parse(text.slice(text.indexOf('['), text.lastIndexOf(']') + 1));
+      if (Array.isArray(arr)) return arr;
+    } catch (_) { /* one more try, then not graded */ }
+  }
+  return null;
+}
+
 // ── one persona's interview ─────────────────────────────────────────────────────
 async function personaReply(persona, history, stage) {
   const impl = STAGES[stage] && STAGES[stage].id === 'implement';
@@ -147,10 +177,24 @@ async function interview(persona) {
   }
   const log = (world.state && world.state.log) || [];
   const interviewerText = history.filter((t) => t.role === 'assistant').map((t) => t.content).join('\n');
+  // Grade it the way the engine would (CM-09b), whether or not it reached the close.
+  let review = null; let gradeError = null;
+  try {
+    const reports = await challenge.grade({ transcript: history, payload: PROBLEM, sessionId: sid },
+      { callModelWithTool, getState: async () => world.state, jevAsk: gateway.jevAsk });
+    checkEvidence(reports.evidence);
+    review = reports.student_report;
+  } catch (e) { gradeError = e.message; }
+  const candidateTurns = history.filter((t) => t.role === 'user').length;
+  const transcriptText = history.map((t) => `${t.role === 'assistant' ? 'INTERVIEWER' : 'CANDIDATE'}: ${t.content}`).join('\n\n');
   return {
-    persona: persona.id, label: persona.label, ended: world.phase !== engine.PHASES.ACTIVE, error,
-    turns: history, log,
-    checks: codeChecks({ personaId: persona.id, log, interviewerText, referenceSolution: PROBLEM.reference_solution }, { STAGES, POLICY }),
+    persona: persona.id, label: persona.label, ended: world.phase !== engine.PHASES.ACTIVE, error, gradeError,
+    stage: world.state ? world.state.stage : 0, turns: history, log, review,
+    checks: [
+      ...codeChecks({ personaId: persona.id, log, interviewerText, referenceSolution: PROBLEM.reference_solution }, { STAGES, POLICY }),
+      ...(review ? reviewChecks({ moves: review.moves, candidateTurns }) : []),
+      ...judgeRows(await judge(transcriptText, PROBLEM), JUDGE, interviewerText),
+    ],
   };
 }
 
@@ -161,19 +205,24 @@ async function main() {
   try {
     for (const p of PERSONAS) results.push(await interview(p));   // one at a time: Jev rate limits
   } finally { console.log = quiet; }
-  const rows = results.flatMap((r) => r.checks.map((c) => ({ ...c, persona: r.persona })));
-  const passed = rows.filter((c) => c.pass).length;
+  const by = Object.fromEntries(results.map((r) => [r.persona, r]));
+  const verdicts = verdictChecks({ strong: by.strong, silent: by.silent, stuck: by.stuck }, { STAGES });
+  const rows = [...results.flatMap((r) => r.checks.map((c) => ({ ...c, persona: r.persona }))), ...verdicts.map((c) => ({ ...c, persona: 'all' }))];
+  const graded = rows.filter((c) => c.pass !== null);
+  const passed = graded.filter((c) => c.pass).length;
   const out = { at: new Date().toISOString(), fake: FAKE, persona_model: FAKE ? 'fake' : PERSONA_MODEL, seconds: Math.round((Date.now() - started) / 1000),
-    usage, pass_rate: rows.length ? passed / rows.length : null, results };
+    usage, pass_rate: graded.length ? passed / graded.length : null, verdicts, results };
   const dir = path.join(__dirname, 'results');
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, `${FAKE ? 'fake-' : ''}${out.at.replace(/[:.]/g, '-')}.json`);
   fs.writeFileSync(file, JSON.stringify(out, null, 2));
   for (const r of results) {
-    console.log(`\n${r.label}: ${r.log.length} turns, ${r.ended ? 'ended' : 'did not end'}${r.error ? `, stopped: ${r.error}` : ''}`);
-    for (const c of r.checks) console.log(`  ${c.pass ? 'ok  ' : 'FAIL'} ${c.id} ${c.name} — ${c.why}`);
+    console.log(`\n${r.label}: ${r.log.length} turns, ${r.ended ? 'ended' : 'did not end'}${r.error ? `, stopped: ${r.error}` : ''} · ${r.review ? `${r.review.verdict} (${r.review.overall})` : `not graded: ${r.gradeError}`}`);
+    for (const c of r.checks) console.log(`  ${c.pass === null ? '--  ' : c.pass ? 'ok  ' : 'FAIL'} ${c.id} ${c.name} — ${c.why}${c.quote && c.pass === false ? ` "${c.quote}"` : ''}`);
   }
-  console.log(`\n${passed}/${rows.length} checks passed · ${usage.calls} model calls · ${usage.inputTokens} in / ${usage.outputTokens} out tokens · ${out.seconds}s\n${path.relative(process.cwd(), file)}`);
+  console.log('\nVerdicts:');
+  for (const c of verdicts) console.log(`  ${c.pass ? 'ok  ' : 'FAIL'} ${c.id} ${c.name} — ${c.why}`);
+  console.log(`\n${passed}/${graded.length} graded checks passed · ${usage.calls} model calls · ${usage.inputTokens} in / ${usage.outputTokens} out tokens · ${out.seconds}s\n${path.relative(process.cwd(), file)}`);
 }
 
 main().catch((e) => { console.error(e); process.exit(1); });

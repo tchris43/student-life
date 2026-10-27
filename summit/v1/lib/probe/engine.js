@@ -161,6 +161,10 @@ function withTimeout(promise, ms, label) {
 //                                            data layer — a non-owner flips zero
 //                                            rows → FALSE → no scoring).
 //   countExchanges(sessionId) → int         user/assistant exchange count
+//   incompleteAtOrBelow?(sessionId) → int   the session's MODE's minimum (CM-19a, #163):
+//                                            at or below this many exchanges = not graded.
+//                                            Absent → MIN_EXCHANGES_TO_SCORE. A throw leaves
+//                                            the session untouched, like countExchanges.
 //   getTranscript(sessionId) → messages[]
 //   getPayload(sessionId) → payload          Decomposer payload (+ answer key)
 //   runScorer({transcript, payload}) → { student_report, prof_report }  (may throw)
@@ -174,10 +178,14 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
   // 1. Count BEFORE claiming. If this throws (transient DB), the session is
   //    left untouched (NO claim taken) → immediately retryable, no lease wait.
   const exchanges = await deps.countExchanges(sessionId);
+  // The minimum is the mode's (#163): Gap-Finder keeps >5; challenge grades from 3.
+  const incompleteAtOrBelow = deps.incompleteAtOrBelow
+    ? await deps.incompleteAtOrBelow(sessionId)
+    : MIN_EXCHANGES_TO_SCORE;
 
   // 2. Thin/abandoned session (≤5): not scored. No claim needed; setIncomplete
   //    is phase-guarded so it can't clobber a concurrently-scored session.
-  if (exchanges <= MIN_EXCHANGES_TO_SCORE) {
+  if (exchanges <= incompleteAtOrBelow) {
     await deps.setIncomplete(sessionId);
     return { scored: false, reason: 'incomplete', exchanges };
   }
@@ -339,6 +347,8 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
     // Passed unenriched: the label-joining below is for the memory line, and
     // freezing labels here would go stale if the material is re-decomposed.
     gapClasses: reports.gap_classes,
+    // CM-08 (#163): the mode's shared evidence record, when its grader returns one.
+    evidence: reports.evidence,
   });
 
   // Optional post-score hook (first-session-probe bridge — Mechanism B). Injected
