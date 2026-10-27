@@ -59,8 +59,10 @@ test('evidence: wrong turns are missed, self-corrected ones shown_with_help, hel
     { id: 'm2', kind: 'slip', said: 'y', self_corrected: true },
     { id: 'm3', kind: 'owned', said: 'z', verdict: 'Named it' },
     { id: 'm4', kind: 'process', said: 'can we move on' },
+    { id: 'm5', kind: 'honest_stop', said: "I don't know" },
+    { id: 'm6', kind: 'clarify', said: 'Can it be empty?' },
   ]);
-  assert.deepEqual(ev.items.map((i) => i.status), ['missed', 'shown_with_help', 'shown']);
+  assert.deepEqual(ev.items.map((i) => i.status), ['missed', 'shown_with_help', 'shown', 'missed', 'shown']);
   assert.equal(checkEvidence(ev), ev);
 });
 

@@ -144,7 +144,9 @@ function shapeMoves(base, modelMoves) {
 }
 
 // Moves → the shared evidence record (#136, ruling #164 item 6).
-const MISSED_KINDS = new Set(['wrong_turn', 'unsure', 'slip', 'label_only', 'wall']);
+// honest_stop ("I don't know") is missed too (Taylor 2026-10-27), so it carries into a
+// project; clarify and recovered stay shown.
+const MISSED_KINDS = new Set(['wrong_turn', 'unsure', 'slip', 'label_only', 'wall', 'honest_stop']);
 function evidenceFrom(moves) {
   const items = [];
   for (const m of moves) {
