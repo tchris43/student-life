@@ -10775,7 +10775,9 @@ app.post('/api/challenge/problems', async (req, res) => {
       ownerUserId: req.user_id, audience: b.audience,
       difficulty: ['Easy', 'Medium', 'Hard'].includes(b.difficulty) ? b.difficulty : 'Medium',
       focus: typeof b.focus === 'string' ? b.focus.slice(0, 120) : null,
-      reportMode: typeof b.reportMode === 'string' ? b.reportMode : 'none',
+      // A professor's interview reports a class SUMMARY only (#164 item 15); the student
+      // sees the disclosure notice for whatever mode is chosen. Whitelisted, never echoed.
+      reportMode: ['none', 'aggregate_gaps'].includes(b.reportMode) ? b.reportMode : 'none',
       courseId: b.courseId || null,
     }, challengeDeps());
     return res.status(202).json({ ok: true, materialId });
@@ -10797,6 +10799,28 @@ app.get('/api/challenge/problems/:materialId', async (req, res) => {
     return res.json(challengeMaterial.reviewView(cfg));
   } catch (err) {
     console.error('[challenge] review failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// The problem as the STUDENT sees it during their interview: statement, signature,
+// constraints, the two worked examples. ALLOWLIST — never the reference, brute force,
+// approaches, key insight, hints or clarification answers (answer firewall).
+// Owner of the SESSION only; 404 (not 403) for anyone else, like the transcript route.
+const CHALLENGE_STUDENT_FIELDS = ['title', 'statement', 'function_name', 'params', 'returns', 'constraints', 'examples'];
+app.get('/api/challenge/sessions/:sessionId/problem', async (req, res) => {
+  if (!isFlagOn('CHALLENGE_MODE_ENABLED')) return res.status(404).json({ error: 'not_available' });
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+  try {
+    const meta = await db.getSessionMeta(req.params.sessionId);
+    if (!meta || meta.userId !== req.user_id || meta.pedagogy !== 'challenge' || !meta.materialId) return res.status(404).json({ error: 'not_found' });
+    const row = await db.getProbePayload(meta.materialId);
+    const p = (row && row.payload) || {};
+    const out = {};
+    for (const k of CHALLENGE_STUDENT_FIELDS) if (p[k] !== undefined) out[k] = p[k];
+    return res.json(out);
+  } catch (err) {
+    console.error('[challenge] problem read failed:', err.message);
     return res.status(500).json({ error: 'internal' });
   }
 });

@@ -122,6 +122,18 @@ async function takeTurn(doors, { input, history, state, material, out }) {
   };
 }
 
+// The engine's hello (#157): shown when the interview starts, before the student types.
+// Fixed text (no model call at start), written from the writer's approved `open`
+// instruction (writer.js). AUDIT: learner-facing copy — Taylor approves the wording.
+const OPENING_LINE = "Hi, welcome. The problem is beside the chat, so take a moment to read it. Ask me about limits or edge cases whenever you like, and think out loud as you go; I'll mostly listen. What would you like to clarify first, or how would you start?";
+
+// What the student sees of a graded interview (CM-17c). An ALLOWLIST: the review the
+// grader wrote for them, never prof_report and never the problem's reference — neither
+// is in the result row this reads (db.getProbeResult selects the student report only).
+function studentReportView(result) {
+  return { pedagogy: 'challenge', headline: result.headline || null, review: result.studentReport || null, projectId: undefined };
+}
+
 function notBuilt(what, ticket) {
   return () => { throw new Error(`challenge ${what} is not built yet (${ticket})`); };
 }
@@ -140,7 +152,8 @@ module.exports = {
   grade: grading.grade,
   gradeSchema: grading.EMIT_REVIEW_TOOL.input_schema,
   // what the student and the professor see
-  studentReportView: notBuilt('studentReportView', 'CM-17c'),
+  studentReportView,
+  openingLine: OPENING_LINE,
   shapeReportSection: notBuilt('shapeReportSection', 'CM-17b'),
   shapeCompletionCounts: notBuilt('shapeCompletionCounts', 'CM-17b'),
   // test seams

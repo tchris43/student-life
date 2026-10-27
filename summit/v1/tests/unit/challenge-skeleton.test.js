@@ -147,6 +147,9 @@ function makeWorld() {
     newEndId: () => 'end-1',
     getProbeState: async () => world.state,
     saveProbeState: async (_sid, s) => { world.saves += 1; world.state = s; },
+    // Same contract as db.claimProbeTurn / releaseProbeTurn (migration 113).
+    claimTurn: async (_sid, id) => { if (world.lastTurnId === id) return false; world.lastTurnId = id; return true; },
+    releaseTurn: async (_sid, id) => { if (world.lastTurnId === id) world.lastTurnId = null; },
   };
   return world;
 }
@@ -179,13 +182,13 @@ function spyOnChallenge(t, world) {
 async function settle() { for (let i = 0; i < 5; i += 1) await new Promise((r) => setImmediate(r)); }
 
 // One learner message, sent the way the page sends it: the whole history, latest last.
-async function say(world, text, { resend = false, code = null } = {}) {
+async function say(world, text, { resend = false, code = null, turnId } = {}) {
   if (!resend) world.history.push({ role: 'user', content: text });
   const res = sseRes();
   const quiet = [console.error, console.warn, console.log];
   console.error = console.warn = console.log = () => {};
   try {
-    await engine.runTurn({ user_id: 'u1', headers: {}, body: { sessionId: SID, messages: world.history.map((m) => ({ ...m })), editor: code } }, res, world.deps);
+    await engine.runTurn({ user_id: 'u1', headers: {}, body: { sessionId: SID, messages: world.history.map((m) => ({ ...m })), editor: code, ...(turnId ? { turnId } : {}) } }, res, world.deps);
   } finally { [console.error, console.warn, console.log] = quiet; }
   await settle();
   const last = world.rows.at(-1);
@@ -293,15 +296,26 @@ test('given the saved state is missing mid-interview, when the student sends a t
   // from Clarify, then saves stage 0 over the real stage 2.
 });
 
-test('given the same message is sent twice, when the second arrives, then it is ignored: one log row, the stage moves once', { todo: 'needs a way to tell a duplicate from a real repeat — open design question' }, async (t) => {
-  isChallenge();
+test('given the same message is sent twice, when the second arrives, then it is ignored: one log row, the stage moves once (#158)', async (t) => {
   const world = setup(t, 'up');
-  await say(world, SCRIPT[1]);
+  await say(world, SCRIPT[1], { turnId: 'turn-0001-aaaa' });
   const stateAfterFirst = JSON.stringify(world.state);
-  await say(world, SCRIPT[1], { resend: true });
+  const res = await say(world, SCRIPT[1], { resend: true, turnId: 'turn-0001-aaaa' });
 
+  assert.equal(res.statusCode, 409);
   assert.equal(world.outcomes.length, 1, 'the duplicate did not run a turn');
   assert.equal(JSON.stringify(world.state), stateAfterFirst, 'the stage moved once');
+  // COUNTER-EXAMPLE: drop the claim in engine.runTurn and the second copy runs a turn.
+});
+
+test('given a turn that failed, when the student resends it with the same id, then it runs (#156)', async (t) => {
+  const world = setup(t, 'down');
+  await say(world, SCRIPT[1], { turnId: 'turn-0002-bbbb' });
+  assert.equal(world.lastTurnId, null, 'the failed turn gave its claim back');
+  __setJevTransport(jevUp(world));
+  await say(world, SCRIPT[1], { resend: true, turnId: 'turn-0002-bbbb' });
+  assert.equal(world.outcomes.length, 1);
+  // COUNTER-EXAMPLE: drop the release in the catch and the resend is refused as a duplicate.
 });
 
 test('given the interview has ended, when another message arrives, then it is rejected: no new turn, no log row', async (t) => {

@@ -102,3 +102,11 @@ test('the review schema rejects a reply without moves, and the grade then throws
   const validateReports = new Ajv({ allErrors: true, strict: false }).compile(EMIT_REVIEW_TOOL.input_schema);
   await assert.rejects(() => grade({ transcript: TRANSCRIPT, payload: PROBLEM, sessionId: 's1' }, deps({ ...fakeModel({ did_well: [] }), validateReports })), /schema validation/);
 });
+
+// ── CM-17c: what the student sees ───────────────────────────────────────────
+test('the student view is an allowlist: their review and headline, never the professor copy', async () => {
+  const challenge = require('../../lib/probe/modes/challenge/index.js');
+  const v = challenge.studentReportView({ studentReport: { verdict: 'Hire' }, headline: 'Hire (79)', profReport: { secret: 1 }, principleGaps: [] });
+  assert.deepEqual(Object.keys(v).filter((k) => v[k] !== undefined).sort(), ['headline', 'pedagogy', 'review']);
+  assert.ok(!JSON.stringify(v).includes('secret'));
+});

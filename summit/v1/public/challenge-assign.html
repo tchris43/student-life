@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script src="/supabase-config.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Assign an interview</title>
+  <link rel="stylesheet" href="/summit-ui.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script src="/lib/marked.min.js"></script>
+  <script>
+    const SUPABASE_URL = (window.SUMMIT_SUPABASE || {}).url;
+    const SUPABASE_ANON_KEY = (window.SUMMIT_SUPABASE || {}).anonKey;
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* unauthed; server 401s */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+  <style>
+    /* challenge-assign.html — a professor assigns a practice interview from a topic,
+       reviews the generated problem, and publishes a link (ruling #165). */
+    .wrap { max-width: 760px; padding: var(--su-4); }
+    .view[hidden] { display: none !important; }
+    pre { font-family: var(--su-mono); font-size: 14px; background: var(--su-code-bg); color: var(--su-code-ink); padding: var(--su-3); overflow-x: auto; border-radius: var(--su-radius); }
+    .actions { display: flex; gap: var(--su-2); flex-wrap: wrap; margin-top: var(--su-4); }
+    .link { font-family: var(--su-mono); word-break: break-all; }
+  </style>
+</head>
+<body class="su">
+  <div class="su-band"><b>Summit</b> <span>Assign an interview</span></div>
+  <main class="wrap">
+    <section id="vForm" class="view">
+      <h1 class="su-pagehead">Assign a practice interview</h1>
+      <p>Give a topic. Summit writes an original problem and checks its reference solution against a brute force. You review the problem before any student sees it. Every student on the link gets the same problem.</p>
+      <div class="su-field">
+        <label class="su-label" for="focus">Topic</label>
+        <p class="su-help">What it should test, e.g. "sliding window", "BFS on a grid", "1-D dynamic programming".</p>
+        <input id="focus" class="su-input" maxlength="120">
+      </div>
+      <div class="su-field">
+        <label class="su-label" for="difficulty">Difficulty</label>
+        <select id="difficulty" class="su-input"><option>Easy</option><option selected>Medium</option><option>Hard</option></select>
+      </div>
+      <div class="su-field">
+        <label class="su-label" for="mode">Results</label>
+        <p class="su-help">A class summary shows how many students got each verdict and the average per area. You never see a transcript or a quote. Students are told before they start.</p>
+        <select id="mode" class="su-input"><option value="aggregate_gaps">Show me a class summary</option><option value="none">Don't share results with me</option></select>
+      </div>
+      <button id="genBtn" class="su-btn">Write the problem</button>
+      <p id="formStatus" class="su-help" role="status"></p>
+    </section>
+
+    <section id="vWait" class="view" hidden>
+      <h1 class="su-pagehead">Writing the problem…</h1>
+      <p>About a minute. The reference solution is checked against a brute force before you see it.</p>
+      <p id="waitStatus" class="su-help" role="status"></p>
+    </section>
+
+    <section id="vReview" class="view" hidden>
+      <h1 class="su-pagehead" id="pTitle"></h1>
+      <p class="su-help" id="pMeta"></p>
+      <div id="pBody"></div>
+      <div class="actions">
+        <button id="publishBtn" class="su-btn">Publish and get the link</button>
+        <button id="regenBtn" class="su-btn-secondary">Write a different problem</button>
+      </div>
+      <p id="reviewStatus" class="su-help" role="status"></p>
+    </section>
+
+    <section id="vDone" class="view" hidden>
+      <h1 class="su-pagehead">Published</h1>
+      <p>Share this link with your students:</p>
+      <p class="su-panel link" id="link"></p>
+      <div class="su-end"></div>
+    </section>
+  </main>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let materialId = new URLSearchParams(location.search).get('materialId');
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const md = (s) => (window.marked ? window.marked.parse(String(s || '')) : esc(s));
+    function show(id) { for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== id; }
+    const studentLink = () => `${location.origin}/challenge.html?materialId=${encodeURIComponent(materialId)}`;
+
+    $('genBtn').onclick = async () => {
+      $('genBtn').disabled = true;
+      const res = await authedFetch('/api/challenge/problems', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audience: 'class', focus: $('focus').value, difficulty: $('difficulty').value, reportMode: $('mode').value }) });
+      const b = await res.json().catch(() => ({}));
+      if (!res.ok) { $('formStatus').textContent = res.status === 429 ? `Daily limit reached (${b.limit || 5} problems). Try tomorrow.` : res.status === 401 ? 'Sign in first.' : 'Could not start. Try again.'; $('genBtn').disabled = false; return; }
+      materialId = b.materialId;
+      window.history.replaceState(null, '', '?materialId=' + encodeURIComponent(materialId));
+      waitThenReview();
+    };
+
+    async function waitThenReview() {
+      show('vWait');
+      for (let i = 0; i < 90; i++) {
+        const res = await authedFetch(`/api/probe/v2/material/${encodeURIComponent(materialId)}/status`);
+        const b = await res.json().catch(() => ({}));
+        if (b.status === 'ready') return loadReview();
+        if (b.status === 'published') { $('link').textContent = studentLink(); return show('vDone'); }
+        if (b.status === 'failed') { $('waitStatus').textContent = "Summit couldn't write a problem whose solution checked out. Reload and try again."; return; }
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+    }
+
+    async function loadReview() {
+      const res = await authedFetch(`/api/challenge/problems/${encodeURIComponent(materialId)}`);
+      if (!res.ok) { show('vForm'); $('formStatus').textContent = 'That problem could not be loaded.'; return; }
+      const p = await res.json();
+      $('pTitle').textContent = p.title;
+      $('pMeta').textContent = `${p.difficulty || ''} · ${p.focus || ''} · reference checked on ${(p.verified && p.verified.checked) || 0} inputs`;
+      const approaches = (p.approaches || []).map((a) => `<li><b>${esc(a.rung)}</b> — ${esc(a.name)}: ${esc(a.idea)} (${esc(a.time)}, ${esc(a.space)}). ${esc(a.why)}</li>`).join('');
+      $('pBody').innerHTML = md(p.statement)
+        + `<p class="su-label">Constraints</p><ul>${(p.constraints || []).map((c) => `<li><code>${esc(c)}</code></li>`).join('')}</ul>`
+        + `<p class="su-label">Examples</p>${(p.examples || []).map((e) => `<pre>${esc(JSON.stringify(e.input))} → ${esc(JSON.stringify(e.output))}</pre>`).join('')}`
+        + `<p class="su-label">Approaches the interviewer knows (students never see these)</p><ul>${approaches}</ul>`
+        + `<p class="su-label">Key insight</p><p>${esc(p.key_insight)}</p>`
+        + `<p class="su-label">Hints, gentle to strong</p><ol>${(p.hints || []).map((h) => `<li>${esc(h)}</li>`).join('')}</ol>`
+        + `<p class="su-label">Reference solution</p><pre>${esc(p.reference_solution)}</pre>`;
+      show('vReview');
+    }
+
+    $('regenBtn').onclick = async () => {
+      $('regenBtn').disabled = true; $('publishBtn').disabled = true; $('reviewStatus').textContent = 'Writing a different problem… about a minute.';
+      const res = await authedFetch(`/api/challenge/problems/${encodeURIComponent(materialId)}/regenerate`, { method: 'POST' });
+      $('regenBtn').disabled = false; $('publishBtn').disabled = false;
+      if (!res.ok) { $('reviewStatus').textContent = 'That attempt failed. Try again.'; return; }
+      $('reviewStatus').textContent = '';
+      loadReview();
+    };
+
+    $('publishBtn').onclick = async () => {
+      $('publishBtn').disabled = true;
+      const res = await authedFetch(`/api/probe/v2/material/${encodeURIComponent(materialId)}/publish`, { method: 'POST' });
+      if (!res.ok) { $('reviewStatus').textContent = 'Could not publish. Try again.'; $('publishBtn').disabled = false; return; }
+      $('link').textContent = studentLink();
+      show('vDone');
+    };
+
+    if (materialId) waitThenReview();
+  </script>
+</body>
+</html>

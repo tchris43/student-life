@@ -191,14 +191,16 @@ test('a challenge material mints a session stamped challenge when the feature is
   const on = await start('m1');
   assert.equal(on.status, 200);
   assert.equal(sessions()[0].pedagogy, 'challenge');
+  assert.match(on.body.opening || '', /^Hi, welcome\./, 'the engine says hello (#157)');
   // COUNTER-EXAMPLE: mint without the pedagogy and the interview runs on Gap-Finder.
 });
 
 test('a Gap-Finder material is still stamped gapfinder (no pedagogy key = Gap-Finder)', async (t) => {
   t.after(restore);
   install();
-  await start('m1');
+  const r = await start('m1');
   assert.equal(sessions()[0].pedagogy, 'gapfinder');
+  assert.equal(r.body.opening, undefined, 'Gap-Finder opens as before (the page sends Begin.)');
 });
 
 test("a student's OWN self-serve interview: returning opens their report, never a fresh attempt (#164 item 9)", async (t) => {

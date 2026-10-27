@@ -7923,6 +7923,30 @@ async function setProbeMaterialTitle(materialId, ownerUserId, title) {
   if (error) throw new Error(`setProbeMaterialTitle failed: ${error.message}`);
 }
 
+// Duplicate-send guard (migration 113, rulings #156 #158). TRUE = this turn id is new and
+// is now claimed; FALSE = the same message already ran. One conditional UPDATE, so two
+// copies racing each other cannot both win. turnId is checked against a strict pattern
+// by the engine before it reaches this filter string.
+async function claimProbeTurn(sessionId, turnId) {
+  const client = getClient();
+  if (!client) throw new Error('claimProbeTurn requires Supabase to be configured');
+  const { data, error } = await client.from('sessions').update({ last_turn_id: turnId })
+    .eq('session_id', sessionId)
+    .or(`last_turn_id.is.null,last_turn_id.neq.${turnId}`)
+    .select('session_id');
+  if (error) throw new Error(`claimProbeTurn failed: ${error.message}`);
+  return Array.isArray(data) && data.length > 0;
+}
+
+// A turn that failed gives its claim back, so the learner's resend runs (#156).
+async function releaseProbeTurn(sessionId, turnId) {
+  const client = getClient();
+  if (!client) return;
+  const { error } = await client.from('sessions').update({ last_turn_id: null })
+    .eq('session_id', sessionId).eq('last_turn_id', turnId);
+  if (error) console.error(`[db] releaseProbeTurn failed session=${sessionId}: ${error.message}`);
+}
+
 async function getProbeMaterialConfig(materialId, ownerUserId) {
   const client = getClient();
   if (!client) throw new Error('getProbeMaterialConfig requires Supabase to be configured');
@@ -8678,6 +8702,8 @@ async function getGrowthSnapshot() {
 }
 
 module.exports = {
+  claimProbeTurn,
+  releaseProbeTurn,
   countChallengeMaterialsSince,
   setProbeMaterialTitle,
   isEnabled,

@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <script src="/supabase-config.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Practice interview</title>
+  <link rel="stylesheet" href="/summit-ui.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script src="/lib/marked.min.js"></script>
+  <script>
+    // Same auth bootstrap as probe.html: every API call carries the Supabase session.
+    const SUPABASE_URL = (window.SUMMIT_SUPABASE || {}).url;
+    const SUPABASE_ANON_KEY = (window.SUMMIT_SUPABASE || {}).anonKey;
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* unauthed; server 401s */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+  <style>
+    /* challenge.html — the practice interview (CM-16, rulings #157 #158 #164 #165).
+       Layout: a fixed-height shell; the problem panel, the chat and the editor each
+       scroll on their own. Below 900px the panels stack and the whole page scrolls.
+       Page-local rules only; no su- class is redefined here. */
+    html, body { height: 100%; margin: 0; }
+    body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; }
+    .shell { flex: 1; min-height: 0; overflow-y: auto; padding: var(--su-4); }
+    .view[hidden] { display: none !important; }
+    .wrap { max-width: 720px; }
+    .iv { display: grid; grid-template-columns: minmax(280px, 2fr) 3fr; gap: var(--su-4); height: 100%; min-height: 0; }
+    .iv-col { display: flex; flex-direction: column; min-height: 0; gap: var(--su-3); }
+    .prob { overflow-y: auto; min-height: 0; flex: 1; }
+    .prob pre, .prob code { font-family: var(--su-mono); font-size: 14px; }
+    .chat { flex: 1; min-height: 0; overflow-y: auto; }
+    .ed { font-family: var(--su-mono); font-size: 14px; width: 100%; min-height: 160px; height: 28vh; box-sizing: border-box; padding: var(--su-3); border: 1px solid var(--su-line-strong); border-radius: var(--su-r-control); background: var(--su-code-bg); color: var(--su-code-ink); tab-size: 4; resize: vertical; }
+    .compose { display: flex; gap: var(--su-2); align-items: flex-end; }
+    .compose textarea { flex: 1; min-height: var(--su-tap); font-size: 16px; }
+    .bar { display: flex; gap: var(--su-2); align-items: center; justify-content: space-between; }
+    .iv-shell { height: 100%; }
+    .areas { display: grid; gap: var(--su-3); }
+    .moment { border-left: 2px solid var(--su-gap-fill); padding-left: var(--su-3); margin: var(--su-3) 0; }
+    @media (max-width: 900px) {
+      body { height: auto; overflow: visible; }
+      .shell { overflow: visible; }
+      .iv { display: block; height: auto; }
+      .prob, .chat { max-height: none; overflow: visible; }
+      .iv-col + .iv-col { margin-top: var(--su-4); }
+    }
+  </style>
+</head>
+<body class="su">
+  <div class="su-band"><b>Summit</b> <span>Practice interview</span></div>
+  <main class="shell">
+
+    <!-- Self-serve: pick a problem (no materialId in the URL). -->
+    <section id="vPick" class="view wrap" hidden>
+      <h1 class="su-pagehead">Practice a technical interview</h1>
+      <p>Summit writes an original problem, checks its solution, then interviews you on it: you think out loud, an interviewer listens and asks, and you write the code at the end. You get a review with a verdict.</p>
+      <div class="su-field">
+        <label class="su-label" for="difficulty">Difficulty</label>
+        <select id="difficulty" class="su-input"><option>Easy</option><option selected>Medium</option><option>Hard</option></select>
+      </div>
+      <div class="su-field">
+        <label class="su-label" for="focus">Topic (optional)</label>
+        <p class="su-help">For example "sliding window" or "graphs". Leave blank for a surprise.</p>
+        <input id="focus" class="su-input" maxlength="120">
+      </div>
+      <button id="pickBtn" class="su-btn">Write my problem</button>
+      <p id="pickStatus" class="su-help" role="status"></p>
+    </section>
+
+    <!-- Waiting for a generated problem to verify. -->
+    <section id="vWait" class="view wrap" hidden>
+      <h1 class="su-pagehead">Writing your problem…</h1>
+      <p>This takes about a minute: Summit writes a problem and runs its solution against a brute force before you see it.</p>
+      <p id="waitStatus" class="su-help" role="status"></p>
+    </section>
+
+    <!-- Start (a professor's link, or a just-generated problem). -->
+    <section id="vStart" class="view wrap" hidden>
+      <h1 class="su-pagehead">Ready when you are</h1>
+      <p>Think out loud as you work. Ask about limits or edge cases any time. The interviewer won't tell you whether you're right until the review.</p>
+      <button id="startBtn" class="su-btn">Start the interview</button>
+      <p id="startStatus" class="su-help" role="status"></p>
+    </section>
+
+    <!-- The interview. -->
+    <section id="vInterview" class="view iv-shell" hidden>
+      <div class="iv">
+        <div class="iv-col">
+          <div class="su-panel prob" id="problem" aria-label="The problem"></div>
+        </div>
+        <div class="iv-col">
+          <div class="su-transcript chat" id="msgs" aria-live="polite"></div>
+          <div class="compose">
+            <label class="su-sr" for="box">Your message</label>
+            <textarea id="box" class="su-input" rows="2" placeholder="Think out loud…"></textarea>
+            <button id="sendBtn" class="su-btn">Send</button>
+          </div>
+          <label class="su-label" for="code">Your code</label>
+          <textarea id="code" class="ed" spellcheck="false" placeholder="def solution(...):"></textarea>
+          <div class="bar">
+            <span id="ivStatus" class="su-help" role="status"></span>
+            <button id="endBtn" class="su-btn-secondary">End the interview</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Grading, then the review. -->
+    <section id="vReview" class="view wrap" hidden>
+      <h1 class="su-pagehead" id="verdict">Reviewing your interview…</h1>
+      <div id="review"></div>
+      <div class="su-end"></div>
+    </section>
+  </main>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    let materialId = params.get('materialId');
+    let sessionId = params.get('sessionId');
+    const convo = [];   // the conversation the engine re-reads each turn
+    let sending = false;
+
+    function show(id) { for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== id; }
+    const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    const md = (s) => (window.marked ? window.marked.parse(String(s || '')) : esc(s));
+    const newTurnId = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2, 10));
+
+    function addMsg(role, text) {
+      const div = document.createElement('div');
+      div.className = 'su-msg ' + (role === 'user' ? 'me' : 'them');
+      div.textContent = text;
+      $('msgs').appendChild(div);
+      $('msgs').scrollTop = $('msgs').scrollHeight;
+      return div;
+    }
+
+    function renderProblem(p) {
+      const sig = p.function_name ? `${p.function_name}(${(p.params || []).map((x) => x.name).join(', ')})${p.returns ? ' → ' + p.returns : ''}` : '';
+      const ex = (p.examples || []).map((e) => `<pre>${esc(JSON.stringify(e.input))} → ${esc(JSON.stringify(e.output))}</pre><p class="su-help">${esc(e.explanation || '')}</p>`).join('');
+      $('problem').innerHTML = `<h2>${esc(p.title)}</h2>${md(p.statement)}`
+        + (sig ? `<p class="su-label">Function</p><pre>${esc(sig)}</pre>` : '')
+        + ((p.constraints || []).length ? `<p class="su-label">Constraints</p><ul>${p.constraints.map((c) => `<li><code>${esc(c)}</code></li>`).join('')}</ul>` : '')
+        + (ex ? `<p class="su-label">Examples</p>${ex}` : '');
+    }
+
+    // ── self-serve generation ────────────────────────────────────────────
+    $('pickBtn').onclick = async () => {
+      $('pickBtn').disabled = true; $('pickStatus').textContent = '';
+      const res = await authedFetch('/api/challenge/problems', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ audience: 'self', difficulty: $('difficulty').value, focus: $('focus').value }) });
+      const b = await res.json().catch(() => ({}));
+      if (res.status === 401) { $('pickStatus').textContent = 'Sign in first.'; $('pickBtn').disabled = false; return; }
+      if (res.status === 429) { $('pickStatus').textContent = `You've reached today's limit of ${b.limit || 5} problems. Come back tomorrow.`; $('pickBtn').disabled = false; return; }
+      if (!res.ok) { $('pickStatus').textContent = 'Something went wrong. Try again.'; $('pickBtn').disabled = false; return; }
+      materialId = b.materialId;
+      window.history.replaceState(null, '', '?materialId=' + encodeURIComponent(materialId));
+      waitForProblem();
+    };
+
+    async function waitForProblem() {
+      show('vWait');
+      for (let i = 0; i < 90; i++) {
+        const res = await authedFetch(`/api/probe/v2/material/${encodeURIComponent(materialId)}/status`);
+        const b = await res.json().catch(() => ({}));
+        if (b.status === 'published') { show('vStart'); return; }
+        if (b.status === 'failed') { $('waitStatus').textContent = "Summit couldn't write a problem whose solution checked out. Go back and try again."; return; }
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+      $('waitStatus').textContent = 'This is taking longer than usual. Reload the page to check again.';
+    }
+
+    // ── start or resume ──────────────────────────────────────────────────
+    $('startBtn').onclick = startInterview;
+    async function startInterview() {
+      $('startBtn').disabled = true;
+      const res = await authedFetch('/api/probe/v2/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ materialId }) });
+      const b = await res.json().catch(() => ({}));
+      if (res.status === 403 && b.error === 'agreements_required') {
+        $('startStatus').innerHTML = `Accept the terms and research choices first, then come back: <a class="su-link" href="/probe.html?materialId=${encodeURIComponent(materialId)}">open the sign-up step</a>.`;
+        $('startBtn').disabled = false; return;
+      }
+      if (!res.ok) { $('startStatus').textContent = res.status === 404 ? 'This interview is not available.' : 'Could not start. Try again.'; $('startBtn').disabled = false; return; }
+      sessionId = b.sessionId;
+      window.history.replaceState(null, '', `?materialId=${encodeURIComponent(materialId)}&sessionId=${encodeURIComponent(sessionId)}`);
+      await openInterview(b);
+    }
+
+    async function openInterview(start) {
+      const pr = await authedFetch(`/api/challenge/sessions/${encodeURIComponent(sessionId)}/problem`);
+      if (pr.ok) renderProblem(await pr.json());
+      if (start && start.resumed) {
+        // A finished interview goes straight to its review; an unfinished one reloads its turns.
+        const r = await authedFetch(`/api/probe/v2/${encodeURIComponent(sessionId)}/result`);
+        const rb = await r.json().catch(() => ({}));
+        if (rb.status === 'ready' || rb.status === 'in_progress' && rb.phase === 'probe_v2_scoring') return showReview();
+        const t = await authedFetch(`/api/probe/v2/${encodeURIComponent(sessionId)}/transcript`);
+        const tb = await t.json().catch(() => ({}));
+        for (const turn of tb.turns || []) {
+          const role = turn.role === 'user' ? 'user' : 'assistant';
+          const text = turn.content != null ? turn.content : turn.text;
+          convo.push({ role, content: text });
+          addMsg(role, text);
+        }
+      } else if (start && start.opening) {
+        convo.push({ role: 'assistant', content: start.opening });   // the engine's hello (#157)
+        addMsg('assistant', start.opening);
+      }
+      show('vInterview');
+      $('box').focus();
+    }
+
+    // ── one turn ─────────────────────────────────────────────────────────
+    async function send() {
+      const text = $('box').value.trim();
+      if (!text || sending) return;
+      sending = true; $('sendBtn').disabled = true; $('ivStatus').textContent = '';
+      const turnId = newTurnId();   // the duplicate-send guard (#158): a retry of THIS message reuses it
+      convo.push({ role: 'user', content: text });
+      addMsg('user', text); $('box').value = '';
+      const bubble = addMsg('assistant', '');
+      bubble.innerHTML = '<span class="su-caret"></span>';
+      let reply = ''; let failed = null; let toScoring = false;
+      try {
+        const res = await authedFetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ sessionId, messages: convo, editor: $('code').value, turnId }) });
+        if (!res.ok) { failed = res.status === 409 ? 'This interview has ended.' : 'That message did not go through.'; }
+        else {
+          const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
+          for (;;) {
+            const { value, done } = await reader.read(); if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const parts = buf.split('\n\n'); buf = parts.pop();
+            for (const p of parts) {
+              const line = p.replace(/^data: /, '').trim(); if (!line) continue;
+              let evt; try { evt = JSON.parse(line); } catch (e) { continue; }
+              if (evt.type === 'token') { reply += evt.content; bubble.textContent = reply; }
+              else if (evt.type === 'error') failed = evt.error === 'jev_unavailable' ? 'The interviewer is unavailable right now. Send your message again in a moment.' : 'That message did not go through. Send it again.';
+              else if (evt.type === 'phase_transition' && evt.to === 'scoring') toScoring = true;
+            }
+          }
+        }
+      } catch (e) { failed = 'Connection lost. Send your message again.'; }
+      if (failed || !reply) {
+        bubble.remove(); convo.pop(); $('box').value = text;   // nothing changed: resend runs it (#156)
+        $('ivStatus').textContent = failed || 'No reply. Send it again.';
+      } else {
+        convo.push({ role: 'assistant', content: reply });
+      }
+      sending = false; $('sendBtn').disabled = false;
+      if (toScoring) showReview();
+    }
+    $('sendBtn').onclick = send;
+    $('box').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+    $('code').addEventListener('keydown', (e) => {
+      if (e.key !== 'Tab') return;
+      e.preventDefault(); const el = e.target; const s = el.selectionStart;
+      el.value = el.value.slice(0, s) + '    ' + el.value.slice(el.selectionEnd); el.selectionStart = el.selectionEnd = s + 4;
+    });
+
+    $('endBtn').onclick = async () => {
+      if (!confirm('End the interview and get your review?')) return;
+      $('endBtn').disabled = true;
+      const res = await authedFetch('/api/probe/v2/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }) });
+      const b = await res.json().catch(() => ({}));
+      if (b.reason === 'incomplete') { show('vReview'); $('verdict').textContent = 'Too short to review'; $('review').innerHTML = '<p>Send at least three messages before ending, so there is something to review.</p>'; return; }
+      showReview();
+    };
+
+    // ── the review (CM-17c) ──────────────────────────────────────────────
+    async function showReview() {
+      show('vReview');
+      for (let i = 0; i < 90; i++) {
+        const res = await authedFetch(`/api/probe/v2/${encodeURIComponent(sessionId)}/result`);
+        const b = await res.json().catch(() => ({}));
+        if (b.status === 'ready') return renderReview(b.review || {});
+        if (b.status === 'incomplete') { $('verdict').textContent = 'Too short to review'; return; }
+        if (b.status === 'results_delayed') { $('verdict').textContent = 'Your review is delayed'; $('review').innerHTML = '<p>Grading hit a snag and will retry. Come back to this page in a few minutes.</p>'; return; }
+        await new Promise((r) => setTimeout(r, 4000));
+      }
+    }
+
+    function renderReview(r) {
+      $('verdict').textContent = r.verdict ? `${r.verdict}${r.overall != null ? ' · ' + r.overall : ''}` : 'Your review';
+      const areas = (r.areas || []).map((a) => {
+        const pct = a.p == null ? null : Math.round(100 * a.p);
+        return `<div><div class="bar"><span class="su-label">${esc(a.label)}</span><span class="su-score">${pct == null ? 'not scored' : pct}</span></div>`
+          + (pct == null ? '' : `<div class="su-meter" role="img" aria-label="${esc(a.label)} ${pct} of 100"><i style="width:${pct}%"></i></div>`)
+          + `<p class="su-help">${esc(a.why)}</p></div>`;
+      }).join('');
+      const list = (xs) => `<ul>${(xs || []).map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
+      const moments = (r.moves || []).filter((m) => m.key).map((m) => `<div class="moment"><p class="su-label">You said</p><p>“${esc(m.said)}”</p><p><b>${esc(m.correction_title)}</b></p><p>${esc(m.true)}</p></div>`).join('');
+      $('review').innerHTML = (r.cap ? `<p class="su-help">Capped at Lean no hire: ${esc(r.cap)}.</p>` : '')
+        + `<div class="su-cols"><div class="su-cell"><p class="su-label">Did well</p>${list(r.did_well)}</div><div class="su-cell"><p class="su-label">Work on</p>${list(r.work_on)}</div></div>`
+        + `<h2>Areas</h2><div class="areas">${areas}</div>`
+        + (moments ? `<h2>Key moments</h2>${moments}` : '');
+    }
+
+    // ── boot ─────────────────────────────────────────────────────────────
+    (async function boot() {
+      if (sessionId) return openInterview({ resumed: true });
+      if (!materialId) return show('vPick');
+      const res = await authedFetch(`/api/probe/v2/my-session?materialId=${encodeURIComponent(materialId)}`);
+      const b = await res.json().catch(() => ({}));
+      if (res.ok && b.sessionId) { sessionId = b.sessionId; return openInterview({ resumed: true }); }
+      const st = await authedFetch(`/api/probe/v2/material/${encodeURIComponent(materialId)}/status`);
+      const sb = await st.json().catch(() => ({}));
+      if (sb.status === 'decomposing') return waitForProblem();
+      show('vStart');
+    })();
+  </script>
+</body>
+</html>

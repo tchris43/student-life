@@ -1010,6 +1010,23 @@ async function runTurn(req, res, deps) {
   const parsedInput = mode.parseInput(req.body || {});
   if (parsedInput.error) return res.status(400).json({ error: parsedInput.error });
 
+  // DUPLICATE SEND (CM-16, rulings #156 #158). A page that stamps each message with a
+  // turnId gets each one run at most once: a double click or a retry of a message that
+  // already ran is refused here, before any model call. A page that sends none (probe.html
+  // today) is unchanged. The claim is released below if the turn fails, so a resend runs.
+  // AUDIT: a claim that ERRORS (e.g. migration 113 not applied) is logged and the turn runs
+  // — losing dedupe beats losing the turn.
+  const turnId = typeof (req.body || {}).turnId === 'string' && /^[A-Za-z0-9-]{8,64}$/.test(req.body.turnId) ? req.body.turnId : null;
+  let turnClaimed = false;
+  if (turnId && deps.claimTurn) {
+    try {
+      if (!(await deps.claimTurn(sessionId, turnId))) return res.status(409).json({ error: 'duplicate_turn' });
+      turnClaimed = true;
+    } catch (e) {
+      console.error(`[probe-v2] turn claim failed session=${sessionId}: ${e && e.message}`);
+    }
+  }
+
   // Hoisted OUT of the try so the catch below can describe the failure: which
   // prompt variant ran, how big its system prompt was, and whether the turn had
   // already been written down. Reading them from inside the catch is the whole
@@ -1217,6 +1234,10 @@ async function runTurn(req, res, deps) {
     // else: no tool → next turn re-enters this phase; or the user clicks finish.
   } catch (err) {
     console.error(`[probe-v2] chat handler failed session=${sessionId}:`, err.message);
+    // The failed turn gives back its claim, so the learner's resend runs (#156).
+    if (turnClaimed && deps.releaseTurn) {
+      Promise.resolve(deps.releaseTurn(sessionId, turnId)).catch((e) => console.error(`[probe-v2] turn release failed session=${sessionId}: ${e && e.message}`));
+    }
     // A turn that died inside the mode says which variant ran and how big its prompt was.
     if (err && err.turnInfo) ({ variant: effectiveMode, promptChars: systemPromptChars } = err.turnInfo);
     // #282 - record the turn that did not happen. Fire-and-forget and NOT awaited,
@@ -1443,7 +1464,10 @@ async function startOrResume(req, res, deps) {
     const sessionId = 'probe-v2-' + require('crypto').randomUUID();
     // LOCK the disclosure level at probe start (privacy invariant — never updated).
     await deps.mintProbeV2Session({ sessionId, userId: req.user_id, materialId, disclosedMode: reportMode, pedagogy });
-    const out = { ok: true, sessionId, resumed: false };
+    const out = { ok: true, sessionId, resumed: false, pedagogy };
+    // The hello (#157): a mode that opens its own conversation names its first line here.
+    const opening = modes.modeFor(pedagogy).openingLine;
+    if (opening) out.opening = opening;
     // Mode-dependent learner notice (spec A2). 'none' → no notice shown.
     if (reportMode !== 'none') out.disclosure = { mode: reportMode, notice: DISCLOSURE_NOTICES[reportMode] };
     return res.status(200).json(out);
