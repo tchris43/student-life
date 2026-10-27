@@ -30,8 +30,11 @@
 'use strict';
 
 const gapfinder = require('./gapfinder/index.js');
+const challenge = require('./challenge/index.js');
 
-const MODES = Object.freeze({ gapfinder });
+// AUDIT: challenge is registered for the CM-15d skeleton, but no mint path stamps it
+// yet (CM-04), so only tests reach it.
+const MODES = Object.freeze({ gapfinder, challenge });
 
 // Never null, never throws. A NULL/absent pedagogy is a pre-lock row and reads as
 // Gap-Finder (ruling #141).

@@ -1156,7 +1156,13 @@ async function runTurn(req, res, deps) {
       if (!deps.saveProbeState) return;
       const next = await outcome.nextState();
       if (!next) return;
-      try { await deps.saveProbeState(sessionId, next); } catch (_) { /* fail-soft */ }
+      // Still fail-soft for the learner (they already have their reply), but no longer
+      // silent: challenge mode's state is the interview's stage, so a lost save re-runs
+      // the old stage next turn (#156). PERSIST-FAILURE is on ops-log's Sentry
+      // allowlist, so this raises an issue (Taylor 2026-10-27).
+      try { await deps.saveProbeState(sessionId, next); } catch (e) {
+        console.error(`[PERSIST-FAILURE] probe_state save failed session=${sessionId}: ${e && e.message}`);
+      }
     })().catch((e) => console.error(`[probe-v2] counter: ${e.message}`));
 
     // Ruling #64: the mode reports 'cut' when the end signal was truncated and so
