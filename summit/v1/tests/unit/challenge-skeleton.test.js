@@ -13,7 +13,7 @@
 //        ├─► decide ──► Jev (MOCK transport: scripted answers)
 //        ├─► chooseAction (real, tests/unit/challenge-policy.test.js)
 //        ├─► writer + tone check (real; the model behind it is a FAKE that varies its lines)
-//        └─► one log row, returned with the turn (no storage until CM-20a rules where)
+//        └─► one log row, saved in the interview state (probe_state.log, #162)
 //
 // These tests check the ARROWS (it ends, it is graded, one row per turn), never what
 // is inside a box, so they stay green as each fake is swapped for the real part.
@@ -212,6 +212,8 @@ test('given the canned 6-turn interview, when it runs to the end, then it ends, 
   for (const [i, o] of world.outcomes.entries()) {
     assert.ok(o.logRow && typeof o.logRow === 'object', `turn ${i + 1} returns one log row`);
   }
+  assert.equal(world.state.log.length, SCRIPT.length, 'the saved state keeps one row per turn (#162)');
+  assert.deepEqual(world.state.log.map((r) => r.at), [1, 2, 3, 4, 5, 6]);
   // COUNTER-EXAMPLE: have takeTurn never return ended 'clean' (or end a stage early)
   // and the phase_transition / grade assertions go red.
 });

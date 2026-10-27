@@ -37,7 +37,7 @@ function parseInput(body) {
 // the engine as probe_state. Mirrors the prototype's newInterview (template.html:646),
 // minus what v1 keeps elsewhere (turns → transcript, problem → material).
 function newInterview() {
-  return { stage: 0, stageTurns: 0, stuckRun: 0, hints: 0, aloud: {}, bestRung: null, skipped: [], done: [], over: false, turn: 0 };
+  return { stage: 0, stageTurns: 0, stuckRun: 0, hints: 0, aloud: {}, bestRung: null, skipped: [], done: [], over: false, turn: 0, log: [] };
 }
 
 // Move the interview after the policy picked `advance`, ported from the prototype's
@@ -62,7 +62,7 @@ function applyAdvance(iv, d, action) {
 }
 
 // takeTurn: one interview turn. decide (Jev) → chooseAction (policy) → writer, plus
-// one decision-log row returned with the turn (stored nowhere yet: CM-20a rules where).
+// one decision-log row, appended to the saved state's `log` (#162) and returned.
 // → { reply: { fullResponse }, ended: 'none'|'clean', variant, promptChars, nextState(), logRow }
 // A Jev failure throws before anything changes (#153): the engine saves no state, so
 // the student's retry runs the same turn again (#156).
@@ -102,6 +102,10 @@ async function takeTurn(doors, { input, history, state, material, out }) {
   // `why` is what answers "why did / didn't it move on?" (same field as the prototype's log).
   const why = action.by || (action.forced && 'forced') || (action.offered && 'nudge') || (action.check && 'check') || undefined;
   const logRow = { at: iv.turn, stage: stageAtStart, to: STAGES[iv.stage].id, ...d, action: action.type, why, hints: iv.hints, rewritten, engine: 'jev', ms };
+  // The log is saved with the state it explains (#162): lost together, never out of step.
+  // AUDIT: grows by one row (~300 bytes) per turn inside probe_state; a 40-turn
+  // interview is ~12 KB. If interviews ever run hundreds of turns, cap or move it.
+  iv.log = [...(iv.log || []), logRow];
   return {
     reply: { fullResponse: text },
     ended: iv.over ? 'clean' : 'none',

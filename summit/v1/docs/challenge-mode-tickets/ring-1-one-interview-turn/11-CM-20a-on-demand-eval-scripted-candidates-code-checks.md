@@ -1,7 +1,7 @@
 # CM-20a · On-demand eval: scripted candidates + code checks
 Tag: **DELEGATE**: Claude builds it with tests as the gate; you read a summary. Built with Batch 1b. Any "Taylor writes" below is now a suggestion; Claude picks the names and lists them on the question sheet for your veto.
 SHARE FROM PROTOTYPE: move the code checks S1–S6 and R1–R5 from `runChecks` (pure functions over the decision log; the runner script itself stays in `experiments/`) out of `prototype/interview/template.html` into `lib/probe/modes/challenge/`, then have `prototype/interview/build.py` inline it, the way `policy.js` works today (`prototype/interview/README.md`, "Shared with v1").
-Status: not started · Depends: CM-15d · Type: new module (script, outside the gate)
+Status: built, uncommitted, never run live (rulings #162; personas word for word, on demand only, S4/S6 moved to CM-20b, Sonnet persona [ASSUMED]) · Depends: CM-15d · Type: new module (script, outside the gate)
 - Why: Taylor can see whether a change made the interviewer better or worse without playing it himself, before any page exists.
 - Today: prototype only, `runChecks` ([`template.html:902`](../../../prototype/interview/template.html#L902)): 4 scripted candidates (strong, silent, commits-fast, stuck) and code checks S1–S6 / R1–R5 that read the decision log, run in the page on Taylor's Claude plan.
 - Tests: Taylor writes the persona list and code checks. Suggested: port the four personas and S1–S6, R1–R5.

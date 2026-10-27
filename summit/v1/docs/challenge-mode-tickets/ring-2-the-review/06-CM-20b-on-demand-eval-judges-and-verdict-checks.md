@@ -2,6 +2,7 @@
 Tag: **DELEGATE**: Claude builds it with tests as the gate; you read a summary. Built with Batch 2b. Any "Taylor writes" below is now a suggestion; Claude picks the names and lists them on the question sheet for your veto.
 SHARE FROM PROTOTYPE: move the judge quote-check (a fail must quote an exact interviewer line) and V1–V3 from `runChecks` (the runner script stays in `experiments/`) out of `prototype/interview/template.html` into `lib/probe/modes/challenge/`, then have `prototype/interview/build.py` inline it, the way `policy.js` works today (`prototype/interview/README.md`, "Shared with v1").
 Status: not started · Depends: CM-20a, CM-10 · Type: new module (script, outside the gate)
+- Also carries (moved from CM-20a, 2026-10-27): code checks **S4** (every candidate turn is a move in the review) and **S6** (flow-only messages aren't graded as gaps). They read the review, which ring 2 builds. Add them to `lib/probe/modes/challenge/checks.js` and wire them in `experiments/challenge/eval.js`.
 - Why: the review's quality is measured too, not only the interviewer's moves.
 - Today: prototype only: judges J1–J7 (a fail must quote an exact interviewer line, which code verifies) and verdict-order checks V1–V3, in `runChecks` ([`template.html:902`](../../../prototype/interview/template.html#L902)).
 - Tests: Taylor writes. Suggested: port J1–J7 and V1–V3.

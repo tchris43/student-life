@@ -3,10 +3,10 @@ Tag: **STEER** (was OWN; Taylor chose 2026-10-27 to have Claude write `takeTurn`
 Skeleton: build it with a FAKE writer (returns a fixed line per action) and a FAKE grade, stamp the test session `challenge` directly (no CM-04), and mock Jev. The skeleton test plays a whole canned interview, hello to close, and must stay green through every later swap (CM-15b real writer, CM-15c tone check, CM-20a personas). "Depends: CM-15a–c" below is met by the fakes.
 Was hand-write (now Claude-written): challenge's `takeTurn` body: Jev (`decide`) → `chooseAction` → writer, in that order, and the push of one decision-log row per turn (Jev's answers, action, engine, latency); plus `openingTurn`.
 Skill: orchestration and logging.
-Status: in progress (skeleton green, uncommitted; open: duplicate-send design, who says hello) · Depends: CM-15a–c · Type: behavior change
+Status: **done** (13d8faa; log storage uncommitted with Batch 1b) · Depends: CM-15a–c · Type: behavior change
 - Why: "why didn't it move on?" is answered by reading a log, and the log is the test data (G6).
 - Today: prototype only, `step` ([`template.html:506`](../../../prototype/interview/template.html#L506)) runs decide → policy → write and pushes one log row per turn ([`:526`](../../../prototype/interview/template.html#L526): Jev's answers, action, engine, latency) into the artifact's database. The codebase keeps no decision log; Gap-Finder's only per-turn state is `probe_state` (the counter).
-- RULING NEEDED: Where should the per-turn decision log live? **Ruling:** deferred to CM-20a, its first reader (Taylor 2026-10-27). In the skeleton the row rides back in `takeTurn`'s return, with no storage. Gaps are found by the review, not per turn (#155).
+- RULING NEEDED: Where should the per-turn decision log live? **Ruling:** inside the saved interview state, `probe_state.log` (#162). Gaps are found by the review, not per turn (#155).
   <details><summary>Claude's earlier take (open only after you've proposed)</summary>decision log on the session as jsonb (rec) / a new table.</details>
 - Interface: Taylor writes challenge's `openingTurn` and `takeTurn`.
 - Tests (Taylor 2026-10-27):
