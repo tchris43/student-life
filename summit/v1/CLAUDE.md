@@ -4,7 +4,7 @@ Taylor is the CTO of this codebase, not a reviewer of it. These rules exist so t
 makes and writes the low-level decisions himself, and so the work leaves behind numbers and
 a log he can talk about. Read `docs/target-architecture.md` before changing structure.
 
-**At the start of any build, QA or integrate session, load the `coach` skill** (`.claude/skills/coach/SKILL.md`). It picks BUILD, QA or INTEGRATE (getting a big AI-built branch onto main) and tracks Taylor's skill gaps in `docs/learning/gaps.md`.
+**At the start of any build, QA or integrate session, load the `coach` skill** (repo-root `.claude/skills/coach/SKILL.md`). It picks BUILD, QA or INTEGRATE (getting a big AI-built branch onto main) and tracks Taylor's skill gaps in `docs/learning/gaps.md`.
 
 ## 1. Taylor writes the decisions; you fill in around them
 
