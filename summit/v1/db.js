@@ -6248,10 +6248,18 @@ async function getProbeCarryForSeed(sessionId) {
     .from('sessions')
     // probe_principle_gaps is read for its learner-facing NAMES only — they label the
     // gap-class lines (see below). It is the student-safe score list, not the payload.
-    .select('user_id, probe_student_report, probe_gap_classes, probe_principle_gaps, material_id, pedagogy, evidence')
+    .select('user_id, probe_student_report, probe_gap_classes, probe_principle_gaps, material_id, pedagogy')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeCarryForSeed failed: ${error.message}`);
+  // CM-18: only an interview reads sessions.evidence (migration 112), in its own query,
+  // so every Gap-Finder seed keeps working on a database the migration hasn't reached.
+  let evidence = null;
+  if (data && data.pedagogy === 'challenge') {
+    const { data: ev, error: evErr } = await client.from('sessions').select('evidence').eq('session_id', sessionId).maybeSingle();
+    if (evErr) throw new Error(`getProbeCarryForSeed evidence read failed: ${evErr.message}`);
+    evidence = (ev && ev.evidence) || null;
+  }
   if (!data) return null;
   let materialTitle = null;
   if (data.material_id) {
@@ -6284,7 +6292,7 @@ async function getProbeCarryForSeed(sessionId) {
     materialTitle,
     // CM-18: an interview carries its evidence record, not Gap-Finder prose.
     pedagogy: data.pedagogy ?? 'gapfinder',
-    evidence: data.evidence ?? null,
+    evidence,
   };
 }
 

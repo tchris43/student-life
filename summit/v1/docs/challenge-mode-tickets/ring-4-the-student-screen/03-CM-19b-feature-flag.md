@@ -1,6 +1,6 @@
 # CM-19b · Feature flag
 Tag: **DELEGATE**: Claude builds it with tests as the gate; you read a summary. Built with Batch 4a. Any "Taylor writes" below is now a suggestion; Claude picks the names and lists them on the question sheet for your veto.
-Status: not started · Depends: CM-14 · Type: behavior change
+Status: **done** (2d206c4, 876bcf4) · Depends: CM-14 · Type: behavior change
 - Why: nobody sees challenge mode until it is switched on.
 - Today: flags are read with `isFlagOn` ([`lib/feature-flags.js:41`](../../../lib/feature-flags.js#L41)); there is no challenge flag.
 - Tests: Taylor writes. Suggested: "given the flag off, then challenge start returns 404 and nothing renders"; "given the flag on, then a session starts".

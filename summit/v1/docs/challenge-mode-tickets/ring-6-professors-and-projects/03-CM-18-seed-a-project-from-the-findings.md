@@ -2,7 +2,7 @@
 Tag: **OWN**: you design it and hand-write the core piece. Run on its own, after Batch 6a.
 You hand-write: the ownership check (the session belongs to the student asking, before anything is seeded) and the body of the test "seeding twice does nothing".
 Skill: authorization and idempotency.
-Status: blocked on ruling (decision 11) · Depends: CM-08, CM-17c · Type: behavior change
+Status: **done** (1df4ef9) · Depends: CM-08, CM-17c · Type: behavior change
 - Why: an interview's misses become a Summit project, and only the misses (meeting action item).
 - Today: `POST /api/projects/seed-from-probe` ([`server.js:7587`](../../../server.js#L7587)) picks the session by id or the newest with a report, whatever mode ([`db.js:6165`](../../../db.js#L6165)), then `carryProbeIntoSeededProject` ([`lib/seed-carry.js:26`](../../../lib/seed-carry.js#L26)) writes the student report + gap classes as a "Probe diagnostic findings" note. Tests: [`tests/unit/seed-from-probe-api.test.js`](../../../tests/unit/seed-from-probe-api.test.js).
 - RULING NEEDED: Should success.html's "newest session" pick include interviews? **Ruling:**

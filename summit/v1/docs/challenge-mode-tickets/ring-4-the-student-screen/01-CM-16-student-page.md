@@ -1,6 +1,6 @@
 # CM-16 · Student page
 Tag: **STEER**: you make the ruling and write the test names; it's built with Batch 4a.
-Status: blocked on ruling (decision 10) · Depends: CM-14, CM-15d · Type: new module (page)
+Status: **done** (876bcf4) · Depends: CM-14, CM-15d · Type: new module (page)
 - Why: the candidate sees the problem beside the chat with an editor, and none of play-test 1's clutter (U1 stage chips, U2 hint button, U4 badges removed; U5 easy return to summary).
 - Today: every probe renders on [`public/probe.html`](../../../public/probe.html) (start screen, chat, scoring wait, report). The interview screen exists only in the prototype artifact ([`template.html`](../../../prototype/interview/template.html), published at the URL in [`prototype/interview/README.md`](../../../prototype/interview/README.md)).
 - RULING NEEDED: Separate student page, or a mode of `probe.html`? **Ruling:**

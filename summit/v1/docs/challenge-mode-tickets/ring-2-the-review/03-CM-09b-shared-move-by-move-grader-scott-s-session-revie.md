@@ -2,7 +2,7 @@
 Tag: **OWN**: you design it and hand-write the core piece. Run on its own, between Batch 2a and Batch 2b.
 You hand-write: the shared grader's exported signature and the per-mode answer-key contract it takes (what a mode must supply, what it gets back), plus the body of the test "a wrong claim is never green".
 Skill: shared-module interface design.
-Status: blocked on ruling (decision 5) · Depends: CM-09a · Type: new module
+Status: **done** (21edfac) · Depends: CM-09a · Type: new module
 - Why: every mode gets the same review (key moments, misconception gate, "you got this"), and modes supply only their answer key (G4).
 - Today: Gap-Finder grades with one Scorer call ([`modes/gapfinder/grading.js`](../../../lib/probe/modes/gapfinder/grading.js), `runScorer`). Scott's move review exists only in prototypes: [`prototype/session-review/summit-feedback.html`](../../../prototype/session-review/summit-feedback.html) and the interview's `scoreInterview` ([`template.html:566`](../../../prototype/interview/template.html#L566)).
 - RULING NEEDED: When does Scott's move-by-move grader come in, and does challenge share it or start with its own grade()? **Ruling:** challenge uses Scott's move-by-move review from day one (#163; playtest 1).

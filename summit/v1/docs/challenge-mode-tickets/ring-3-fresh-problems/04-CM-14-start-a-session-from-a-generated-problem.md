@@ -1,6 +1,6 @@
 # CM-14 · Start a session from a generated problem
 Tag: **STEER**: you make the ruling and write the test names; it's built with Batch 3b.
-Status: not started · Depends: CM-03, CM-13 · Type: behavior change
+Status: **done** (2d206c4) · Depends: CM-03, CM-13 · Type: behavior change
 - Why: a student can start an interview from a professor's assigned problem or on their own (#133).
 - Today: `POST /api/probe/v2/start` ([`server.js:9643`](../../../server.js#L9643)) → `startOrResume` ([`engine.js:1441`](../../../lib/probe/engine.js#L1441)): resume first, then terms + consent, then the publish gate, then mint. Contract tests: [`tests/contracts/probe-engine-start.test.js`](../../../tests/contracts/probe-engine-start.test.js) (12).
 - Tests: Taylor writes. Suggested: "given an assigned problem, then the usual gates run (terms, consent, publish)"; "given self-serve, then terms + consent still run" (#103).

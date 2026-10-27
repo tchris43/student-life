@@ -1,7 +1,7 @@
 # CM-10 · Interview verdict
 Tag: **STEER**: you make the ruling and write the test names; it's built with Batch 2b.
 SHARE FROM PROTOTYPE: move `verdictOf` and its 8 tests (`prototype/interview/test/verdict.test.js`) out of `prototype/interview/template.html` into `lib/probe/modes/challenge/`, then have `prototype/interview/build.py` inline it, the way `policy.js` works today (`prototype/interview/README.md`, "Shared with v1").
-Status: blocked on ruling (decision 6) · Depends: CM-09b · Type: new module (pure)
+Status: **done** (21edfac) · Depends: CM-09b · Type: new module (pure)
 - Why: the student gets a hire/no-hire verdict built from four areas, weighted 40/25/20/15, with any area under 40 capping it at "Lean no hire".
 - Today: prototype only. `verdictOf` ([`template.html:564`](../../../prototype/interview/template.html#L564): ≥80 Strong hire, ≥65 Hire, ≥50 Lean no hire) and its 8 tests in [`prototype/interview/test/verdict.test.js`](../../../prototype/interview/test/verdict.test.js).
 - RULING NEEDED: Should "Strong hire" require a floor on every area, and if so what? **Ruling:** no extra floor; weighted 40/25/20/15, one area under 40 caps at Lean no hire (#163; Taylor 2026-10-21).

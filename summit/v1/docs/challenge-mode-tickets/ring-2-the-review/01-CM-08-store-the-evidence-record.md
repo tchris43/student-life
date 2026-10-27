@@ -2,7 +2,7 @@
 Tag: **OWN**: you design it and hand-write the core piece. Run on its own, first in ring 2, before Batch 2a.
 You hand-write: the evidence record's shape check (rejects any status outside the four, #136) and the one persist function that is its only writer. You name both.
 Skill: data modeling and ownership.
-Status: blocked on ruling (decision 4) · Depends: CM-03 · Type: behavior change
+Status: **done** (21edfac) · Depends: CM-03 · Type: behavior change
 - Why: the report, class view and project seeder read one record whatever mode produced it (#136).
 - Today: scoring saves six fixed fields ([`engine.js:330`](../../../lib/probe/engine.js#L330) → [`db.js:6407`](../../../db.js#L6407) `persistProbeReports`): student, prof, principleGaps, lectureScore, headline, gapClasses. Anything else a mode returns is dropped. Everything is keyed by principle id.
 - RULING NEEDED: Where should the evidence record be stored? **Ruling:** a new jsonb `evidence` column on the session (#163).

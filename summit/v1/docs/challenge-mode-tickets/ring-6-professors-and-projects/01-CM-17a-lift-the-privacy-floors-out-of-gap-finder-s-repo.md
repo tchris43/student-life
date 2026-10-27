@@ -1,6 +1,6 @@
 # CM-17a · Lift the privacy floors out of Gap-Finder's report
 Tag: **STEER**: you make the ruling and write the test names; it's built with Batch 6a.
-Status: not started · Depends: CM-08 · Type: pure move
+Status: **done** (1df4ef9) · Depends: CM-08 · Type: pure move
 - Why: every mode's class report keeps the 5-student and 2-student minimums without copying them (rule 7).
 - Today: the floors live inside Gap-Finder's shaper ([`modes/gapfinder/report.js:22`](../../../lib/probe/modes/gapfinder/report.js#L22), `shapeProfReport` [`:327`](../../../lib/probe/modes/gapfinder/report.js#L327)), and its header asks for them to be lifted before a second mode arrives.
 - Tests: existing [`tests/contracts/probe-mode-gapfinder.test.js`](../../../tests/contracts/probe-mode-gapfinder.test.js) pins them; no new names.

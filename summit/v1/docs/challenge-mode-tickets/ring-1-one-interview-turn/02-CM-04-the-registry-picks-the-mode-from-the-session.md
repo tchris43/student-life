@@ -1,6 +1,6 @@
 # CM-04 · The registry picks the mode from the session
 Tag: **STEER**: you make the ruling and write the test names; it's built with Batch 3b (moved from ring 1: the skeleton doesn't need a material to say it's an interview).
-Status: **code landed (8277c7d), not done** — open: material key ruling (rec `probe_config.pedagogy`), failed-config-read → base Prober test, pilot suite run · Depends: CM-03 · Type: behavior change (no visible change: one mode)
+Status: **done** (2d206c4 (probe_config.pedagogy)) · Depends: CM-03 · Type: behavior change (no visible change: one mode)
 - Why: grading, the student result and the transcript label stop assuming Gap-Finder.
 - Today: `modeFor()` ignores its argument and returns Gap-Finder ([`modes/index.js:40`](../../../lib/probe/modes/index.js#L40)). Grading is bound once at boot ([`wiring.js:58`](../../../lib/probe/wiring.js#L58), validator [`:63`](../../../lib/probe/wiring.js#L63), `runScorer` [`:100`](../../../lib/probe/wiring.js#L100)); the student result hard-codes it ([`engine.js:604`](../../../lib/probe/engine.js#L604)).
 - RULING NEEDED: Where should a material say which mode it is, and what should the existing `mode` key keep meaning? **Ruling:** (open — note: the mode is now read off `sessions.pedagogy` (#141); this key is only read at mint)

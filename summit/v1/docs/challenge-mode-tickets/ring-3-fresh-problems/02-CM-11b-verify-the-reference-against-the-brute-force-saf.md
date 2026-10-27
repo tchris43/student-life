@@ -2,7 +2,7 @@
 Tag: **OWN**: you design it and hand-write the core piece. Run on its own, between Batch 3a and Batch 3b.
 You hand-write: the sandbox runner: the function that runs generated Python with time and memory limits, no network or filesystem, and kills it at the limit; plus the body of the test "given code that opens a file or socket, then it fails".
 Skill: running untrusted code safely.
-Status: blocked on ruling (decision 7) · Depends: CM-11a · Type: new module
+Status: **done** (2097992) · Depends: CM-11a · Type: new module
 - Why: a student never sees a problem whose answer key is wrong.
 - Today: prototype only, `verifyProblem` ([`template.html:296`](../../../prototype/interview/template.html#L296)) runs Python in the browser with Skulpt ([`:248`](../../../prototype/interview/template.html#L248)). The server runs no user or generated code anywhere.
 - RULING NEEDED: How should generated Python be run safely on the server? **Ruling:**

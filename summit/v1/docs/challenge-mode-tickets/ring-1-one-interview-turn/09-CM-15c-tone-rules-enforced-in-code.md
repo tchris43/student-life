@@ -1,7 +1,7 @@
 # CM-15c · Tone rules enforced in code
 Tag: **DELEGATE**: Claude builds it with tests as the gate; you read a summary. Built with Batch 1a. It adds the tone check to the skeleton's writer (CM-15d). Any "Taylor writes" below is now a suggestion; Claude picks the names and lists them on the question sheet for your veto.
 SHARE FROM PROTOTYPE: move `lineProblem` and its rewrite-once rule out of `prototype/interview/template.html` into `lib/probe/modes/challenge/`, then have `prototype/interview/build.py` inline it, the way `policy.js` works today (`prototype/interview/README.md`, "Shared with v1").
-Status: built, uncommitted (rulings #159 #161) · Depends: CM-15b · Type: new module (pure check + one rewrite)
+Status: **done** (13d8faa) · Depends: CM-15b · Type: new module (pure check + one rewrite)
 - Why: the interviewer never says grading words or repeats itself (P7), checked by code rather than hoped for.
 - Today: prototype only. `lineProblem` ([`template.html:486`](../../../prototype/interview/template.html#L486)) flags a draft, and `writeLine` ([`:493`](../../../prototype/interview/template.html#L493)) rewrites it once.
 - Tests: Taylor writes. Suggested: "given a line containing a grading word, then one rewrite runs"; "given a repeated sentence from the last two turns, then one rewrite runs"; "given the rewrite also fails, then it is sent and logged".

@@ -1,6 +1,6 @@
 # CM-15b · Speak: the writer phrases the chosen action
 Tag: **STEER**: you make the ruling and write the test names; it's built with Batch 1a. It swaps the skeleton's fake writer (CM-15d) for the real one.
-Status: built, uncommitted (rulings #159 #161) · Depends: CM-15a · Type: new module
+Status: **done** (13d8faa) · Depends: CM-15a · Type: new module
 - Why: the candidate hears one natural line that does exactly what the policy chose (P6, P7).
 - Today: prototype only. The `WRITER` prompt ([`template.html:469`](../../../prototype/interview/template.html#L469)) plus one instruction per action (`actionInstruction`), called by `writeLine` ([`:493`](../../../prototype/interview/template.html#L493)). It has no instruction yet for `correctSlip` or `answerQuestion`.
 - Interface: Taylor writes. Writer wording (including `correctSlip` and `answerQuestion`): Taylor approves.

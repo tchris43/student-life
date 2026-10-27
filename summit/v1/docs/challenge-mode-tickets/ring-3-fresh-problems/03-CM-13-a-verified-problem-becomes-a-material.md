@@ -1,6 +1,6 @@
 # CM-13 · A verified problem becomes a material
 Tag: **STEER**: you make the ruling and write the test names; it's built with Batch 3b.
-Status: blocked on ruling (decision 8) · Depends: CM-11b · Type: behavior change
+Status: **done** (2d206c4) · Depends: CM-11b · Type: behavior change
 - Why: one problem is one material (G5), so the problem bank and Reynolds's "probe on a challenge problem" need no new table.
 - Today: a material is created by a professor ([`db.js:7472`](../../../db.js#L7472), `ownerUserId` required) and needs a published payload with a principle list before anyone can start it ([`engine.js:1441`](../../../lib/probe/engine.js#L1441), the publish gate). The owner gets a fresh attempt every time (ruling #87, same function).
 - RULING NEEDED: Who owns a self-serve problem's material, given ruling #87? **Ruling:**

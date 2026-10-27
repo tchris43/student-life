@@ -1,6 +1,6 @@
 # CM-17c · Student review for challenge
 Tag: **DELEGATE**: Claude builds it with tests as the gate; you read a summary. Built with Batch 4a. Any "Taylor writes" below is now a suggestion; Claude picks the names and lists them on the question sheet for your veto.
-Status: not started · Depends: CM-09b, CM-10, CM-16 · Type: new module
+Status: **done** (876bcf4) · Depends: CM-09b, CM-10, CM-16 · Type: new module
 - Why: the candidate sees the verdict, "did well" / "work on", and the move-by-move review (Scott's design, play-test "Keep").
 - Today: the student result is `studentReportView` ([`modes/gapfinder/student-view.js:108`](../../../lib/probe/modes/gapfinder/student-view.js#L108)), an allowlist that never passes `prof_report`, called from [`engine.js:604`](../../../lib/probe/engine.js#L604). The interview review exists only in the prototype.
 - Interface: Taylor writes `studentView(stored)`.

@@ -103,14 +103,14 @@ Done:
 - [x] [CM-15a · Decide: Jev answers the typed questions](ring-1-one-interview-turn/07-CM-15a-decide-jev-answers-the-typed-questions.md) · **done** (11ef683)
 
 Own, the skeleton:
-- [ ] STEER · [CM-15d · Wire the turn and log every decision](ring-1-one-interview-turn/10-CM-15d-wire-the-turn-and-log-every-decision.md) · decision 9 (deferred to CM-20a)
+- [x] STEER · [CM-15d · Wire the turn and log every decision](ring-1-one-interview-turn/10-CM-15d-wire-the-turn-and-log-every-decision.md) · decision 9 (deferred to CM-20a) · **done** (13d8faa, 572b8d6)
 
 Batch 1a (question sheet `batches/1a-questions.md`):
-- [ ] STEER · [CM-15b · Speak: the writer phrases the chosen action](ring-1-one-interview-turn/08-CM-15b-speak-the-writer-phrases-the-chosen-action.md)
-- [ ] DELEGATE, share · [CM-15c · Tone rules enforced in code](ring-1-one-interview-turn/09-CM-15c-tone-rules-enforced-in-code.md)
+- [x] STEER · [CM-15b · Speak: the writer phrases the chosen action](ring-1-one-interview-turn/08-CM-15b-speak-the-writer-phrases-the-chosen-action.md) · **done** (13d8faa)
+- [x] DELEGATE, share · [CM-15c · Tone rules enforced in code](ring-1-one-interview-turn/09-CM-15c-tone-rules-enforced-in-code.md) · **done** (13d8faa)
 
 Batch 1b (question sheet `batches/1b-questions.md`):
-- [ ] DELEGATE, share · [CM-20a · On-demand eval: scripted candidates + code checks](ring-1-one-interview-turn/11-CM-20a-on-demand-eval-scripted-candidates-code-checks.md)
+- [x] DELEGATE, share · [CM-20a · On-demand eval: scripted candidates + code checks](ring-1-one-interview-turn/11-CM-20a-on-demand-eval-scripted-candidates-code-checks.md) · **done** (572b8d6, 21edfac)
 
 - [ ] **Ring 1 checkpoint**
 
@@ -118,18 +118,18 @@ Batch 1b (question sheet `batches/1b-questions.md`):
 Order: **Own: CM-08** → **Batch 2a** (CM-09a + CM-19a) → **Own: CM-09b** → **Batch 2b** (CM-10 + CM-20b) → **Ring 2 checkpoint**
 
 Own:
-- [ ] **OWN** · [CM-08 · Store the evidence record](ring-2-the-review/01-CM-08-store-the-evidence-record.md) · decision 4
+- [x] **OWN** · [CM-08 · Store the evidence record](ring-2-the-review/01-CM-08-store-the-evidence-record.md) · decision 4 · **done** (21edfac)
 
 Batch 2a (question sheet `batches/2a-questions.md`):
-- [ ] STEER · [CM-09a · Grade per session, validate per mode](ring-2-the-review/02-CM-09a-grade-per-session-validate-per-mode.md)
-- [ ] STEER · [CM-19a · An interview ended early is still graded](ring-2-the-review/05-CM-19a-an-interview-ended-early-is-still-graded.md) · decision 12
+- [x] STEER · [CM-09a · Grade per session, validate per mode](ring-2-the-review/02-CM-09a-grade-per-session-validate-per-mode.md) · **done** (already in wiring.js validatorFor (found 2026-10-27))
+- [x] STEER · [CM-19a · An interview ended early is still graded](ring-2-the-review/05-CM-19a-an-interview-ended-early-is-still-graded.md) · decision 12 · **done** (21edfac)
 
 Own:
-- [ ] **OWN** · [CM-09b · Shared move-by-move grader (Scott's Session Review)](ring-2-the-review/03-CM-09b-shared-move-by-move-grader-scott-s-session-revie.md) · decision 5
+- [x] **OWN** · [CM-09b · Shared move-by-move grader (Scott's Session Review)](ring-2-the-review/03-CM-09b-shared-move-by-move-grader-scott-s-session-revie.md) · decision 5 · **done** (21edfac)
 
 Batch 2b (question sheet `batches/2b-questions.md`):
-- [ ] STEER, share · [CM-10 · Interview verdict](ring-2-the-review/04-CM-10-interview-verdict.md) · decision 6
-- [ ] DELEGATE, share · [CM-20b · On-demand eval: judges and verdict checks](ring-2-the-review/06-CM-20b-on-demand-eval-judges-and-verdict-checks.md)
+- [x] STEER, share · [CM-10 · Interview verdict](ring-2-the-review/04-CM-10-interview-verdict.md) · decision 6 · **done** (21edfac)
+- [x] DELEGATE, share · [CM-20b · On-demand eval: judges and verdict checks](ring-2-the-review/06-CM-20b-on-demand-eval-judges-and-verdict-checks.md) · **done** (21edfac)
 
 - [ ] **Ring 2 checkpoint**
 
@@ -137,15 +137,15 @@ Batch 2b (question sheet `batches/2b-questions.md`):
 Order: **Batch 3a** (CM-11a) → **Own: CM-11b** → **Batch 3b** (CM-04 + CM-13 + CM-14) → **Ring 3 checkpoint**
 
 Batch 3a (question sheet `batches/3a-questions.md`):
-- [ ] DELEGATE · [CM-11a · Generate an original problem on the server](ring-3-fresh-problems/01-CM-11a-generate-an-original-problem-on-the-server.md)
+- [x] DELEGATE · [CM-11a · Generate an original problem on the server](ring-3-fresh-problems/01-CM-11a-generate-an-original-problem-on-the-server.md) · **done** (2d206c4)
 
 Own:
-- [ ] **OWN** · [CM-11b · Verify the reference against the brute force, safely](ring-3-fresh-problems/02-CM-11b-verify-the-reference-against-the-brute-force-saf.md) · decision 7
+- [x] **OWN** · [CM-11b · Verify the reference against the brute force, safely](ring-3-fresh-problems/02-CM-11b-verify-the-reference-against-the-brute-force-saf.md) · decision 7 · **done** (2097992)
 
 Batch 3b (question sheet `batches/3b-questions.md`):
-- [ ] STEER · [CM-04 · The registry picks the mode from the session](ring-1-one-interview-turn/02-CM-04-the-registry-picks-the-mode-from-the-session.md) · decision 2 · moved from ring 1 (file stays in the ring 1 folder)
-- [ ] STEER · [CM-13 · A verified problem becomes a material](ring-3-fresh-problems/03-CM-13-a-verified-problem-becomes-a-material.md) · decision 8
-- [ ] STEER · [CM-14 · Start a session from a generated problem](ring-3-fresh-problems/04-CM-14-start-a-session-from-a-generated-problem.md)
+- [x] STEER · [CM-04 · The registry picks the mode from the session](ring-1-one-interview-turn/02-CM-04-the-registry-picks-the-mode-from-the-session.md) · decision 2 · moved from ring 1 (file stays in the ring 1 folder) · **done** (2d206c4 (probe_config.pedagogy))
+- [x] STEER · [CM-13 · A verified problem becomes a material](ring-3-fresh-problems/03-CM-13-a-verified-problem-becomes-a-material.md) · decision 8 · **done** (2d206c4)
+- [x] STEER · [CM-14 · Start a session from a generated problem](ring-3-fresh-problems/04-CM-14-start-a-session-from-a-generated-problem.md) · **done** (2d206c4)
 
 - [ ] **Ring 3 checkpoint**
 
@@ -153,9 +153,9 @@ Batch 3b (question sheet `batches/3b-questions.md`):
 Order: **Batch 4a** (CM-16 + CM-19b + CM-17c) → **Ring 4 checkpoint**. This ring has no OWN ticket.
 
 Batch 4a (question sheet `batches/4a-questions.md`):
-- [ ] STEER · [CM-16 · Student page](ring-4-the-student-screen/01-CM-16-student-page.md) · decision 10
-- [ ] DELEGATE · [CM-19b · Feature flag](ring-4-the-student-screen/03-CM-19b-feature-flag.md)
-- [ ] DELEGATE · [CM-17c · Student review for challenge](ring-4-the-student-screen/02-CM-17c-student-review-for-challenge.md)
+- [x] STEER · [CM-16 · Student page](ring-4-the-student-screen/01-CM-16-student-page.md) · decision 10 · **done** (876bcf4)
+- [x] DELEGATE · [CM-19b · Feature flag](ring-4-the-student-screen/03-CM-19b-feature-flag.md) · **done** (2d206c4, 876bcf4)
+- [x] DELEGATE · [CM-17c · Student review for challenge](ring-4-the-student-screen/02-CM-17c-student-review-for-challenge.md) · **done** (876bcf4)
 
 - [ ] **Ring 4 checkpoint**
 
@@ -174,11 +174,11 @@ Human trial:
 Order: **Batch 6a** (CM-17a + CM-17b) → **Own: CM-18** → **Ring 6 checkpoint**
 
 Batch 6a (question sheet `batches/6a-questions.md`):
-- [ ] STEER · [CM-17a · Lift the privacy floors out of Gap-Finder's report](ring-6-professors-and-projects/01-CM-17a-lift-the-privacy-floors-out-of-gap-finder-s-repo.md)
-- [ ] STEER · [CM-17b · Professor report goes through the mode](ring-6-professors-and-projects/02-CM-17b-professor-report-goes-through-the-mode.md)
+- [x] STEER · [CM-17a · Lift the privacy floors out of Gap-Finder's report](ring-6-professors-and-projects/01-CM-17a-lift-the-privacy-floors-out-of-gap-finder-s-repo.md) · **done** (1df4ef9)
+- [x] STEER · [CM-17b · Professor report goes through the mode](ring-6-professors-and-projects/02-CM-17b-professor-report-goes-through-the-mode.md) · **done** (1df4ef9)
 
 Own:
-- [ ] **OWN** · [CM-18 · Seed a project from the findings](ring-6-professors-and-projects/03-CM-18-seed-a-project-from-the-findings.md) · decision 11
+- [x] **OWN** · [CM-18 · Seed a project from the findings](ring-6-professors-and-projects/03-CM-18-seed-a-project-from-the-findings.md) · decision 11 · **done** (1df4ef9)
 
 - [ ] **Ring 6 checkpoint**
 

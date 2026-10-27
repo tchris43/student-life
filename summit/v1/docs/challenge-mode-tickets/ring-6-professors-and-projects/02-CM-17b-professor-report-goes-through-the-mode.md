@@ -1,6 +1,6 @@
 # CM-17b · Professor report goes through the mode
 Tag: **STEER**: you make the ruling and write the test names; it's built with Batch 6a.
-Status: not started · Depends: CM-17a · Type: behavior change (Gap-Finder unchanged)
+Status: **done** (1df4ef9) · Depends: CM-17a · Type: behavior change (Gap-Finder unchanged)
 - Why: a professor sees interview results in their class report, not an empty Gap-Finder row.
 - Today: the class report ([`server.js:10976`](../../../server.js#L10976)) and completion strip ([`server.js:10723`](../../../server.js#L10723)) call Gap-Finder's shapers directly through the [`lib/probe-v2.js`](../../../lib/probe-v2.js) facade, skipping the registry.
 - Interface: Taylor writes `profSection(stored)`.
