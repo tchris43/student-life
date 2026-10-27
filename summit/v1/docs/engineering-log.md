@@ -17,6 +17,30 @@ Entry template:
 
 ---
 
+## 2026-10-27 — Challenge mode built end to end (rings 1–6), dark behind a flag
+
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor; rulings #155–#165 in the shared-todos ledger)
+**What changed:** A walking skeleton for the interview turn (decide → policy → writer + tone
+check → one decision-log row in probe_state), then each fake swapped for the real part: the
+writer and tone check, the on-demand persona eval, Scott's move-by-move review + Jev area
+scores + verdict, the evidence record, generated problems verified in a Skulpt sandbox, the
+student and professor pages, the class-report section behind the shared privacy floors, and
+project seeding. Commits 13d8faa → a0aa97f. Migrations 112–114 written, not applied.
+**Before → after:**
+- Interview length (first live eval, 4 scripted personas, before the pacing ruling): every
+  interview ended in 4–6 turns; 28/29 code checks passed; ~$0.15 and 170 s per run. Not re-run
+  after the pacing fix (paid run, needs Taylor's go).
+- Unit and gate tests (`npm test`): ALL TIERS PASSED, 326 browser specs (was 324 before the
+  challenge browser spec).
+- Structure: `server.js` 12,281 → ~12,400 lines; `db.js` 8,894 → ~9,010; `lib/probe/engine.js`
+  1,466 → ~1,530; new `lib/probe/modes/challenge/` ~1,200 lines.
+- Post-build checks found 1 showstopper (interview messages would never save: label missing
+  from messages_agent_check), 1 Gap-Finder regression-in-waiting (seeding read a column before
+  its migration), and 1 pre-existing Gap-Finder bug (the lecture label).
+**Lesson:** (Taylor)
+
 ## 2026-10-13 — Target architecture ruled; process reset
 
 **Problem:** (Taylor)
