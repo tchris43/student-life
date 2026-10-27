@@ -25,7 +25,15 @@ const { VERDICTS } = require('./verdict.js');
 function shapeReportSection({ reportMode, sessions }) {
   if (!reportsOn(reportMode)) return { mode: 'none', reportsDisabled: true, pedagogy: 'challenge' };
   const all = sessions || [];
-  const done = completersOf(all);
+  // ONE finished attempt per student (their latest) — a retake must never count twice
+  // toward the 5-student floor (the 2026-08-26 consent bug, Gap-Finder's _latestPerStudent).
+  const latest = new Map();
+  for (const s of completersOf(all)) {
+    const key = s.studentKey || s.sessionId;
+    const held = latest.get(key);
+    if (!held || String(s.createdAt || '') > String(held.createdAt || '')) latest.set(key, s);
+  }
+  const done = [...latest.values()];
   const out = {
     pedagogy: 'challenge',
     mode: reportMode,

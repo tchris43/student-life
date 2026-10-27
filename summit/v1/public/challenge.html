@@ -129,6 +129,7 @@
     let sessionId = params.get('sessionId');
     const convo = [];   // the conversation the engine re-reads each turn
     let sending = false;
+    let pendingTurn = null;   // { text, id } of a message that did not go through, so its resend reuses the id (#158)
 
     function show(id) { for (const v of document.querySelectorAll('.view')) v.hidden = v.id !== id; }
     const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -224,7 +225,9 @@
       const text = $('box').value.trim();
       if (!text || sending) return;
       sending = true; $('sendBtn').disabled = true; $('ivStatus').textContent = '';
-      const turnId = newTurnId();   // the duplicate-send guard (#158): a retry of THIS message reuses it
+      // The duplicate-send guard (#158): resending the SAME text after a failure reuses its id,
+      // so if the server did run it before the stream dropped, the resend is refused, not run twice.
+      const turnId = pendingTurn && pendingTurn.text === text ? pendingTurn.id : newTurnId();
       convo.push({ role: 'user', content: text });
       addMsg('user', text); $('box').value = '';
       const bubble = addMsg('assistant', '');
@@ -233,7 +236,12 @@
       try {
         const res = await authedFetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ sessionId, messages: convo, editor: $('code').value, turnId }) });
-        if (!res.ok) { failed = res.status === 409 ? 'This interview has ended.' : 'That message did not go through.'; }
+        if (res.status === 409) {
+          const eb = await res.json().catch(() => ({}));
+          // Already ran (the earlier stream dropped after the server took it): reload to show it.
+          if (eb.error === 'duplicate_turn') { location.reload(); return; }
+          failed = 'This interview has ended.';
+        } else if (!res.ok) { failed = 'That message did not go through.'; }
         else {
           const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = '';
           for (;;) {
@@ -252,9 +260,11 @@
       } catch (e) { failed = 'Connection lost. Send your message again.'; }
       if (failed || !reply) {
         bubble.remove(); convo.pop(); $('box').value = text;   // nothing changed: resend runs it (#156)
+        pendingTurn = { text, id: turnId };
         $('ivStatus').textContent = failed || 'No reply. Send it again.';
       } else {
         convo.push({ role: 'assistant', content: reply });
+        pendingTurn = null;
       }
       sending = false; $('sendBtn').disabled = false;
       if (toScoring) showReview();
@@ -270,7 +280,7 @@
     $('endBtn').onclick = async () => {
       if (!confirm('End the interview and get your review?')) return;
       $('endBtn').disabled = true;
-      const res = await authedFetch('/api/probe/v2/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }) });
+      const res = await authedFetch('/api/probe/v2/finish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId, editor: $('code').value }) });   // code never sent with a message still reaches grading
       const b = await res.json().catch(() => ({}));
       if (b.reason === 'incomplete') { show('vReview'); $('verdict').textContent = 'Too short to review'; $('review').innerHTML = '<p>Send at least three messages before ending, so there is something to review.</p>'; return; }
       showReview();

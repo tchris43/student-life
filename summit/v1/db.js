@@ -196,6 +196,9 @@ const PERSIST_AGENT_LABELS = [
   // belongs to the old probe flow and is unrelated.
   'probe_intake', 'probe_architect',
   'fluency_drill',
+  // Challenge mode's interview messages (2026-10-27). Widened by migration 114 in the
+  // same commit — apply it before CHALLENGE_MODE_ENABLED goes on anywhere.
+  'challenge',
   // The session-CLOSE scoring turn (2026-08-03). Widened by migration 065 in the
   // same commit. Deliberately NOT reusing 'scorer' — that labels the PROBE scorer,
   // and merging them would break the probe-vs-session split that 'gapfinder'/
@@ -8178,11 +8181,14 @@ async function listProbeMaterials(ownerUserId) {
     // in the mapper below and NEVER leaves this function. A list endpoint that
     // returned every material's carve would be the widest answer-key leak in the
     // product.
-    .select('material_id, title, payload_status, report_mode, course_id, created_at, probe_payload, source_text')
+    .select('material_id, title, payload_status, report_mode, course_id, created_at, probe_payload, source_text, probe_config')
     .eq('owner_user_id', ownerUserId)
     .order('created_at', { ascending: false });
   if (error) throw new Error(`listProbeMaterials failed: ${error.message}`);
-  return (data || []).map((r) => ({
+  // A student's own self-serve interviews are practice, not assignments: never listed
+  // on the professor dashboard (the self-serve firewall, ruling #164 item 9).
+  const isSelfServe = (r) => r.probe_config && r.probe_config.pedagogy === 'challenge' && r.probe_config.audience === 'self';
+  return (data || []).filter((r) => !isSelfServe(r)).map((r) => ({
     materialId: r.material_id,
     title: r.title,
     status: r.payload_status,
@@ -8193,6 +8199,8 @@ async function listProbeMaterials(ownerUserId) {
     // lib/probe-legacy-view.js isNewCarveShape) and source_text is what a re-carve
     // would need; both are required before a design session can run.
     designable: !!(r.probe_payload && Array.isArray(r.probe_payload.decomposition) && r.source_text),
+    // Which page a student opens it on (challenge.html vs probe.html).
+    pedagogy: r.probe_config && r.probe_config.pedagogy === 'challenge' ? 'challenge' : 'gapfinder',
   }));
 }
 

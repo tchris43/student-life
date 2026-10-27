@@ -840,10 +840,12 @@
       const a = document.createElement('a'); a.className = 'act ' + cls; a.href = href; a.textContent = label; return a;
     }
     // The shareable student link — this is how an instructor gives the probe to students.
-    function copyLinkBtn(materialId) {
+    // A challenge (practice interview) opens on its own page; everything else on probe.html.
+    function studentPage(m) { return m && m.pedagogy === 'challenge' ? '/challenge.html' : '/probe.html'; }
+    function copyLinkBtn(materialId, page) {
       const btn = document.createElement('button'); btn.className = 'act act-secondary'; btn.textContent = 'Copy student link';
       btn.addEventListener('click', async () => {
-        const url = location.origin + '/probe.html?materialId=' + encodeURIComponent(materialId);
+        const url = location.origin + (page || '/probe.html') + '?materialId=' + encodeURIComponent(materialId);
         try { await navigator.clipboard.writeText(url); btn.textContent = 'Copied!'; setTimeout(() => { btn.textContent = 'Copy student link'; }, 1500); }
         catch (e) { window.prompt('Copy this link for your students:', url); }
       });
@@ -1044,8 +1046,8 @@
         actions.appendChild(btn);
       }
       if (m.status === 'published') {
-        actions.appendChild(copyLinkBtn(m.materialId));
-        actions.appendChild(actionLink('Preview as student', '/probe.html?materialId=' + mid, 'act-secondary'));
+        actions.appendChild(copyLinkBtn(m.materialId, studentPage(m)));
+        actions.appendChild(actionLink('Preview as student', studentPage(m) + '?materialId=' + mid, 'act-secondary'));
       }
       if (m.status === 'ready' || m.status === 'published') {
         actions.appendChild(actionLink('Review decomposition', '/decomposition-view.html?materialId=' + mid, 'act-secondary'));

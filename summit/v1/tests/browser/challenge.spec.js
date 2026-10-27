@@ -82,3 +82,33 @@ test('the editor contents and a fresh turn id ride with every message (U3, #158)
   expect(bodies[0].turnId).toBeTruthy();
   expect(bodies[1].turnId).not.toBe(bodies[0].turnId);
 });
+
+// ── the professor's class report for an interview (CM-17b, #164 item 15) ────────
+async function stubClassReport(page, report) {
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill({
+    contentType: 'application/javascript',
+    body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: "t", user: { id: "u", email: "prof@example.edu" } } } }) } }) };',
+  }));
+  await page.route('**/api/**', (r) => {
+    const u = r.request().url();
+    if (u.includes('/reports')) return r.fulfill({ json: report });
+    if (u.includes('/me/role')) return r.fulfill({ json: { instructor: true } });
+    return r.fulfill({ json: {} });
+  });
+}
+
+test('class report: an interview class shows verdict counts and area averages, never "no students have completed"', async ({ page }) => {
+  await stubClassReport(page, { pedagogy: 'challenge', mode: 'aggregate_gaps', counts: { completed: 6, started: 7 },
+    verdictCounts: { 'No hire': 1, 'Lean no hire': 1, Hire: 3, 'Strong hire': 1 }, areaAverages: [{ id: 'coding', label: 'Coding', average: 64, n: 6 }] });
+  await page.goto('/class-gap-map.html?materialId=m1');
+  await expect(page.locator('#courseContext')).toHaveText('6 students finished the interview · 1 started, not finished');
+  await expect(page.locator('#state')).toContainText('Hire: 3');
+  await expect(page.locator('#state')).toContainText('Coding: 64 / 100');
+  // COUNTER-EXAMPLE: drop the challenge branch in renderLive and the page says no one has completed.
+});
+
+test('class report: below 5 finishers the professor sees why there are no numbers yet', async ({ page }) => {
+  await stubClassReport(page, { pedagogy: 'challenge', mode: 'aggregate_gaps', counts: { completed: 2, started: 3 }, aggregateWithheld: { reason: 'cohort_too_small', need: 5, have: 2 } });
+  await page.goto('/class-gap-map.html?materialId=m1');
+  await expect(page.locator('#state')).toContainText('once 5 students have finished (2 so far)');
+});

@@ -75,6 +75,11 @@ async function regenerateChallengeMaterial({ materialId, ownerUserId }, deps) {
   const pc = cfg.probeConfig || {};
   if (pc.pedagogy !== 'challenge') { const e = new Error('not a challenge'); e.code = 'not_found'; throw e; }
   if (cfg.status === 'published') { const e = new Error('published'); e.code = 'published'; throw e; }
+  // "Try another problem" is a paid generation too: it counts toward the daily limit (#164 item 11).
+  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString();
+  if (await db.countChallengeMaterialsSince(ownerUserId, since) >= DAILY_LIMIT) {
+    const e = new Error('daily limit'); e.code = 'daily_limit'; throw e;
+  }
   const problem = await generate({ difficulty: pc.difficulty, focus: pc.focus, userId: ownerUserId });
   const wrote = await db.replaceProbePayload(materialId, ownerUserId, problem);
   if (wrote === false) { const e = new Error('not replaced'); e.code = 'published'; throw e; }

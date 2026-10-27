@@ -9333,6 +9333,14 @@ app.post('/api/probe/v2/finish', async (req, res) => {
     getSessionMeta: db.getSessionMeta,
     runScoringTrigger: probeEngine.scoreOnce,
     scoringDeps: buildProbeScoringDeps(req),
+    // Challenge: the editor at End joins the saved interview state the grade reads.
+    saveFinalEditor: async (sessionId, code) => {
+      const meta = await db.getSessionMeta(sessionId);
+      if (!meta || meta.pedagogy !== 'challenge' || !code.trim()) return;
+      const state = await db.getProbeState(sessionId);
+      if (!state) return;
+      await db.saveProbeState(sessionId, { ...state, code: code.slice(0, 20000) });
+    },
     // Transfer close: absent dep when the flag is off (see makePoseTransfer).
     ...(makePoseTransfer() ? { poseTransfer: makePoseTransfer() } : {}),
   });

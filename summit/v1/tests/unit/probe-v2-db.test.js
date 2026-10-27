@@ -1016,12 +1016,24 @@ test('listProbeMaterials returns the owner\'s materials (newest first), mapped',
   // designable joined 2026-09-01 (#344). False here: this fixture carries no
   // probe_payload at all, which is the correct answer for a material that has not
   // carved. The deepEqual stays exact so the next field added has to be looked at.
-  assert.deepEqual(r[0], { materialId: 'm2', title: 'Unit 2', status: 'published', reportMode: 'named_gaps', courseId: null, createdAt: '2026-06-14', designable: false });
+  assert.deepEqual(r[0], { materialId: 'm2', title: 'Unit 2', status: 'published', reportMode: 'named_gaps', courseId: null, createdAt: '2026-06-14', designable: false, pedagogy: 'gapfinder' });
   assert.equal(r[1].status, 'ready');
   const sel = calls.selects.find((c) => c.table === 'probe_materials');
   assert.equal(sel.where.owner_user_id, 'prof1');
   assert.equal(sel.order.col, 'created_at');
   assert.equal(sel.order.opts.ascending, false);
+});
+
+// pedagogy joined 2026-10-27 (challenge mode): which page the student link opens. A
+// student's own self-serve interview is practice, never listed as an assignment.
+test('listProbeMaterials: a class interview is marked challenge; a self-serve interview is not listed', async () => {
+  const { client } = buildFakeClient({ selectListReturn: { data: [
+    { material_id: 'c1', payload_status: 'published', probe_config: { pedagogy: 'challenge', audience: 'class' } },
+    { material_id: 's1', payload_status: 'published', probe_config: { pedagogy: 'challenge', audience: 'self' } },
+  ], error: null } });
+  db.__setMockClient(client);
+  const r = await db.listProbeMaterials('u1');
+  assert.deepEqual(r.map((m) => [m.materialId, m.pedagogy]), [['c1', 'challenge']]);
 });
 
 test('listProbeMaterials throws without an owner', async () => {

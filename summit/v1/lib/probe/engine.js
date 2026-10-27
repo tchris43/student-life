@@ -419,6 +419,15 @@ async function handleProbeV2Close(req, res, deps) {
     return res.status(409).json({ error: 'wrong_phase', phase: session.phase });
   }
 
+  // The editor at the moment the learner ends (challenge, CM-09b): code typed but never
+  // sent with a message must still reach grading. Optional dep; fail-soft (the grade then
+  // reads the last code sent with a turn), and only after the owner + phase gates above.
+  if (deps.saveFinalEditor && typeof (req.body || {}).editor === 'string') {
+    try { await deps.saveFinalEditor(sessionId, req.body.editor); } catch (e) {
+      console.error(`[probe-v2] final editor save failed session=${sessionId}: ${e && e.message}`);
+    }
+  }
+
   // ── Transfer close (2026-08-17, migration 081) ────────────────────────────
   // Before scoring, the scan poses ONE unaided problem and takes ONE answer.
   // Fully optional: without the deps (flag off) this block does not exist and the

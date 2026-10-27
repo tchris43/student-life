@@ -36,6 +36,7 @@
 'use strict';
 
 const { AREAS, weightedVerdict } = require('./verdict.js');
+const { checkEvidence } = require('../../evidence.js');
 
 // Scott's move kinds (the prototype's MOVE_KINDS, unchanged).
 const MOVE_KINDS = {
@@ -107,7 +108,7 @@ function reviewPrompt(problem, base) {
     'TRANSCRIPT (candidate turns numbered):\n' + numbered,
     `{"did_well": [2-4 short specific strengths, in plain words to the candidate], "work_on": [2-4 short specific things to work on], "areas": {"problem_solving": one sentence why, "communication": one sentence, "coding": one sentence, "testing": one sentence},
 "moves": [one per [mN]: {"id", "stage": which part of the interview, "kind": ${KIND_NAMES.map((k) => '"' + k + '"').join(' | ')}, "spans": [{"text": EXACT substring of that turn, "tag": "carried" | "standing_in" | "hedge"}], "verdict": one plain line, "heard": [{"quote": EXACT substring, "note", "good": true ONLY if what it says is correct}], "correction_title": for wrong_turn and unsure, the truth in at most 12 words, "true": the correct answer with one tiny concrete example (required for wrong_turn, unsure, slip, label_only, wall; else ""), "matters": true if it would change their approach or answer, "self_corrected": true if they fixed it themselves later}]}`,
-    "RULES: carried = CORRECT words that show understanding; standing_in = false words or a name with nothing under it; hedge = hedge words. A false claim is never carried. A hedged wrong claim is unsure, never wrong_turn. Slips (arithmetic, a name, one wrong item) are slip. Clarifying questions are clarify. A message only about the flow ('that is my approach', 'can we move on', 'I\\'m finished', 'I don\\'t want to') is process: never label_only, and not held against them. Thinking out loud is credited, not penalised. \"true\" must be a clean, checked statement with a correct example: work it out before writing, never think out loud inside it. Quote exactly.",
+    "RULES: carried = CORRECT words that show understanding; standing_in = false words or a name with nothing under it; hedge = hedge words. A false claim is never carried. A hedged wrong claim is unsure, never wrong_turn. Slips (arithmetic, a name, one wrong item) are slip. Clarifying questions are clarify. A message only about the flow ('that is my approach', 'can we move on', 'I\'m finished', 'I don\'t want to') is process: never label_only, and not held against them. Thinking out loud is credited, not penalised. \"true\" must be a clean, checked statement with a correct example: work it out before writing, never think out loud inside it. Quote exactly.",
   ].join('\n\n');
 }
 
@@ -149,7 +150,7 @@ function evidenceFrom(moves) {
   for (const m of moves) {
     if (m.kind === 'process') continue;
     const status = MISSED_KINDS.has(m.kind) ? (m.self_corrected ? 'shown_with_help' : 'missed') : 'shown';
-    items.push({ status, lane: 'syllabus', kind: m.kind, label: m.correction_title || m.verdict || MOVE_KINDS[m.kind].label, said: m.said.slice(0, 500), extras: { move: m.id, stage: m.stage, key: m.key, true: m.true || undefined } });
+    items.push({ status, lane: 'syllabus', kind: m.kind, label: (m.correction_title || m.verdict || MOVE_KINDS[m.kind].label || m.kind).trim() || m.kind, said: m.said.slice(0, 500), extras: { move: m.id, stage: m.stage, key: m.key, true: m.true || undefined } });
   }
   return { mode: 'challenge', items };
 }
@@ -191,6 +192,11 @@ async function grade({ transcript, payload, sessionId }, deps) {
     if (p != null && x.id === 'problem_solving') p *= Math.max(0.5, 1 - 0.12 * hints);
     return { id: x.id, label: x.label, w: x.w, p, why: (s.areas && s.areas[x.id]) || '' };
   });
+  // Never a verdict without all four area scores (#164 item 4): a Jev reply that leaves
+  // an area out would re-weight the verdict over the rest, so it fails the grade and the
+  // engine's scoring retries.
+  const missing = areas.filter((x) => x.p == null).map((x) => x.id);
+  if (missing.length) throw new Error(`challenge grade: Jev returned no score for ${missing.join(', ')}`);
   const { overall, verdict, cap } = weightedVerdict(areas);
   const rung = a.rung_reached && typeof a.rung_reached.score === 'number' ? Math.round(a.rung_reached.score) : null;
 
@@ -200,7 +206,9 @@ async function grade({ transcript, payload, sessionId }, deps) {
     // The professor's copy carries only what the class report shows (#164 item 15).
     prof_report: { verdict, overall, areas: areas.map(({ id, label, p }) => ({ id, label, p })) },
     principle_gaps: [],
-    evidence: evidenceFrom(moves),
+    // Checked HERE, inside the engine's retry loop: a bad record must fail the grade (and
+    // retry), never the persist after the scoring claim, where it would strand the session.
+    evidence: checkEvidence(evidenceFrom(moves)),
     headline: verdict ? `${verdict}${overall != null ? ` (${overall})` : ''}` : null,
   };
 }

@@ -979,7 +979,28 @@
       row.after(det);
     }
 
+    // A practice interview's class report (challenge mode, ruling #164 item 15): counts,
+    // how many students got each verdict, and the average per area. Never per student.
+    const escC = (x) => String(x == null ? '' : x).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    function renderChallenge(data) {
+      const c = data.counts || { completed: 0, started: 0 };
+      $('courseContext').textContent = c.completed + ' student' + (c.completed === 1 ? '' : 's') + ' finished the interview'
+        + (c.started > c.completed ? ' · ' + (c.started - c.completed) + ' started, not finished' : '');
+      if (data.aggregateWithheld) {
+        setState('Class results appear once ' + data.aggregateWithheld.need + ' students have finished (' + data.aggregateWithheld.have + ' so far), so no one can be singled out.', false);
+        $('footnote').textContent = '';
+        return;
+      }
+      setState('', false);
+      const el = $('state');
+      const verdicts = Object.entries(data.verdictCounts || {}).map(([v, n]) => '<li>' + escC(v) + ': <b>' + n + '</b></li>').join('');
+      const areas = (data.areaAverages || []).map((a) => '<li>' + escC(a.label) + ': <b>' + a.average + '</b> / 100</li>').join('');
+      el.innerHTML = '<p class="su-label">Verdicts</p><ul>' + verdicts + '</ul><p class="su-label">Average by area</p><ul>' + areas + '</ul>';
+      $('footnote').textContent = 'Practice interview. Results are pooled across the class; no individual answers are shown.';
+    }
+
     function renderLive(data) {
+      if (data.pedagogy === 'challenge' && !(data.reportsDisabled || data.mode === 'none')) return renderChallenge(data);
       if (data.reportsDisabled || data.mode === 'none') {
         setState('Reports are turned off for this material. Turn them on in the material settings to see class results.', false);
         $('footnote').textContent = '';
