@@ -10747,6 +10747,76 @@ app.delete('/api/probe/v2/material/:materialId', async (req, res) => {
 
 // GET /api/probe/v2/material/:materialId/status — the async configure POLL.
 // Owner-scoped status ONLY (never the server-only payload). 404 on unknown/non-owner.
+// ── Challenge mode: generated interview problems (CM-11a, CM-13; rulings #164, #165) ──
+// Dark behind CHALLENGE_MODE_ENABLED (#164 item 13): off, every route here is not-found.
+// A problem is generated and verified AFTER the response (about a minute); the page polls
+// /api/probe/v2/material/:materialId/status, then starts it through /api/probe/v2/start.
+const challengeMaterial = require('./lib/probe/modes/challenge/material.js');
+const { generateProblem: generateChallengeProblem } = require('./lib/probe/modes/challenge/generate.js');
+const { verifyProblem: verifyChallengeProblem } = require('./lib/python-sandbox.js');
+function challengeDeps() {
+  return {
+    db,
+    generate: ({ difficulty, focus, userId }) => generateChallengeProblem({ difficulty, focus },
+      { callModelWithTool, verifyProblem: verifyChallengeProblem, userId }),
+    runInBackground: (fn) => setImmediate(() => { Promise.resolve(fn()).catch((e) => console.error('[challenge] background job failed:', e && e.message)); }),
+  };
+}
+const CHALLENGE_ERRORS = { daily_limit: 429, bad_request: 400, not_found: 404, published: 409 };
+
+// Start generating. audience 'self' = a student's own practice (published once verified);
+// 'class' = a professor's assignment (held for review). Body: { audience, difficulty, focus, reportMode, courseId }.
+app.post('/api/challenge/problems', async (req, res) => {
+  if (!isFlagOn('CHALLENGE_MODE_ENABLED')) return res.status(404).json({ error: 'not_available' });
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+  const b = req.body || {};
+  try {
+    const materialId = await challengeMaterial.startChallengeMaterial({
+      ownerUserId: req.user_id, audience: b.audience,
+      difficulty: ['Easy', 'Medium', 'Hard'].includes(b.difficulty) ? b.difficulty : 'Medium',
+      focus: typeof b.focus === 'string' ? b.focus.slice(0, 120) : null,
+      reportMode: typeof b.reportMode === 'string' ? b.reportMode : 'none',
+      courseId: b.courseId || null,
+    }, challengeDeps());
+    return res.status(202).json({ ok: true, materialId });
+  } catch (err) {
+    if (CHALLENGE_ERRORS[err.code]) return res.status(CHALLENGE_ERRORS[err.code]).json({ error: err.code, limit: challengeMaterial.DAILY_LIMIT });
+    console.error('[challenge] start failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// The owning professor's review of a generated assignment (includes the reference).
+// Self-serve problems read as not-found: their owner is the test-taker (db firewall).
+app.get('/api/challenge/problems/:materialId', async (req, res) => {
+  if (!isFlagOn('CHALLENGE_MODE_ENABLED')) return res.status(404).json({ error: 'not_available' });
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+  try {
+    const cfg = await db.getProbeMaterialConfig(req.params.materialId, req.user_id);
+    if (!cfg || !cfg.probeConfig || cfg.probeConfig.pedagogy !== 'challenge') return res.status(404).json({ error: 'not_found' });
+    return res.json(challengeMaterial.reviewView(cfg));
+  } catch (err) {
+    console.error('[challenge] review failed:', err.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+});
+
+// "Try another problem" before publishing.
+// AUDIT: runs inside the request (about a minute). If the platform's request timeout is
+// shorter, move it to the background like the first generation.
+app.post('/api/challenge/problems/:materialId/regenerate', async (req, res) => {
+  if (!isFlagOn('CHALLENGE_MODE_ENABLED')) return res.status(404).json({ error: 'not_available' });
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+  try {
+    await challengeMaterial.regenerateChallengeMaterial({ materialId: req.params.materialId, ownerUserId: req.user_id }, challengeDeps());
+    return res.json({ ok: true });
+  } catch (err) {
+    if (CHALLENGE_ERRORS[err.code]) return res.status(CHALLENGE_ERRORS[err.code]).json({ error: err.code });
+    console.error('[challenge] regenerate failed:', err.message);
+    return res.status(502).json({ error: 'generation_failed' });
+  }
+});
+
 app.get('/api/probe/v2/material/:materialId/status', async (req, res) => {
   try {
     if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });

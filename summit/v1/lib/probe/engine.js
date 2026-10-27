@@ -1431,10 +1431,18 @@ async function startOrResume(req, res, deps) {
     }
     // TODO(real-entry-gate): enrollment check (probe_enrollments) before minting.
 
+    // CM-04/CM-14: the material says which pedagogy it is (probe_config.pedagogy, ruling
+    // #164 item 10), and that is stamped on the session once, here (#141). Anything but
+    // 'challenge' is Gap-Finder, as before. A challenge start while the feature is off
+    // is not-found (#164 item 13); a session already minted still resumes above.
+    const pedagogy = (payloadRow.config && payloadRow.config.pedagogy === 'challenge') ? 'challenge' : 'gapfinder';
+    if (pedagogy === 'challenge' && !(deps.isChallengeEnabled && deps.isChallengeEnabled())) {
+      return res.status(404).json({ error: 'not_available' });
+    }
     const reportMode = payloadRow.reportMode || 'none';
     const sessionId = 'probe-v2-' + require('crypto').randomUUID();
     // LOCK the disclosure level at probe start (privacy invariant — never updated).
-    await deps.mintProbeV2Session({ sessionId, userId: req.user_id, materialId, disclosedMode: reportMode });
+    await deps.mintProbeV2Session({ sessionId, userId: req.user_id, materialId, disclosedMode: reportMode, pedagogy });
     const out = { ok: true, sessionId, resumed: false };
     // Mode-dependent learner notice (spec A2). 'none' → no notice shown.
     if (reportMode !== 'none') out.disclosure = { mode: reportMode, notice: DISCLOSURE_NOTICES[reportMode] };

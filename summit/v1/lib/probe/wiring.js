@@ -416,6 +416,9 @@ function createProbeWiring({ db }) {
       getProbeStartAgreements: (userId) => db.getProbeStartAgreements(userId),
       getProbePayload: (materialId) => db.getProbePayload(materialId),
       mintProbeV2Session: (row) => db.mintProbeV2Session(row),
+      // Challenge mode ships dark (#164 item 13): read per start, so flipping the env var
+      // on Render takes effect without a code change.
+      isChallengeEnabled: () => isFlagOn('CHALLENGE_MODE_ENABLED'),
     };
   }
 

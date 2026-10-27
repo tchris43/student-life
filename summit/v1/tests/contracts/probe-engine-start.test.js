@@ -175,6 +175,49 @@ test('the material OWNER with a finished preview gets a FRESH preview (#87)', as
   // professor's first preview forever.
 });
 
+// ── challenge mode (CM-04/CM-14, rulings #164 items 9-13) ──────────────────────
+
+test('a challenge material mints a session stamped challenge when the feature is on; off, it is not found and nothing is minted', async (t) => {
+  t.after(restore);
+  const flag = process.env.CHALLENGE_MODE_ENABLED;
+  t.after(() => { if (flag === undefined) delete process.env.CHALLENGE_MODE_ENABLED; else process.env.CHALLENGE_MODE_ENABLED = flag; });
+  install();
+  db.getProbePayload = async () => ({ payload: { title: 'Quiet Stretch' }, status: 'published', reportMode: 'none', config: { pedagogy: 'challenge', audience: 'class' } });
+  delete process.env.CHALLENGE_MODE_ENABLED;
+  const off = await start('m1');
+  assert.equal(off.status, 404);
+  assert.equal(sessions().length, 0);
+  process.env.CHALLENGE_MODE_ENABLED = '1';
+  const on = await start('m1');
+  assert.equal(on.status, 200);
+  assert.equal(sessions()[0].pedagogy, 'challenge');
+  // COUNTER-EXAMPLE: mint without the pedagogy and the interview runs on Gap-Finder.
+});
+
+test('a Gap-Finder material is still stamped gapfinder (no pedagogy key = Gap-Finder)', async (t) => {
+  t.after(restore);
+  install();
+  await start('m1');
+  assert.equal(sessions()[0].pedagogy, 'gapfinder');
+});
+
+test("a student's OWN self-serve interview: returning opens their report, never a fresh attempt (#164 item 9)", async (t) => {
+  t.after(restore);
+  const flag = process.env.CHALLENGE_MODE_ENABLED;
+  t.after(() => { if (flag === undefined) delete process.env.CHALLENGE_MODE_ENABLED; else process.env.CHALLENGE_MODE_ENABLED = flag; });
+  process.env.CHALLENGE_MODE_ENABLED = '1';
+  install();
+  const cfg = { pedagogy: 'challenge', audience: 'self' };
+  db.getProbePayload = async () => ({ payload: { title: 'x' }, status: 'published', reportMode: 'none', config: cfg });
+  fake.tables.probe_materials.push({ material_id: 'm1', owner_user_id: 'u1', probe_config: cfg });
+  const a = (await start('m1', 'u1')).body;
+  setPhase(a.sessionId, 'probe_v2_report');
+  const b = await start('m1', 'u1');
+  assert.equal(b.body.sessionId, a.sessionId, 'their own report comes back');
+  assert.equal(b.body.resumed, true);
+  // COUNTER-EXAMPLE: apply #87 to self-serve and every return starts a new interview.
+});
+
 test('a resumed scan reports its OWN locked disclosure, never the material current mode', async (t) => {
   t.after(restore);
   const state = install({ reportMode: 'named_gaps' });

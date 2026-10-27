@@ -1291,3 +1291,19 @@ test('listProbeMaterials reports designable and NEVER returns the payload', asyn
   assert.equal('probe_payload' in rows[0], false);
   assert.equal('probePayload' in rows[0], false);
 });
+
+// ── challenge self-serve firewall (ruling #164 item 9) ────────────────────
+// The "owner" of a student's own practice interview is the test-taker. Every caller of
+// getProbeMaterialConfig is professor tooling that can hand out the answer key, so a
+// self-serve challenge must read as not-found; a professor's class challenge still loads.
+test('getProbeMaterialConfig: a self-serve challenge reads as not-found; a class challenge and Gap-Finder still load', async () => {
+  const row = (probe_config) => ({ data: { probe_payload: { reference_solution: 'SECRET' }, payload_status: 'published', report_mode: 'none', project_id: null, probe_config, source_text: null, title: 't' }, error: null });
+  db.__setMockClient(buildFakeClient({ selectSingleReturn: row({ pedagogy: 'challenge', audience: 'self' }) }).client);
+  assert.equal(await db.getProbeMaterialConfig('m1', 'student'), null);
+  db.__setMockClient(buildFakeClient({ selectSingleReturn: row({ pedagogy: 'challenge', audience: 'class' }) }).client);
+  assert.ok(await db.getProbeMaterialConfig('m1', 'prof'));
+  db.__setMockClient(buildFakeClient({ selectSingleReturn: row(null) }).client);
+  assert.ok(await db.getProbeMaterialConfig('m1', 'prof'));
+  // COUNTER-EXAMPLE: drop the firewall and GET /api/probe/v2/material/:id/payload hands a
+  // student the reference solution of the interview they are about to take.
+});

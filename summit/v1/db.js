@@ -7078,7 +7078,7 @@ async function getOwnProbeSessionForMaterial(userId, materialId) {
   if (row.phase === PHASES.REPORT) {
     const { data: mat, error: matErr } = await client
       .from('probe_materials')
-      .select('owner_user_id')
+      .select('owner_user_id, probe_config')
       .eq('material_id', materialId)
       .maybeSingle();
     if (matErr) {
@@ -7087,7 +7087,11 @@ async function getOwnProbeSessionForMaterial(userId, materialId) {
       err.code = 'PROBE_LOOKUP_FAILED';
       throw err;
     }
-    if (mat && mat.owner_user_id === userId) return null;    // owner -> fresh preview
+    // A student's OWN self-serve interview is not a preview: returning opens their own
+    // report, never a fresh attempt (ruling #164 item 9). #87 stays for professors.
+    const cfg = (mat && mat.probe_config) || {};
+    const selfServe = cfg.pedagogy === 'challenge' && cfg.audience === 'self';
+    if (mat && mat.owner_user_id === userId && !selfServe) return null;    // owner -> fresh preview
   }
   return { sessionId: row.session_id, phase: row.phase, disclosedMode: row.disclosed_mode || 'none' };
 }
@@ -7893,6 +7897,32 @@ async function deleteProbeMaterial(materialId, ownerUserId) {
 // Owner-scoped review read: the decomposed payload (the ANSWER KEY — owner-only,
 // never learner-reachable) + status + report level. Powers the prof's review-before-
 // publish screen and supplies report_mode for the /start disclosure lock.
+// How many challenge problems this owner generated since `sinceIso` (the per-day cap,
+// ruling #164 item 11). THROWS on a read error: the caller refuses rather than letting
+// an unknown count through.
+async function countChallengeMaterialsSince(ownerUserId, sinceIso) {
+  const client = getClient();
+  if (!client) throw new Error('countChallengeMaterialsSince requires Supabase to be configured');
+  const { count, error } = await client
+    .from('probe_materials')
+    .select('material_id', { count: 'exact', head: true })
+    .eq('owner_user_id', ownerUserId)
+    .eq('probe_config->>pedagogy', 'challenge')
+    .gte('created_at', sinceIso);
+  if (error) throw new Error(`countChallengeMaterialsSince failed: ${error.message}`);
+  return count || 0;
+}
+
+// The title shown on a professor's materials list (a generated challenge names itself
+// once its problem exists). Owner-scoped.
+async function setProbeMaterialTitle(materialId, ownerUserId, title) {
+  const client = getClient();
+  if (!client) throw new Error('setProbeMaterialTitle requires Supabase to be configured');
+  const { error } = await client.from('probe_materials').update({ title: String(title).slice(0, 200) })
+    .eq('material_id', materialId).eq('owner_user_id', ownerUserId);
+  if (error) throw new Error(`setProbeMaterialTitle failed: ${error.message}`);
+}
+
 async function getProbeMaterialConfig(materialId, ownerUserId) {
   const client = getClient();
   if (!client) throw new Error('getProbeMaterialConfig requires Supabase to be configured');
@@ -7908,6 +7938,13 @@ async function getProbeMaterialConfig(materialId, ownerUserId) {
     .eq('owner_user_id', ownerUserId)
     .maybeSingle();
   if (error) throw new Error(`getProbeMaterialConfig failed: ${error.message}`);
+  // FIREWALL (challenge self-serve, ruling #164 item 9). The "owner" of a student's own
+  // practice interview IS the test-taker. Every caller of this lookup is professor
+  // tooling — the answer-key payload, seed edits, the design chat, publish — so a
+  // self-serve challenge reads as not-found here. Its generation/publish path uses the
+  // narrower db functions directly (lib/probe/modes/challenge/material.js).
+  const pc = (data && data.probe_config) || {};
+  if (pc.pedagogy === 'challenge' && pc.audience === 'self') return null;
   // hasSourceText, not sourceText. The caller only needs to know whether a
   // re-carve is possible; shipping the whole source to a browser to answer a
   // boolean would be a payload nobody asked for.
@@ -8641,6 +8678,8 @@ async function getGrowthSnapshot() {
 }
 
 module.exports = {
+  countChallengeMaterialsSince,
+  setProbeMaterialTitle,
   isEnabled,
   // User reports (migration 107) — the account-menu feedback box.
   addUserReport,
