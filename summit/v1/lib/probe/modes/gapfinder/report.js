@@ -188,8 +188,9 @@ function _misconceptionTags(cards) {
 // belief to a student. The sort is a privacy control, not tidiness. Do not
 // "improve" it into a frequency or recency ordering.
 // ============================================================
-const MIN_MISCONCEPTION_COHORT = 2;      // per CONCEPT: how many students must have missed it
-const MIN_MISCONCEPTION_CLASS_SIZE = 5;  // per MATERIAL: how big the pool must be to hide in
+// The floors live in lib/probe/class-floors.js since CM-17a (2026-10-27), shared with
+// every mode's professor section. Values unchanged: 2 per concept, 5 per material.
+const { MIN_MISCONCEPTION_COHORT, MIN_MISCONCEPTION_CLASS_SIZE } = require('../../class-floors.js');
 
 function _aggregateMisconceptions(completers, principleLabels) {
   const labels = principleLabels || {};

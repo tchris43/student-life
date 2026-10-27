@@ -6178,6 +6178,10 @@ async function getMostRecentProbeWithGaps(userId) {
     // probe_report, so filtering on it alone made every v2 report "have no gaps"
     // and the create-a-project button always 422'd (pilot walk 2026-09-29).
     .or('probe_report.not.is.null,probe_student_report.not.is.null')
+    // CM-18 (#164 item 16): a practice interview is never picked as "newest"; it seeds
+    // a project only when its review names it by session id. NULL = a pre-lock
+    // Gap-Finder row, so it stays in (neq alone would drop it).
+    .or('pedagogy.is.null,pedagogy.neq.challenge')
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -6244,7 +6248,7 @@ async function getProbeCarryForSeed(sessionId) {
     .from('sessions')
     // probe_principle_gaps is read for its learner-facing NAMES only — they label the
     // gap-class lines (see below). It is the student-safe score list, not the payload.
-    .select('user_id, probe_student_report, probe_gap_classes, probe_principle_gaps, material_id')
+    .select('user_id, probe_student_report, probe_gap_classes, probe_principle_gaps, material_id, pedagogy, evidence')
     .eq('session_id', sessionId)
     .maybeSingle();
   if (error) throw new Error(`getProbeCarryForSeed failed: ${error.message}`);
@@ -6278,6 +6282,9 @@ async function getProbeCarryForSeed(sessionId) {
     studentReport: data.probe_student_report ?? null,
     gapClasses,
     materialTitle,
+    // CM-18: an interview carries its evidence record, not Gap-Finder prose.
+    pedagogy: data.pedagogy ?? 'gapfinder',
+    evidence: data.evidence ?? null,
   };
 }
 
@@ -8080,7 +8087,7 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
   if (!client) throw new Error('getProbeReportsForMaterial requires Supabase to be configured');
   const { data: mat, error: e1 } = await client
     .from('probe_materials')
-    .select('report_mode, probe_payload')
+    .select('report_mode, probe_payload, probe_config')
     .eq('material_id', materialId)
     .eq('owner_user_id', ownerUserId)
     .maybeSingle();
@@ -8132,7 +8139,9 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     profReport: r.probe_prof_report,
     cards: r.probe_cards,
   }));
-  return { reportMode: mat.report_mode, principleLabels, sessions };
+  // CM-17b: which mode's section shapes this report. Anything but 'challenge' is Gap-Finder.
+  const pedagogy = mat.probe_config && mat.probe_config.pedagogy === 'challenge' ? 'challenge' : 'gapfinder';
+  return { reportMode: mat.report_mode, principleLabels, sessions, pedagogy };
 }
 
 // The student's OWN opt-in level for professor visibility (migration 064, spec

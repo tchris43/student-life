@@ -24,6 +24,8 @@ const { decide } = require('./decide.js');
 const { chooseAction, nextStage, STAGES, POLICY } = require('./policy.js');
 const { writeLine } = require('./writer.js');
 const grading = require('./grade.js');
+const report = require('./report.js');
+const gapfinderReport = require('../gapfinder/report.js');
 
 // The turn's structured input (CM-06b, ruling #149): the editor's contents, the one
 // thing the chat history can't carry. Same body key the probe page already sends.
@@ -154,8 +156,9 @@ module.exports = {
   // what the student and the professor see
   studentReportView,
   openingLine: OPENING_LINE,
-  shapeReportSection: notBuilt('shapeReportSection', 'CM-17b'),
-  shapeCompletionCounts: notBuilt('shapeCompletionCounts', 'CM-17b'),
+  shapeReportSection: report.shapeReportSection,
+  // The completion strip is counts only, the same for every mode: Gap-Finder's shaper.
+  shapeCompletionCounts: gapfinderReport.shapeCompletionCounts,
   // test seams
   _STAGES: STAGES,
 };

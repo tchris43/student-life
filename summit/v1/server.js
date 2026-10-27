@@ -11068,7 +11068,10 @@ app.get('/api/probe/v2/material/:materialId/reports', async (req, res) => {
     // on at SCORING time -- that flag is what writes sessions.probe_cards, and a
     // session scored without it has no cards and never will. Both flags are one
     // system; see DEBUGGING.md.
-    return res.status(200).json(probeV2.shapeProfReport({
+    // CM-17b: the report goes through the material's mode (the registry), never straight
+    // to Gap-Finder's shaper. Gap-Finder's section is byte-identical to before.
+    const { modeFor } = require('./lib/probe/modes/index.js');
+    return res.status(200).json(modeFor(data.pedagogy).shapeReportSection({
       ...data,
       includeMisconceptions: isFlagOff('PROF_MISCONCEPTIONS_DISABLED'),
     }));

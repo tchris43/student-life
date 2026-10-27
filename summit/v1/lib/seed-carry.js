@@ -23,6 +23,19 @@ const PLACEHOLDER_PROJECT_NAME = 'Your Summit project';
 // Returns { memory: 'written'|'already'|'none', topic } — topic is the name the
 // project ends up with. Throws on a read/write failure; the caller decides whether
 // that fails the request (the seed handler does not — see server.js).
+// A practice interview's findings as text for the project designer (#136: the mode's
+// own kind/label/words ride as text). Only what the student did not show unaided; null
+// when there is nothing to carry, so no empty memory is written.
+function challengeFindingsText(evidence) {
+  const items = ((evidence && evidence.items) || []).filter((i) => i && (i.status === 'missed' || i.status === 'shown_with_help'));
+  if (!items.length) return null;
+  return 'Practice interview findings (things to work on):' + NL + items.map((i) => {
+    const fix = i.extras && i.extras.true ? ` What's true: ${i.extras.true}` : '';
+    return `- ${i.label}${i.status === 'shown_with_help' ? ' (got there with help)' : ''}. They said: "${String(i.said || '').slice(0, 200)}".${fix}`;
+  }).join(NL);
+}
+const NL = String.fromCharCode(10);
+
 async function carryProbeIntoSeededProject({ db, userId, projectId, probeSessionId, topic }) {
   const carry = await db.getProbeCarryForSeed(probeSessionId);
   // Defense in depth: the handler already resolved the probe through the
@@ -30,7 +43,12 @@ async function carryProbeIntoSeededProject({ db, userId, projectId, probeSession
   if (!carry || carry.userId !== userId) return { memory: 'none', topic };
 
   let memory = 'none';
-  const memoryText = firstSessionProbe.buildProbeMemoryText(carry.studentReport, carry.gapClasses);
+  // CM-18: an interview's findings are its evidence items the student did NOT show
+  // unaided (#136: missed + shown_with_help), as plain text under the same prefix, so
+  // the idempotency check below treats it like any probe memory.
+  const memoryText = carry.pedagogy === 'challenge'
+    ? firstSessionProbe.buildProbeMemoryText(challengeFindingsText(carry.evidence), null)
+    : firstSessionProbe.buildProbeMemoryText(carry.studentReport, carry.gapClasses);
   if (memoryText) {
     // IDEMPOTENCY: the seed endpoint is find-or-return (success.html reloads, double
     // clicks), so the carry runs on every call. A second identical memory would show
@@ -72,4 +90,4 @@ async function carryProbeIntoSeededProject({ db, userId, projectId, probeSession
   return { memory, topic: finalTopic };
 }
 
-module.exports = { carryProbeIntoSeededProject, PLACEHOLDER_PROJECT_NAME };
+module.exports = { carryProbeIntoSeededProject, challengeFindingsText, PLACEHOLDER_PROJECT_NAME };
