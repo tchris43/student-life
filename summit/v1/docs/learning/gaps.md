@@ -26,3 +26,4 @@
 ## CLOSED
 
 ## Log
+- 2026-10-27 · Scope · partial — bucketed the diff unaided; skipped checking each change against its ticket and the edited existing tests.
