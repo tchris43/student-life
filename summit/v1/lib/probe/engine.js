@@ -186,6 +186,20 @@ async function tooShortToScore(deps, sessionId) {
   return { tooShort: exchanges <= incompleteAtOrBelow, exchanges };
 }
 
+// endIfTooShort — the early check every way of ending a scan runs before telling the
+// learner results are coming (tutor's end_probe, the Finish button). Too short →
+// marks the scan incomplete and returns { exchanges }; otherwise null. A FAILED check
+// returns null too, so the caller carries on exactly as before the check existed and
+// the scoring trigger counts again and decides for itself.
+async function endIfTooShort(scoringDeps, sessionId) {
+  let short = null;
+  try { short = await tooShortToScore(scoringDeps, sessionId); }
+  catch (e) { console.error(`[probe-v2] too-short check failed ${sessionId}, ending as before: ${e.message}`); }
+  if (!short || !short.tooShort) return null;
+  await scoringDeps.setIncomplete(sessionId);
+  return { exchanges: short.exchanges };
+}
+
 async function runScoringTrigger(deps, { sessionId, userId, endId }) {
   // 1. Count BEFORE claiming. If this throws (transient DB), the session is
   //    left untouched (NO claim taken) → immediately retryable, no lease wait.
@@ -437,14 +451,10 @@ async function handleProbeV2Close(req, res, deps) {
   }
 
   // TOO SHORT TO SCORE (pilot flow "finishing a probe too early does not promise a
-  // map"): the Finish button checks the minimum before posing a closing problem, the
-  // same check the tutor's end runs. Answers fast, so the page can skip the scoring
-  // loader. A failed check falls through, as before it existed.
-  let short = null;
-  try { short = await tooShortToScore(scoringDeps, sessionId); }
-  catch (e) { console.error(`[probe-v2] too-short check failed ${sessionId}, finishing as before: ${e.message}`); }
-  if (short && short.tooShort) {
-    await scoringDeps.setIncomplete(sessionId);
+  // map"): checked before posing a closing problem. Answers fast, so the page can
+  // skip the scoring loader.
+  const short = await endIfTooShort(scoringDeps, sessionId);
+  if (short) {
     // Same body the scorer's own refusal returns, plus status for the page.
     return res.status(200).json({ ok: true, scored: false, reason: 'incomplete', exchanges: short.exchanges, status: 'incomplete' });
   }
@@ -1256,13 +1266,7 @@ async function runTurn(req, res, deps) {
       // closing line, re-opens the answer box, and the learner's next send 409s
       // (wrong_phase) until a reload, which lands on "too short". Tabs left open
       // across the deploy only.
-      // A FAILED check falls through to the scoring path below, exactly as before the
-      // check existed: the trigger counts again and decides "too short" itself.
-      let tooShort = false;
-      try { tooShort = (await tooShortToScore(scoringDeps, sessionId)).tooShort; }
-      catch (e) { console.error(`[probe-v2] too-short check failed ${sessionId}, scoring as before: ${e.message}`); }
-      if (tooShort) {
-        await scoringDeps.setIncomplete(sessionId);
+      if (await endIfTooShort(scoringDeps, sessionId)) {
         _writeSse(res, { type: 'phase_transition', to: 'incomplete' });
         return;   // finally still emits `done` and closes the stream
       }

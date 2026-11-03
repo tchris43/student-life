@@ -2570,7 +2570,7 @@
             outcome = 'incomplete';
             landed = true;
             stopIdle(); clearThinking();
-            hide($('chatScreen')); show($('resultScreen')); renderIncomplete();
+            showTooShort();
           }
           else if (evt.type === 'phase_transition' && evt.to === 'scoring') {
             outcome = 'scoring';
@@ -2780,7 +2780,7 @@
       if (quick && quick.ok) {
         const qj = await quick.clone().json().catch(() => ({}));
         if (qj.status === 'incomplete') {
-          hide($('startScreen')); hide($('chatScreen')); show($('resultScreen')); renderIncomplete();
+          showTooShort();
           return;
         }
       }
@@ -4124,6 +4124,11 @@
       }
       repPaintNext();
     }
+    // The "too short" screen, from anywhere: the scan was not scored because it was
+    // at or under its minimum. One place, so every way of ending shows the same thing.
+    function showTooShort() {
+      hide($('startScreen')); hide($('chatScreen')); show($('resultScreen')); renderIncomplete();
+    }
     function renderIncomplete() {
       clearScoring();
       $('resultState').textContent = 'That was a short probe — not enough to map your understanding yet. Come back when you want to go deeper.';
@@ -4683,7 +4688,7 @@
           const j = await res.json().catch(() => ({}));
           adoptShareState(j);
           if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore, j.headline); renderShareAsk('result'); renderDeleteScan(); return; }
-          if (j.status === 'incomplete') { hide($('startScreen')); show($('resultScreen')); renderIncomplete(); return; }
+          if (j.status === 'incomplete') { showTooShort(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
           // 'in_progress' → fall through to resume() (the active first-session probe).
           // transferPending means the scan is already over and the CLOSING problem is
