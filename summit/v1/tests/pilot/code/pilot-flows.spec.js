@@ -360,6 +360,78 @@ test('an hour of silence, then an answer, continues the probe', async ({ browser
   await expect(W.answerBox(page), 'the probe continues').toBeVisible();
 });
 
+// Found by the vague-answer persona (2026-11-02): after 3 answers the tutor said
+// "That's everything I need — I'm putting your map together now", the scorer then
+// refused the scan as too short (≤5 exchanges), and the page said "not enough to map
+// your understanding". In mock mode the tutor ends when the student sends the end
+// marker, and its closing line is "that's everything I need; results coming."
+// AUDIT: the promise patterns cover the mock's closing line and the real tutor's
+// observed wording. A real tutor that promises results in other words slips past;
+// the persona run is what watches for that.
+// Counter-example: any fix that leaves the tutor's closing line on screen, or shows
+// the "Reading your responses" loader before the too-short screen, turns this red.
+const PROMISES_A_MAP = /results coming|putting your (map|results) together|reading your responses/i;
+test('a probe the tutor ends too early does not promise a map', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Ed Early'));
+  await W.answer(page, 'it goes through the numbers or something');
+  await W.answer(page, 'can you just tell me');
+  // Third answer ends the probe: Begin + three answers stays at or under 5 exchanges.
+  await W.answerBox(page).click();
+  await page.keyboard.type(`${W.MOCK_END_MARKER} just tell me which one`);
+  await page.getByRole('button', { name: /^Send$/ }).click();
+  // Watch everything the screen shows until the too-short screen lands (or 60s pass).
+  const seen = [];
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const text = await page.locator('body').innerText().catch(() => '');
+    seen.push(text);
+    if (/short probe|not enough to map/i.test(text)) break;
+    await page.waitForTimeout(250);
+  }
+  const promised = seen.find((t) => PROMISES_A_MAP.test(t));
+  expect(promised && promised.match(PROMISES_A_MAP)[0], 'the student is not told a map is coming').toBeUndefined();
+  await expect(page.getByText(/short probe|not enough to map/i).filter({ visible: true }).first(),
+    'the student is shown the "too short" screen').toBeVisible({ timeout: 5_000 });
+});
+
+/** Everything the screen shows until the "too short" screen lands (or 60s pass). */
+async function watchUntilTooShort(page) {
+  const seen = [];
+  const deadline = Date.now() + 60_000;
+  while (Date.now() < deadline) {
+    const text = await page.locator('body').innerText().catch(() => '');
+    seen.push(text);
+    if (/short probe|not enough to map/i.test(text)) break;
+    await page.waitForTimeout(250);
+  }
+  return seen;
+}
+
+// The Finish-button twin of the flow above (intent-check, 2026-11-03): the button is a
+// second way to end a scan, and it posed the closing problem and showed the scoring
+// loader before learning the scan was too short.
+// Counter-example: a Finish that poses the closing problem, or shows "Reading your
+// responses", before "too short" turns this red.
+// probe.html's fixed lead for the closing problem (TRANSFER_LEAD), or its submit button.
+const CLOSING_PROBLEM = /problem you haven.t seen|Submit my answer/i;
+test('finishing a probe too early does not promise a map', async ({ browser, world, sharedProbe }) => {
+  const probe = needProbe(test, sharedProbe);
+  const { page } = await W.newPerson(test, browser, world);
+  await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Fran Finish'));
+  await W.answer(page, 'it goes through the numbers or something');
+  await W.answer(page, 'i think it adds them');
+  await page.getByRole('button', { name: /finish/i }).click();
+  const seen = await watchUntilTooShort(page);
+  const posed = seen.find((t) => CLOSING_PROBLEM.test(t));
+  expect(posed && posed.match(CLOSING_PROBLEM)[0], 'the student gets no closing problem').toBeUndefined();
+  const promised = seen.find((t) => PROMISES_A_MAP.test(t));
+  expect(promised && promised.match(PROMISES_A_MAP)[0], 'the student is not told a map is coming').toBeUndefined();
+  await expect(page.getByText(/short probe|not enough to map/i).filter({ visible: true }).first(),
+    'the student is shown the "too short" screen').toBeVisible({ timeout: 5_000 });
+});
+
 test('closed probe link points to the dashboard', async ({ browser, world }) => {
   const prof = await W.newPerson(test, browser, world, { label: 'closer', role: 'Instructor' });
   const probe = await W.publishProbe(test, prof.page, { title: unique('Closed probe') });

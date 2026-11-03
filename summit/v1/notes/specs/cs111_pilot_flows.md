@@ -204,6 +204,18 @@ When: saving their instructor role fails
 Then: signup doesn't finish — they see an error and stay on the page to try again; once it saves, their next login lands on the page that creates probes
 Keep / fix / drop: fix (2026-10-06, ruling #123)
 
+### a probe the tutor ends too early does not promise a map †
+Given: a student is mid-probe with 5 or fewer exchanges
+When: the tutor tries to end the probe
+Then: the student is not told a map is coming and is shown the "too short" screen
+Keep / fix / drop: fix (2026-11-03, found by the vague-answer persona run 20261102-153235)
+
+### finishing a probe too early does not promise a map †
+Given: a student is mid-probe at or under the probe's minimum to be scored
+When: they press Finish
+Then: they get no closing problem, are not told a map is coming, and are shown the "too short" screen
+Keep / fix / drop: fix (2026-11-03, intent-check on the tutor-ends-early fix; Taylor approved)
+
 ## Constraints
 
 - probe should take about 20 min if the student is engaged the whole time

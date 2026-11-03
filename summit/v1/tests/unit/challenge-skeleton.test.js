@@ -255,16 +255,30 @@ test('given Jev is down, when the student sends a turn, then the turn fails loud
   // default decision, and the error / outcomes assertions go red (#153).
 });
 
-test('given the student quits on turn 1, when the interview ends, then it is not scored', async (t) => {
+// Ruling #172 (Taylor 2026-11-03) replaced #163's "graded from 3 messages": someone
+// may solve it in one shot, so ONE message is enough to be graded; zero is not.
+test('given the student solves it in one message, when the interview ends, then it is graded (#172)', async (t) => {
   isChallenge();
   const world = setup(t, 'up');
-  await say(world, SCRIPT[1]);
+  await say(world, 'Sliding window: grow right, shrink left while the sum is over k, keep the best length. Code is in the editor.', { code: CODE });
+  const res = await finish(world);
+
+  assert.equal(res.body && res.body.scored, true);
+  assert.equal(world.graded, 1, 'the grader ran');
+  // COUNTER-EXAMPLE: challenge's incompleteAtOrBelow at 1 or more (it was 2) marks a
+  // one-message interview incomplete and the grader never runs.
+});
+
+test('given the student sends nothing, when the interview ends, then it is not scored (#172)', async (t) => {
+  isChallenge();
+  const world = setup(t, 'up');
   const res = await finish(world);
 
   assert.equal(res.body && res.body.scored, false);
   assert.equal(world.graded, 0, 'the grader never ran');
   assert.equal(world.phase, 'probe_v2_incomplete');
-  // COUNTER-EXAMPLE: set challenge's incompleteAtOrBelow to 0 and the grader runs.
+  // COUNTER-EXAMPLE: set challenge's incompleteAtOrBelow below 0 and an empty
+  // interview is graded.
 });
 
 test('given the student ends the interview after 3 messages, when it ends, then it is still graded (#163)', async (t) => {

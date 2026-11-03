@@ -174,18 +174,26 @@ function withTimeout(promise, ms, label) {
 //
 // scoreOnce → { scored:true } | { scored:false, reason: incomplete|no_payload|already_scoring|results_delayed }
 // RULE: score exactly once — the beginScoring claim; never call the grader directly to re-score.
-async function runScoringTrigger(deps, { sessionId, userId, endId }) {
-  // 1. Count BEFORE claiming. If this throws (transient DB), the session is
-  //    left untouched (NO claim taken) → immediately retryable, no lease wait.
+// tooShortToScore — is this scan at or under its mode's minimum? The one copy of the
+// rule: the scorer refuses on it, and the chat handler checks it before telling the
+// learner results are coming. A throw leaves the session untouched.
+async function tooShortToScore(deps, sessionId) {
   const exchanges = await deps.countExchanges(sessionId);
   // The minimum is the mode's (#163): Gap-Finder keeps >5; challenge grades from 3.
   const incompleteAtOrBelow = deps.incompleteAtOrBelow
     ? await deps.incompleteAtOrBelow(sessionId)
     : MIN_EXCHANGES_TO_SCORE;
+  return { tooShort: exchanges <= incompleteAtOrBelow, exchanges };
+}
+
+async function runScoringTrigger(deps, { sessionId, userId, endId }) {
+  // 1. Count BEFORE claiming. If this throws (transient DB), the session is
+  //    left untouched (NO claim taken) → immediately retryable, no lease wait.
+  const { tooShort, exchanges } = await tooShortToScore(deps, sessionId);
 
   // 2. Thin/abandoned session (≤5): not scored. No claim needed; setIncomplete
   //    is phase-guarded so it can't clobber a concurrently-scored session.
-  if (exchanges <= incompleteAtOrBelow) {
+  if (tooShort) {
     await deps.setIncomplete(sessionId);
     return { scored: false, reason: 'incomplete', exchanges };
   }
@@ -426,6 +434,19 @@ async function handleProbeV2Close(req, res, deps) {
     try { await deps.saveFinalEditor(sessionId, req.body.editor); } catch (e) {
       console.error(`[probe-v2] final editor save failed session=${sessionId}: ${e && e.message}`);
     }
+  }
+
+  // TOO SHORT TO SCORE (pilot flow "finishing a probe too early does not promise a
+  // map"): the Finish button checks the minimum before posing a closing problem, the
+  // same check the tutor's end runs. Answers fast, so the page can skip the scoring
+  // loader. A failed check falls through, as before it existed.
+  let short = null;
+  try { short = await tooShortToScore(scoringDeps, sessionId); }
+  catch (e) { console.error(`[probe-v2] too-short check failed ${sessionId}, finishing as before: ${e.message}`); }
+  if (short && short.tooShort) {
+    await scoringDeps.setIncomplete(sessionId);
+    // Same body the scorer's own refusal returns, plus status for the page.
+    return res.status(200).json({ ok: true, scored: false, reason: 'incomplete', exchanges: short.exchanges, status: 'incomplete' });
   }
 
   // ── Transfer close (2026-08-17, migration 081) ────────────────────────────
@@ -1225,6 +1246,26 @@ async function runTurn(req, res, deps) {
       // the two paths would collect different evidence for the same scan.
       // Posed BEFORE the scoring transition: the client stays in the chat screen,
       // answers, and scoring runs from /api/probe/v2/transfer.
+      //
+      // TOO SHORT TO SCORE (pilot flow "a probe the tutor ends too early does not
+      // promise a map", 2026-11-03): checked FIRST, so a scan the scorer will refuse
+      // never gets a closing problem or the scoring screen. The page drops the
+      // tutor's closing line ("putting your map together") and shows "too short".
+      // This turn is already persisted above, so the count includes it.
+      // AUDIT: a page loaded before this deploy ignores 'incomplete': it shows the
+      // closing line, re-opens the answer box, and the learner's next send 409s
+      // (wrong_phase) until a reload, which lands on "too short". Tabs left open
+      // across the deploy only.
+      // A FAILED check falls through to the scoring path below, exactly as before the
+      // check existed: the trigger counts again and decides "too short" itself.
+      let tooShort = false;
+      try { tooShort = (await tooShortToScore(scoringDeps, sessionId)).tooShort; }
+      catch (e) { console.error(`[probe-v2] too-short check failed ${sessionId}, scoring as before: ${e.message}`); }
+      if (tooShort) {
+        await scoringDeps.setIncomplete(sessionId);
+        _writeSse(res, { type: 'phase_transition', to: 'incomplete' });
+        return;   // finally still emits `done` and closes the stream
+      }
       let posed = null;
       if (deps.poseTransfer) {
         try { posed = await deps.poseTransfer(sessionId); }

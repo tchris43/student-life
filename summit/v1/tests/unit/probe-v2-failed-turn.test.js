@@ -54,7 +54,7 @@ function makeChatDeps(overrides = {}) {
       streamTokens: async () => ({ fullResponse: 'agent text', toolDetected: false }),
       persist: async (args) => { calls.persist.push(args); },
       runScoringTrigger: async () => ({ scored: true }),
-      scoringDeps: {},
+      scoringDeps: { countExchanges: async () => 10 },   // full-length scan: above the scorer's minimum
       newEndId: () => 'end-1',
       db: {
         isEnabled: () => true,

@@ -2563,6 +2563,15 @@
             landQuestion();
             poseTransferProblem(evt.problem);
           }
+          else if (evt.type === 'phase_transition' && evt.to === 'incomplete') {
+            // The tutor ended a scan too short to score (≤ the mode's minimum). Its
+            // closing line promises results that will never come, so claim the bubble
+            // (landed) to keep it unpainted and go straight to the "too short" screen.
+            outcome = 'incomplete';
+            landed = true;
+            stopIdle(); clearThinking();
+            hide($('chatScreen')); show($('resultScreen')); renderIncomplete();
+          }
           else if (evt.type === 'phase_transition' && evt.to === 'scoring') {
             outcome = 'scoring';
             landQuestion();   // the chat screen is about to be hidden; leave it whole
@@ -2663,6 +2672,7 @@
       try {
         const outcome = await streamTurn();
         if (outcome === 'scoring') { toScoring(); return; }
+        if (outcome === 'incomplete') return;   // the scan is over; the result screen is up
         // 'dead' = a state a retry cannot clear (signed out, not yours, wrong phase,
         // or a history the server will keep rejecting). handleSendGateFailure has
         // already said what happened and offered the route out, so the composer stays
@@ -2753,16 +2763,30 @@
 
     // Finish button → /finish (idempotent close → scoring), same as end_probe.
     async function finishProbe() {
-      // IMMEDIATE feedback: switch to the scoring screen on click — even if a prober
-      // turn is mid-stream (busy) — so the click visibly registers instead of looking
-      // dead. /finish is idempotent and the result poll drives the rest.
+      // The click registers at once (button disabled, "Finishing…"). The scoring
+      // screen waits up to 1.5s for /finish: a scan too short to score answers that
+      // fast with status 'incomplete', and goes straight to "too short" without ever
+      // showing "Reading your responses". A normal finish (which waits for the
+      // Scorer) takes longer, so it gets the scoring screen as before.
+      // AUDIT: on a connection slower than 1.5s a too-short scan shows the loader
+      // first, then "too short" from the poll — today's behavior, not a new failure.
       $('finishBtn').disabled = true;
+      $('finishBtn').textContent = 'Finishing…';
       busy = true;
+      const sent = window.authedFetch('/api/probe/v2/finish', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }),
+      });
+      const quick = await Promise.race([sent, new Promise((ok) => setTimeout(() => ok(null), 1500))]).catch(() => null);
+      if (quick && quick.ok) {
+        const qj = await quick.clone().json().catch(() => ({}));
+        if (qj.status === 'incomplete') {
+          hide($('startScreen')); hide($('chatScreen')); show($('resultScreen')); renderIncomplete();
+          return;
+        }
+      }
       toScoring();   // shows "Reading your responses…" + starts polling
       try {
-        const res = await window.authedFetch('/api/probe/v2/finish', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sessionId }),
-        });
+        const res = await sent;
         const j = await res.json().catch(() => ({}));
         if (res.ok && j.status === 'transfer' && j.problem) { poseTransferProblem(j.problem); return; }
         if (res.ok || j.error === 'wrong_phase') return;   // scoring underway → pollResult handles it

@@ -148,8 +148,9 @@ module.exports = {
   loadVariantPrompt: notBuilt('loadVariantPrompt', 'CM-15b'),
   transcriptLabel: () => 'challenge',
   // grading
-  // An interview ended early is still graded once the student sent 3 messages (#163).
-  incompleteAtOrBelow: 2,
+  // An interview ended early is graded once the student sent 1 message: someone may
+  // solve it in one shot (#172, replacing #163's 3).
+  incompleteAtOrBelow: 0,
   scoringVariant: () => null,
   grade: grading.grade,
   gradeSchema: grading.EMIT_REVIEW_TOOL.input_schema,

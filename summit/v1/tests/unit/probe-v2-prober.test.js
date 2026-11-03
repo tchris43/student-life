@@ -67,7 +67,9 @@ function makeDeps(overrides = {}) {
       streamTokens: async () => ({ fullResponse: 'agent text', toolDetected: false }),
       persist: async (args) => { calls.persist.push(args); },
       runScoringTrigger: async (sd, args) => { calls.runScoringTrigger.push(args); return { scored: true }; },
-      scoringDeps: { S: 1 },
+      // A full-length scan: above the scorer's minimum, so an end_probe here goes to
+      // scoring (a short one goes to 'incomplete' instead — see the pilot flow).
+      scoringDeps: { S: 1, countExchanges: async () => 10 },
       newEndId: () => 'end-1',
     },
     overrides,
