@@ -7885,19 +7885,6 @@ async function setProbeMaterialCourse(materialId, ownerUserId, courseId) {
   if (error) throw new Error(`setProbeMaterialCourse failed: ${error.message}`);
 }
 
-// Owner-scoped: rename the material. Title is display-only metadata (no behavior
-// rides on it), so this is allowed in any status.
-async function setProbeMaterialTitle(materialId, ownerUserId, title) {
-  const client = getClient();
-  if (!client) throw new Error('setProbeMaterialTitle requires Supabase to be configured');
-  const { error } = await client
-    .from('probe_materials')
-    .update({ title })
-    .eq('material_id', materialId)
-    .eq('owner_user_id', ownerUserId);
-  if (error) throw new Error(`setProbeMaterialTitle failed: ${error.message}`);
-}
-
 // Owner-scoped delete — lets the prof clear a stuck-'decomposing' (a process
 // restart killed the fire-and-forget job) or unwanted material. sessions.material_id
 // is a bare uuid (no FK), so orphaned probe sessions are harmless and left as-is.
