@@ -260,7 +260,16 @@ async function checkAgentLabelDrift() {
 // Errors during the async work are caught and logged — never throw to caller.
 function recordChatExchange(args) {
   if (!isEnabled()) return false;
-  _writeExchange(args).catch((err) => {
+  writeChatExchange(args);
+  return true;
+}
+
+// writeChatExchange — the same write, for the one caller that must know when the row
+// has landed: the turn that ENDS a probe, whose too-short count has to include it
+// (tests/verify/earned-scan-marked-too-short.test.js). Resolves once the write
+// settles; never rejects (a failed write is logged exactly as before).
+function writeChatExchange(args) {
+  return _writeExchange(args).catch((err) => {
     // ⚠ PERSIST-FAILURE: fire-and-forget means this log is the ONLY signal that a
     // transcript write was lost. A swallowed failure here once broke ALL standalone
     // probe scoring for weeks (the messages_agent_check drift, 2026-06-17, migration
@@ -271,7 +280,6 @@ function recordChatExchange(args) {
       `[PERSIST-FAILURE] recordChatExchange dropped a transcript write session=${args.sessionId} agent=${args.agent || 'null'}: ${err.message}`,
     );
   });
-  return true;
 }
 
 // ============================================================
@@ -8803,6 +8811,7 @@ module.exports = {
   sweepStrandedDecomposes,
   setProbeMaterialCourse,
   recordChatExchange,
+  writeChatExchange,
   PERSIST_AGENT_LABELS,
   checkAgentLabelDrift,
   __setMockClient,

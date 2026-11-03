@@ -1074,6 +1074,9 @@ async function runTurn(req, res, deps) {
   let effectiveMode = null;
   let systemPromptChars = null;
   let turnPersisted = false;
+  // persist's handle on this turn's transcript row ({ written }), awaited only when
+  // the turn ends the scan.
+  let persisted = null;
 
   _openSse(res);
   try {
@@ -1151,7 +1154,7 @@ async function runTurn(req, res, deps) {
     // The mode's empty-reply retry should make this unreachable; this is the
     // backstop, because the cost of being wrong is a dead session, not a bad turn.
     if (String(result.fullResponse || '').trim()) {
-      await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPromptChars || 0, probeMode: effectiveMode, pedagogy: session.pedagogy });
+      persisted = await persist({ sessionId, messages, fullResponse: result.fullResponse, systemPromptChars: systemPromptChars || 0, probeMode: effectiveMode, pedagogy: session.pedagogy });
       turnPersisted = true;
     } else if (ended === 'none') {
       // ── THE EMPTY TURN IS A FAILED TURN ───────────────────────────────
@@ -1266,6 +1269,10 @@ async function runTurn(req, res, deps) {
       // closing line, re-opens the answer box, and the learner's next send 409s
       // (wrong_phase) until a reload, which lands on "too short". Tabs left open
       // across the deploy only.
+      // The ending turn's row is written in the background; count only once it has
+      // landed, or a scan one answer over its minimum reads as too short (and the
+      // scoring trigger below would count short the same way).
+      if (persisted && persisted.written) await persisted.written;
       if (await endIfTooShort(scoringDeps, sessionId)) {
         _writeSse(res, { type: 'phase_transition', to: 'incomplete' });
         return;   // finally still emits `done` and closes the stream

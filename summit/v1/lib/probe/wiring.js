@@ -379,7 +379,7 @@ function createProbeWiring({ db }) {
           const prof = await db.getProfile(req.user_id);
           consent = !!(prof && prof.consentResearch);
         } catch (_) { /* default non-consenting */ }
-        probeChat.persistProbeExchange({ db }, {
+        return probeChat.persistProbeExchange({ db }, {
           sessionId, messages, fullResponse, systemPromptChars,
           // Label by the handler-resolved effective mode (config wins); fall back
           // to the raw client value for older callers. Whitelist-mapped either way.

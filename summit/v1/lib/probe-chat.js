@@ -202,7 +202,7 @@ function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemP
     const userContent = userMsg && userMsg.role === 'user' && typeof userMsg.content === 'string'
       ? userMsg.content
       : '';
-    deps.db.recordChatExchange({
+    const exchange = {
       sessionId,
       testerName: testerName || null,
       consent: !!consent,
@@ -210,7 +210,13 @@ function persistProbeExchange(deps, { sessionId, messages, fullResponse, systemP
       assistantContent: stripLeadingProbeTag(fullResponse) || '',
       systemPromptChars,
       agent,
-    });
+    };
+    // `written` settles when the row lands. Nobody waits on it except the turn that
+    // ends a probe (its too-short count must include this row); every other turn
+    // stays fire-and-forget. A db without writeChatExchange (older fakes) gets null.
+    if (typeof deps.db.writeChatExchange === 'function') return { written: deps.db.writeChatExchange(exchange) };
+    deps.db.recordChatExchange(exchange);
+    return { written: null };
   } catch (err) {
     // ⚠ PERSIST-FAILURE (greppable): mirrors db.js recordChatExchange. This catch
     // only traps a SYNCHRONOUS throw before the fire-and-forget write; the async
