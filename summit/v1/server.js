@@ -100,6 +100,7 @@ const masterGameplanSchema = require('./lib/master-gameplan-schema.js');
 const { truncateSourceAtBoundary, truncationNotice } = require('./lib/source-truncate.js');
 const { makeThinkingStripper } = require('./lib/thinking-stripper.js');
 const closeDetector = require('./lib/close-detector.js');
+const faultInject = require('./lib/fault-inject.js');
 // #328 — the elements-generated marker: parse, clamp, strip. Pure + unit-tested.
 const generatedCount = require('./lib/generated-count.js');
 // #321 — the session score, computed from A4's emitted counts. Pure + unit-tested.
@@ -3401,7 +3402,11 @@ app.post('/api/chat', async (req, res) => {
     // contract (total_chars_used, server_side_context_chars) so integration
     // tests can pin it down.
     if (process.env.TEST_MOCK_ANTHROPIC === '1') {
-      const mockReply = 'MOCK_REPLY';
+      // FAIL_AT=chat (local only): the mock reply fails the way the real stream would.
+      // error/timeout throw into this route's own catch; garbage streams junk prose.
+      const chatFault = faultInject.faultFor({ faultPoint: 'chat' });
+      if (chatFault && chatFault.mode !== 'garbage') await faultInject.injectedStreamFault(chatFault);
+      const mockReply = chatFault ? faultInject.GARBAGE_TEXT : 'MOCK_REPLY';
       res.write(`data: ${JSON.stringify({ type: 'token', content: mockReply })}\n\n`);
       res.write(`data: ${JSON.stringify({
         type: 'done',
@@ -3460,7 +3465,7 @@ app.post('/api/chat', async (req, res) => {
     // costs a learner their turn mid-conversation with no outer retry to catch
     // it -- the error surfaced straight to them as "Too many requests" (see the
     // handler below). The SDK's own exponential backoff does the waiting.
-    let callOptions = { thinking: { type: 'adaptive' }, output_config: { effort: chatEffort }, max_tokens: 8192, maxRetries: CHAT_STREAM_MAX_RETRIES };
+    let callOptions = { faultPoint: 'chat', thinking: { type: 'adaptive' }, output_config: { effort: chatEffort }, max_tokens: 8192, maxRetries: CHAT_STREAM_MAX_RETRIES };
     if (phase === 'intake') {
       callOptions.tools = [getEndIntakeTool()];
     } else if (phase === 'loop') {
@@ -12114,6 +12119,8 @@ function assertNoBackdoorsInProduction() {
     'FORCE_A2_FAIL',
     'FORCE_A2_THROW',
   ].filter((k) => process.env[k] === '1');
+  // FAIL_AT takes a value (<call>:<mode>), not '1' — any non-empty value is refused.
+  if (process.env.FAIL_AT) dangerousFlags.push('FAIL_AT');
   if (dangerousFlags.length > 0) {
     console.error('═══════════════════════════════════════════════════════════');
     console.error('FATAL: production-like env detected with test-only flags set:');

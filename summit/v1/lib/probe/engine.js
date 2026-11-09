@@ -1120,7 +1120,7 @@ async function runTurn(req, res, deps) {
       // mode never sees the user. Ruling #117: lets the gateway run this turn on the
       // learner's school's AI.
       streamModel: (system, modelMessages, { tools, max_tokens }) =>
-        streamModel(system, modelMessages, { model: proberModel, userId: req.user_id, tools, max_tokens }),
+        streamModel(system, modelMessages, { model: proberModel, userId: req.user_id, tools, max_tokens, faultPoint: 'prober' }),
       streamTokens,
       loadPrompt: (variant) => loadProberPrompt(variant, session.pedagogy),
       isCloseArmed: deps.isCloseArmed ? () => deps.isCloseArmed(sessionId) : null,

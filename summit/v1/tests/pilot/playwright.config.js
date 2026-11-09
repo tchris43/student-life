@@ -18,6 +18,8 @@ const { BASE_URL, IS_LOCAL, IS_MOCK_AI } = require('./helpers/world');
 const PORT = new URL(BASE_URL).port;
 const projects = [{ name: 'code', testDir: './code', timeout: 4 * 60_000 }];
 if (process.env.PILOT_AI === '1') projects.push({ name: 'ai', testDir: './ai', timeout: 20 * 60_000 });
+// Fault matrix (scripts/fault-matrix.js): one student session under FAIL_AT. Mock AI only.
+if (process.env.PILOT_FAULTS === '1') projects.push({ name: 'faults', testDir: './faults', timeout: 10 * 60_000 });
 if (process.env.PILOT_MEASURE === '1') projects.push({ name: 'constraints', testDir: './constraints', timeout: 45 * 60_000 });
 
 module.exports = defineConfig({
@@ -28,7 +30,7 @@ module.exports = defineConfig({
   workers: process.env.PILOT_WORKERS ? Number(process.env.PILOT_WORKERS) : 4,
   retries: 0,
   reporter: [['list'], ['json', { outputFile: '../../test-results/pilot-results.json' }]],
-  outputDir: '../../test-results/pilot',
+  outputDir: process.env.PILOT_OUTPUT_DIR || '../../test-results/pilot',
   // Every click, fill and page load is bounded. Without these a click on a button that
   // never enables waits until the TEST (or worker fixture) timeout, which is how one
   // stuck setup step used to eat half an hour.
@@ -47,6 +49,13 @@ module.exports = defineConfig({
       TEST_MOCK_ANTHROPIC: IS_MOCK_AI ? '1' : '',
       SUMMIT_TEST_AUTH: '1',
       SENTRY_ENABLED: '0',
+      // FAIL_AT / FAIL_TIMES / FAIL_HANG_MS: fault injection (lib/fault-inject.js).
+      FAIL_AT: process.env.FAIL_AT || '',
+      FAIL_TIMES: process.env.FAIL_TIMES || '1',
+      FAIL_HANG_MS: process.env.FAIL_HANG_MS || '',
+      // A fault run never reaches a paid model: a call the mock AI does not cover
+      // fails on a blank key instead of billing one.
+      ...(process.env.PILOT_FAULTS === '1' ? { ANTHROPIC_API_KEY: 'blank-for-fault-runs' } : {}),
       SUPABASE_URL: process.env.PILOT_DB_URL || '',
       SUPABASE_SERVICE_KEY: process.env.PILOT_DB_SERVICE_KEY || '',
       SUPABASE_ANON_KEY: process.env.PILOT_DB_ANON_KEY || '',
