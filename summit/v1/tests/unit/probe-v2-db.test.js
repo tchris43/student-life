@@ -870,7 +870,7 @@ test('getProbeReportsForMaterial owner-gates, builds labels, maps sessions', asy
   assert.equal(r.sessions.length, 1);
   // studentKey/createdAt added 2026-08-26 for the one-student-one-row dedupe. This row
   // has no user_id, so studentKey is null -- an unkeyed row is never collapsed.
-  assert.deepEqual(r.sessions[0], { sessionId: 's1', studentKey: null, createdAt: undefined, name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text', cards: undefined });
+  assert.deepEqual(r.sessions[0], { sessionId: 's1', studentKey: null, createdAt: undefined, name: 'Alex', completion: 'complete', phase: 'probe_v2_report', disclosedMode: 'named_gaps', principleGaps: [{ principle_id: 'p1', score: 35 }], profReport: 'gap text', cards: undefined, messageCount: undefined });
 });
 
 // CONTRACT: repeat attempts by ONE learner must arrive carrying the SAME
@@ -899,6 +899,23 @@ test("getProbeReportsForMaterial: one learner's repeat attempts share one studen
   assert.equal(a.studentKey, b.studentKey, 'same learner, same key');
   assert.notEqual(a.studentKey, c.studentKey, 'different learners, different keys');
   assert.equal(anon.studentKey, null, 'an anonymous row is never collapsible');
+});
+
+// CONTRACT (ruling #173): each attempt's message count reaches the report, so the
+// challenge section can keep a student's FULLER attempt instead of their latest.
+// Without it every count is undefined, "fuller" never wins, and a one-message retake
+// silently replaces a full interview again.
+// Counter-example: drop message_count from the select (or the mapping) -> red here.
+test('getProbeReportsForMaterial carries each attempt\'s message count', async () => {
+  const { client, calls } = buildFakeClient({
+    selectSingleReturn: { data: { report_mode: 'aggregate_gaps', probe_payload: {} }, error: null },
+    selectListReturn: { data: [{ session_id: 's1', user_id: 'u1', probe_completion: 'complete', message_count: 18 }], error: null },
+  });
+  db.__setMockClient(client);
+  const r = await db.getProbeReportsForMaterial('m1', 'prof1');
+  assert.equal(r.sessions[0].messageCount, 18);
+  const sessionsSelect = calls.selects.find((c) => c.table === 'sessions');
+  assert.ok(sessionsSelect && sessionsSelect.fields.includes('message_count'), 'message_count is selected');
 });
 
 // CONTRACT: the student's opt-in level must reach shapeProfReport. If this select

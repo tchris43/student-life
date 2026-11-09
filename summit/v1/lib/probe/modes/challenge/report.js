@@ -22,18 +22,30 @@
 const { MIN_MISCONCEPTION_CLASS_SIZE, reportsOn, completersOf } = require('../../class-floors.js');
 const { VERDICTS } = require('./verdict.js');
 
+// Does attempt `a` beat attempt `b` for the professor's view? More messages wins; a
+// tie (or a missing count) goes to the newer one, which is the old rule.
+function fullerOrNewer(a, b) {
+  const am = Number(a.messageCount) || 0;
+  const bm = Number(b.messageCount) || 0;
+  if (am !== bm) return am > bm;
+  return String(a.createdAt || '') > String(b.createdAt || '');
+}
+
 function shapeReportSection({ reportMode, sessions }) {
   if (!reportsOn(reportMode)) return { mode: 'none', reportsDisabled: true, pedagogy: 'challenge' };
   const all = sessions || [];
-  // ONE finished attempt per student (their latest) — a retake must never count twice
-  // toward the 5-student floor (the 2026-08-26 consent bug, Gap-Finder's _latestPerStudent).
-  const latest = new Map();
+  // ONE finished attempt per student — a retake must never count twice toward the
+  // 5-student floor (the 2026-08-26 consent bug, Gap-Finder's _latestPerStudent).
+  // Which one: the FULLER attempt (more transcript messages), ties to the latest
+  // (ruling #173). Since #172 a one-message retake is graded, and it must not replace
+  // a student's full interview in what the professor sees.
+  const chosen = new Map();
   for (const s of completersOf(all)) {
     const key = s.studentKey || s.sessionId;
-    const held = latest.get(key);
-    if (!held || String(s.createdAt || '') > String(held.createdAt || '')) latest.set(key, s);
+    const held = chosen.get(key);
+    if (!held || fullerOrNewer(s, held)) chosen.set(key, s);
   }
-  const done = [...latest.values()];
+  const done = [...chosen.values()];
   const out = {
     pedagogy: 'challenge',
     mode: reportMode,

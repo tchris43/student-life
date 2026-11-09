@@ -8113,7 +8113,7 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     // column holds the learner's full cards, VERBATIM QUOTES INCLUDED -- only
     // shapeProfReport decides what crosses, and at aggregate it takes `label` and
     // nothing else. Never hand this column to a professor-facing response raw.
-    .select('session_id, user_id, created_at, tester_name, probe_completion, phase, disclosed_mode, probe_principle_gaps, probe_prof_report, probe_cards')
+    .select('session_id, user_id, created_at, tester_name, probe_completion, phase, disclosed_mode, probe_principle_gaps, probe_prof_report, probe_cards, message_count')
     .eq('material_id', materialId);
   if (e2) throw new Error(`getProbeReportsForMaterial failed: ${e2.message}`);
   // Either carve shape (2026-09-30): reading principle_hierarchy alone dropped every
@@ -8144,6 +8144,10 @@ async function getProbeReportsForMaterial(materialId, ownerUserId) {
     principleGaps: r.probe_principle_gaps,
     profReport: r.probe_prof_report,
     cards: r.probe_cards,
+    // How full the attempt is (ruling #173): the challenge section keeps a student's
+    // FULLER attempt, so a one-message retake never replaces a full interview. Read
+    // only to pick an attempt; no shaper sends it to the professor.
+    messageCount: r.message_count,
   }));
   // CM-17b: which mode's section shapes this report. Anything but 'challenge' is Gap-Finder.
   const pedagogy = mat.probe_config && mat.probe_config.pedagogy === 'challenge' ? 'challenge' : 'gapfinder';
