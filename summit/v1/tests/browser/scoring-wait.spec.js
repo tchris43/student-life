@@ -116,18 +116,19 @@ test('a normal wait is never apologised for while it is still normal', async ({ 
 });
 
 test('an ABNORMAL wait admits it, in the decompose spinner voice', async ({ page }) => {
-  // 20x: past 100 simulated seconds, which is past the slowest scoring call ever
-  // recorded (94.9s). At that point the sentence is true. (Not faster than that:
+  // 20x: past 90 simulated seconds, which is past p95 (73.3s) and nearly the
+  // slowest scoring call ever recorded (94.9s). (Not faster than that:
   // the same seam scales the six-minute give-up budget, so an aggressive scale
   // races the retry screen.)
   await openScoring(page, { scale: 20 });
   await expect(page.locator('#resultState')).toContainText(LONG_WAIT, { timeout: 15_000 });
-  // Same words professor.html pins at DZ_LONG_WAIT_MSG (df44f5a, 2de9b0c): the two
-  // long waits in this product are one product.
-  await expect(page.locator('#resultState')).toContainText(/still working/i);
-  // It must not tell them to refresh away a scan that is still running.
-  await expect(page.locator('#resultState')).toContainText(/don.t refresh/i);
-  // The spinner is still turning: "still working" and a dead screen contradict.
+  // RULING #175 (Taylor 2026-11-09) replaced "still working… don't refresh" here:
+  // the long wait now tells them their answers are saved and they may leave, because
+  // the report reaches the dashboard without the tab (stranded-scoring recovery).
+  // The give-up line is pinned separately: tests/trusted/scoring-keeps-failing.spec.js.
+  await expect(page.locator('#resultState')).toContainText(/answers are saved/i);
+  await expect(page.locator('#resultState')).toContainText(/you can leave this page/i);
+  // The spinner is still turning: the scan is still being scored.
   await expect(page.locator('#resultSpinner')).toBeVisible();
 });
 

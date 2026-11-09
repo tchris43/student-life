@@ -2912,8 +2912,12 @@
       { at: 0,   text: 'Reading your responses… ' + SCORING_ESTIMATE },
       { at: 25,  text: 'Mapping where your reasoning held… ' + SCORING_ESTIMATE },
       { at: 50,  text: 'Writing up your results…' },
-      { at: 80,  text: 'Still working — just past the usual minute. Hang tight…' },
-      { at: 100, text: "This is taking longer than usual — still working. Don't refresh, it's still going…" },
+      // RULING #175 (Taylor 2026-11-09): one long-wait line, at ~90s, that lets them
+      // go. "Hang tight / don't refresh" left people staring at a spinner for minutes;
+      // the scan is saved and the dashboard shows the report when it lands (the
+      // stranded-scoring recovery + sweep finish it with no tab open). The give-up
+      // line is NOT here -- it comes from the server, only once recovery is spent.
+      { at: 90,  text: "This is taking longer than usual. Your answers are saved, and your report will show up on your dashboard when it's ready. You can leave this page." },
     ];
     // The wall-clock second at which the wait is officially unusual: the last
     // stage above. pollResult keys its cadence drop off the SAME constant, so the
@@ -4197,6 +4201,7 @@
         adoptShareState(j);
         if (j.status === 'ready') { renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore, j.headline); renderShareAsk('result'); renderDeleteScan(); return; }
         if (j.status === 'incomplete') { renderIncomplete(); return; }
+        if (j.status === 'scoring_failed') { renderScoringFailed(j); return; }
         // 'results_delayed' (scoring in flight) or 'in_progress' → keep polling.
       } catch (e) { /* transient — keep trying */ }
       // TWO CLOCKS ON PURPOSE, and they measure different things. `elapsedS` is
@@ -4215,6 +4220,31 @@
         return;
       }
       setTimeout(() => pollResult(tries + 1), pollDelayMs(elapsedS));
+    }
+
+    // SCORING GAVE UP (ruling #175/#176). The server says so only once recovery has
+    // used every attempt; the words come from the server (lib/give-up.js) so this page
+    // never decides on its own that a score is lost. "Try again" asks the server for
+    // one more attempt, then goes back to the wait -- the next poll starts it.
+    function renderScoringFailed(j) {
+      clearScoring();
+      const state = $('resultState');
+      state.textContent = j.message || '';
+      if (!(j.actions || []).includes('rescore')) return;
+      const btn = document.createElement('button');
+      btn.className = 'finish-link';
+      btn.textContent = 'Try again';
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        // AUDIT: a refused grant (409: another tab already retried, or the claim came
+        // back alive) still goes back to polling -- /result says what is true now.
+        try {
+          await window.authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/rescore', { method: 'POST' });
+        } catch (e) { /* the poll below reports the real state */ }
+        startScoringCycle({ retry: true });
+        pollResult(0);
+      });
+      state.append(' ', btn);
     }
 
     // Disable the start button during a start attempt so it can't be double-fired.
@@ -4690,6 +4720,10 @@
           if (j.status === 'ready') { hide($('startScreen')); show($('resultScreen')); renderReport(j.studentReport, j.projectId, j.principleGaps, j.gapClasses, j.cards, j.transfer, j.lectureScore, j.headline); renderShareAsk('result'); renderDeleteScan(); return; }
           if (j.status === 'incomplete') { showTooShort(); return; }
           if (j.status === 'results_delayed') { toScoring(); return; }   // scoring in flight → poll
+          // Came back after leaving (ruling #175 told them they could): the scoring
+          // screen's first poll renders the give-up. Without this it fell through to
+          // resume() and reopened a finished scan.
+          if (j.status === 'scoring_failed') { toScoring(); return; }
           // 'in_progress' → fall through to resume() (the active first-session probe).
           // transferPending means the scan is already over and the CLOSING problem is
           // still unanswered; resume re-poses it instead of returning to the scan.

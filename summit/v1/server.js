@@ -9404,6 +9404,12 @@ app.get('/api/probe/v2/:sessionId/result', async (req, res) => {
   });
 });
 
+// POST /api/probe/v2/:sessionId/rescore — "Try again" after scoring_failed (ruling #175).
+// Grants one more recovery attempt; the next /result poll starts it. Owner-checked.
+app.post('/api/probe/v2/:sessionId/rescore', async (req, res) => {
+  return probeEngine.rescore(req, res, { isValidSessionId, getProbeResult: db.getProbeResult });
+});
+
 // GET /api/probe/v2/:sessionId/spine — the session screen's stepper rail.
 //
 // Returns the ordered concept list, which one is current, which have closed, and

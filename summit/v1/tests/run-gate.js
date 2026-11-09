@@ -343,10 +343,28 @@ async function main() {
     const browserPort = process.env.PW_PORT || String(await askOsForAFreePort());
     const browserResult = spawnSync(
       process.execPath,
-      ['node_modules/@playwright/test/cli.js', 'test', '--reporter=line'],
+      ['node_modules/@playwright/test/cli.js', 'test', '--project=chromium', '--reporter=line'],
       { stdio: 'inherit', env: { ...process.env, PW_PORT: browserPort, PW_WORKERS: process.env.PW_WORKERS || '2' } }
     );
     if (browserResult.status !== 0) failed = 1;
+  }
+
+  console.log('');
+  console.log('========================================');
+  console.log('  TRUSTED TIER');
+  console.log('========================================');
+  // tests/trusted/ — tests Taylor named and watched fail (ledger: docs/trusted.md).
+  // NOT scoped like the browser tier above: they cover server logic as well as pages
+  // (the scoring give-up lives in lib/probe/engine.js), so a lib-only push must run
+  // them too. Mock AI, no paid calls. GATE_TRUSTED=0 is NOT offered on purpose.
+  {
+    const trustedPort = String(await askOsForAFreePort());
+    const trustedResult = spawnSync(
+      process.execPath,
+      ['node_modules/@playwright/test/cli.js', 'test', '--project=trusted', '--reporter=line'],
+      { stdio: 'inherit', env: { ...process.env, PW_PORT: trustedPort, PW_WORKERS: '1' } }
+    );
+    if (trustedResult.status !== 0) failed = 1;
   }
 
   console.log('');

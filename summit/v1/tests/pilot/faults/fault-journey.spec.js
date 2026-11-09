@@ -111,13 +111,22 @@ test('student session under FAIL_AT', async ({ browser, world, sharedProbe }) =>
     // --- 4. Report ------------------------------------------------------------------
     {
       const t0 = Date.now();
-      const deadline = Date.now() + 150_000;
+      // Scoring cells wait past recovery's five-minute spacing, so a give-up that
+      // fires only once recovery is spent (ruling #176) can actually be seen.
+      const deadline = Date.now() + (/^scoring/.test(CELL) ? 7.5 * 60_000 : 150_000);
       let reloaded = 0;
       let last = '';
       while (Date.now() < deadline) {
         last = await W.screenText(page);
         if (/create a project from/i.test(last) || /\b\d{1,3}\s*·\s*[A-Z][a-z]+/.test(last)) { log.reachedReport = true; break; }
         if (/too short|not enough to map/i.test(last)) { log.reportState = 'too short'; break; }
+        if (/couldn.t finish scoring/i.test(last)) {
+          // The give-up screen. Does its Try again button put them back on the wait?
+          const again = page.getByRole('button', { name: /^try again$/i });
+          log.reportState = 'gave up';
+          log.tryAgainWorks = await again.click().then(() => page.locator('#resultSpinner').isVisible(), () => false);
+          break;
+        }
         await page.waitForTimeout(2_000);
         // A student who sees "results coming" for a minute reloads.
         if (Date.now() > deadline - 90_000 && reloaded === 0) { reloaded++; await page.reload(); }

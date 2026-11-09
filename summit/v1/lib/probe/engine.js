@@ -23,6 +23,7 @@
 const { recordGenerationFailure, PHASE, TURN_FAILED_MARKER } = require('../generation-failures.js');
 const { PHASES, PROBE_V2_PHASES } = require('./phases.js');
 const { DISCLOSURE_NOTICES } = require('./disclosure.js');
+const giveUp = require('../give-up.js');
 // AUDIT: BORDER. The ONLY way into pedagogy. Never require a mode file directly.
 const modes = require('./modes/index.js');
 
@@ -128,6 +129,28 @@ function _claimRecoverySlot(sessionId, now = Date.now()) {
   }
   _recoveryLedger.set(sessionId, { attempts: 1, lastAt: now });
   return true;
+}
+
+// True once recovery has REALLY run out (ruling #175): every attempt is used AND the
+// last one has had its full window. Two things it must not mistake for "spent":
+//   * one attempt left, waiting out the STALE_SCORING_MS spacing -- _claimRecoverySlot
+//     refuses that too, but a recovery is still coming;
+//   * the last attempt just fired. runScoringTrigger reads the transcript and the
+//     payload BEFORE atomic_begin_scoring stamps the claim, so for a few round-trips
+//     the claim reads dead while a score is on its way (intent-check 2026-11-09).
+// Waiting STALE_SCORING_MS after the last attempt is the same bound the claim itself
+// uses: by then the chain has finished, failed, or is holding a live stamp.
+function _recoverySpent(sessionId, now = Date.now()) {
+  const prior = _recoveryLedger.get(sessionId);
+  return !!prior && prior.attempts >= MAX_RECOVERY_ATTEMPTS && now - prior.lastAt >= STALE_SCORING_MS;
+}
+
+// "Try again" after scoring_failed: hand back exactly ONE recovery attempt, usable
+// immediately. The next poll claims it through the normal path (atomic_begin_scoring
+// still admits one claimant), so the click cannot start a second concurrent Scorer,
+// and if that attempt fails too the session is spent again — one click, one chain.
+function _grantOneRecovery(sessionId, now) {
+  _recoveryLedger.set(sessionId, { attempts: MAX_RECOVERY_ATTEMPTS - 1, lastAt: now - STALE_SCORING_MS - 1 });
 }
 
 // Test seam only. Never called from server code.
@@ -568,11 +591,11 @@ async function handleProbeV2TranscriptRead(req, res, deps) {
 // working on it" costs a wait; erring the other way would re-fire the Scorer on every
 // single poll of a healthy session, which is a spend bug measured in dollars per
 // learner. Fail toward the cheap mistake.
-function _scoringClaimIsDead(scoringStartedAt) {
+function _scoringClaimIsDead(scoringStartedAt, now = Date.now()) {
   if (!scoringStartedAt) return true;
   const started = new Date(scoringStartedAt).getTime();
   if (!Number.isFinite(started)) return false;
-  return Date.now() - started > STALE_SCORING_MS;
+  return now - started > STALE_SCORING_MS;
 }
 
 // deps: { isValidSessionId, getProbeResult, getTransfer?, retriggerScoring? }
@@ -580,10 +603,14 @@ function _scoringClaimIsDead(scoringStartedAt) {
 //     when a session has sat in 'probe_v2_scoring' past STALE_SCORING_MS. Absent →
 //     the pre-2026-08-28 behaviour (report 'results_delayed' and nothing else).
 //
-// readResult → 200 { status: ready|incomplete|results_delayed|in_progress, shareMode, disclosureNotice, … }.
+// readResult → 200 { status: ready|incomplete|results_delayed|scoring_failed|in_progress, shareMode, disclosureNotice, … }.
+// scoring_failed also carries { message, actions } from lib/give-up.js.
 // Never prof_report or an answer key; may start an UNAWAITED re-score on a dead scoring claim.
 async function handleProbeV2Result(req, res, deps) {
   const { isValidSessionId, getProbeResult, getTransfer } = deps;
+  // Test seam, same shape as sweepStrandedScorings' deps.now: the recovery spacing is
+  // five real minutes, which no test can sit through. Absent in server.js.
+  const now = deps.now || Date.now;
 
   if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
 
@@ -685,9 +712,8 @@ async function handleProbeV2Result(req, res, deps) {
       // still have recovery budget. The second is what stops a deterministic Scorer
       // failure, a missing payload, or a thin session from re-firing on every poll
       // for as long as a tab stays open. See MAX_RECOVERY_ATTEMPTS above.
-      if (deps.retriggerScoring
-          && _scoringClaimIsDead(result.scoringStartedAt)
-          && _claimRecoverySlot(sessionId)) {
+      const claimIsDead = !!deps.retriggerScoring && _scoringClaimIsDead(result.scoringStartedAt, now());
+      if (claimIsDead && _claimRecoverySlot(sessionId, now())) {
         console.warn(`[probe-v2] stranded scoring session ${sessionId} — re-firing (lease stamp ${result.scoringStartedAt || 'null'})`);
         try {
           Promise.resolve(deps.retriggerScoring(sessionId, result.userId))
@@ -695,6 +721,15 @@ async function handleProbeV2Result(req, res, deps) {
         } catch (err) {
           console.error(`[probe-v2] stranded re-score could not start session=${sessionId}:`, err && err.message);
         }
+      } else if (claimIsDead && _recoverySpent(sessionId, now())) {
+        // GIVE UP (ruling #176): nobody holds the claim and recovery has used every
+        // attempt, so no report is coming without the learner asking again. Before
+        // this the endpoint answered 'results_delayed' here too, and the page polled
+        // a dead session forever. The wording is give-up.js's, not ours.
+        // AUDIT: the ledger is per process and resets on restart, so a redeploy
+        // turns this back into 'results_delayed' and recovery runs again. That is
+        // the safe direction: a report may still arrive after "couldn't finish".
+        return res.status(200).json({ ...giveUp.studentNotice('scoring_failed'), ...share });
       }
       return res.status(200).json({ status: 'results_delayed', ...share });
     }
@@ -1538,6 +1573,32 @@ async function startOrResume(req, res, deps) {
   }
 }
 
+// POST /api/probe/v2/:sessionId/rescore — the "Try again" on scoring_failed.
+// deps: same as readResult (isValidSessionId, getProbeResult, now?).
+// → 200 { status: 'rescore_granted' } | 409 { error: 'not_failed' } | 401 | 400 | 404.
+// Grants one recovery attempt; it does NOT start the Scorer itself. The page's next
+// /result poll claims it through the normal recovery path, so there is exactly one
+// way a re-score starts and atomic_begin_scoring guards it.
+async function handleProbeV2Rescore(req, res, deps) {
+  const { isValidSessionId, getProbeResult } = deps;
+  const now = deps.now || Date.now;
+  if (!req.user_id) return res.status(401).json({ error: 'sign_in_required' });
+  const sessionId = req.params && req.params.sessionId;
+  if (!sessionId || !isValidSessionId(sessionId)) return res.status(400).json({ error: 'invalid_session_id' });
+  const result = await getProbeResult(sessionId);
+  if (!result || result.userId !== req.user_id) return res.status(404).json({ error: 'session_not_found' });
+  // Only a session /result would call scoring_failed. Anything else — a live claim,
+  // budget left, a finished report — is refused, so the button cannot be used to
+  // buy extra Scorer runs on a session that is still being worked on.
+  if (result.phase !== PHASES.SCORING
+      || !_scoringClaimIsDead(result.scoringStartedAt, now())
+      || !_recoverySpent(sessionId, now())) {
+    return res.status(409).json({ error: 'not_failed' });
+  }
+  _grantOneRecovery(sessionId, now());
+  return res.status(200).json({ status: 'rescore_granted' });
+}
+
 module.exports = {
   // ── the engine's answers ────────────────────────────────────────────────
   startOrResume,
@@ -1547,6 +1608,7 @@ module.exports = {
   answerClosingProblem: handleProbeV2TransferAnswer,
   readTranscript: handleProbeV2TranscriptRead,
   readResult: handleProbeV2Result,
+  rescore: handleProbeV2Rescore,
   scoreOnce: runScoringTrigger,
   sweepStrandedScorings,
   missingAgreements,

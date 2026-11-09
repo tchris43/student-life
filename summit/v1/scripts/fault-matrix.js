@@ -60,6 +60,7 @@ function verdict({ fired, log }) {
   const failed = log.steps.filter((s) => s.ok === false);
   const unrecovered = failed.filter((s) => s.recovered === false);
   if (log.reportState === 'no report') return 'NO REPORT';
+  if (log.reportState === 'gave up') return log.tryAgainWorks ? 'told: could not finish + Try again' : 'told: could not finish (Try again BROKEN)';
   if (unrecovered.length) return 'STUCK (step)';
   // The project designer never answered (or answered junk). Counted as a failure:
   // the first keeps-failing run scored these "unnoticed" because nothing was checked.

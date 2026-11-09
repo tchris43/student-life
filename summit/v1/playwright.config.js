@@ -56,6 +56,18 @@ module.exports = defineConfig({
       name: 'chromium',
       use: { ...devices['Desktop Chrome'] },
     },
+    // TRUSTED TESTS — tests/trusted/, one per test Taylor named and saw fail.
+    // Ledger: docs/trusted.md. The deploy gate runs this project on EVERY push
+    // (its own tier in tests/run-gate.js), not only on frontend changes.
+    {
+      name: 'trusted',
+      testDir: './tests/trusted',
+      // Browser specs only. Server-level trusted tests (*.test.js) are node:test files
+      // run by the unit tier (tests/test-dirs.js); Playwright's default match would
+      // try to load them too.
+      testMatch: /.*\.spec\.js$/,
+      use: { ...devices['Desktop Chrome'] },
+    },
   ],
   webServer: {
     // PORT is passed through explicitly so the app listens where baseURL points.
