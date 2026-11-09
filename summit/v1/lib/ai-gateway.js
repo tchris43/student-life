@@ -269,7 +269,8 @@ async function callModel(systemPrompt, messages, options = {}) {
 async function streamModel(systemPrompt, messages, options = {}) {
   // FAIL_AT (local only): fail this call the way a vendor would, before any mock.
   const fault = faultInject.faultFor(options, options.tools);
-  if (fault) return faultInject.injectedStreamFault(fault);
+  if (fault && fault.mode === 'slow') await faultInject.slowDown();
+  else if (fault) return faultInject.injectedStreamFault(fault);
   // Test-only Prober mock, gated on the end_probe tool exactly as callModel's is, so
   // it can never touch the /api/chat conversational path (A1/A3 don't pass that tool).
   if (process.env.TEST_MOCK_ANTHROPIC === '1'
@@ -411,7 +412,8 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
   const tool = toolList[0];
   // FAIL_AT (local only): fail this call the way a vendor would, before any mock.
   const fault = faultInject.faultFor(options, toolList);
-  if (fault) return faultInject.injectedMessageFault(fault, toolList);
+  if (fault && fault.mode === 'slow') await faultInject.slowDown();
+  else if (fault) return faultInject.injectedMessageFault(fault, toolList);
   // TODO(phase2b-cleanup): DELETE these two FORCE_* env-var branches once the
   // mock-mode scenario extension lands. Temporary smoke-test helpers for
   // verifying the refund branches in /api/chat's end_intake decrement hook.
@@ -835,7 +837,8 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
 async function createMessage(body, who = {}) {
   // FAIL_AT (local only). Matches on the tools the body carries (or who.faultPoint).
   const fault = faultInject.faultFor(who, body && body.tools);
-  if (fault) return faultInject.injectedMessageFault(fault, (body && body.tools) || []);
+  if (fault && fault.mode === 'slow') await faultInject.slowDown();
+  else if (fault) return faultInject.injectedMessageFault(fault, (body && body.tools) || []);
   const route = await _route(who);
   if (route.ai.source !== 'school') {
     return anthropic.createMessage(anthropic.summitClient(), body);

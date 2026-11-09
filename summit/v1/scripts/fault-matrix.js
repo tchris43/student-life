@@ -22,13 +22,14 @@ const path = require('path');
 const { CALLS } = require('../lib/fault-inject.js');
 
 const ROOT = path.join(__dirname, '..');
-// Same folder fault-journey.spec.js writes to (summit/v1/test-results/faults).
-const OUT = path.join(ROOT, 'test-results', 'faults');
-const LOGS = path.join(ROOT, '..', '..', 'test-results', 'faults'); // older runs wrote .out.txt here
-const MODES = ['error', 'timeout', 'garbage'];
+// Same folder fault-journey.spec.js writes to: one subfolder per FAIL_TIMES, so a
+// keeps-failing run never overwrites a fails-once run.
+const OUT = path.join(ROOT, 'test-results', 'faults', `times-${process.env.FAIL_TIMES || '1'}`);
+// FAULT_MODES=error,slow narrows the columns.
+const MODES = (process.env.FAULT_MODES || 'error,timeout,garbage,slow').split(',');
 const calls = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(CALLS);
 const cells = calls.flatMap((c) => MODES.map((m) => `${c}:${m}`));
-const PARALLEL = Number(process.env.FAULT_PARALLEL || 3);
+const PARALLEL = Number(process.env.FAULT_PARALLEL || 4);
 
 function runCell(cell, port) {
   return new Promise((resolve) => {
@@ -60,8 +61,18 @@ function verdict({ fired, log }) {
   const unrecovered = failed.filter((s) => s.recovered === false);
   if (log.reportState === 'no report') return 'NO REPORT';
   if (unrecovered.length) return 'STUCK (step)';
+  // The project designer never answered (or answered junk). Counted as a failure:
+  // the first keeps-failing run scored these "unnoticed" because nothing was checked.
+  if (log.project && log.project.replied === false) return 'STUCK (no project reply)';
   if (failed.length) return 'got past (retry)';
   return log.reportState === 'report' ? 'unnoticed' : log.reportState;
+}
+
+// The longest the student sat waiting on one step (first question, one answer, the report).
+function slowest({ log }) {
+  if (!log) return '';
+  const ms = Math.max(log.firstQuestionMs || 0, log.slowestAnswerMs || 0, log.reportMs || 0);
+  return ms ? `${Math.round(ms / 1000)}s` : '';
 }
 
 function seen({ log }) {
@@ -83,8 +94,8 @@ function seen({ log }) {
     while (queue.length) results.push(await runCell(queue.shift(), 3091 + i));
   }));
   results.sort((a, b) => cells.indexOf(a.cell) - cells.indexOf(b.cell));
-  const rows = results.map((r) => `| ${r.cell} | ${r.fired} | ${verdict(r)} | ${seen(r).replace(/\|/g, '/')} |`);
-  const table = ['| cell | fired | result | what the student saw |', '|---|---|---|---|', ...rows].join('\n');
+  const rows = results.map((r) => `| ${r.cell} | ${r.fired} | ${verdict(r)} | ${slowest(r)} | ${seen(r).replace(/\|/g, '/')} |`);
+  const table = ['| cell | fired | result | longest wait | what the student saw |', '|---|---|---|---|---|', ...rows].join('\n');
   fs.writeFileSync(path.join(OUT, 'matrix.md'), table + '\n');
   console.log(table);
 })();

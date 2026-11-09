@@ -18,6 +18,8 @@
 //   FAIL_AT=meta:garbage        the call "succeeds" with a reply in the wrong shape:
 //                               junk prose and no tool call on a stream, a tool call
 //                               whose input matches no schema on a forced-tool call
+//   FAIL_AT=prober:slow         the call answers normally, but only after FAIL_SLOW_MS
+//                               (default 20s): a vendor that is slow but alive
 //   FAIL_TIMES=1 (default)      how many matching calls fail before the call recovers;
 //                               "all" = every one. 1 is what answers "can the student
 //                               get past a transient failure?".
@@ -46,7 +48,7 @@ const CALLS = {
   'project-generation':  { endpoint: ['architect', 'architect-decompose', 'architect-recommit', 'synthesis'] },
 };
 
-const MODES = new Set(['error', 'timeout', 'garbage']);
+const MODES = new Set(['error', 'timeout', 'garbage', 'slow']);
 const _spent = new Map(); // call name → failures already injected
 
 function _isProductionish() {
@@ -59,7 +61,7 @@ function _parse() {
   const [call, mode = 'error'] = raw.split(':');
   if (!CALLS[call] || !MODES.has(mode)) {
     // Loud: a typo'd switch that silently injects nothing makes every cell look green.
-    throw new Error(`FAIL_AT=${raw} is not <call>:<mode>. Calls: ${Object.keys(CALLS).join(', ')}. Modes: error, timeout, garbage.`);
+    throw new Error(`FAIL_AT=${raw} is not <call>:<mode>. Calls: ${Object.keys(CALLS).join(', ')}. Modes: error, timeout, garbage, slow.`);
   }
   return { call, mode };
 }
@@ -129,7 +131,12 @@ async function injectedMessageFault(fault, toolList = []) {
   };
 }
 
+// slow mode: wait, then let the real (or mock) call run as normal.
+async function slowDown() {
+  await new Promise((resolve) => setTimeout(resolve, Number(process.env.FAIL_SLOW_MS || 20_000)));
+}
+
 // Tests only.
 function __resetFaults() { _spent.clear(); }
 
-module.exports = { CALLS, faultFor, injectedStreamFault, injectedMessageFault, GARBAGE_TEXT, __resetFaults };
+module.exports = { CALLS, faultFor, slowDown, injectedStreamFault, injectedMessageFault, GARBAGE_TEXT, __resetFaults };

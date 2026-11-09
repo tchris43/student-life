@@ -3405,8 +3405,9 @@ app.post('/api/chat', async (req, res) => {
       // FAIL_AT=chat (local only): the mock reply fails the way the real stream would.
       // error/timeout throw into this route's own catch; garbage streams junk prose.
       const chatFault = faultInject.faultFor({ faultPoint: 'chat' });
-      if (chatFault && chatFault.mode !== 'garbage') await faultInject.injectedStreamFault(chatFault);
-      const mockReply = chatFault ? faultInject.GARBAGE_TEXT : 'MOCK_REPLY';
+      if (chatFault && chatFault.mode === 'slow') await faultInject.slowDown();
+      else if (chatFault && chatFault.mode !== 'garbage') await faultInject.injectedStreamFault(chatFault);
+      const mockReply = chatFault && chatFault.mode === 'garbage' ? faultInject.GARBAGE_TEXT : 'MOCK_REPLY';
       res.write(`data: ${JSON.stringify({ type: 'token', content: mockReply })}\n\n`);
       res.write(`data: ${JSON.stringify({
         type: 'done',
