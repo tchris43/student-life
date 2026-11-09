@@ -1,0 +1,41 @@
+# Jev loop — scorer (#378), Prober (#379), Agent 3 (#380)
+
+Scott-originated. Full specs: shared_files `summit/v1/prompts/2026-10-2{7,8}/_TAYLOR_Jev_*`.
+Scott's standing note (2026-10-28): **build the skeleton, treat the rest as data; no cutover
+until Scott signs the replay.** Order: #378 → #379 → #380.
+
+## Skeleton parts (Scott's list) and status
+
+| Part | Status |
+|---|---|
+| Jev client + logging | EXISTS — `lib/jev.js` (CM-07, rulings #152/#153). Logs count + ms only; #378 wants request_id, model, p, θ per answer → **todo** |
+| Scorer arithmetic (k/n, bands, blend, omission, lecture mean) | BUILT, dark — `lib/probe/jev-scorer.js`, tests `tests/unit/jev-scorer.test.js` |
+| Question bank as data | BUILT with placeholder — `prompts/jev/probe_scorer_bank.json`. Only `step` is Scott's wording |
+| Per-principle transcript slicing | **BLOCKED on a [TAYLOR] fork** — see below |
+| step_verdicts table | row builder BUILT; migration **todo** |
+| Reader/bouncer call sites, move-line injection, drafts storage | #379/#380 — not started |
+| Replay harness | **todo**; replay over real student sessions is a [TAYLOR] privacy stop |
+
+## Premise that moved
+
+Scott: "You already segment by principle for the Gap-Finder marks; reuse that." **Not true.**
+The Prober's per-turn principle is classified after each turn (`lib/probe/modes/gapfinder/turn.js`)
+but only the *current* principle is kept (`sessions.probe_state`). No message records which
+principle it belonged to, so past sessions (Creighton 10-06, 393 10-17, CS111 V3) cannot be
+sliced from stored data.
+
+## Tags
+
+- [TAYLOR] Slicing source: persist principle_id per message going forward, and what to do for
+  old sessions (whole learner transcript vs. re-classify).
+- [TAYLOR] Replay sends real students' transcripts to TypeSafe. Ruling #153 deferred TypeSafe's
+  retention answer "until first real student" (A3 still open).
+- [SCOTT] The real question bank (on Scott's machine) — `extension_bullet`, `term_gap`,
+  `seed_posed` wording are placeholders.
+- [SCOTT] Which extension counts as "posed and answered", and who decides (a Jev Noul? the Prober's state?).
+- [SCOTT] gap_classes "one entry per probed principle" vs. a fully produced principle with no
+  term gap having no class → built as *no entry*.
+- [SCOTT] n = scoring_n (his text) vs. the derivable count → built as derivable count (they agree
+  on every valid carve; differ only on a #300 drift).
+- [ASSUMED] Rubric bullets = one per line of `extension.rubric`; an unbroken rubric is one bullet.
+- [ASSUMED] term_gap asked once per principle, not per step.
