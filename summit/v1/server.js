@@ -5537,6 +5537,39 @@ app.get('/api/admin/token-usage', async (req, res) => {
 // AUDIT: When the Agent 4 tool schema lands (Scott pending — Tier 1 gap #1
 // per gameplan 2026-05-19), upgrade this to a tool_use call with forced
 // tool_choice per scoring_tool_call_architecture_pseudocode.md decision C8.
+// ============================================================
+// ADMIN — material API (Taylor 2026-11-10). Hand-written probe materials in the Probe
+// Decomposer's own format, the normal decomposer on pasted text, and export. Every
+// handler runs checkAdminPassword FIRST (lib/admin-materials.js). CLI: tools/material-cli.js.
+// Rate limit: app.use('/api/admin', adminLimiter) above already covers these paths.
+// MATERIAL_DEFAULT_OWNER_ID (optional): the account a material belongs to when the
+// request names none; without it, owner_user_id is required on create.
+// ============================================================
+const adminMaterials = require('./lib/admin-materials.js').adminMaterialHandlers({
+  db, probeV2, reportMode: probeV2.PROF_MATERIAL_REPORT_MODE,
+  checkAdmin: checkAdminPassword,
+  runDecomposeJob: (...args) => runDecomposeJob(...args),
+  defaultOwnerUserId: process.env.MATERIAL_DEFAULT_OWNER_ID || null,
+});
+// The gate is written out here as well as inside each handler: the A3 sweep
+// (tests/unit/admin-route-gate-sweep.test.js) reads THIS line as the first statement.
+app.post('/api/admin/materials/manual', async (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  return adminMaterials.manual(req, res);
+});
+app.post('/api/admin/materials/decompose', async (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  return adminMaterials.decompose(req, res);
+});
+app.get('/api/admin/materials/decompose/:id', async (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  return adminMaterials.status(req, res);
+});
+app.get('/api/admin/materials/:id/export', async (req, res) => {
+  if (!checkAdminPassword(req, res)) return;
+  return adminMaterials.exportOne(req, res);
+});
+
 app.post('/api/admin/score-test', async (req, res) => {
   if (!checkAdminPassword(req, res)) return;
   if (!hasApiKey()) {

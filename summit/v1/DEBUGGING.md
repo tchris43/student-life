@@ -2148,3 +2148,9 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 ## Challenge mode (coding interview, challenge.html)
 - If a new interview's FIRST message fails with "That message did not go through." and a reload fixes it: check public/challenge.html openInterview() — the greeting must be shown but never pushed into `convo`; /api/chat 400s a history that starts with the assistant (first_message_not_user). Render logs show `[chat] first_message_not_user`.
 - If a challenge problem's example shows the wrong output or odd scratch text: check lib/probe/modes/challenge/generate.js computeExamples() — outputs must come from running the reference, and an explanation is kept only when the model's own output matched. Problems generated before 2026-11-10 still carry model-typed examples.
+
+## Admin material API (tools/material-cli.js, lib/admin-materials.js)
+- If `material-cli` says 401: the deployed server's ADMIN_PASSWORD differs from the one sent (env or summit/v1/.env).
+- If a publish is refused with errors: each names the unit and field; the rules are PROBE_DECOMPOSE_SCHEMA + validateProbeCarve, the same gate a real carve passes.
+- If `--replace` is refused: it may not change unit ids (in-flight sessions key on them); publish a new material instead.
+- If an admin route answers 429: /api/admin shares one failure counter (adminLimiter, 10 per 15 min); wait or restart.

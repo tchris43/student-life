@@ -8061,6 +8061,36 @@ async function getProjectIsTemplate(projectId) {
 // owned by the PROFESSOR, so the student taking it (session user ≠ owner) must still
 // be able to resolve its status. Safe to expose: status/report_mode are not the
 // answer key (the payload stays behind the owner-scoped/leak-guarded reads).
+// ADMIN material API (lib/admin-materials.js, Taylor 2026-11-10). NOT owner-scoped:
+// the only callers sit behind checkAdminPassword. Never wire these to a learner or
+// professor route — the payload is the SERVER-ONLY answer key.
+async function getProbeMaterialForAdmin(materialId) {
+  const client = getClient();
+  if (!client || !materialId) return null;
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('material_id, owner_user_id, title, probe_payload, payload_status, probe_config')
+    .eq('material_id', materialId)
+    .maybeSingle();
+  if (error) throw new Error(`getProbeMaterialForAdmin failed: ${error.message}`);
+  return data ? { materialId: data.material_id, ownerUserId: data.owner_user_id, title: data.title,
+    payload: data.probe_payload, status: data.payload_status, config: data.probe_config || null } : null;
+}
+
+// Replace a material's payload (and title/config) IN PLACE, keeping its status — the
+// student link keeps working. Used to fix an answer key on a published material.
+// AUDIT: unlike setProbePayload this is NOT status-guarded; the admin route checks the
+// row exists and that the unit ids did not change before calling it.
+async function replaceProbePayload(materialId, { payload, title, probeConfig }) {
+  const client = getClient();
+  if (!client) throw new Error('replaceProbePayload requires Supabase to be configured');
+  const patch = { probe_payload: payload };
+  if (typeof title === 'string' && title) patch.title = title;
+  if (probeConfig) patch.probe_config = probeConfig;
+  const { error } = await client.from('probe_materials').update(patch).eq('material_id', materialId);
+  if (error) throw new Error(`replaceProbePayload failed: ${error.message}`);
+}
+
 async function getProbeMaterialStatusById(materialId) {
   const client = getClient();
   if (!client || !materialId) return null;
@@ -8855,6 +8885,8 @@ module.exports = {
   getProbeMaterialConfig,
   getProjectIsTemplate,
   getProbeMaterialStatusById,
+  getProbeMaterialForAdmin,
+  replaceProbePayload,
   getProbeReportsForMaterial,
 
   listProbeMaterials,

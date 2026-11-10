@@ -1,0 +1,217 @@
+{
+  "title": "CS 111 – tracing Python (hand-written example)",
+  "mode": "pretest",
+  "material": {
+    "decomposed_source_material": "# CS 111 Exam 1 review: tracing Python exactly (hand-written excerpt)\n\nA range stops before its stop value; / always gives a float; str(x) makes text and * on text repeats it. A while loop checks its condition only at the top, so the pass that reads a terminating value still finishes; continue returns to the top check and break leaves the loop at that line.",
+    "depth_target": "Hand-trace a complete short Python program cold — one that stacks two or three traps in a single trace (e.g. a negative-step range feeding a list index, a dict check that passes while its lookup fails, a `continue` inside a `while` whose condition is only checked at the top, a rebound built-in after a file write) — and state exactly what it prints, what each variable holds, which line belongs in a blank, or how and where it fails, naming the rule behind each step and the misreading behind each wrong answer.",
+    "decomposition": [
+      {
+        "unit_id": "seq_expr_values_types",
+        "label": "Sequence expressions produce exact values and types (range bounds/step, 0-based indexing, / vs //, str and repetition, accumulation)",
+        "depends_on": [],
+        "canonical_branch": {
+          "label": "Exact values and types",
+          "reasoning": "A traced expression has one exact value and one exact type: range lists its own values stopping before stop, an index yields the expression applied to that index, / yields a float, and str makes text so * repeats instead of multiplying.",
+          "material_type": "principle",
+          "canonical_text": "Sequence expressions yield exact values with exact types"
+        },
+        "open_question": "Here is a program. `count = 0`, then `for i in range(11, 0, -3):` with body `count += i`, then `myList = [x/4 for x in range(100)]`, then `print(myList[count], str(count) * 2)`. The header `range(11, 0, -3)` gives a start of 11, a stop of 0 and a step of -3. The list comprehension writes `x/4` for each `x` that `range(100)` produces, and `range(100)` starts from 0. The printed line applies `myList[...]` to `count`, and applies `*` to `str(count)` and `2`. Work out exactly what this program prints, and state the rule governing each value and type you produce along the way.",
+        "leaves": [
+          {
+            "leaf_key": "seq_expr_values_types_leaf_range_args",
+            "label": "The three arguments of range(...) in order",
+            "canonical_text": "start, stop, step",
+            "kind": "recall"
+          },
+          {
+            "leaf_key": "seq_expr_values_types_leaf_truediv",
+            "label": "The operator that always produces a float",
+            "canonical_text": "/ (true division)",
+            "kind": "recall"
+          },
+          {
+            "leaf_key": "seq_expr_values_types_leaf_str_fn",
+            "label": "The built-in that converts a value to text",
+            "canonical_text": "str(x)",
+            "kind": "recall"
+          },
+          {
+            "leaf_key": "seq_expr_values_types_leaf_first_index",
+            "label": "The index of the first item of a sequence",
+            "canonical_text": "0",
+            "kind": "recall"
+          },
+          {
+            "leaf_key": "seq_expr_values_types_leaf_plus_equals",
+            "label": "The accumulator operator in total += i",
+            "canonical_text": "+= (add and reassign)",
+            "kind": "recall"
+          }
+        ],
+        "scoring_path": [
+          {
+            "step_key": "seq_expr_values_types_s1",
+            "kind": "derivable",
+            "prompt": "The header is range(11, 0, -3). Which values does the loop variable take, in order?",
+            "element": "the header `range(11, 0, -3)` — start 11, stop 0, step -3",
+            "canonical": "11, 8, 5, 2 — counting down by 3 and stopping before 0, so -1 is never produced",
+            "builds_on": [
+              "seq_expr_values_types_leaf_range_args"
+            ]
+          },
+          {
+            "step_key": "seq_expr_values_types_s2",
+            "kind": "derivable",
+            "prompt": "With `count = 0` before the loop and `count += i` as the body, what does count hold after the loop?",
+            "element": "`count = 0` and the body `count += i`",
+            "canonical": "count = 26 — the sum of exactly the values the range produced (11+8+5+2), not a count of passes and not every number from 0 up",
+            "builds_on": [
+              "seq_expr_values_types_s1",
+              "seq_expr_values_types_leaf_plus_equals"
+            ]
+          },
+          {
+            "step_key": "seq_expr_values_types_s3",
+            "kind": "derivable",
+            "prompt": "In `myList = [x/4 for x in range(100)]`, what sits at index 26?",
+            "element": "the comprehension `[x/4 for x in range(100)]` and the index 26",
+            "canonical": "The item at index 26 is the expression evaluated at 26, i.e. 26/4 — because range(100) starts at 0, index k holds x/4 for x = k; the value is not the index itself",
+            "builds_on": [
+              "seq_expr_values_types_s2",
+              "seq_expr_values_types_leaf_first_index"
+            ]
+          },
+          {
+            "step_key": "seq_expr_values_types_s4",
+            "kind": "derivable",
+            "prompt": "What exact value and type does 26/4 have?",
+            "element": "the expression `26/4`",
+            "canonical": "6.5, a float — `/` always produces a float (not 6 and not 6.0 from 24/4)",
+            "builds_on": [
+              "seq_expr_values_types_s3",
+              "seq_expr_values_types_leaf_truediv"
+            ]
+          },
+          {
+            "step_key": "seq_expr_values_types_s5",
+            "kind": "derivable",
+            "prompt": "With count = 26, what is str(count), and what type is it?",
+            "element": "`str(count)` with count = 26",
+            "canonical": "The text \"26\" — a string, no longer a number",
+            "builds_on": [
+              "seq_expr_values_types_s2",
+              "seq_expr_values_types_leaf_str_fn"
+            ]
+          },
+          {
+            "step_key": "seq_expr_values_types_s6",
+            "kind": "derivable",
+            "prompt": "What does `str(count) * 2` produce, and why is it not 52?",
+            "element": "the expression `str(count) * 2`",
+            "canonical": "\"2626\" — `*` on a string and an int repeats the string, so the single printed item is 2626; 52 would require count to still be a number",
+            "builds_on": [
+              "seq_expr_values_types_s5"
+            ]
+          }
+        ],
+        "scoring_n": 6,
+        "seed": {
+          "code": "total = 0\nfor n in range(14, 0, -4):\n    total += n\nvals = [y/8 for y in range(100)]\nprint(vals[total], str(total) * 3)",
+          "answer": "`4.0 323232`. range(14, 0, -4) gives 14, 10, 6, 2 (the stop, 0, is never reached), so total = 32; vals[32] is 32/8 = 4.0 because / always yields a float; str(32) is the text \"32\" and string * int repeats it, so \"32\" * 3 is \"323232\".",
+          "rubric": "Mastery requires the answer `4.0 323232` AND the chain: (1) list the range's values 14, 10, 6, 2, stopping before 0 so -2 never appears; (2) sum exactly those values to get total = 32 (not a pass count, not every number from 0); (3) recognize that index 32 of `[y/8 for y in range(100)]` holds the expression evaluated at 32, i.e. 32/8, not the index itself; (4) state that `/` always yields a float, so the value prints as 4.0, not 4; (5) state that `str(32)` is the text \"32\"; (6) state that string `*` int repeats, so `\"32\" * 3` is `\"323232\"`, one printed item — not 96, and not three separated copies. A correct answer with no rule named for a step, or a correct answer resting on a wrong rule, is a hole at that step.",
+          "problem": "For the program below, state exactly what is printed.",
+          "extensions": [
+            {
+              "answer": "`1 141414`. The range gives 14, 11, 8, 5, 2 (stopping before 0), so total = 40; `vals[40]` is `40//8` = 5, an int, so it prints `5`, and `str(40)*3` is `\"404040\"`. Correct answer: `5 404040`.",
+              "rubric": "Look for re-listing the range under the new step rather than adjusting the old sum arithmetically (14, 11, 8, 5, 2 → 40), and for naming `//` as integer division so the printed value is `5` with no decimal point, contrasted against `/`'s `5.0`. Mis-listing the range (including 0 or -1) or carrying over the float form are the holes.",
+              "condition": "Novel application: the step is changed to `range(14, 0, -3)` and the division to `y//8`. What prints now?"
+            }
+          ]
+        }
+      },
+      {
+        "unit_id": "loop_control_exactness",
+        "label": "A loop runs a precise number of times and stops only where its control says (for-per-item, while top-of-loop check, break vs continue, = vs == vs !=)",
+        "depends_on": [
+          "seq_expr_values_types"
+        ],
+        "canonical_branch": {
+          "label": "Loop control exactness",
+          "reasoning": "A for loop runs once per item; a while loop tests only at the top, so the pass that reads a terminating value still finishes. break exits at that line, continue returns to the top check, and =/==/!= decide whether the loop is legal, never runs, or runs correctly.",
+          "material_type": "principle",
+          "canonical_text": "A loop ends only at its control point"
+        },
+        "open_question": "Here is a program, and then what the user types.\n\n```python\ncount = 0\nword = \"\"\nwhile word != \"stop\":\n    word = input()\n    if word == \"skip\":\n        continue\n    count += 1\nprint(count)\n```\n\nThe user types `go`, then `skip`, then `stop`. Note that `while` is the only loop form here; a `for` loop instead takes its passes from the items of a sequence. Walk the program as Python runs it, say what it prints, and state the rule about where a loop is allowed to end that your trace depends on.",
+        "leaves": [
+          {
+            "leaf_key": "loop_control_exactness_leaf_continue",
+            "label": "continue — what it does to the loop",
+            "canonical_text": "Skips the rest of the pass, returns to the top check",
+            "kind": "recall"
+          },
+          {
+            "leaf_key": "loop_control_exactness_leaf_eq_ops",
+            "label": "= vs == vs !=",
+            "canonical_text": "= assigns; == compares equal; != compares not-equal",
+            "kind": "recall"
+          },
+          {
+            "leaf_key": "loop_control_exactness_leaf_nameerror",
+            "label": "Error from a while condition using a variable never assigned",
+            "canonical_text": "NameError",
+            "kind": "recall"
+          }
+        ],
+        "scoring_path": [
+          {
+            "step_key": "loop_control_exactness_s1",
+            "kind": "input",
+            "prompt": "Handed: `continue` skips the rest of the current pass and jumps back to the loop's top check.",
+            "leaf_ref": "loop_control_exactness_leaf_continue"
+          },
+          {
+            "step_key": "loop_control_exactness_s2",
+            "kind": "derivable",
+            "prompt": "Why is that line there, and what would happen on the first check without it?",
+            "element": "The line `word = \"\"` sitting above `while word != \"stop\":`",
+            "canonical": "The condition's variable must already exist at the first check; without it the first check raises a NameError.",
+            "builds_on": [
+              "loop_control_exactness_leaf_nameerror"
+            ]
+          },
+          {
+            "step_key": "loop_control_exactness_s3",
+            "kind": "derivable",
+            "prompt": "Trace the first check with word still \"\" and say whether the body runs.",
+            "element": "The condition `word != \"stop\"` at the top of the while line",
+            "canonical": "\"\" != \"stop\" is true, so the body runs; the condition must be true while the loop should keep going, which is why != and not == is used.",
+            "builds_on": [
+              "loop_control_exactness_leaf_eq_ops"
+            ]
+          }
+        ],
+        "scoring_n": 2,
+        "seed": {
+          "code": "count = 0\nword = \"\"\nwhile word != \"done\":\n    word = input()\n    if word == \"quit\":\n        continue\n    count += 1\nprint(count)",
+          "answer": "3. Check \"\" != \"done\" → true: reads `red`, not `quit`, count = 1. Check \"red\" != \"done\" → true: reads `quit`, `continue` jumps to the top check, count stays 1. Check \"quit\" != \"done\" → true: reads `blue`, count = 2. Check \"blue\" != \"done\" → true: reads `done`; `done` is not `quit`, so the body finishes and count = 3. Check \"done\" != \"done\" → false: loop ends, prints 3.",
+          "rubric": "Mastery = 3 plus the reasoning chain: (a) the pre-loop `word = \"\"` exists so the first check has a value (otherwise NameError), and \"\" != \"done\" is true so the body runs; (b) `continue` skips only `count += 1` and returns to the top check — it does not leave the loop, so `quit` is never counted; (c) the pass that reads `done` still runs the rest of its body, so count reaches 3 — a while loop cannot stop mid-body; (d) the loop ends only at the next top-of-loop check, which is false. Answers of 2 (loop assumed to stop the instant `done` is typed), 4 (`continue` assumed not to skip the increment), or an infinite loop / 0 (`continue` read as exiting or restarting) are holes. A bare `3` with no rule named is a hole.",
+          "problem": "For the program below, the user types `red`, then `quit`, then `blue`, then `done`. What is printed?",
+          "extensions": [
+            {
+              "answer": "1. `red` is counted (count = 1); on the next pass `quit` is read and `break` leaves the loop immediately at that line, before `count += 1`, so `blue` and `done` are never read and 1 is printed.",
+              "rubric": "Must contrast break with continue: break exits the loop at that line rather than returning to the top check, so the increment is skipped AND no further inputs are read. Answer 1 with that contrast is mastery; 2 or 3 shows break read as continue.",
+              "condition": "The `continue` line is replaced by `break`, same four inputs."
+            }
+          ]
+        }
+      }
+    ],
+    "links": [
+      {
+        "statement": "The half-open rule that makes range stop before its stop value is the same rule that makes a slice a[1:3] take only indexes 1 and 2 — one bound convention shared across ranges and slices.",
+        "to_unit_id": "loop_control_exactness",
+        "from_unit_id": "seq_expr_values_types"
+      }
+    ]
+  }
+}
