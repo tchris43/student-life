@@ -320,10 +320,22 @@
         + (moments ? `<h2>Key moments</h2>${moments}` : '');
     }
 
+    // ── topic link: ?topic=<text>&difficulty=<Easy|Medium|Hard> ───────────
+    // A shared link sets what the student's OWN problem is about. It PREFILLS the
+    // picker; nothing generates until the student presses the button (generation is
+    // paid and capped per day, and a link opened twice must not spend twice). A
+    // difficulty the picker does not offer is ignored. Test: challenge-topic-link.spec.js
+    function prefillFromLink() {
+      const topic = (params.get('topic') || '').trim();
+      const difficulty = params.get('difficulty');
+      if (topic) $('focus').value = topic.slice(0, 120);
+      if (['Easy', 'Medium', 'Hard'].includes(difficulty)) $('difficulty').value = difficulty;
+    }
+
     // ── boot ─────────────────────────────────────────────────────────────
     (async function boot() {
       if (sessionId) return openInterview({ resumed: true });
-      if (!materialId) return show('vPick');
+      if (!materialId) { prefillFromLink(); return show('vPick'); }
       const res = await authedFetch(`/api/probe/v2/my-session?materialId=${encodeURIComponent(materialId)}`);
       const b = await res.json().catch(() => ({}));
       if (res.ok && b.sessionId) { sessionId = b.sessionId; return openInterview({ resumed: true }); }
