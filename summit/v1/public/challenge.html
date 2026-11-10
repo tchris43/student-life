@@ -213,7 +213,12 @@
           addMsg(role, text);
         }
       } else if (start && start.opening) {
-        convo.push({ role: 'assistant', content: start.opening });   // the engine's hello (#157)
+        // The engine's hello (#157) is SHOWN, never sent. /api/chat refuses a history that
+        // opens with an assistant turn (first_message_not_user — the fake-history guard),
+        // so pushing it into `convo` failed every student's first message until a reload.
+        // The greeting is fixed text and never persisted, so a resumed interview's history
+        // starts with the student too — this keeps both paths the same shape.
+        // (tests/browser/challenge-first-message-fails.spec.js, register L31)
         addMsg('assistant', start.opening);
       }
       show('vInterview');

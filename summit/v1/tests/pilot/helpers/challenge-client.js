@@ -12,8 +12,8 @@
 //   finish   POST /api/probe/v2/finish {sessionId, editor}
 //   result   GET  /api/probe/v2/:id/result             -> ready (review) | incomplete | results_delayed
 //
-// The history ("convo") starts with the engine's opening line as an ASSISTANT turn,
-// no hidden 'Begin.' — that is what challenge.html sends, unlike probe.html.
+// The engine's opening line is shown but never sent: the history starts with the
+// student's first message, as challenge.html does since L31 (2026-11-10).
 //
 // AUDIT: self-serve generation is PAID (the generator + verifier run on Summit's key)
 // and capped per account per day (challengeMaterial.DAILY_LIMIT). One persona process
@@ -76,7 +76,6 @@ class ChallengeClient extends ProbeClient {
     this.messages = [];
     if (j.resumed) return { sessionId: this.sessionId, ...(await this.refresh()) };
     const problem = await this.loadProblem();
-    if (j.opening) this.messages.push({ role: 'assistant', content: j.opening });
     return { ok: true, sessionId: this.sessionId, disclosure: j.disclosure || null, problem, shown: j.opening || '' };
   }
 

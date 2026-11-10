@@ -2144,3 +2144,6 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If a Jev-scored principle is lower than the transcript suggests: check `lib/probe/jev-slice.js` — a learner turn is credited to the PREVIOUS prober turn's `principle_id`; a wrong tag narrows the slice. Untagged turns go to every slice by design (ruling #178).
 - If `messages.principle_id` is always NULL: migration 115 not applied, or `[db] tagTurnPrinciple failed` in logs. The transcript itself is unaffected — the tag is a separate UPDATE.
 - If a principle score is null / lecture_score null: no derivable steps in `scoring_path` (old payload) or every seed_posed < `JEV_SEED_POSED_MIN` — caller must fall back to the Aug 3 scorer (`lib/probe/jev-scorer.js` scoreLecture).
+
+## Challenge mode (coding interview, challenge.html)
+- If a new interview's FIRST message fails with "That message did not go through." and a reload fixes it: check public/challenge.html openInterview() — the greeting must be shown but never pushed into `convo`; /api/chat 400s a history that starts with the assistant (first_message_not_user). Render logs show `[chat] first_message_not_user`.
