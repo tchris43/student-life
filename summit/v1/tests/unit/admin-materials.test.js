@@ -41,7 +41,7 @@ function fakeDb() {
     setProbePayload: async (id, owner, payload) => { const r = rows.get(id); if (r.status === 'decomposing') Object.assign(r, { payload, status: 'ready' }); },
     publishProbeMaterial: async (id) => { const r = rows.get(id); if (r.status === 'ready') r.status = 'published'; },
     getProbeMaterialForAdmin: async (id) => { const r = rows.get(id); return r ? { materialId: id, ...r } : null; },
-    replaceProbePayload: async (id, { payload, title, probeConfig }) => Object.assign(rows.get(id), { payload, title, config: probeConfig }),
+    adminReplaceProbePayload: async (id, { payload, title, probeConfig }) => Object.assign(rows.get(id), { payload, title, config: probeConfig }),
     getProbeMaterialStatusById: async (id) => { const r = rows.get(id); return r ? { status: r.status, reportMode: r.reportMode, config: r.config } : null; },
   };
 }

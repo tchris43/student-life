@@ -158,7 +158,7 @@ async function publishManualMaterial(doc, { ownerUserId, materialId } = {}, deps
     if (JSON.stringify(oldIds) !== JSON.stringify(newIds)) {
       throw badRequest([`material: a replace must keep the same unit_ids (had ${oldIds.join(', ')}; got ${newIds.join(', ')}) — publish a new material instead`]);
     }
-    await db.replaceProbePayload(materialId, { payload: doc.material, title: doc.title.trim(), probeConfig: { ...(existing.config || {}), ...probeConfig } });
+    await db.adminReplaceProbePayload(materialId, { payload: doc.material, title: doc.title.trim(), probeConfig: { ...(existing.config || {}), ...probeConfig } });
     return { materialId, replaced: true, warnings: check.warnings };
   }
 

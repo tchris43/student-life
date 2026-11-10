@@ -8079,16 +8079,18 @@ async function getProbeMaterialForAdmin(materialId) {
 
 // Replace a material's payload (and title/config) IN PLACE, keeping its status — the
 // student link keeps working. Used to fix an answer key on a published material.
+// NOT the owner-scoped, ready-guarded replaceProbePayload the design chat uses — a
+// distinct name on purpose (the first version reused that name and shadowed it).
 // AUDIT: unlike setProbePayload this is NOT status-guarded; the admin route checks the
 // row exists and that the unit ids did not change before calling it.
-async function replaceProbePayload(materialId, { payload, title, probeConfig }) {
+async function adminReplaceProbePayload(materialId, { payload, title, probeConfig }) {
   const client = getClient();
-  if (!client) throw new Error('replaceProbePayload requires Supabase to be configured');
+  if (!client) throw new Error('adminReplaceProbePayload requires Supabase to be configured');
   const patch = { probe_payload: payload };
   if (typeof title === 'string' && title) patch.title = title;
   if (probeConfig) patch.probe_config = probeConfig;
   const { error } = await client.from('probe_materials').update(patch).eq('material_id', materialId);
-  if (error) throw new Error(`replaceProbePayload failed: ${error.message}`);
+  if (error) throw new Error(`adminReplaceProbePayload failed: ${error.message}`);
 }
 
 async function getProbeMaterialStatusById(materialId) {
@@ -8886,7 +8888,7 @@ module.exports = {
   getProjectIsTemplate,
   getProbeMaterialStatusById,
   getProbeMaterialForAdmin,
-  replaceProbePayload,
+  adminReplaceProbePayload,
   getProbeReportsForMaterial,
 
   listProbeMaterials,
