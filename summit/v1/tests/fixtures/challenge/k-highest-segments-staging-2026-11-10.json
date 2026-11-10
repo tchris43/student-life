@@ -1,0 +1,286 @@
+{
+  "title": "K Highest Scoring Segments",
+  "statement": "You are given an array of integers `nums` and two integers `w` and `k`. The **score** of a contiguous segment of length `w` starting at index `i` is defined as the sum `nums[i] + nums[i+1] + ... + nums[i+w-1]`.\n\nReturn the `k` highest segment scores in **descending** order. If there are fewer than `k` valid segments, return all segment scores in descending order.\n\nNote that two segments starting at different indices are considered distinct even if they have the same score.",
+  "function_name": "k_highest_segments",
+  "params": [
+    {
+      "desc": "The array of integers",
+      "name": "nums",
+      "type": "list[int]"
+    },
+    {
+      "desc": "The window (segment) length",
+      "name": "w",
+      "type": "int"
+    },
+    {
+      "desc": "The number of top scores to return",
+      "name": "k",
+      "type": "int"
+    }
+  ],
+  "returns": "A list of the k highest segment scores in descending order.",
+  "constraints": [
+    "1 <= len(nums) <= 200000",
+    "-10^9 <= nums[i] <= 10^9",
+    "1 <= w <= len(nums)",
+    "1 <= k <= len(nums)"
+  ],
+  "examples": [
+    {
+      "input": {
+        "k": 4,
+        "w": 3,
+        "nums": [
+          3,
+          1,
+          4,
+          1,
+          5,
+          9,
+          2,
+          6
+        ]
+      },
+      "output": [
+        16,
+        15,
+        14,
+        10
+      ],
+      "explanation": "The 6 segment sums are [8, 6, 10, 15, 16, 17]... wait let me recalculate: segments are [3,1,4]=8, [1,4,1]=6, [4,1,5]=10, [1,5,9]=15, [5,9,2]=16, [9,2,6]=17. Top 4 descending: [17, 16, 15, 10]."
+    },
+    {
+      "input": {
+        "k": 5,
+        "w": 2,
+        "nums": [
+          5,
+          -2,
+          3
+        ]
+      },
+      "output": [
+        3,
+        1
+      ],
+      "explanation": "Only 2 segments exist: [5,-2]=3 and [-2,3]=1. Since k=5 > 2, return all in descending order: [3, 1]."
+    }
+  ],
+  "clarifications": [
+    {
+      "a": "Yes, elements can be negative, zero, or positive.",
+      "q": "Can nums contain negative numbers?"
+    },
+    {
+      "a": "Return all segment scores in descending order.",
+      "q": "What if k is larger than the number of valid segments?"
+    },
+    {
+      "a": "Yes, and each should be included separately in the result.",
+      "q": "Can there be duplicate scores?"
+    },
+    {
+      "a": "Yes, return the top-k scores in descending (non-increasing) order.",
+      "q": "Is the output sorted?"
+    },
+    {
+      "a": "Yes, in which case there is exactly one segment.",
+      "q": "Can w equal the length of nums?"
+    },
+    {
+      "a": "k is at least 1 per the constraints.",
+      "q": "What if k is 0?"
+    }
+  ],
+  "approaches": [
+    {
+      "why": "Sorting all segment sums works correctly but does O(n log n) work even when k is small; using a heap avoids sorting the entire array.",
+      "idea": "Compute all n-w+1 segment sums using a sliding window, then sort the entire list and take the top k.",
+      "name": "Sort all segment sums",
+      "rung": "heavy",
+      "time": "O(n log n)",
+      "space": "O(n)"
+    },
+    {
+      "why": "When w is large (e.g., w = n/2), this is O(n^2) which is too slow for n = 200000.",
+      "idea": "For each starting index, compute the segment sum by iterating over w elements, collect all sums, sort, and take top k.",
+      "name": "Brute force sum each segment",
+      "rung": "wrong",
+      "time": "O(n * w + n log n)",
+      "space": "O(n)"
+    },
+    {
+      "why": "This is optimal: O(n) to compute sums and O(n log k) for the heap operations, with only O(k) extra space.",
+      "idea": "Compute segment sums in O(n) with a sliding window, then maintain a min-heap of size k to track the top k scores.",
+      "name": "Sliding window + min-heap of size k",
+      "rung": "tight",
+      "time": "O(n log k)",
+      "space": "O(k)"
+    }
+  ],
+  "hints": [
+    "You don't need to recompute each segment sum from scratch — how can you get the next segment sum from the previous one in O(1)?",
+    "Once you have a stream of segment sums, do you really need to store and sort all of them to find the top k?",
+    "A min-heap of size k lets you discard any value smaller than the current k-th largest in O(log k) time per element."
+  ],
+  "key_insight": "Compute all segment sums in O(n) using a sliding window, then use a min-heap of size k to efficiently track only the top k values without sorting the entire list.",
+  "edge_cases": [
+    "w equals len(nums): only one segment exists",
+    "k is larger than the number of segments",
+    "All elements are the same, so all segment sums are equal",
+    "Array contains negative numbers causing some segment sums to be negative",
+    "k equals 1: just find the maximum segment sum",
+    "n = 1, w = 1, k = 1: single element"
+  ],
+  "optimal": {
+    "time": "O(n log k)",
+    "space": "O(k)"
+  },
+  "reference_solution": "def k_highest_segments(nums, w, k):\n    n = len(nums)\n    num_segments = n - w + 1\n    k = min(k, num_segments)\n    \n    # Compute first window sum\n    current_sum = sum(nums[:w])\n    \n    # Min-heap of size at most k\n    heap = [current_sum]\n    \n    for i in range(1, num_segments):\n        current_sum += nums[i + w - 1] - nums[i - 1]\n        if len(heap) < k:\n            heapq.heappush(heap, current_sum)\n        elif current_sum > heap[0]:\n            heapq.heapreplace(heap, current_sum)\n    \n    # Extract in descending order\n    result = []\n    while heap:\n        result.append(heapq.heappop(heap))\n    result.reverse()\n    return result\n",
+  "brute_force": "def brute(nums, w, k):\n    n = len(nums)\n    sums = []\n    for i in range(n - w + 1):\n        sums.append(sum(nums[i:i+w]))\n    sums.sort(reverse=True)\n    return sums[:k]\n",
+  "gen_small": "def gen(rnd):\n    n = rnd.randint(1, 8)\n    nums = [rnd.randint(-10, 10) for _ in range(n)]\n    w = rnd.randint(1, n)\n    k = rnd.randint(1, n)\n    return {\"nums\": nums, \"w\": w, \"k\": k}\n",
+  "tests": [
+    {
+      "input": {
+        "k": 4,
+        "w": 3,
+        "nums": [
+          3,
+          1,
+          4,
+          1,
+          5,
+          9,
+          2,
+          6
+        ]
+      }
+    },
+    {
+      "input": {
+        "k": 5,
+        "w": 2,
+        "nums": [
+          5,
+          -2,
+          3
+        ]
+      }
+    },
+    {
+      "input": {
+        "k": 1,
+        "w": 1,
+        "nums": [
+          7
+        ]
+      }
+    },
+    {
+      "input": {
+        "k": 3,
+        "w": 5,
+        "nums": [
+          1,
+          2,
+          3,
+          4,
+          5
+        ]
+      }
+    },
+    {
+      "input": {
+        "k": 2,
+        "w": 2,
+        "nums": [
+          4,
+          4,
+          4,
+          4
+        ]
+      }
+    },
+    {
+      "input": {
+        "k": 3,
+        "w": 2,
+        "nums": [
+          -3,
+          -1,
+          -4,
+          -1,
+          -5
+        ]
+      }
+    },
+    {
+      "input": {
+        "k": 3,
+        "w": 1,
+        "nums": [
+          10,
+          -10,
+          10,
+          -10,
+          10
+        ]
+      }
+    },
+    {
+      "input": {
+        "k": 1,
+        "w": 4,
+        "nums": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          6,
+          7,
+          8,
+          9,
+          10
+        ]
+      }
+    },
+    {
+      "input": {
+        "k": 3,
+        "w": 3,
+        "nums": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "input": {
+        "k": 2,
+        "w": 1,
+        "nums": [
+          5,
+          3
+        ]
+      }
+    },
+    {
+      "input": {
+        "k": 4,
+        "w": 2,
+        "nums": [
+          -5,
+          10,
+          -5,
+          10,
+          -5
+        ]
+      }
+    }
+  ]
+}

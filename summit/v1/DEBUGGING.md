@@ -2147,3 +2147,4 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 
 ## Challenge mode (coding interview, challenge.html)
 - If a new interview's FIRST message fails with "That message did not go through." and a reload fixes it: check public/challenge.html openInterview() — the greeting must be shown but never pushed into `convo`; /api/chat 400s a history that starts with the assistant (first_message_not_user). Render logs show `[chat] first_message_not_user`.
+- If a challenge problem's example shows the wrong output or odd scratch text: check lib/probe/modes/challenge/generate.js computeExamples() — outputs must come from running the reference, and an explanation is kept only when the model's own output matched. Problems generated before 2026-11-10 still carry model-typed examples.

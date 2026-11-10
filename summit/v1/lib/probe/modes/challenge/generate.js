@@ -27,6 +27,8 @@
 // =====================================================================
 'use strict';
 
+const sandbox = require('../../../python-sandbox.js');
+
 const DIFFICULTY = {
   Easy: 'One idea. The tight solution is O(n) or O(n log n) with an array, string or hash map. Brute force is O(n^2).',
   Medium: 'One key insight beyond brute force: two pointers, sliding window, prefix sums, binary search on the answer, BFS/DFS on a grid or graph, a heap, or 1-D DP. Constraints rule out the brute force.',
@@ -80,8 +82,38 @@ function shapeProblem(p) {
   return ok ? p : null;
 }
 
+// THE EXAMPLES ARE COMPUTED, NOT TYPED (L32, 2026-11-10). verifyProblem checks the
+// reference against the brute force on the TESTS; the examples are the model's own
+// typing and were shown to the student verbatim. On staging one read
+// "output": [16,15,14,10] beside an explanation that said "...wait let me recalculate
+// ... [17, 16, 15, 10]". So every example's output is replaced by what the (verified)
+// reference returns on its input. Where the model's output disagreed, its explanation
+// was written for the wrong answer, so it is dropped rather than shown.
+// [ASSUMED] dropped, not rewritten: no model is asked to check its own work.
+// An example the reference cannot run on is a failed try, like a failed verification.
+// AUDIT: an explanation whose output happened to match is kept as written; scratch
+// text inside a matching explanation is not caught here.
+async function computeExamples(p, runPython) {
+  const examples = Array.isArray(p.examples) ? p.examples.filter((e) => e && e.input && typeof e.input === 'object') : [];
+  if (!examples.length) return { ok: true, examples: [] };
+  const r = await runPython({ code: sandbox.PY_SHIM + '\n' + sandbox.stripImports(p.reference_solution),
+    calls: examples.map((e) => ({ fn: p.function_name, args: e.input })) }, { timeoutMs: sandbox.VERIFY_TIMEOUT_MS });
+  const out = [];
+  for (let i = 0; i < examples.length; i += 1) {
+    const res = r.results && r.results[i];
+    if (!res || !res.ok) return { ok: false, why: `example ${i + 1}: the reference solution failed on it (${(res && res.error) || r.error || 'no result'})` };
+    const e = examples[i];
+    const agreed = JSON.stringify(e.output) === JSON.stringify(res.value);
+    const fixed = { input: e.input, output: res.value };
+    if (agreed && typeof e.explanation === 'string') fixed.explanation = e.explanation;
+    out.push(fixed);
+  }
+  return { ok: true, examples: out };
+}
+
 async function generateProblem({ difficulty = 'Medium', focus } = {}, deps) {
   const { callModelWithTool, verifyProblem, userId } = deps;
+  const runPython = deps.runPython || sandbox.runPython;
   const diff = DIFFICULTY[difficulty] ? difficulty : 'Medium';
   const topic = focus && String(focus).trim() ? String(focus).trim().slice(0, 120) : RANDOM_FOCUS[Math.floor(Math.random() * RANDOM_FOCUS.length)];
   let avoid = '';
@@ -101,6 +133,10 @@ async function generateProblem({ difficulty = 'Medium', focus } = {}, deps) {
     let v;
     try { v = await verifyProblem(p); } catch (e) { v = { ok: false, why: 'the Python checker failed (' + ((e && e.message) || e) + ')' }; }
     if (v && v.ok) {
+      let ex;
+      try { ex = await computeExamples(p, runPython); } catch (e) { ex = { ok: false, why: 'the examples could not be run (' + ((e && e.message) || e) + ')' }; }
+      if (!ex.ok) { lastWhy = ex.why; avoid = (p.title || '') + ': ' + lastWhy; continue; }
+      p.examples = ex.examples;
       p.verified = { checked: v.checked, at: new Date().toISOString() };
       p.tests = p.tests.map((t, i) => ({ ...t, output: v.outs[i] }));
       p.difficulty = diff;
