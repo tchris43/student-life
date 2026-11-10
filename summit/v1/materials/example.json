@@ -1,0 +1,936 @@
+{
+  "title": "CS 111 - Exam 1 V3 (Pre-Test, staging)",
+  "mode": "pretest",
+  "material": {
+    "links": [
+      {
+        "statement": "The half-open rule that makes range stop before its stop value is the same rule that makes a slice a[1:3] take only indexes 1 and 2 — one bound convention shared across ranges and slices.",
+        "to_unit_id": "names_alias_vs_slice",
+        "from_unit_id": "seq_expr_values_types"
+      },
+      {
+        "statement": "In the translator program the two meet: a while loop ends only through its condition check or a break, so an uncaught KeyError from a failed lookup is a third, different ending — it terminates the whole program mid-pass, so later inputs never happen.",
+        "to_unit_id": "loop_control_exactness",
+        "from_unit_id": "dict_one_way_mapping"
+      },
+      {
+        "statement": "Both answer 'when does it happen?': a def runs nothing until it is called and a missing-file open fails at that line, just as a rebound built-in fails only at the line that calls it and a runtime error stops the program only after everything before it has already happened — while a syntax error stops it before the first line.",
+        "to_unit_id": "runtime_effects_and_failure",
+        "from_unit_id": "imports_defs_calls"
+      }
+    ],
+    "depth_target": "Hand-trace a complete short Python program cold — one that stacks two or three traps in a single trace (e.g. a negative-step range feeding a list index, a dict check that passes while its lookup fails, a `continue` inside a `while` whose condition is only checked at the top, a rebound built-in after a file write) — and state exactly what it prints, what each variable holds, which line belongs in a blank, or how and where it fails, naming the rule behind each step and the misreading behind each wrong answer.",
+    "decomposition": [
+      {
+        "seed": {
+          "code": "total = 0\nfor n in range(14, 0, -4):\n    total += n\nvals = [y/8 for y in range(100)]\nprint(vals[total], str(total) * 3)",
+          "answer": "`4.0 323232`. `range(14, 0, -4)` → 14, 10, 6, 2 (the next value, -2, is past the stop of 0 and is never produced), so `total` = 14 + 10 + 6 + 2 = 32. `vals[32]` is the expression evaluated at 32, i.e. 32/8 = 4.0 — a float, because `/` always produces one. `str(32)` is the text \"32\", and `*` on a string repeats it, so `\"32\" * 3` is `\"323232\"`, printed as one item.",
+          "rubric": "Mastery requires the answer `4.0 323232` AND the chain: (1) list the range's values 14, 10, 6, 2, stopping before 0 so -2 never appears; (2) sum exactly those values to get total = 32 (not a pass count, not every number from 0); (3) recognize that index 32 of `[y/8 for y in range(100)]` holds the expression evaluated at 32, i.e. 32/8, not the index itself; (4) state that `/` always yields a float, so the value prints as 4.0, not 4; (5) state that `str(32)` is the text \"32\"; (6) state that string `*` int repeats, so `\"32\" * 3` is `\"323232\"`, one printed item — not 96, and not three separated copies. A correct answer with no rule named for a step, or a correct answer resting on a wrong rule, is a hole at that step.",
+          "problem": "For the program below, state exactly what is printed.",
+          "extensions": [
+            {
+              "answer": "`5 404040`. The range gives 14, 11, 8, 5, 2 (stopping before 0), so total = 40; `vals[40]` is `40//8` = 5, an int, so it prints `5`, and `str(40)*3` is `\"404040\"`.",
+              "rubric": "Look for re-listing the range under the new step rather than adjusting the old sum arithmetically (14, 11, 8, 5, 2 → 40), and for naming `//` as integer division so the printed value is `5` with no decimal point, contrasted against `/`'s `5.0`. Mis-listing the range (including 0 or -1) or carrying over the float form are the holes.",
+              "condition": "Novel application: the step is changed to `range(14, 0, -3)` and the division to `y//8`. What prints now?"
+            },
+            {
+              "answer": "`96` comes from ignoring `str`, reading `total * 3` as arithmetic on the number 32; the rule violated is that `str(x)` produces text and `*` on a string repeats it rather than multiplying. `32.0` comes from answering with the index rather than the value at that index (and then attaching the float type to it); the rule violated is that in `[y/8 for y in range(100)]` the item at index k is the expression evaluated at k, so index 32 holds 32/8 = 4.0, not 32.0.",
+              "rubric": "Both diagnoses must name the rule, not just the wrong number: type of `str(...)` and the meaning of `*` for one; index-vs-value-at-index for the other. Noticing that `32.0` accidentally carries the right type with the wrong value is strong reasoning; calling either error a crash is a hole.",
+              "condition": "Multiple perspectives: a classmate says the second printed item is `96` and the first is `32.0`. Diagnose each misreading and name the rule each one violates."
+            },
+            {
+              "answer": "An IndexError requires `total` to reach 100 or more (or become negative), since `vals` has exactly 100 items at indexes 0–99; e.g. changing the stop so far more values accumulate — `range(140, 0, -4)` sums well past 100 — makes `vals[total]` out of range. To print an integer-valued float, `total` need only be a multiple of 8: e.g. `range(14, 0, -2)` gives 14, 12, 10, 8, 6, 4, 2 = 56, and 56/8 = 7.0 — still a float because `/` always is.",
+              "rubric": "Strong reasoning ties the failure to the size of `vals` (indexes 0–99, fixed by `range(100)`) and to `total` as a sum rather than a count, and separates 'integer-valued' from 'int type' — `/` yields a float regardless. Above-key alternatives are fine if defensible; judge whether the learner controls total by re-listing the range and whether they identify the 0–99 bound rather than guessing.",
+              "condition": "Limits: keeping every other line the same, what is the smallest change to the `range(14, 0, -4)` header alone that makes the program fail with an IndexError at the print, and what makes it print an integer-valued float?"
+            }
+          ]
+        },
+        "label": "Sequence expressions produce exact values and types (range bounds/step, 0-based indexing, / vs //, str and repetition, accumulation)",
+        "leaves": [
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "The three arguments of range(...) in order",
+            "leaf_key": "seq_expr_values_types_leaf_range_args",
+            "canonical_text": "start, stop, step"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "The operator that always produces a float",
+            "leaf_key": "seq_expr_values_types_leaf_truediv",
+            "canonical_text": "/ (true division)"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "The operator for integer division",
+            "leaf_key": "seq_expr_values_types_leaf_floordiv",
+            "canonical_text": "// (floor division)"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "The built-in that converts a value to text",
+            "leaf_key": "seq_expr_values_types_leaf_str_fn",
+            "canonical_text": "str(x)"
+          },
+          {
+            "kind": "recall",
+            "class": "constant",
+            "label": "The index of the first item of a sequence",
+            "leaf_key": "seq_expr_values_types_leaf_first_index",
+            "canonical_text": "0"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "The accumulator operator in total += i",
+            "leaf_key": "seq_expr_values_types_leaf_plus_equals",
+            "canonical_text": "+= (add and reassign)"
+          }
+        ],
+        "unit_id": "seq_expr_values_types",
+        "scoring_n": 6,
+        "depends_on": [],
+        "scoring_path": [
+          {
+            "kind": "derivable",
+            "prompt": "The header is range(11, 0, -3). Which values does the loop variable take, in order?",
+            "element": "the header `range(11, 0, -3)` — start 11, stop 0, step -3",
+            "step_key": "seq_expr_values_types_s1",
+            "builds_on": [
+              "seq_expr_values_types_leaf_range_args"
+            ],
+            "canonical": "11, 8, 5, 2 — counting down by 3 and stopping before 0, so -1 is never produced"
+          },
+          {
+            "kind": "derivable",
+            "prompt": "With `count = 0` before the loop and `count += i` as the body, what does count hold after the loop?",
+            "element": "`count = 0` and the body `count += i`",
+            "step_key": "seq_expr_values_types_s2",
+            "builds_on": [
+              "seq_expr_values_types_s1",
+              "seq_expr_values_types_leaf_plus_equals"
+            ],
+            "canonical": "count = 26 — the sum of exactly the values the range produced (11+8+5+2), not a count of passes and not every number from 0 up"
+          },
+          {
+            "kind": "derivable",
+            "prompt": "In `myList = [x/4 for x in range(100)]`, what sits at index 26?",
+            "element": "the comprehension `[x/4 for x in range(100)]` and the index 26",
+            "step_key": "seq_expr_values_types_s3",
+            "builds_on": [
+              "seq_expr_values_types_s2",
+              "seq_expr_values_types_leaf_first_index"
+            ],
+            "canonical": "The item at index 26 is the expression evaluated at 26, i.e. 26/4 — because range(100) starts at 0, index k holds x/4 for x = k; the value is not the index itself"
+          },
+          {
+            "kind": "derivable",
+            "prompt": "What exact value and type does 26/4 have?",
+            "element": "the expression `26/4`",
+            "step_key": "seq_expr_values_types_s4",
+            "builds_on": [
+              "seq_expr_values_types_s3",
+              "seq_expr_values_types_leaf_truediv"
+            ],
+            "canonical": "6.5, a float — `/` always produces a float (not 6 and not 6.0 from 24/4)"
+          },
+          {
+            "kind": "derivable",
+            "prompt": "With count = 26, what is str(count), and what type is it?",
+            "element": "`str(count)` with count = 26",
+            "step_key": "seq_expr_values_types_s5",
+            "builds_on": [
+              "seq_expr_values_types_s2",
+              "seq_expr_values_types_leaf_str_fn"
+            ],
+            "canonical": "The text \"26\" — a string, no longer a number"
+          },
+          {
+            "kind": "derivable",
+            "prompt": "What does `str(count) * 2` produce, and why is it not 52?",
+            "element": "the expression `str(count) * 2`",
+            "step_key": "seq_expr_values_types_s6",
+            "builds_on": [
+              "seq_expr_values_types_s5"
+            ],
+            "canonical": "\"2626\" — `*` on a string and an int repeats the string, so the single printed item is 2626; 52 would require count to still be a number"
+          }
+        ],
+        "open_question": "Here is a program. `count = 0`, then `for i in range(11, 0, -3):` with body `count += i`, then `myList = [x/4 for x in range(100)]`, then `print(myList[count], str(count) * 2)`. The header `range(11, 0, -3)` gives a start of 11, a stop of 0 and a step of -3. The list comprehension writes `x/4` for each `x` that `range(100)` produces, and `range(100)` starts from 0. The printed line applies `myList[...]` to `count`, and applies `*` to `str(count)` and `2`. Work out exactly what this program prints, and state the rule governing each value and type you produce along the way.",
+        "canonical_branch": {
+          "label": "Exact values and types",
+          "reasoning": "A traced expression has one exact value and one exact type: range lists its own values stopping before stop, an index yields the expression applied to that index, / yields a float, and str makes text so * repeats instead of multiplying.",
+          "material_type": "principle",
+          "canonical_text": "Sequence expressions yield exact values with exact types"
+        }
+      },
+      {
+        "seed": {
+          "code": "dictionary = {\"moon\": \"luna\", \"river\": \"rio\",\n              \"brother\": \"hermano\", \"sister\": \"hermana\"}\n\nwhile True:\n    english_word = input(\"Enter a word in English: \")\n    if english_word.lower() in dictionary:\n        spanish_word = dictionary[english_word]\n    else:\n        spanish_word = \"???\"\n    print(spanish_word)",
+          "answer": "The prompt appears, the user types `Moon`, and the program then stops with `KeyError: 'Moon'`. Nothing is printed for `Moon` — not `luna`, not `???` — and the second input never happens, so `sister` is never processed. The dictionary is unchanged: the four original pairs, since a failed lookup adds nothing.",
+          "rubric": "A strong answer walks the same chain the scoring path counts: (1) the strings left of the colons are the keys and only keys may be looked up; (2) `\"Moon\".lower()` is `\"moon\"`, and `in` tests keys, so the condition is TRUE; (3) the lookup on the next line uses the untouched `\"Moon\"`, and capitalization is part of the key, so `dictionary[\"Moon\"]` raises KeyError; (4) the `else` is not reached — it belongs to the membership test, which passed — so no `???`; (5) the uncaught KeyError halts the program at that line, so the `while True` loop does not iterate again and `sister` is never entered; (6) nothing was mutated, so the dictionary still holds its four pairs. Answering `luna` (assuming the lookup lowercases too), `???` (assuming a failed lookup falls to the else), or `luna` then `hermana` (assuming the loop survives) is a hole. A bare 'KeyError' with no account of why the check passed but the access failed is also a hole.",
+          "problem": "For the program below, the user types `Moon`, then intends to type `sister`. Describe what the user sees on the screen and what `dictionary` holds when the program ends.",
+          "extensions": [
+            {
+              "answer": "`luna` is printed for `Moon`; for `Fish` the lowered `\"fish\"` is not a key, so the membership test is false, the `else` runs and `???` is printed; the loop continues until the user interrupts it.",
+              "rubric": "Reasoning must show the check and the access now test the SAME string, so they can no longer disagree: a match means the access succeeds, and a non-match means the check is false and the `else` — not a KeyError — supplies `???`. The learner should name that the else-branch is reachable only when the membership test fails, which is the exact thing the original code's bug prevented.",
+              "condition": "The lookup line is changed to `spanish_word = dictionary[english_word.lower()]` and the user types `Moon`, then `Fish`, then presses Ctrl-C."
+            },
+            {
+              "answer": "Both claims fail. Dictionary keys are compared as exact strings, so `\"River\"` and `\"river\"` are different keys — capitalization is part of the key, which is why a check on the cleaned copy can pass while an access on the original fails. And `\"rio\" in dictionary` prints `False`: `in` searches keys only, and `\"rio\"` is a value, not a key.",
+              "rubric": "A strong answer separates the two ideas rather than merging them: exact-string key identity (so case matters) and one-directional lookup (so `in` and `[]` reach keys, never values). Credit naming that the proposed test would return False for a string that IS in the dictionary — as a value — which is exactly the one-way property. A learner who says `in` also scans values, or that Python normalizes case, is showing the gap.",
+              "condition": "A classmate argues the original program is fine because `\"River\"` and `\"river\"` are 'the same word', and proposes proving it by adding `print(\"rio\" in dictionary)` before the loop."
+            },
+            {
+              "answer": "`dictionary[2]` also raises `KeyError: 2`. A dictionary is not positional: `2` is treated as a key to look up, and no key `2` exists, so there is no 'third item' to retrieve.",
+              "rubric": "The reasoning must reject the list-analogy explicitly: square brackets on a dict mean 'look up this key', not 'take this position', so an integer is just another key that happens to be missing. Credit a learner who notes the error would NOT occur if `2` had been written as a key in the literal — that isolates the rule to key-membership rather than to type. Answering `IndexError`, `hermano`, or `None` is a hole.",
+              "condition": "The line `spanish_word = dictionary[english_word]` is wrapped so the lookup becomes `dictionary[2]` instead, with the dictionary unchanged."
+            },
+            {
+              "answer": "`???` is printed for `River` (the exact key `\"River\"` is absent and the default is returned rather than an error raised), then `hermano` for `brother`. The program does not stop, so both inputs are processed.",
+              "rubric": "The key move is separating the two independent properties: the one-way exact-key rule is unchanged (`\"River\"` still is not a key), but the FAILURE BEHAVIOR changes from halting the program to returning a default. A learner should locate the earlier crash in the unguarded `[]` access, not in the mismatch itself, and should note that the second input now runs only because the program survived the first. Claiming `.get` matches case-insensitively is a hole.",
+              "condition": "Instead of the direct access, the code uses `spanish_word = dictionary.get(english_word, \"???\")` with the original `if/else` removed, and the user types `River` then `brother`."
+            }
+          ]
+        },
+        "label": "A dictionary maps keys to values one direction only — lookup, membership, exact capitalization, and the KeyError that stops the program",
+        "leaves": [
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Dictionary term for the thing left of the colon",
+            "leaf_key": "dict_one_way_mapping_leaf_key",
+            "canonical_text": "key"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Dictionary term for the thing right of the colon",
+            "leaf_key": "dict_one_way_mapping_leaf_value",
+            "canonical_text": "value"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Error raised by d[k] when k is not a key",
+            "leaf_key": "dict_one_way_mapping_leaf_keyerror",
+            "canonical_text": "KeyError"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "What `k in d` tests membership against",
+            "leaf_key": "dict_one_way_mapping_leaf_in",
+            "canonical_text": "the keys only"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "input": true,
+            "label": "String method that returns an all-lowercase copy",
+            "leaf_key": "dict_one_way_mapping_leaf_lower",
+            "canonical_text": ".lower()"
+          }
+        ],
+        "unit_id": "dict_one_way_mapping",
+        "scoring_n": 6,
+        "depends_on": [
+          "seq_expr_values_types"
+        ],
+        "scoring_path": [
+          {
+            "kind": "derivable",
+            "prompt": "In this dictionary, which of `\"river\"` and `\"rio\"` can be used inside the square brackets of a lookup, and which cannot?",
+            "element": "The dictionary literal `{\"moon\": \"luna\", \"river\": \"rio\", \"brother\": \"hermano\", \"sister\": \"hermana\"}`, with a colon inside each pair.",
+            "step_key": "dict_one_way_mapping_s1",
+            "builds_on": [
+              "dict_one_way_mapping_leaf_key",
+              "dict_one_way_mapping_leaf_value"
+            ],
+            "canonical": "The strings left of the colons (\"moon\", \"river\", \"brother\", \"sister\") are the keys and are the only things a lookup may use; the strings right of the colons are values and cannot be looked up — the mapping runs key → value one direction only."
+          },
+          {
+            "kind": "input",
+            "prompt": "Handed: `\"River\".lower()` evaluates to the string `\"river\"`.",
+            "leaf_ref": "dict_one_way_mapping_leaf_lower",
+            "step_key": "dict_one_way_mapping_s2"
+          },
+          {
+            "kind": "derivable",
+            "prompt": "What does this condition evaluate to on this input, and what exactly was compared against the dictionary?",
+            "element": "The line `if english_word.lower() in dictionary:` with `english_word` holding `\"River\"`.",
+            "step_key": "dict_one_way_mapping_s3",
+            "builds_on": [
+              "dict_one_way_mapping_s1",
+              "dict_one_way_mapping_s2"
+            ],
+            "canonical": "`in` tests the keys only, and the tested string is the lowered `\"river\"`, which is a key — so the condition is true and the `if` branch is taken."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "What string does this lookup actually use, and is that string among the keys?",
+            "element": "The line `spanish_word = dictionary[english_word]`, where `english_word` still holds `\"River\"` with a capital R.",
+            "step_key": "dict_one_way_mapping_s4",
+            "builds_on": [
+              "dict_one_way_mapping_s1",
+              "dict_one_way_mapping_s3",
+              "dict_one_way_mapping_leaf_keyerror"
+            ],
+            "canonical": "The lookup uses the original `\"River\"`, not the lowered copy; capitalization is part of the key, so `\"River\"` is not a key and the access fails with KeyError."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Does the failed lookup fall through to the `else`, or print anything for `River`?",
+            "element": "The `else: spanish_word = \"???\"` branch and the `print(spanish_word)` line below the if/else.",
+            "step_key": "dict_one_way_mapping_s5",
+            "builds_on": [
+              "dict_one_way_mapping_s4"
+            ],
+            "canonical": "No — the `else` belongs to the membership check, which already passed, so a failure inside the if-branch does not reach it; nothing is printed for `River`."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "What happens to the loop and to the second intended input?",
+            "element": "The `while True:` header wrapping the input/lookup/print body, and the user's intent to type `brother` next.",
+            "step_key": "dict_one_way_mapping_s6",
+            "builds_on": [
+              "dict_one_way_mapping_s4"
+            ],
+            "canonical": "The uncaught KeyError stops the program at the lookup line, so the loop does not come back around and `brother` is never entered or processed."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "State exactly what the user experiences for this run.",
+            "element": "The full session as the user sees it: a prompt, the typed word `River`, and whatever appears afterwards.",
+            "step_key": "dict_one_way_mapping_s7",
+            "builds_on": [
+              "dict_one_way_mapping_s5",
+              "dict_one_way_mapping_s6"
+            ],
+            "canonical": "The prompt appears, the user types `River`, and the program crashes with KeyError: 'River' — no translation and no `???` is printed, and no second prompt appears."
+          }
+        ],
+        "open_question": "Here is a program and a user session.\n\n```python\ndictionary = {\"moon\": \"luna\", \"river\": \"rio\",\n              \"brother\": \"hermano\", \"sister\": \"hermana\"}\n\nwhile True:\n    english_word = input(\"Enter a word in English: \")\n    if english_word.lower() in dictionary:\n        spanish_word = dictionary[english_word]\n    else:\n        spanish_word = \"???\"\n    print(spanish_word)\n```\n\n(Given: `\"River\".lower()` evaluates to `\"river\"`.) The user types `River`, and intends to type `brother` next. Look at the string the `if` line tests, the string the `dictionary[...]` line looks up, and the four strings written to the left of the colons in the dictionary. Walk the program from the first input to the end of the session, and state what the user sees and why the dictionary behaves that way.",
+        "canonical_branch": {
+          "label": "Dictionary one-way lookup",
+          "reasoning": "A dict indexes and tests membership by key only, with exact spelling and capitalization, so a lookup on any non-key — a value, a position, or a differently-capitalized string — raises KeyError, and an uncaught KeyError halts execution at that line rather than yielding a fallback.",
+          "material_type": "principle",
+          "canonical_text": "Keys map to values one direction; a missing key stops the program"
+        }
+      },
+      {
+        "seed": {
+          "code": "count = 0\nword = \"\"\nwhile word != \"done\":\n    word = input()\n    if word == \"quit\":\n        continue\n    count += 1\nprint(count)",
+          "answer": "3. Check \"\" != \"done\" → true: reads `red`, not `quit`, count = 1. Check \"red\" != \"done\" → true: reads `quit`, `continue` jumps to the top check, count stays 1. Check \"quit\" != \"done\" → true: reads `blue`, count = 2. Check \"blue\" != \"done\" → true: reads `done`; `done` is not `quit`, so the body finishes and count = 3. Check \"done\" != \"done\" → false: loop ends, prints 3.",
+          "rubric": "Mastery = 3 plus the reasoning chain: (a) the pre-loop `word = \"\"` exists so the first check has a value (otherwise NameError), and \"\" != \"done\" is true so the body runs; (b) `continue` skips only `count += 1` and returns to the top check — it does not leave the loop, so `quit` is never counted; (c) the pass that reads `done` still runs the rest of its body, so count reaches 3 — a while loop cannot stop mid-body; (d) the loop ends only at the next top-of-loop check, which is false. Answers of 2 (loop assumed to stop the instant `done` is typed), 4 (`continue` assumed not to skip the increment), or an infinite loop / 0 (`continue` read as exiting or restarting) are holes. A bare `3` with no rule named is a hole.",
+          "problem": "For the program below, the user types `red`, then `quit`, then `blue`, then `done`. What is printed?",
+          "extensions": [
+            {
+              "answer": "1. `red` is counted (count = 1); on the next pass `quit` is read and `break` leaves the loop immediately at that line, before `count += 1`, so `blue` and `done` are never read and 1 is printed.",
+              "rubric": "Must contrast break with continue: break exits the loop at that line rather than returning to the top check, so the increment is skipped AND no further inputs are read. Answer 1 with that contrast is mastery; 2 or 3 shows break read as continue.",
+              "condition": "The `continue` line is replaced by `break`, same four inputs."
+            },
+            {
+              "answer": "Python refuses to run the program at all — `=` in a condition is a syntax error, so not even `count = 0` executes; nothing is printed and no prompt appears.",
+              "rubric": "Must name it a syntax error and place the timing before the first line runs — not a runtime failure partway through. Saying it 'assigns done to word and loops' is a hole; saying it crashes after printing a prompt is a hole (wrong timing).",
+              "condition": "The header is written `while word = \"done\":` instead."
+            },
+            {
+              "answer": "0 is printed. On the first check word is \"\" and \"\" == \"done\" is false, so the body never runs at all; no input is ever requested, and print(count) shows 0.",
+              "rubric": "Must state that the condition is what must be TRUE for the loop to continue, so 'keep going until done' requires !=; with == the very first check fails and the body is entered zero times. Answer 0 with no prompts. Saying it loops until `done` shows the condition read backwards.",
+              "condition": "The header is written `while word == \"done\":`, same inputs."
+            },
+            {
+              "answer": "The body runs once per item — 4 passes per inner loop, 3 counted (quit skipped) — and the outer loop runs exactly 2 times, its count being just the length of the outer sequence, so count ends at 6.",
+              "rubric": "Must state that a for loop's pass count is the length of its sequence, independent of what the body does, and that `continue` still only skips the remainder of one pass. Nested outer count = length of outer sequence (2), total 6. Miscounting the outer passes, or claiming `continue` reduces the number of passes, is a hole.",
+              "condition": "The header becomes `for word in ['red','quit','blue','done']:` with the same body (no input call), and the list is nested inside an outer `for` over two items."
+            }
+          ]
+        },
+        "label": "A loop runs a precise number of times and stops only where its control says (for-per-item, while top-of-loop check, break vs continue, = vs == vs !=)",
+        "leaves": [
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "break — what it does to the loop",
+            "leaf_key": "loop_control_exactness_leaf_break",
+            "canonical_text": "Leaves the loop immediately at that line"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "continue — what it does to the loop",
+            "leaf_key": "loop_control_exactness_leaf_continue",
+            "canonical_text": "Skips the rest of the pass, returns to the top check"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "= vs == vs !=",
+            "leaf_key": "loop_control_exactness_leaf_eq_ops",
+            "canonical_text": "= assigns; == compares equal; != compares not-equal"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Error from a while condition using a variable never assigned",
+            "leaf_key": "loop_control_exactness_leaf_nameerror",
+            "canonical_text": "NameError"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "What Python does with `while word = \"stop\":`",
+            "leaf_key": "loop_control_exactness_leaf_syntaxerror",
+            "canonical_text": "Syntax error — the program does not run at all"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Truth value of a bare non-empty string like if (\"stop\"):",
+            "leaf_key": "loop_control_exactness_leaf_bare_string",
+            "canonical_text": "Always true"
+          }
+        ],
+        "unit_id": "loop_control_exactness",
+        "scoring_n": 6,
+        "depends_on": [
+          "seq_expr_values_types"
+        ],
+        "scoring_path": [
+          {
+            "kind": "input",
+            "prompt": "Handed: `continue` skips the rest of the current pass and jumps back to the loop's top check.",
+            "leaf_ref": "loop_control_exactness_leaf_continue",
+            "step_key": "loop_control_exactness_s1"
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Why is that line there, and what would happen on the first check without it?",
+            "element": "The line `word = \"\"` sitting above `while word != \"stop\":`",
+            "step_key": "loop_control_exactness_s2",
+            "builds_on": [
+              "loop_control_exactness_leaf_nameerror"
+            ],
+            "canonical": "The condition's variable must already exist at the first check; without it the first check raises a NameError."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Trace the first check with word still \"\" and say whether the body runs.",
+            "element": "The condition `word != \"stop\"` at the top of the while line",
+            "step_key": "loop_control_exactness_s3",
+            "builds_on": [
+              "loop_control_exactness_leaf_eq_ops"
+            ],
+            "canonical": "\"\" != \"stop\" is true, so the body runs; the condition must be true while the loop should keep going, which is why != and not == is used."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "What is count after that pass, and where does control go?",
+            "element": "The pass in which the user types `skip`, with the `if word == \"skip\": continue` inside it",
+            "step_key": "loop_control_exactness_s4",
+            "builds_on": [
+              "loop_control_exactness_s3",
+              "loop_control_exactness_s1"
+            ],
+            "canonical": "continue skips `count += 1` and returns to the top check, so count stays 1 and the loop does not end."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "The typed word is now \"stop\". What happens to count during this same pass?",
+            "element": "The pass in which the user types `stop`, with `count += 1` on the line after the input",
+            "step_key": "loop_control_exactness_s5",
+            "builds_on": [
+              "loop_control_exactness_s4"
+            ],
+            "canonical": "The pass already began, so the rest of the body runs and count becomes 2; the loop cannot end mid-body."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "What is checked next and what is printed?",
+            "element": "The check that follows that pass, and the `print(count)` after the loop",
+            "step_key": "loop_control_exactness_s6",
+            "builds_on": [
+              "loop_control_exactness_s5"
+            ],
+            "canonical": "\"stop\" != \"stop\" is false at the top check, so the loop ends there and 2 is printed."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "State in one rule where each loop form is allowed to end.",
+            "element": "The two places the passes were decided: this loop's top-of-loop condition, and a for loop's sequence of items",
+            "step_key": "loop_control_exactness_s7",
+            "builds_on": [
+              "loop_control_exactness_s6",
+              "loop_control_exactness_leaf_break"
+            ],
+            "canonical": "A for loop runs exactly once per item of its sequence; a while loop ends only at a top-of-loop check that finds the condition false (or at a break), never mid-body."
+          }
+        ],
+        "open_question": "Here is a program, and then what the user types.\n\n```python\ncount = 0\nword = \"\"\nwhile word != \"stop\":\n    word = input()\n    if word == \"skip\":\n        continue\n    count += 1\nprint(count)\n```\n\nThe user types `go`, then `skip`, then `stop`. Note that `while` is the only loop form here; a `for` loop instead takes its passes from the items of a sequence. Walk the program as Python runs it, say what it prints, and state the rule about where a loop is allowed to end that your trace depends on.",
+        "canonical_branch": {
+          "label": "Loop control exactness",
+          "reasoning": "A for loop runs once per item; a while loop tests only at the top, so the pass that reads a terminating value still finishes. break exits at that line, continue returns to the top check, and =/==/!= decide whether the loop is legal, never runs, or runs correctly.",
+          "material_type": "principle",
+          "canonical_text": "A loop ends only at its control point"
+        }
+      },
+      {
+        "seed": {
+          "code": "_____(a)_____\n\ndef shrink(boxes, factor):\n    out = pillow.Box()\n    for w in boxes.widths:\n        out.widths.append(w // factor)\n    return out\n\nsizes = pillow.Box('folder.txt')\nsmall = ______(b)______\nsmall.save('small.txt')",
+          "answer": "(ii). Only `import pillow` defines the name `pillow`, which the code uses as a prefix in `pillow.Box()` and `pillow.Box('folder.txt')`; and `shrink(sizes, 2)` is a call expression whose returned `out` is assigned to `small`, with arguments filling `boxes` and `factor` in order. (i) fails with a NameError at `sizes = pillow.Box('folder.txt')` — the star import brings in `Box` but never the name `pillow`. (iii) binds `boxes` to `2` and `factor` to the Box, so the body fails at `boxes.widths` (an int has no `.widths`). (iv) turns the line into `small = small = pillow.Box()`, which is legal chained assignment: it runs without error but never calls `shrink`, so `small` is an empty Box and nothing is shrunk.",
+          "rubric": "Strong answer walks the same chain the scoring path counts: (1) the code writes `pillow.Something`, so the name `pillow` itself must be defined, which only `import pillow` does; (2) a from/star import binds the imported names but not the module name, so `pillow` is undefined → NameError at its first use, not at the import line; (3) `def` runs nothing — the body only runs on a call; (4) blank (b) is right of `=`, so it must be an expression with a value, and a call's value is what `return` hands back; (5) an assignment statement has no value and makes no call; (6) arguments fill parameters positionally, so a swapped call fails inside the body at the first attribute use on the wrong type. Naming (ii) with no reasoning, or citing only the argument order and missing the import prefix rule, is a hole. Saying (i) fails 'at the import line' or 'because pillow isn't installed' is incorrect reasoning even with the right letter.",
+          "problem": "A student writes a script to shrink every image in a folder listing. For the code below, choose the pair that correctly fills blanks (a) and (b) so the script halves each width and saves the result: (i) `from pillow import *` / `shrink(sizes, 2)`; (ii) `import pillow` / `shrink(sizes, 2)`; (iii) `import pillow` / `shrink(2, sizes)`; (iv) `import pillow` / `small = pillow.Box()`. Also say exactly what goes wrong with each rejected option.",
+          "extensions": [
+            {
+              "answer": "Yes — `from pillow import Box` defines the name `Box` without a prefix, and the rewritten code uses exactly that name. The name `pillow` is still undefined, but nothing refers to it any more, so no NameError occurs. `import Box from pillow` would still be invalid Python regardless.",
+              "rubric": "Reasoning must separate the import form from the way the code writes the name: an import is wrong only relative to the prefix the code actually uses. Answer should state that `pillow` remains undefined and that this is harmless once no line uses it. Saying 'no, you always need import pillow' shows the rule was memorized as a form rather than as a name-binding.",
+              "condition": "Suppose blank (a) is `from pillow import Box` and every occurrence of `pillow.Box` in the script is rewritten as `Box`. Does the script now run?"
+            },
+            {
+              "answer": "Both work. Positional order is what decides the binding only for positional arguments; naming a parameter binds it explicitly, so keyword arguments may appear in any order. The rule the exam tests is that unnamed arguments are matched left to right against the parameter list.",
+              "rubric": "Strong reasoning states the order rule precisely — it governs positional arguments — and does not over-generalize it into 'the call must always be in parameter order'. Judge above-key reasoning on its merits; a learner who notes that a positional argument may not follow a keyword argument is reasoning correctly beyond the source.",
+              "condition": "Keep `import pillow` but change blank (b) to `shrink(sizes, factor=2)` and then to `shrink(factor=2, boxes=sizes)`. Does either work, and what does that say about 'arguments fill parameters in order'?"
+            },
+            {
+              "answer": "With no `return`, the call evaluates to `None`, so `small` is `None`. The program does not fail at the call; it fails at the next line, `small.save('small.txt')`, with an AttributeError because `None` has no `save`. The whole body still ran — the widths were computed and discarded.",
+              "rubric": "Reasoning must locate the failure at the line that uses the value, not at the call, and must state that the body still executed. It must name `None` as the value of a call with no `return`, connecting it to step 4's claim that the call expression becomes what `return` hands back. Blaming the import, or claiming the function 'did nothing', is a hole.",
+              "condition": "Change the function's last line from `return out` to just `out`, leaving blank (b) as `shrink(sizes, 2)`. What does `small` hold, and where does the program fail?"
+            }
+          ]
+        },
+        "label": "Programs are built from imported modules and defined functions — import forms and prefixes, def vs call, argument order, return as a value",
+        "leaves": [
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Import form that makes `mido.MidiFile()` work",
+            "leaf_key": "imports_defs_calls_leaf_import_mod",
+            "canonical_text": "import mido"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Import form that brings names in with no prefix and leaves `mido` undefined",
+            "leaf_key": "imports_defs_calls_leaf_star_import",
+            "canonical_text": "from mido import *"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Error raised at the first use of a name that was never defined",
+            "leaf_key": "imports_defs_calls_leaf_nameerror",
+            "canonical_text": "NameError"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Python keyword that defines a function",
+            "leaf_key": "imports_defs_calls_leaf_def",
+            "canonical_text": "def"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Statement whose value the call expression becomes",
+            "leaf_key": "imports_defs_calls_leaf_return",
+            "canonical_text": "return"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Error raised when a missing file is opened for reading",
+            "leaf_key": "imports_defs_calls_leaf_fnf",
+            "canonical_text": "FileNotFoundError"
+          }
+        ],
+        "unit_id": "imports_defs_calls",
+        "scoring_n": 6,
+        "depends_on": [
+          "loop_control_exactness"
+        ],
+        "scoring_path": [
+          {
+            "kind": "derivable",
+            "prompt": "The script uses `mido.MidiFile(...)`. What must be true of the name `mido` for that line to run, and which import line makes it true?",
+            "element": "The body and the bottom of the script write `mido.MidiFile()`, `mido.MidiTrack()`, `mido.MidiFile('song.mid')` — the name `mido`, a dot, then a thing.",
+            "step_key": "imports_defs_calls_s1",
+            "builds_on": [
+              "imports_defs_calls_leaf_import_mod"
+            ],
+            "canonical": "`mido` must itself be a defined name; only `import mido` binds the module under its own name, so only `import mido` makes the `mido.` prefix work."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "If (a) were `from mido import *`, what happens at `mido.MidiFile('song.mid')`, and why?",
+            "element": "The alternative first lines `from mido import MidiFile` and `from mido import *`, which list names without the module name.",
+            "step_key": "imports_defs_calls_s2",
+            "builds_on": [
+              "imports_defs_calls_s1",
+              "imports_defs_calls_leaf_star_import",
+              "imports_defs_calls_leaf_nameerror"
+            ],
+            "canonical": "The star/from form binds only the imported names, not `mido`, so `mido` is undefined and the line raises a NameError at its first use."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Between the `def` line and blank (b), does anything in the function's body run? What has to appear for it to run?",
+            "element": "The line `def transpose_midi(midi_file, semitones):` followed by an indented body, and the script's later line `lowered_midi = ______(b)_______`.",
+            "step_key": "imports_defs_calls_s3",
+            "builds_on": [
+              "imports_defs_calls_leaf_def"
+            ],
+            "canonical": "Nothing in the body runs at the `def`; the body runs only when the function is called, so blank (b) must contain a call."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Blank (b) is on the right of an assignment. What must whatever fills it evaluate to, and where does that value come from?",
+            "element": "Blank (b) sits to the right of `lowered_midi =`, and the function's last line is `return new_midi`.",
+            "step_key": "imports_defs_calls_s4",
+            "builds_on": [
+              "imports_defs_calls_s3",
+              "imports_defs_calls_leaf_return"
+            ],
+            "canonical": "It must be an expression with a value; a call expression becomes whatever `return` hands back, so `transpose_midi(...)` supplies `new_midi` to `lowered_midi`."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Why can `new_track = mido.MidiTrack()` not fill blank (b)?",
+            "element": "The candidate `new_track = mido.MidiTrack()` offered for blank (b).",
+            "step_key": "imports_defs_calls_s5",
+            "builds_on": [
+              "imports_defs_calls_s4"
+            ],
+            "canonical": "Filled in, the line reads `lowered_midi = new_track = mido.MidiTrack()` — legal chained assignment, so it runs, but it never calls `transpose_midi`: `lowered_midi` is an empty MidiTrack, nothing is transposed, and the next line fails with `AttributeError: 'MidiTrack' object has no attribute 'save'`."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Which of the two candidate calls is correct, and what exactly goes wrong in the body with the other one?",
+            "element": "The parameter list `(midi_file, semitones)` and the two candidate calls `transpose_midi(midi_file, -3)` and `transpose_midi(-3, midi_file)`; inside the body, `midi_file.tracks` and `msg.note += semitones`.",
+            "step_key": "imports_defs_calls_s6",
+            "builds_on": [
+              "imports_defs_calls_s4"
+            ],
+            "canonical": "`transpose_midi(midi_file, -3)`: arguments fill parameters in order, so the other call binds `midi_file` to `-3` and fails at `midi_file.tracks` (an int has no `.tracks`), while `semitones` would be a file."
+          }
+        ],
+        "open_question": "Here is a script whose first line and one later line have been blanked out:\n\n```\n_____(a)_____\n\ndef transpose_midi(midi_file, semitones):\n    new_midi = mido.MidiFile()\n    for track in midi_file.tracks:\n        new_track = mido.MidiTrack()\n        for msg in track:\n            if msg.type in ['note_on', 'note_off']:\n                msg.note += semitones\n            new_track.append(msg)\n        new_midi.tracks.append(new_track)\n    return new_midi\n\nmidi_file = mido.MidiFile('song.mid')\nlowered_midi = ______(b)_______\nlowered_midi.save('lowered.mid')\n```\n\nThe four import forms Python offers here are `import mido`, `from mido import MidiFile`, `from mido import *`, and `import MidiFile from mido`. The intended behaviour is that every note of `song.mid` is shifted down three semitones and the result saved. Candidate fillings for (b) include `transpose_midi(midi_file, -3)`, `transpose_midi(-3, midi_file)`, and `new_track = mido.MidiTrack()`. Assume the module `mido` exists and `song.mid` is present. Working from the text of the script itself, what must go in each blank, and what rule about imports, definitions and calls decides each one?",
+        "canonical_branch": {
+          "label": "Imports, defs, calls",
+          "reasoning": "A program's names come from somewhere: `import mido` is the only form that defines the name `mido`, so `mido.X` works; `from mido import *` leaves `mido` undefined. A `def` body runs nothing until a call fills its parameters in order, and only that call expression becomes the returned value a blank can be assigned from.",
+          "material_type": "principle",
+          "canonical_text": "The import form defines the prefix; only a call runs a def and yields a value"
+        }
+      },
+      {
+        "seed": {
+          "code": "nums = [10, 20, 30, 40, 50]\nalias = nums\nbackup = nums[:]\nmiddle = nums[1:4]\nalias.append(60)\nmiddle.append(99)\nprint(len(nums), len(backup), len(middle))",
+          "answer": "`6 5 4`",
+          "rubric": "Mastery requires the answer `6 5 4` AND the chain: (1) `alias = nums` copies nothing — one list, two names (aliasing) — so `alias.append(60)` makes `nums` 6 long; (2) `nums[:]` copied all 5 items before the append, so `backup` is 5; (3) `nums[1:4]` takes indexes 1, 2, 3 → [20, 30, 40], length 3, stop index excluded; (4) appending 99 to `middle` makes it 4 and leaves `nums` alone. A correct number with no rule named, or with 'the slice is a live view' / 'assignment copies' reasoning, is a hole.",
+          "problem": "For the code below, state what is printed.",
+          "extensions": [
+            {
+              "answer": "`6 6 4`",
+              "rubric": "Reasoning must show order does not matter for the slice (`middle` was already a separate list built at line 4, so it is 4 either way), and that `backup = nums` is now a third name for the same list, so both `nums` and `backup` report 6 after the append through `alias`. Naming the aliasing without noticing all three names report the same length is partial.",
+              "condition": "Swap lines 5 and 6 so `middle.append(99)` runs first, and also change line 3 to `backup = nums`. What is printed now?"
+            },
+            {
+              "answer": "`5 5 4`",
+              "rubric": "Strong reasoning distinguishes in-place mutation from rebinding: `+` builds a new list and `alias` is relabelled onto it, so the original list `nums` still names is unchanged at 5, and `backup` (copied from it) is 5; `middle` is still 4 from its own append. A learner who answers 6 has read `=` as mutation.",
+              "condition": "Replace `alias.append(60)` with `alias = alias + [60]`. What is printed?"
+            },
+            {
+              "answer": "`[1, 99]` — the slice copied the five labels, not the five inner lists, so `backup[0]` and `nums[0]` are the same list and the append shows through both.",
+              "rubric": "This is the limit case. Correct reasoning states that `nums[:]` builds a new outer list whose items are the same values (labels on the same inner lists), so mutating an inner list is visible through both outer lists, while rebinding or appending to the outer `nums` itself still would not reach `backup`. Judge above-key reasoning on its merits: crediting a learner who frames it as 'the copy is one level deep' or who separates changing the container from changing what it points at, even without the term 'shallow copy'.",
+              "condition": "`nums` holds five one-element lists: `nums = [[1],[2],[3],[4],[5]]`. Then `backup = nums[:]`, then `nums[0].append(99)`. What is `backup[0]`, and does the copy rule still hold?"
+            }
+          ]
+        },
+        "label": "A name is a label on a value: assignment shares, slicing copies (aliasing, half-open slice bounds, in-place append)",
+        "leaves": [
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "The term for one list having two names",
+            "leaf_key": "names_alias_vs_slice_leaf_aliasing",
+            "canonical_text": "aliasing"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "The slice expression that copies every item of list a",
+            "leaf_key": "names_alias_vs_slice_leaf_full_slice",
+            "canonical_text": "a[:]"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "The list method that changes a list in place by adding one item to the end",
+            "leaf_key": "names_alias_vs_slice_leaf_append",
+            "canonical_text": ".append()"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "The name of the bound rule slices share with range (stop excluded)",
+            "leaf_key": "names_alias_vs_slice_leaf_halfopen",
+            "canonical_text": "half-open"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "The built-in that reports how many items a list holds",
+            "leaf_key": "names_alias_vs_slice_leaf_len",
+            "canonical_text": "len()"
+          }
+        ],
+        "unit_id": "names_alias_vs_slice",
+        "scoring_n": 5,
+        "depends_on": [
+          "seq_expr_values_types"
+        ],
+        "scoring_path": [
+          {
+            "kind": "derivable",
+            "prompt": "After `box = colors` and `box.append('teal')`, how many items does `colors` hold, and why?",
+            "element": "Line 2 `box = colors`, and line 5 appending through `box` while line 7 asks for `len(colors)`.",
+            "step_key": "names_alias_vs_slice_s1",
+            "builds_on": [
+              "names_alias_vs_slice_leaf_aliasing",
+              "names_alias_vs_slice_leaf_append"
+            ],
+            "canonical": "Assignment copies nothing — `box` and `colors` are two names for one list (aliasing) — so the append through `box` makes `colors` 5 long."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "How many items does `saved` hold at line 7?",
+            "element": "Line 3 `saved = colors[:]`, standing before line 5's append, and `len(saved)` in line 7.",
+            "step_key": "names_alias_vs_slice_s2",
+            "builds_on": [
+              "names_alias_vs_slice_s1",
+              "names_alias_vs_slice_leaf_full_slice"
+            ],
+            "canonical": "`colors[:]` built a separate new list of the 4 items present when line 3 ran; the later append never reaches it, so `saved` is 4."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Which items does `two` start with?",
+            "element": "Line 4 `two = colors[1:3]` against the original ['red','blue','green','gold'].",
+            "step_key": "names_alias_vs_slice_s3",
+            "builds_on": [
+              "names_alias_vs_slice_leaf_halfopen"
+            ],
+            "canonical": "`colors[1:3]` takes indexes 1 and 2 only — the stop index is excluded — so `two` starts as ['blue','green'], length 2."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "What does appending to `two` do to its length and to `colors`?",
+            "element": "Line 6 `two.append('pink')` and `len(colors)` still being asked in line 7.",
+            "step_key": "names_alias_vs_slice_s4",
+            "builds_on": [
+              "names_alias_vs_slice_s3",
+              "names_alias_vs_slice_s1"
+            ],
+            "canonical": "`two` is its own list, so the append makes it 3 and leaves `colors` untouched at 5."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "State the general rule these three right-hand sides show.",
+            "element": "The contrast between line 2, which shared, and lines 3–4, which did not.",
+            "step_key": "names_alias_vs_slice_s5",
+            "builds_on": [
+              "names_alias_vs_slice_s1",
+              "names_alias_vs_slice_s2",
+              "names_alias_vs_slice_s4"
+            ],
+            "canonical": "A name is just a label on a value: assignment shares the same list, while a slice builds a new list at the moment it runs, so in-place changes cross between aliases but never between a list and a slice of it."
+          }
+        ],
+        "open_question": "Here is a block of code, run exactly as written:\n\n```python\ncolors = ['red','blue','green','gold']\nbox = colors\nsaved = colors[:]\ntwo = colors[1:3]\nbox.append('teal')\ntwo.append('pink')\nprint(len(colors), len(saved), len(two))\n```\n\nLine 2 writes `box = colors`. Line 3 writes `colors[:]` and line 4 writes `colors[1:3]` — the same bound notation `range` uses. Line 5 appends through `box`; line 6 appends through `two`. Only then does line 7 run. Give the three numbers printed, and state the rule about what a name is and what each of those three lines on the right-hand side produced that makes each number come out that way.",
+        "canonical_branch": {
+          "label": "Aliasing versus slicing",
+          "reasoning": "A name is only a label on a value, so `b = a` gives one list two names and in-place changes show under both; a slice builds a separate list at the moment it runs, half-open like range, so later changes never cross between them.",
+          "material_type": "principle",
+          "canonical_text": "Assignment shares one list; a slice is a new list"
+        }
+      },
+      {
+        "seed": {
+          "code": "len = 3\nwith open('roster.txt', 'w') as file:\n    file.write('Ben')\n    file.write('Cleo')\nsize = len(input(\"How many? \"))\nprint(size)",
+          "answer": "On each run the prompt `How many? ` appears, the user types `7`, and the program then stops with `TypeError: 'int' object is not callable`; nothing is printed. `roster.txt` ends containing exactly `BenCleo` (one line, no newline between the two writes, and `Ana` gone).",
+          "rubric": "A strong answer walks the same chain the scoring path counts: (1) the program is valid Python — `len = 3` is an ordinary rebinding of a built-in name, not a syntax error — so Python runs it from line one; (2) `'w'` erases `Ana` before writing; (3) the two `write` calls add exactly the given characters with no newline, giving `BenCleo`, and the `with` block closes the file; (4) on the failing line `input` runs first, so the prompt is shown and `7` is read, and only then is `len` called — `len` is now the int 3, so TypeError at that line and `print` never runs; (5) the crash does not undo the write, so the file stands, and the second run erases and rewrites the same thing. Correct answer with no reasoning, or correct file contents justified by 'the program crashed so nothing was written', is a hole. Claiming Python refuses to run the program, or that the old line survives, or that `7` is printed, is a hole.",
+          "problem": "The file `roster.txt` contains one line, `Ana`. The program below is run twice; each time the user types `7` at the prompt. What does the user experience on each run, and what does `roster.txt` contain after both runs?",
+          "extensions": [
+            {
+              "answer": "Each further run appends without erasing, so after the two extra runs the file contains `BenCleoBenCleoBenCleo`. The prompt still appears, `7` is still typed, and the TypeError still ends each run.",
+              "rubric": "Reasoning must separate the mode from the failure: `'a'` keeps existing contents and adds at the end, so effects accumulate across runs, while the runtime error is unchanged because it lives on a later line. Must state the accumulated string explicitly and note there are still no newlines. Confusing 'a' with 'w' (only one copy) or thinking the crash blocks the append is a hole.",
+              "condition": "Change the mode string from `'w'` to `'a'` and run the program twice more on the file as it stands after the two original runs."
+            },
+            {
+              "answer": "Now the program contains a syntax error, so Python refuses to run it at all: no prompt, nothing typed, and `roster.txt` still contains `Ana` — untouched.",
+              "rubric": "The reasoning must turn on timing, not on severity: a syntax error is detected before line one executes, so even the earlier, perfectly good `open`/`write` lines never run and the file is unchanged. Contrast with the base case, where the identical write did happen because the failure came later. Saying 'it crashes so the file is unchanged' without distinguishing the two timings is a hole, since that same claim is false in the base case.",
+              "condition": "Instead of rebinding `len`, the last line is written `if size = len(input(\"How many? \")):`."
+            },
+            {
+              "answer": "Moved above the rebinding, `len` is still the built-in, so the call succeeds: the prompt appears, `7` is read as the string `\"7\"`, `len(\"7\")` is 1, and `1` is printed. The program then rebinds `len` and runs the `with` block, so the file still ends containing `BenCleo`. The classmate is right that it no longer crashes, but only because rebinding is a line-by-line effect, not a property of the whole program.",
+              "rubric": "Strong reasoning states that a name's binding at the moment of the call is what matters, and that `input` returns a string so `len` measures characters, not the number 7's value. It must also track the file: the write now happens after the successful call and still erases `Ana`. Answering only 'yes it works' without the printed value or the file contents, or claiming `len(7)`, is a hole.",
+              "condition": "A classmate argues the base program would work fine if the line were reordered to `size = len(input(\"How many? \"))` placed BEFORE `len = 3`. Evaluate, and say what the file then contains."
+            }
+          ]
+        },
+        "label": "What a program does to the world when it runs, and when it fails — file modes and with-blocks, rebindable built-ins, syntax error vs runtime error timing",
+        "leaves": [
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "File mode that reads and requires the file to exist",
+            "leaf_key": "runtime_effects_and_failure_mode_r",
+            "canonical_text": "'r'"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "File mode that erases the file first, then writes",
+            "leaf_key": "runtime_effects_and_failure_mode_w",
+            "canonical_text": "'w'"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "File mode that keeps existing contents and adds to the end",
+            "leaf_key": "runtime_effects_and_failure_mode_a",
+            "canonical_text": "'a'"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Block form that closes the file automatically",
+            "leaf_key": "runtime_effects_and_failure_with",
+            "canonical_text": "a with block"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Error raised when a rebound built-in like float is called",
+            "leaf_key": "runtime_effects_and_failure_typeerror",
+            "canonical_text": "TypeError ('float' object is not callable)"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Error kind that makes Python refuse to run the program at all",
+            "leaf_key": "runtime_effects_and_failure_syntax_error",
+            "canonical_text": "a syntax error"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "Error kind that happens at the failing line, after earlier lines have run",
+            "leaf_key": "runtime_effects_and_failure_runtime_error",
+            "canonical_text": "a runtime error"
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "label": "What write adds beyond the exact characters given",
+            "leaf_key": "runtime_effects_and_failure_write_newline",
+            "canonical_text": "nothing — no newline unless the text contains \"\\n\""
+          },
+          {
+            "kind": "recall",
+            "class": "term",
+            "input": true,
+            "label": "Error from opening a missing file for reading",
+            "leaf_key": "runtime_effects_and_failure_filenotfound",
+            "canonical_text": "FileNotFoundError"
+          }
+        ],
+        "unit_id": "runtime_effects_and_failure",
+        "scoring_n": 6,
+        "depends_on": [
+          "imports_defs_calls",
+          "names_alias_vs_slice"
+        ],
+        "scoring_path": [
+          {
+            "kind": "input",
+            "prompt": "Handed in one line: built-in names such as int, str, float, list, len, input and print are ordinary names that an assignment can rebind.",
+            "leaf_ref": "runtime_effects_and_failure_typeerror",
+            "step_key": "runtime_effects_and_failure_s1"
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Before anything executes, what does Python do with this program text, and how far does it get?",
+            "element": "The program text as written — every line is legal Python; no line contains a malformed statement such as `if x = 3:`.",
+            "step_key": "runtime_effects_and_failure_s2",
+            "builds_on": [],
+            "canonical": "Nothing in the text is a syntax error, so Python does not refuse the program — it starts running it from line one."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "What has happened to the file's previous contents by the time the write executes?",
+            "element": "The mode string 'w' in `open('notes.txt', 'w')`, with the file already containing `CS 142` and `MATH 112`.",
+            "step_key": "runtime_effects_and_failure_s3",
+            "builds_on": [
+              "runtime_effects_and_failure_s2"
+            ],
+            "canonical": "'w' erases the file first, so the two old lines are gone before anything is written."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "What exactly is in the file after this block finishes, and who closed it?",
+            "element": "`file.write('CS 235')` inside a `with` block.",
+            "step_key": "runtime_effects_and_failure_s4",
+            "builds_on": [
+              "runtime_effects_and_failure_s3"
+            ],
+            "canonical": "The file holds exactly the characters `CS 235` with no newline, and the with block closed it automatically."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Take this line apart in evaluation order: what reaches the user, and what happens next?",
+            "element": "The line `label = str(input(\"Enter a label: \"))`, with `str` bound to the string \"done\" by the earlier assignment.",
+            "step_key": "runtime_effects_and_failure_s5",
+            "builds_on": [
+              "runtime_effects_and_failure_s1",
+              "runtime_effects_and_failure_s4"
+            ],
+            "canonical": "input runs first, so the prompt appears and the user types `lab`; only then is `str` called, and `str` is now a string, not a function, so the line raises TypeError: 'str' object is not callable and the program stops there — `print` never runs."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "Given the program stopped, what is in the file — and what does the second run leave?",
+            "element": "The file's contents at the moment of the failure, and the fact that the crash comes after the write.",
+            "step_key": "runtime_effects_and_failure_s6",
+            "builds_on": [
+              "runtime_effects_and_failure_s5"
+            ],
+            "canonical": "The write already happened, and the crash does not undo it: the file holds `CS 235`; the second run erases it and writes `CS 235` again, so the file ends as exactly `CS 235`."
+          },
+          {
+            "kind": "derivable",
+            "prompt": "State the general rule these two timings follow.",
+            "element": "The two failure timings seen together: a malformed line like `if x = 3:` versus this program's failure at the call line.",
+            "step_key": "runtime_effects_and_failure_s7",
+            "builds_on": [
+              "runtime_effects_and_failure_s2",
+              "runtime_effects_and_failure_s6"
+            ],
+            "canonical": "A syntax error stops the program before its first line runs, so nothing happens to the world; a runtime error happens at the failing line, and every effect before it — files written, prompts shown, input read — has already happened and stands."
+          }
+        ],
+        "open_question": "Here is a program. The file `notes.txt` already contains two lines, `CS 142` and `MATH 112`, before the program starts.\n\n```python\nstr = \"done\"\nwith open('notes.txt', 'w') as file:\n    file.write('CS 235')\nlabel = str(input(\"Enter a label: \"))\nprint(label)\n```\n\nThe line `str = \"done\"` is an ordinary assignment: `str`, like `int`, `float`, `list`, `len`, `input` and `print`, is a built-in name that can be rebound. The program is run, the user types `lab`, and then the program is run a second time and the user again types `lab`. Walk the program line by line and say exactly what the user sees on each run and what `notes.txt` contains when both runs are over — and state the general rule your trace relies on about when a program's effects on the world survive a failure.",
+        "canonical_branch": {
+          "label": "Effects and failure timing",
+          "reasoning": "A program's writes, prompts and rebindings happen in line order and are not undone; a syntax error blocks the whole program before line one, while a runtime error stops it only at the failing line, leaving everything before it already done to the world.",
+          "material_type": "principle",
+          "canonical_text": "Effects already done persist; failure timing depends on error kind"
+        }
+      }
+    ],
+    "decomposed_source_material": "## TEACHING MATERIAL — CS 111 Exam 1: Tracing Python Exactly\n\n### Framing shared by every node (the difficulty standard)\n\nThe exam tests exactly one skill: **hand-tracing a short Python program and stating exactly what it does** — what it prints, what a variable holds, which line fills a blank, what happens when it runs. Answer choices on this exam are manufactured from the specific mistakes students make, so a learner who \"knows the rule\" but cannot run the trace cold will still pick a distractor.\n\nThe **difficulty floor**: every question requires a *multi-step trace through a complete code block*, and most stack two or three traps inside a single trace (a negative-step `range` feeding a list index; a lookup that passes its `in` check but fails its access; a `continue` inside a `while` whose condition is only checked at the top). Isolated facts — `7 / 2`, `range(2, 8)` — are **below** the exam's floor and must never be used as the standard for readiness. A learner is ready when they can run the full trace cold **and name the rule behind each step**. Every worked example below is pitched at the exam's ceiling for its principle; none is a single-fact check.\n\nThe six principles stand in dependency order: values and types (1) → dictionary lookup (2) → loop control (3) → imports/defs/calls (4) → names and copies (5) → runtime effects and failures (6).\n\n---\n\n## NODE 1 — Sequence expressions produce exact values and types\n\n**Key facts.**\n- `range(start, stop, step)` is **half-open**: it stops *before* `stop`. A negative step counts down and still stops before `stop`. `range(9, 0, -3)` yields 9, 6, 3 — 0 is excluded, and so is anything past the stop.\n- The length or sum of a range is found by **listing its values and counting/adding them**, never by arithmetic like `stop - start` or `(stop - start)/step`.\n- **Indexing starts at 0.** In `[expr for x in range(n)]`, the item at index *k* is `expr` evaluated with `x = k`. The value at an index is the *expression applied to* the index, not the index itself.\n- `/` **always** produces a float: `8 / 2` is `4.0`, not `4`. `//` is integer division.\n- `str(x)` produces **text**: `str(26)` is `\"26\"`. String `*` int **repeats**: `\"26\" * 2` is `\"2626\"`, whereas `26 * 2` is `52`.\n- An accumulator `total += i` sums exactly the values the range produced — not every integer from 0 upward.\n\n**Traps the exam uses.** Including the stop value; confusing a range's sum with its length; answering with the index instead of the value at that index; forgetting `/` yields a float; treating `str(26)` as a number so that `* 2` is read as arithmetic.\n\n**Worked example at the exam's ceiling.**\n```python\ncount = 0\nfor i in range(11, 0, -3):\n    count += i\nmyList = [x/4 for x in range(100)]\nprint(myList[count], str(count) * 2)\n```\nTrace: `range(11, 0, -3)` → 11, 8, 5, 2. The next would be −1, which is past the stop of 0, so it is not produced. `count` = 11+8+5+2 = **26**. `myList[26]` is the comprehension's expression at `x = 26`, i.e. `26/4` = **6.5** (a float, because `/` always floats). `str(26)` is the text `\"26\"`; `\"26\" * 2` repeats the string → `\"2626\"`. Printed: **`6.5 2626`**.\n\nDistractors and the misreading behind each: `26.0 …` — index taken as the value; `6 …` or `6.0 …` — range listed wrongly (11, 8, 5, 2, −1 or 11, 8, 5) giving a wrong sum, or `/` treated as `//`; `… 52` — `str` ignored and `*` read as multiplication; `… 26 26` — repetition read as printing the value twice with a space.\n\n**Analogy available in the material.** Half-open counting is \"up to but not including\" — the same fence the slice rule in Node 5 uses.\n\n---\n\n## NODE 2 — A dictionary maps keys to values, one direction only\n\n**Key facts.**\n- In `{\"moon\": \"luna\"}`, the thing **left** of the colon is the **key**, the thing **right** is its **value**, spelled and capitalized exactly as written in the source.\n- **Lookup runs key → value only.** `d[k]` works only if `k` is a key. Looking up a *value*, a *position* (`d[2]`), or a differently-capitalized key raises **`KeyError`**.\n- `k in d` checks **keys only** — never values.\n- **Capitalization is part of the key.** The classic two-step trap: a check on a cleaned-up form (`word.lower() in d`) followed by a lookup on the original (`d[word]`) **passes the check and then fails the lookup**.\n- An **uncaught `KeyError` stops the program at that line**. Nothing after it runs — no print for that item, no later loop passes, no later inputs.\n\n**Traps the exam uses.** Swapping keys and values; choosing a capitalized form the code never wrote; looking up by value or position; expecting `-1`, `None`, or `\"???\"` from a missing key instead of a crash.\n\n**Worked example at the exam's ceiling.**\n```python\ndictionary = {\"moon\": \"luna\", \"river\": \"rio\",\n              \"brother\": \"hermano\", \"sister\": \"hermana\"}\n\nwhile True:\n    english_word = input(\"Enter a word in English: \")\n    if english_word.lower() in dictionary:\n        spanish_word = dictionary[english_word]\n    else:\n        spanish_word = \"???\"\n    print(spanish_word)\n```\nUser types `River`, then intends to type `brother`. Trace: `\"River\".lower()` is `\"river\"`, which **is** a key, so the `if` passes. The lookup, however, uses the *original* `English_word` value `\"River\"` — not a key → **`KeyError`** raised at the lookup line. The `print` never runs, so nothing is printed for `River`; the program has stopped, so the second input **never happens** and `brother` is never processed.\n\nDistractors and the misreading behind each: `rio` then `hermano` — assuming the lookup also lowercases; `???` then `hermano` — assuming a failed lookup falls through to the `else`; `Rio` — inventing capitalization that the dictionary never contained.\n\n---\n\n## NODE 3 — A loop runs a precise number of times and stops only where its control says\n\n**Key facts.**\n- A **`for` loop runs its body once per item** of its sequence. In nested loops, the outer loop's pass count is simply the length of the outer sequence.\n- A **`while` loop checks its condition only at the top**, before each pass. Once a pass begins, the **whole body runs**; the loop ends only at a *check* that finds the condition false. Therefore a value that makes the condition false is still fully processed by the rest of that pass.\n- A variable used in a `while` condition must exist before the first check (`word = \"\"` before the loop), else the first check raises `NameError`.\n- **`break`** leaves the loop immediately at that line. **`continue`** skips the rest of the current pass and returns to the top check — it does **not** leave the loop.\n- **`=` assigns; `==` compares; `!=` is not-equal.** `while word = \"stop\":` is a **syntax error** — Python will not run the program at all. The condition must be true *while the loop should keep going*: \"keep going until the user types stop\" is `word != \"stop\"`; `word == \"stop\"` is false at the first check, so the body never runs. A bare string `if (\"stop\"):` is always true; `input(\"stop\")` compares nothing.\n\n**Traps the exam uses.** `=` in a condition; `==` where `!=` is needed; expecting a `while` to stop mid-body; believing `continue` or a bare string ends a loop; miscounting outer-loop passes.\n\n**Worked example at the exam's ceiling.**\n```python\ncount = 0\nword = \"\"\nwhile word != \"stop\":\n    word = input()\n    if word == \"skip\":\n        continue\n    count += 1\nprint(count)\n```\nUser types `go`, `skip`, `stop`. Trace, check by check:\n1. `\"\" != \"stop\"` → true. Body: reads `go`; not `\"skip\"`; `count` = 1.\n2. `\"go\" != \"stop\"` → true. Body: reads `skip`; `continue` jumps to the top check; `count` unchanged (1).\n3. `\"skip\" != \"stop\"` → true. Body: reads `stop`; it is not `\"skip\"`, so `count` = **2** — the body finishes before the condition is rechecked.\n4. `\"stop\" != \"stop\"` → false. Loop ends. Prints **`2`**.\n\nDistractors and the misreading behind each: `1` — loop assumed to stop the instant `stop` is typed (mid-body exit); `3` — `continue` assumed not to skip the increment; `0` or an infinite loop — `continue` assumed to exit the loop or restart the program.\n\n---\n\n## NODE 4 — Programs are built from imported modules and defined functions\n\n**Key facts.**\n- **`import mido`** makes the module available under its own name, so code writes `mido.MidiFile()` — module name, dot, thing. This is the **only** form that makes `mido.Something` work.\n- `from mido import MidiFile` and `from mido import *` bring names in **without** a prefix and leave the name `mido` itself **undefined** → `NameError` at its first use. `import MidiFile from mido` is not Python. Names in an import line never carry parentheses.\n- **`def` defines a function; nothing in its body runs until it is called.** A call runs the body with arguments filling the parameters **in order**; the call expression evaluates to whatever `return` hands back.\n- Therefore **a blank that must produce a value is filled with a call, not a statement.** `new Something()` is not Python.\n- Opening a missing file for reading raises **`FileNotFoundError`** at that line and stops the program — no prompt, no fallback file.\n\n**Traps the exam uses.** An import form that doesn't define the prefix the code uses; filling a value-blank with a statement or an import; arguments passed in the wrong order; believing a missing file triggers a prompt.\n\n**Worked example at the exam's ceiling.**\n```python\n_____(a)_____\n\ndef transpose_midi(midi_file, semitones):\n    new_midi = mido.MidiFile()\n    for track in midi_file.tracks:\n        new_track = mido.MidiTrack()\n        for msg in track:\n            if msg.type in ['note_on', 'note_off']:\n                msg.note += semitones\n            new_track.append(msg)\n        new_midi.tracks.append(new_track)\n    return new_midi\n\nmidi_file = mido.MidiFile('song.mid')\nlowered_midi = ______(b)_______\nlowered_midi.save('lowered.mid')\n```\nGoal: transpose every note of `song.mid` **down** three semitones and save. Options: (i) `from mido import *` / `transpose_midi(midi_file, -3)`; (ii) `import mido` / `transpose_midi(midi_file, -3)`; (iii) `import mido` / `transpose_midi(-3, midi_file)`; (iv) `import mido` / `new_track = mido.MidiTrack()`.\n\n**Answer: (ii).** Only `import mido` defines the `mido.` prefix that the body and line `mido.MidiFile('song.mid')` use; `transpose_midi(midi_file, -3)` supplies the file and the downward shift **in parameter order**, and the call's return value lands in `lowered_midi`. Why the others fail: (i) `NameError` at `mido.MidiFile('song.mid')` — the star import brings in `MidiFile` but not the name `mido`; (iii) passes `-3` into the `midi_file` parameter, so the function fails at `midi_file.tracks` (an int has no `.tracks`); (iv) is an assignment **statement**, not a value, and never calls the function at all.\n\n---\n\n## NODE 5 — A name is a label on a value: assignment shares, slicing copies\n\n**Key facts.**\n- `b = a` copies nothing. There is **one list with two names** (aliasing); a change through either name shows under both.\n- **A slice builds a new list**, taken at the moment the line runs. `a[:]` copies every item; `a[1:3]` takes indexes 1 and 2 — the stop index is **excluded**, the same half-open rule as `range` (Node 1).\n- Later changes to the original never reach a slice; changes to a slice never reach the original.\n- `.append()` changes a list **in place**.\n\n**Traps the exam uses.** Believing `b = a` copies; believing a slice is a live view of later changes; believing appending to a slice changes the original; including a slice's stop index.\n\n**Worked example at the exam's ceiling.**\n```python\nfruits = ['apple','pear','plum','fig']\nbasket = fruits\nsnapshot = fruits[:]\npair = fruits[1:3]\nbasket.append('kiwi')\npair.append('lime')\nprint(len(fruits), len(snapshot), len(pair))\n```\nTrace: `basket` is the *same* list object as `fruits` (aliasing). `snapshot` is a full copy made **before** any append — frozen at 4 items. `pair` is a new list `['pear', 'plum']` — indexes 1 and 2, stop index 3 excluded. `basket.append('kiwi')` mutates the one shared list, so `fruits` is now 5 long (and so is `basket`). `pair.append('lime')` makes `pair` 3 long and touches nothing else. Printed: **`5 4 3`**.\n\nDistractors and the misreading behind each: `4 4 3` — assignment read as a copy; `5 5 3` — slice read as a live view of the original; `6 4 3` — appending to the slice read as changing the original; `5 4 4` — slice stop index wrongly included (`pair` read as 3 items before the append).\n\n---\n\n## NODE 6 — What a program does to the world when it runs, and when it fails\n\n**Key facts.**\n- **File modes.** `'r'` reads and the file must exist. **`'w'` erases the file first**, then writes — running a `'w'` program several times leaves only what the **last** run wrote. `'a'` keeps existing contents and adds to the end. A `with` block **closes the file automatically**. `write` adds exactly the characters given, with **no newline** unless the text itself contains `\"\\n\"`.\n- **Built-in names can be rebound.** `int`, `str`, `float`, `list`, `len`, `input`, `print` are ordinary names. After `float = 2.5`, a later `float(...)` raises **`TypeError: 'float' object is not callable`** *at that line*.\n- **Two kinds of error, two timings.** A **syntax error** (e.g. `if x = 3:`) means Python refuses to run the program **at all** — not even its first line. A **runtime error** happens at the line that fails: everything before it has **already happened** (files written, prompts shown, input typed), and then the program stops. In `x = float(input(...))`, the prompt appears and the user types *before* the call to `float` fails, because the inner call runs first.\n\n**Traps the exam uses.** Believing `'w'` appends or that old contents survive; believing a `with` block leaves the file unclosed; treating a rebound built-in as a syntax error that blocks the program before it starts, or as working normally; believing a runtime error undoes what already ran.\n\n**Worked example at the exam's ceiling.**\n`my_classes.txt` contains two lines, `CS 142` and `MATH 112`. The program is run **twice**; each run the user types `4`.\n```python\nfloat = 2.5\nwith open('my_classes.txt', 'w') as file:\n    file.write('CS 235')\nuser_num = float(input(\"Enter a number: \"))\n```\nTrace: the program is **valid Python**, so it runs. Line 1 rebinds the name `float` to the number 2.5. The `with` block opens in `'w'` mode — which **erases** the existing two lines immediately — writes exactly `CS 235` (no newline), and closes the file on block exit. `input(\"Enter a number: \")` shows the prompt; the user types `4`. Only then is `float(...)` evaluated — and `float` is now the float 2.5, not the built-in → **`TypeError: 'float' object is not callable`**, and the program stops.\n\nAnswer: on **each** run the prompt appears, the user types `4`, then the program stops with that `TypeError`; the file ends containing exactly **`CS 235`**. The write had already completed before the error, and the second run erases and rewrites identically — so two runs leave the same single line, not two.\n\nDistractors and the misreading behind each: \"Python refuses to run it\" — runtime error read as a syntax error; \"the file is unchanged because the program crashed\" — the error read as undoing earlier lines; `CS 142 / MATH 112 / CS 235 / CS 235` — `'w'` read as append (twice over); \"prints 10.0\" — the rebinding ignored entirely, and the failing line read as producing a value.\n\n---\n\n## THE LINKS BETWEEN NODES — the connections a learner should produce\n\n**Node 1 ↔ Node 5 — one half-open rule, two places.** `range(start, stop, step)` and the slice `a[1:3]` obey the *same* exclusive-stop rule: the stop index/value is never included. A learner who can state the rule once should be able to apply it to both, and should recognise `6 4 3`-style slice errors and `range(11,0,-3)` overshoot errors as the *same* mistake wearing different clothes.\n\n**Node 1 → Node 5 — values versus labels.** Node 1 is about what an expression *produces* (an exact value with an exact type); Node 5 is about what a *name* refers to. `myList[26]` asks \"what value sits here?\"; `basket = fruits` asks \"how many objects exist?\". Both questions must be answered in the same trace on hard problems.\n\n**Node 2 ↔ Node 3 — the translator program is where they meet.** In the dictionary `while True:` loop, there are only two ways out: the loop's own control (a false condition or a `break`) or an **uncaught exception**. The `KeyError` is the second — it does not \"end the loop\", it ends the *whole program*, which is why the second input never happens. Reading a `KeyError` as merely skipping a pass (or falling into `else`) is the fusion error of these two nodes.\n\n**Node 3 → Node 6 — the failure timing chain.** A syntax error inside a loop header (`while word = \"stop\":`) blocks the entire program before line 1; a runtime error inside the loop body stops it at that line with all prior passes' effects already real. Same distinction, applied inside loop control.\n\n**Node 4 ↔ Node 6 — the shared question is *when does it happen?*** Four instances of one idea: (a) `def` runs nothing until the function is called; (b) a rebound built-in fails only at the line that calls it, not at the rebinding; (c) a runtime error stops the program only after everything before it has already happened; (d) a syntax error stops everything *before* the first line. Mastery here is holding the \"when\" separate from the \"what\".\n\n**Node 4 → Node 2/Node 6 — errors as line-located events.** `NameError` (missing `mido`), `FileNotFoundError` (missing file for `'r'`), `KeyError` (missing key), `TypeError` (rebound built-in called): all four are runtime errors located at a specific line, all four halt the program, and none of them produces a fallback value, a prompt, or an `else` branch. The exam's distractors repeatedly offer exactly those invented fallbacks (`-1`, `None`, `\"???\"`, a prompt for another file).\n\n**Node 1 → Node 2 → Node 3 → Node 4 → Node 5 → Node 6 is a dependency order, not merely a list.** A learner cannot trace the dictionary loop (2+3) without knowing exact values and types (1); cannot judge the MIDI blank (4) without knowing that a call is an expression that produces a value (1, 4); cannot reason about the file-and-rebinding program (6) without knowing that `input` runs before the enclosing call and that names are just labels (5).\n"
+  }
+}
