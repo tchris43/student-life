@@ -4,7 +4,8 @@
 #
 # The persona agent runs on Taylor's Claude plan (`claude -p`, no ANTHROPIC_API_KEY).
 # Summit's own tutor + scorer run on staging, on Summit's API key — that part is paid.
-# Output: test-results/personas/<stamp>-<persona>/
+# Output: persona-runs/<stamp>-<persona>/  (NOT test-results/: Playwright wipes that
+# folder on every run, which deleted earlier persona transcripts)
 #   agent-log.jsonl   the agent's full stream (every tool call and its reasoning text)
 #   tool-calls.jsonl  every tool call the MCP server served: args, result, ms
 #   transcript.json   the probe conversation as the student's screen showed it
@@ -18,7 +19,7 @@ V1="$(cd "$HERE/../.." && pwd)"
 PROMPT_FILE="$HERE/personas/$PERSONA.md"
 [ -f "$PROMPT_FILE" ] || { echo "no persona at $PROMPT_FILE" >&2; exit 1; }
 
-OUT="$V1/test-results/personas/$(date +%Y%m%d-%H%M%S)-$PERSONA"
+OUT="$V1/persona-runs/$(date +%Y%m%d-%H%M%S)-$PERSONA"
 mkdir -p "$OUT"
 win() { if command -v cygpath >/dev/null; then cygpath -w "$1"; else echo "$1"; fi; }
 
@@ -44,7 +45,7 @@ claude -p "Begin. Take the probe now." \
   --system-prompt "$(cat "$PROMPT_FILE")" \
   --tools "" \
   --strict-mcp-config --mcp-config "$(win "$OUT/mcp.json")" \
-  --allowedTools "mcp__summit-persona__start_probe,mcp__summit-persona__answer,mcp__summit-persona__finish_probe,mcp__summit-persona__get_result" \
+  --allowedTools "mcp__summit-persona__start_probe,mcp__summit-persona__answer,mcp__summit-persona__finish_probe,mcp__summit-persona__refresh_page,mcp__summit-persona__get_result" \
   --max-turns 90 \
   --no-session-persistence \
   --output-format stream-json --verbose \

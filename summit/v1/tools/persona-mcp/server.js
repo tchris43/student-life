@@ -61,6 +61,12 @@ const TOOLS = [
     run: () => client.finish(),
   },
   {
+    name: "refresh_page",
+    description: "Press the browser's reload button. The page reloads the probe you were in and shows what it remembers of your conversation; the last thing it shows is the question on screen.",
+    inputSchema: { type: "object", properties: {} },
+    run: () => client.refresh(),
+  },
+  {
     name: "get_result",
     description: "Look at the report screen. Waits up to a minute while scoring runs, like the page's poll. status is ready (report included), incomplete (probe not finished), or results_delayed (still scoring after a minute; call again).",
     inputSchema: { type: "object", properties: {} },

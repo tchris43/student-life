@@ -24,6 +24,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { createReadyAccount, signInToken } = require('./accounts');
+const { buildResumeMessages } = require('../../../public/probe-resume-messages');
 
 // AUDIT: same hard stop as world.js — a persona never touches production.
 const PRODUCTION_HOSTS = ['summitproficiency.com'];
@@ -165,6 +166,30 @@ class ProbeClient {
     const j = await this.json(await this.call('/api/probe/v2/transfer', { body: { sessionId: this.sessionId, answer: text } }));
     this.pendingClosingProblem = false;
     return j;
+  }
+
+  /**
+   * The browser's reload button on an open probe (?sessionId in the url): the page asks
+   * /result, then rebuilds its history from /transcript with buildResumeMessages and
+   * shows the replayed turns WITHOUT calling the model (probe.html enterResumedSession).
+   */
+  async refresh() {
+    if (!this.sessionId) return { ok: false, error: 'no_probe_started' };
+    const result = await this.json(await this.call(`/api/probe/v2/${encodeURIComponent(this.sessionId)}/result`, { method: 'GET' }));
+    const tr = await this.call(`/api/probe/v2/${encodeURIComponent(this.sessionId)}/transcript`, { method: 'GET' });
+    if (!tr.ok) return { ok: false, error: 'transcript_read_failed', status: tr.status, shown: '(Could not load your previous answers. Please refresh the page to pick up where you left off — your work is saved.)' };
+    const j = await tr.json();
+    const prior = (j.turns || []).filter((t) => t && (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string' && t.content.trim());
+    this.messages = buildResumeMessages(prior);
+    const transferProblem = (result.status === 'in_progress' && result.transferPending && result.transferProblem) || null;
+    if (transferProblem) this.pendingClosingProblem = true;
+    const lastTutor = [...prior].reverse().find((t) => t.role === 'assistant');
+    return {
+      resultStatus: result.status,
+      replayedTurns: prior.length,
+      lastShownOnScreen: lastTutor ? stripProbeTags(lastTutor.content) : null,
+      ...(transferProblem ? { closingProblem: transferProblem } : {}),
+    };
   }
 
   /** What the report screen polls. Also revives scoring that stalled. */

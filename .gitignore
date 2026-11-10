@@ -37,6 +37,7 @@ summit/v1/skills-lock.json
 
 # Playwright artifacts (Summit)
 summit/v1/test-results/
+summit/v1/persona-runs/
 summit/v1/playwright-report/
 summit/v1/blob-report/
 summit/v1/playwright/.cache/
