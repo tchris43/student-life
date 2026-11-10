@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Run one persona once against staging.
 #   bash tools/persona-mcp/run-persona.sh vague-answer-seeker
+#   PERSONA_MODE=challenge bash tools/persona-mcp/run-persona.sh challenge-good-student
+#     (challenge.html instead of the Gap-Finder probe; picks its own problem, paid)
 #
 # The persona agent runs on Taylor's Claude plan (`claude -p`, no ANTHROPIC_API_KEY).
 # Summit's own tutor + scorer run on staging, on Summit's API key — that part is paid.
@@ -29,7 +31,8 @@ cat > "$OUT/mcp.json" <<JSON
   "args": [$(node -e 'console.log(JSON.stringify(process.argv[1]))' "$(win "$HERE/server.js")")],
   "env": {
     "PERSONA_LOG_DIR": $(node -e 'console.log(JSON.stringify(process.argv[1]))' "$(win "$OUT")"),
-    "PERSONA_MATERIAL_ID": "${PERSONA_MATERIAL_ID:-}"
+    "PERSONA_MATERIAL_ID": "${PERSONA_MATERIAL_ID:-}",
+    "PERSONA_MODE": "${PERSONA_MODE:-}"
   }
 } } }
 JSON

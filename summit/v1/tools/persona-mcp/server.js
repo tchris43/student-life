@@ -20,15 +20,25 @@ const path = require("path");
 const readline = require("readline");
 require("dotenv").config({ path: path.join(__dirname, "..", "..", ".env.pilot"), quiet: true });
 const { ProbeClient, stripProbeTags } = require("../../tests/pilot/helpers/probe-client");
+const { ChallengeClient } = require("../../tests/pilot/helpers/challenge-client");
+
+// PERSONA_MODE=challenge: the student takes a challenge-mode interview (challenge.html)
+// instead of a Gap-Finder probe. Same tool names, so personas and the runner's
+// allow-list don't fork; the tool descriptions and arguments say what differs.
+const CHALLENGE = process.env.PERSONA_MODE === "challenge";
 
 const PROTOCOL = "2025-06-18";
 const BASE_URL = process.env.PERSONA_BASE_URL || "https://summit-staging-qgb7.onrender.com";
 // "CS 111 - Exam 1 V3 (Pre-Test, staging)": the one published staging probe carved by
 // the REAL model (2026-09-30). The pilot suite's own probes are carved by the mock AI and
 // ask canned "[mock]" economics questions; a persona run on one of those tests nothing.
-const MATERIAL_ID = process.env.PERSONA_MATERIAL_ID || "d565367a-df73-4ff8-a396-9108a2218006";
+// Challenge mode has no shared default: without PERSONA_MATERIAL_ID each persona picks
+// its own self-serve problem, the way a student on challenge.html does (paid).
+const MATERIAL_ID = process.env.PERSONA_MATERIAL_ID || (CHALLENGE ? null : "d565367a-df73-4ff8-a396-9108a2218006");
 
-const client = new ProbeClient({ baseUrl: BASE_URL, materialId: MATERIAL_ID, emailTemplate: process.env.PILOT_EMAIL_TEMPLATE });
+const client = CHALLENGE
+  ? new ChallengeClient({ baseUrl: BASE_URL, materialId: MATERIAL_ID, emailTemplate: process.env.PILOT_EMAIL_TEMPLATE })
+  : new ProbeClient({ baseUrl: BASE_URL, materialId: MATERIAL_ID, emailTemplate: process.env.PILOT_EMAIL_TEMPLATE });
 
 // PERSONA_LOG_DIR: every tool call goes to tool-calls.jsonl, and transcript.json is
 // rewritten after each call with the conversation as the screen showed it.
@@ -38,10 +48,10 @@ function logCall(entry) {
   if (!LOG_DIR) return;
   fs.appendFileSync(path.join(LOG_DIR, "tool-calls.jsonl"), JSON.stringify(entry) + "\n");
   const turns = client.messages.map((m) => ({ role: m.role === "assistant" ? "tutor" : "student", shown: m.role === "assistant" ? stripProbeTags(m.content) : m.content, raw: m.content }));
-  fs.writeFileSync(path.join(LOG_DIR, "transcript.json"), JSON.stringify({ baseUrl: BASE_URL, materialId: MATERIAL_ID, account: client.creds && client.creds.email, sessionId: client.sessionId, turns }, null, 2));
+  fs.writeFileSync(path.join(LOG_DIR, "transcript.json"), JSON.stringify({ mode: CHALLENGE ? "challenge" : "gapfinder", baseUrl: BASE_URL, materialId: client.materialId, editor: client.editor, account: client.creds && client.creds.email, sessionId: client.sessionId, turns }, null, 2));
 }
 
-const TOOLS = [
+const PROBE_TOOLS = [
   {
     name: "start_probe",
     description: "Open the probe link and press Begin as a new student. Returns the first question exactly as the screen shows it.",
@@ -82,6 +92,42 @@ const TOOLS = [
     },
   },
 ];
+
+const CHALLENGE_TOOLS = [
+  {
+    name: "start_probe",
+    description: "Open the coding-interview page, pick a practice problem, and press Start. Returns the problem panel (statement, function signature, constraints, examples) and the interviewer's opening line. Generating the problem can take a minute or two.",
+    inputSchema: { type: "object", properties: {
+      name: { type: "string", description: "Your name." },
+      difficulty: { type: "string", enum: ["Easy", "Medium", "Hard"], description: "The difficulty picker. Default Medium." },
+      focus: { type: "string", description: "Optional focus box, e.g. 'arrays' or 'strings'." },
+    }, required: ["name"] },
+    run: (a) => client.start(a.name, { difficulty: a.difficulty, focus: a.focus }),
+  },
+  {
+    name: "answer",
+    description: "Type a message to the interviewer and press Send. If you pass code, it replaces what is in the code box first; the code box is sent with every message. Returns the interviewer's reply. probeEnded: true means the interview moved to grading.",
+    inputSchema: { type: "object", properties: {
+      text: { type: "string", description: "Exactly what you type in the chat box." },
+      code: { type: "string", description: "Optional: the full contents of the code box." },
+    }, required: ["text"] },
+    run: (a) => client.answer(a.text, a.code),
+  },
+  {
+    name: "finish_probe",
+    description: "Press End interview (and confirm). The current code box goes with it. Grading starts, or you are told it is too short to review.",
+    inputSchema: { type: "object", properties: { code: { type: "string", description: "Optional: the full contents of the code box." } } },
+    run: (a) => client.finish(a.code),
+  },
+  {
+    name: "refresh_page",
+    description: "Press the browser's reload button. Shows what the page remembers: the problem, the conversation, and the code box.",
+    inputSchema: { type: "object", properties: {} },
+    run: () => client.refresh(),
+  },
+  PROBE_TOOLS.find((t) => t.name === "get_result"),
+];
+const TOOLS = CHALLENGE ? CHALLENGE_TOOLS : PROBE_TOOLS;
 
 function send(msg) { process.stdout.write(JSON.stringify(msg) + "\n"); }
 function reply(id, result) { send({ jsonrpc: "2.0", id, result }); }
