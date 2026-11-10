@@ -14,10 +14,10 @@
 // when the student sends their first message,
 // then the interviewer replies.
 //
-// The /api/chat stub applies the SAME first-message and alternation rules the server
-// does, and answers 400 first_message_not_user exactly as the server would.
-// AUDIT: that rule is restated here, not imported — server.js keeps it inline in the
-// /api/chat handler. If the server's rule changes, change this stub with it.
+// /api/chat goes to the REAL local server first: it validates the history before any
+// auth gate (see probe-resume-send.spec.js "the REAL server rejects…"), so a history the
+// server refuses comes back as the server's own 400. Only a history it ACCEPTS is then
+// answered by a stub reply, since this test has no real session or model.
 //
 // Counter-example (seen red 2026-11-10): push the greeting into `convo` again in
 // openInterview() → the reply never appears and the status reads "That message did
@@ -32,12 +32,6 @@ const PROBLEM = {
   constraints: ['1 <= len(nums)'], examples: [{ input: { nums: [1, 2], k: 1 }, output: 1, explanation: 'x' }],
 };
 
-// The server's history rules (server.js /api/chat): first turn is the user's, roles alternate.
-function serverRejects(messages) {
-  if (messages.length > 0 && messages[0].role !== 'user') return 'first_message_not_user';
-  for (let i = 1; i < messages.length; i++) if (messages[i].role === messages[i - 1].role) return 'message_sequence_invalid';
-  return null;
-}
 
 test('a new challenge interview: the first message after the greeting gets a reply', async ({ page }) => {
   await page.setViewportSize(SHORT);
@@ -53,8 +47,8 @@ test('a new challenge interview: the first message after the greeting gets a rep
   await page.route('**/api/chat', async (r) => {
     const body = JSON.parse(r.request().postData());
     bodies.push(body);
-    const code = serverRejects(body.messages || []);
-    if (code) return r.fulfill({ status: 400, json: { error: code, message: 'rejected' } });
+    const real = await r.fetch();
+    if (real.status() === 400) return r.fulfill({ response: real });   // the server's own refusal
     return r.fulfill({ contentType: 'text/event-stream', body: 'data: {"type":"token","content":"Tell me more."}\n\ndata: {"type":"done"}\n\n' });
   });
 
