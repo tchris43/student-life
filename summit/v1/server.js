@@ -11472,10 +11472,26 @@ app.post('/api/feedback', async (req, res) => {
     email = await db.getUserEmail(req.user_id);
   }
 
+  // WHICH SCAN (Taylor 2026-11-09): the probe and report boxes send the session id in
+  // the BODY (still never in `page`, above) so feedback can be read against that exact
+  // scan. Kept only when it is the sender's own session -- a stranger's id would file
+  // a complaint against someone else's report. Anything else is dropped, never
+  // refused: the feedback still lands.
+  let sessionId = null;
+  const askedSession = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+  if (askedSession && req.user_id && isValidSessionId(askedSession) && db.isEnabled()) {
+    try {
+      const meta = await db.getSessionMeta(askedSession);
+      if (meta && meta.userId === req.user_id) sessionId = askedSession;
+    } catch (err) {
+      console.error('[feedback] session owner check failed:', err.message);
+    }
+  }
+
   let stored = false;
   try {
     stored = await db.addUserReport({
-      kind, message, page, userId: req.user_id || null, email, userAgent,
+      kind, message, page, userId: req.user_id || null, email, userAgent, sessionId,
     });
   } catch (err) {
     console.error('[feedback] store failed:', err.message);

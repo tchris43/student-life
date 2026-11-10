@@ -2562,7 +2562,7 @@ async function getUserEmail(userId) {
 // AUDIT: returns false rather than throwing when Supabase is unconfigured, so a
 // local run without a DB still gets the email path and the user still gets a
 // "thanks". The caller logs; the user is never shown a DB error for feedback.
-async function addUserReport({ kind, message, page, userId, email, userAgent }) {
+async function addUserReport({ kind, message, page, userId, email, userAgent, sessionId }) {
   const client = getClient();
   if (!client) {
     console.error('[db] addUserReport: Supabase not configured');
@@ -2575,6 +2575,9 @@ async function addUserReport({ kind, message, page, userId, email, userAgent }) 
     user_id: userId || null,
     email: email || null,
     user_agent: userAgent || null,
+    // Migration 117. Only sent when there IS a session, so the account-menu box keeps
+    // working on a database that has not applied 117 yet.
+    ...(sessionId ? { session_id: sessionId } : {}),
   });
   if (error) {
     console.error(`[db] addUserReport insert failed user=${userId || 'anon'}:`, error.message);

@@ -684,6 +684,16 @@
     .rate-done { margin: 0; font-size: 14px; color: var(--su-mid, #555); }
     #resultScreen:has(.rep) .rate-box { display: none; }
     .rate-box [hidden] { display: none !important; }
+    /* Feedback dialog (2026-11-09, friendly-tester build). One native modal, opened
+       from the scan and the report; a modal sits over the fixed stepper layout
+       instead of squeezing it. */
+    .fb-link { font: inherit; font-size: 13px; background: none; border: none; padding: 0; color: var(--su-accent, #1f3a60); text-decoration: underline; cursor: pointer; }
+    #fbDialog { max-width: min(480px, calc(100vw - 32px)); width: 100%; border: 1px solid var(--su-rule, #d2d2d7); border-radius: 6px; padding: 16px; }
+    #fbDialog::backdrop { background: rgba(0,0,0,0.35); }
+    #fbDialog .fb-actions { display: flex; gap: 8px; justify-content: flex-end; }
+    #fbDialog .fb-cancel { font: inherit; font-size: 14px; padding: 6px 14px; border: 1px solid var(--su-rule, #d2d2d7); border-radius: 4px; background: #fff; cursor: pointer; }
+    #fbDialog [hidden] { display: none !important; }
+    #resultScreen:has(.rep) #fbReportOpenRow { display: none; }
 
     /* ── THE FALLBACK PROSE MUST FIT THE SCREEN (2026-08-28) ─────────────────
        Walk 2026-08-26 blocker 5, re-seen on the 2026-08-27 walk. Taylor:
@@ -1713,6 +1723,7 @@
         <div class="answer-label">
           <b id="answerLabel">Your answer</b>
           <span id="answerHint">Enter to send · Shift+Enter for a new line</span>
+          <button type="button" class="fb-link" id="fbChatOpen" data-fb="scan">Feedback</button>
         </div>
         <div class="input-row">
           <div class="cmp-add-wrap"><button type="button" class="cmp-add-btn" id="addBtn" title="Add a code block">+</button></div>
@@ -1723,6 +1734,16 @@
       </div><!-- /.chat-col -->
     </div>
 
+    <!-- Feedback dialog: outside every screen so no hidden screen can hide it. -->
+    <dialog id="fbDialog" aria-labelledby="fbQ">
+    <p class="rate-q" id="fbQ"></p>
+    <textarea class="rate-text" id="fbText" rows="4" maxlength="4000"></textarea>
+    <p class="rate-done" id="fbStatus" hidden></p>
+    <div class="fb-actions">
+      <button type="button" class="fb-cancel" id="fbCancel">Close</button>
+      <button type="button" class="rate-send" id="fbSend" disabled>Send</button>
+    </div>
+  </dialog>
     <!-- result -->
     <div class="screen" id="resultScreen" style="display:none">
       <div class="card">
@@ -1730,6 +1751,7 @@
       <!-- #3: spinner sits beside the status text so "scoring" reads as active work, not a dead screen. -->
       <div class="scoring-row"><div class="spinner" id="resultSpinner" style="display:none"></div><div id="resultState" class="state-msg" style="padding:8px 0"></div></div>
       <div class="report" id="report"></div>
+      <p id="fbReportOpenRow" hidden><button type="button" class="fb-link" data-fb="report">Is anything in this report wrong?</button></p>
       <!-- Rate your experience (2026-09-30, Taylor, CS111 pilot). Asked ONLY under the
            score report — not while scoring (Taylor 2026-09-30: "doesn't happen during
            scoring, but only after scoring at the score report"). Revealed by
@@ -2862,7 +2884,60 @@
     function showReportRating() {
       const after = $('rateBoxReport');
       if (after) after.hidden = false;
+      const fb = $('fbReportOpenRow');
+      if (fb) fb.hidden = false;
     }
+
+    // ── Feedback dialog (Taylor 2026-11-09, friendly-tester build) ──────────
+    // Opened by any [data-fb] control: "scan" by the answer box, "report" on the
+    // report (stepper header, or the fallback layout). Saved through /api/feedback
+    // with this scan's session id; the server keeps the id only if it is the
+    // sender's own session, and stamps user id + time itself.
+    const FB_QUESTIONS = {
+      scan: 'Anything confusing, broken, or wrong so far? Tell us.',
+      report: 'Is anything in this report wrong?',
+    };
+    let fbKind = 'scan';
+    function openFeedback(kind) {
+      const d = $('fbDialog');
+      if (!d) return;
+      fbKind = FB_QUESTIONS[kind] ? kind : 'scan';
+      $('fbQ').textContent = FB_QUESTIONS[fbKind];
+      $('fbText').value = '';
+      $('fbText').hidden = false;
+      $('fbSend').hidden = false;
+      $('fbSend').disabled = true;
+      $('fbSend').textContent = 'Send';
+      $('fbStatus').hidden = true;
+      if (typeof d.showModal === 'function') d.showModal(); else d.setAttribute('open', '');
+      $('fbText').focus();
+    }
+    document.addEventListener('click', (ev) => {
+      const t = ev.target && ev.target.closest && ev.target.closest('[data-fb]');
+      if (t) { ev.preventDefault(); openFeedback(t.getAttribute('data-fb')); }
+    });
+    $('fbText').addEventListener('input', () => { $('fbSend').disabled = !$('fbText').value.trim(); });
+    $('fbCancel').addEventListener('click', () => { const d = $('fbDialog'); if (d.close) d.close(); else d.removeAttribute('open'); });
+    $('fbSend').addEventListener('click', async () => {
+      const message = $('fbText').value.trim();
+      if (!message) return;
+      $('fbSend').disabled = true; $('fbSend').textContent = 'Sending…';
+      try {
+        const res = await window.authedFetch('/api/feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ kind: 'bug', message, page: fbKind === 'report' ? 'probe-report' : 'probe-scan', sessionId: sessionId || null }),
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        $('fbText').hidden = true; $('fbSend').hidden = true;
+        $('fbStatus').textContent = 'Thanks, that was sent.';
+        $('fbStatus').hidden = false;
+        $('fbCancel').focus();
+      } catch (e) {
+        // AUDIT: the text stays in the box so nothing they typed is lost.
+        $('fbSend').disabled = false; $('fbSend').textContent = 'Couldn’t send. Try again';
+      }
+    });
 
     function clearScoring() { stopScoringCycle(); $('resultSpinner').style.display = 'none'; }
 
@@ -3460,7 +3535,8 @@
         +   '<span class="eyebrow" style="display:block">Summit &middot; your report</span>'
         +   '<h1>' + gvEsc(title || 'Your probe') + '</h1>'
         +   '<p class="sub">One note at a time, in your own words, with the moment it came from open '
-        +   'beside it.</p></div>'
+        +   'beside it.</p>'
+        +   '<button type="button" class="fb-link" data-fb="report">Is anything in this report wrong?</button></div>'
         +   '<div class="stats">'
         +     '<div class="stat bad"><span class="n">' + repNotes.length + '</span>'
         +       '<span class="k">Notes</span></div>'
