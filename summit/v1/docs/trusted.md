@@ -8,6 +8,7 @@ seen failing for the right reason before the fix, and it runs in the pre-push ga
 |---|---|---|---|
 | `scoring-keeps-failing.spec.js` — given scoring keeps failing, when the student finishes the scan, then they see the two-stage message instead of waiting forever | 2026-11-09 | On today's code: at ~90s it showed "Don't refresh, it's still going…", not the leave-page line. With the line fixed: both recoveries fired, then the leave-page line polled 33 more times and "We couldn't finish scoring" never came. | 07eb52d |
 | `project-creation-locked.test.js` — given any student, when they request project creation, then nothing is created | 2026-11-09 | Red on today's code: all three students (none, subscribed, comped) got projects from `POST /api/projects`; subscribed and comped got them from seed-from-probe too; the unsubscribed one got a 402 with no "coming soon". | 4b0ac9d |
+| `feedback-saved-with-session.test.js` — given a student submits feedback, then the row is saved with their session id | 2026-11-09 | Red on today's code: the saved row had no session id (undefined). | 94290ac |
 
 ## Parked, not in the gate
 
