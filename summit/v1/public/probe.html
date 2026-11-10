@@ -622,6 +622,7 @@
     @keyframes thinkpulse { 0%,80%,100% { opacity:.28; transform:translateY(0); } 40% { opacity:1; transform:translateY(-2px); } }
     /* Trailing variant — sits AFTER streamed text while the server finishes up. */
     .thinking.trailing { margin-left:7px; }
+    .thinking .thinking-label { margin-left:8px; color:#666; font-size:0.95em; }
 
     .report { font-size: 15px; line-height: 1.65; color: #2a2a2a; overflow-wrap: break-word; }
     /* result loading affordance (#3): a visible spinner while scoring runs */
@@ -2456,6 +2457,16 @@
       // Both read as a frozen app. `thinking` covers (1) and is removed on the first
       // token; the idle timer below covers (2) and any long mid-turn model pause.
       let thinking = thinkingDots(false);
+      // THE FIRST QUESTION TAKES ABOUT A MINUTE (Taylor 2026-11-09). Dots alone for a
+      // minute read as broken, so the opening turn says how long. "First" = no tutor
+      // turn yet in this scan; it covers every way in (Begin, the diagnostic opener,
+      // a resume that never got its first question). Removed with the dots.
+      if (!messages.some((m) => m.role === 'assistant')) {
+        const label = document.createElement('span');
+        label.className = 'thinking-label';
+        label.textContent = 'Preparing your first question, about a minute…';
+        thinking.appendChild(label);
+      }
       bot.appendChild(thinking);
       const clearThinking = () => { if (thinking) { thinking.remove(); thinking = null; } };
 
@@ -4455,7 +4466,7 @@
 
     async function begin() {
       setModeButtonsDisabled(true);
-      $('startState').textContent = 'Starting…';
+      $('startState').textContent = 'Preparing your first question, about a minute…';
       try {
         const res = await window.authedFetch('/api/probe/v2/start', {
           method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ materialId, mode: probeMode }),
