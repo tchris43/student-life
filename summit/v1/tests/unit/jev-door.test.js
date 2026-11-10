@@ -113,3 +113,27 @@ test('the gateway is the door: ai-gateway exports the same jevAsk', () => {
   const gateway = require('../../lib/ai-gateway.js');
   assert.strictEqual(gateway.jevAsk, jevAsk);
 });
+
+// ── #378: the scorer pins its model and records every answer ─────────────────
+// Counter-example: ignore opts.model and send JEV_MODEL (the scorer would drift to jev-latest).
+test('given opts.model, then that model is sent and the record names it with the reply id', () => withEnv({ TEST_MOCK_ANTHROPIC: null, TYPESAFE_API_KEY: 'k' }, async () => {
+  const f = fakeFetch([{ status: 200, body: { answers: GOOD_ANSWERS, model: 'jev-1.13.0', request_id: 'req-9' } }]);
+  __setJevTransport({ fetch: f.fetch });
+  const records = [];
+  await jevAsk(QUESTIONS, INPUT, { model: 'jev-1.13.0', record: (r) => records.push(r) });
+  assert.strictEqual(f.calls[0].model, 'jev-1.13.0');
+  assert.strictEqual(records.length, 1);
+  assert.deepStrictEqual([records[0].model, records[0].modelReported, records[0].requestId], ['jev-1.13.0', 'jev-1.13.0', 'req-9']);
+  assert.deepStrictEqual(records[0].answers, GOOD_ANSWERS);
+}));
+
+// Counter-example: let a record() throw escape — a logging bug would fail a learner's turn.
+test('given record() throws, then the answers still come back', () => withEnv({ TEST_MOCK_ANTHROPIC: null, TYPESAFE_API_KEY: 'k' }, async () => {
+  const f = fakeFetch([{ status: 200, body: { answers: GOOD_ANSWERS } }]);
+  __setJevTransport({ fetch: f.fetch });
+  const err = console.error; console.error = () => {};
+  try {
+    const a = await jevAsk(QUESTIONS, INPUT, { record: () => { throw new Error('disk full'); } });
+    assert.deepStrictEqual(a, GOOD_ANSWERS);
+  } finally { console.error = err; }
+}));

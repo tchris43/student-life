@@ -1,6 +1,12 @@
 // ==== Jev door — the one place Summit asks TypeSafe's Jev typed questions ====
 // PUBLIC API
-//   jevAsk(questions, { stage, history, problem, code }) → Promise<answers>
+//   jevAsk(questions, { stage, history, problem, code }, opts?) → Promise<answers>
+//     opts.model  — pin a Jev model for this call (the scorer pins jev-1.13.0, #378);
+//                   default JEV_MODEL env, else jev-latest
+//     opts.record — called once per SUCCESSFUL call with { model, modelReported,
+//                   requestId, latencyMs, answers } so a caller can store an auditable
+//                   row (#378: "log every answer with request_id, model version, p").
+//                   A throwing record() is logged and swallowed — logging never fails a turn.
 //     questions: name → { type: 'noul' | 'choice' | 'score', instructions, criteria }
 //       (the MODE writes these; this file never knows what a question means)
 //     answers: name → { type: 'noul', noul: p } | { type: 'choice', choice, probabilities }
@@ -51,26 +57,47 @@ function stateFor(input) {
   return { stage, history, problem, code };
 }
 
-async function jevAsk(questions, input) {
+async function jevAsk(questions, input, opts = {}) {
   if (!questions || typeof questions !== 'object' || !Object.keys(questions).length) {
     throw new JevUnavailableError('bad_request', 'no questions');
   }
   const startedAt = Date.now();
-  const answers = (process.env.TEST_MOCK_ANTHROPIC === '1' && !transport)
-    ? mockAnswers(questions)
-    : await askTypeSafe(questions, stateFor(input));
+  const model = (opts && opts.model) || MODEL;
+  const reply = (process.env.TEST_MOCK_ANTHROPIC === '1' && !transport)
+    ? { answers: mockAnswers(questions), model: 'mock', request_id: null }
+    : await askTypeSafe(questions, stateFor(input), model);
+  const answers = reply.answers;
   checkAnswers(questions, answers);
-  console.log(`[jev] ${Object.keys(questions).length} questions in ${Date.now() - startedAt}ms`);
+  const latencyMs = Date.now() - startedAt;
+  console.log(`[jev] ${Object.keys(questions).length} questions in ${latencyMs}ms`);
+  if (opts && typeof opts.record === 'function') {
+    try {
+      // AUDIT: modelReported / requestId are read from fields we have NOT seen the
+      // production API send (the one recorded reply, docs/jev/gate-test-move4.json,
+      // carries `model` and no id). Absent → null, never a guess. Ruling #60's opt-in
+      // live test is what settles their real names.
+      opts.record({
+        model,
+        modelReported: typeof reply.model === 'string' ? reply.model : null,
+        requestId: typeof reply.request_id === 'string' ? reply.request_id
+          : (typeof reply.id === 'string' ? reply.id : null),
+        latencyMs,
+        answers,
+      });
+    } catch (e) {
+      console.error(`[jev] record() threw: ${e && e.message}`);
+    }
+  }
   return answers;
 }
 
-async function askTypeSafe(questions, state) {
+async function askTypeSafe(questions, state, model) {
   const key = process.env.TYPESAFE_API_KEY;
   if (!key) throw new JevUnavailableError('no_key');
   const fetchFn = (transport && transport.fetch) || globalThis.fetch;
   const timeoutMs = (transport && transport.timeoutMs) || DEFAULT_TIMEOUT_MS;
   const retryDelayMs = transport && transport.retryDelayMs != null ? transport.retryDelayMs : DEFAULT_RETRY_DELAY_MS;
-  const body = JSON.stringify({ model: MODEL, state, questions });
+  const body = JSON.stringify({ model, state, questions });
 
   for (let attempt = 0; ; attempt++) {
     const ctl = new AbortController();
@@ -87,7 +114,7 @@ async function askTypeSafe(questions, state) {
       clearTimeout(timer);
     }
     if (res.ok) {
-      try { return (JSON.parse(text) || {}).answers; } catch (_) { throw new JevUnavailableError('bad_shape', 'not JSON'); }
+      try { return JSON.parse(text) || {}; } catch (_) { throw new JevUnavailableError('bad_shape', 'not JSON'); }
     }
     const retryable = res.status === 429 || res.status >= 500;
     if (!retryable || attempt >= 1) throw new JevUnavailableError('http_' + res.status);
