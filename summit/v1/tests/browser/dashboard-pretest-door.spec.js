@@ -44,7 +44,14 @@ function mockSession() {
 
 // Supabase is stubbed at the CDN so nothing here can reach the real project, and the
 // page's auth guard sees a session instead of bouncing to signin.
-async function stubSupabase(page) {
+async function stubSupabase(page, { projectsEnabled = true } = {}) {
+  // Projects are locked by default (2026-11-09). This file tests the new-project
+  // wizard as it behaves once switched on, so the menu says they are on -- except in
+  // the one test below that checks the locked state.
+  await page.route('**/api/me/menu', (r) => r.fulfill({
+    status: 200, contentType: 'application/json',
+    body: JSON.stringify({ isPaying: true, projectsEnabled, menu: [], settings: [] }),
+  }));
   await page.addInitScript(
     ({ key, session }) => { try { localStorage.setItem(key, JSON.stringify(session)); } catch (_) {} },
     { key: AUTH_KEY, session: mockSession() },
@@ -80,6 +87,17 @@ async function openWizardToQuiz(page) {
 
 const preTestLabel = (page) => page.locator('#probe-mode-pretest-label');
 const quickScopeRadio = (page) => page.locator('input[name="probe_mode"][value="gapfinder"]');
+
+// The projects lock: no create button at all, and a plain "coming soon" in its place.
+// Counter-example: set #open-new-project's hidden to false regardless of
+// projectsEnabled and this goes red (seen 2026-11-09).
+test('while projects are locked, the dashboard offers no way to create one', async ({ page }) => {
+  await stubSupabase(page, { projectsEnabled: false });
+  await page.goto('/onboarding/dashboard.html#projects');
+  await expect(page.locator('#projects-coming-soon')).toBeVisible();
+  await expect(page.locator('#open-new-project')).toBeHidden();
+  await expect(page.getByRole('button', { name: /create your first project/i })).toHaveCount(0);
+});
 
 // ─────────────────────────────────────────────────────────────────────
 // OFF — the load-bearing half. Four ways the answer can fail to say yes.

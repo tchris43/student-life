@@ -561,7 +561,10 @@
       <h1 class="view-title">Your projects</h1>
       <div class="section-header">
         <p style="margin:0;color:#666;">Multi-session climbs on a topic.</p>
-        <button class="primary" id="open-new-project">+ New project</button>
+        <!-- Hidden until /api/me/menu says projectsEnabled (projects lock, 2026-11-09):
+             starts hidden so a locked build never flashes a button the server refuses. -->
+        <button class="primary" id="open-new-project" hidden>+ New project</button>
+        <p id="projects-coming-soon" style="margin:0;color:#666;" hidden>Projects are coming soon.</p>
       </div>
       <div id="projects-container"></div>
     </section>
@@ -1036,6 +1039,19 @@
         const res = await authedFetch('/api/projects');
         if (!res.ok) { container.innerHTML = '<div class="empty-state">Couldn\'t load projects. Try refreshing.</div>'; return; }
         const { projects } = await res.json();
+        // PROJECTS LOCK (Taylor 2026-11-09): the server refuses project creation
+        // unless /api/me/menu says projectsEnabled. Hide every create button then.
+        let projectsEnabled = false;
+        try {
+          const m = await authedFetch('/api/me/menu');
+          if (m.ok) projectsEnabled = !!(await m.json()).projectsEnabled;
+        } catch (e) { /* unknown → treated as locked, the server's own answer */ }
+        document.getElementById('open-new-project').hidden = !projectsEnabled;
+        document.getElementById('projects-coming-soon').hidden = projectsEnabled;
+        if ((!projects || projects.length === 0) && !projectsEnabled) {
+          container.innerHTML = '<div class="empty-state">Projects are coming soon.</div>';
+          return;
+        }
         if (!projects || projects.length === 0) {
           container.innerHTML =
             '<div class="projects-empty">' +

@@ -4106,13 +4106,19 @@
         return;
       }
       let isPaying = false;
+      let projectsEnabled = false;
       try {
         const res = await window.authedFetch('/api/me/menu');
         if (res.ok) {
           const j = await res.json();
           isPaying = !!(j && j.isPaying);
+          projectsEnabled = !!(j && j.projectsEnabled);
         }
       } catch (e) { /* signed out or offline → treated as no access below */ }
+      // PROJECTS LOCK (Taylor 2026-11-09): both cards below lead to making a project
+      // (directly, or via the paywall). While the server refuses project creation,
+      // show neither -- the report ends on its last note.
+      if (!projectsEnabled) { repPaintNext(); return; }
       if (chooseReportCta(projectId, isPaying) === 'seed') {
         $('seedCta').style.display = '';
         $('seedProjectBtn').onclick = seedProjectFromThisProbe;

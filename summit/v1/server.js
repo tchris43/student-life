@@ -7220,6 +7220,8 @@ app.get('/api/me/menu', async (req, res) => {
   const decision = decideMenu({ isPaying, isInstructor });
   return res.json({
     isPaying,
+    // The projects lock (see PROJECTS_COMING_SOON). Pages hide create buttons off it.
+    projectsEnabled: !projectsLocked(),
     menu: decision.menu.map((id) => MENU_ITEMS[id]).filter(Boolean),
     settings: decision.settings.map((id) => SETTINGS_ITEMS[id]).filter(Boolean),
   });
@@ -7540,6 +7542,17 @@ async function requireProjectOwnership(req, res, next) {
   }
 }
 
+// PROJECTS LOCK (Taylor 2026-11-09, friendly-tester build). Project creation is off
+// on the server unless PROJECTS_ENABLED is on: both create routes answer a polite
+// 403 and write nothing, for every student (subscribed and comped included). The
+// pages hide their create buttons off the same switch, via /api/me/menu's
+// projectsEnabled. Existing projects are untouched and still open.
+// Pinned by tests/trusted/project-creation-locked.test.js.
+// AUDIT: success.html seeds a project right after checkout. While locked, a
+// student who pays lands on the "coming soon" answer instead of a project.
+const PROJECTS_COMING_SOON = { error: 'projects_coming_soon', message: 'Projects are coming soon.' };
+function projectsLocked() { return !isFlagOn('PROJECTS_ENABLED'); }
+
 // POST /api/projects — create a new project.
 // Body: { name: string (required), scope_description?: string }
 // Returns: { projectId, createdAt }
@@ -7547,6 +7560,7 @@ app.post('/api/projects', async (req, res) => {
   if (!req.user_id) {
     return res.status(401).json({ error: 'sign_in_required' });
   }
+  if (projectsLocked()) return res.status(403).json(PROJECTS_COMING_SOON);
   const body = req.body || {};
   if (!body.name || typeof body.name !== 'string' || body.name.trim().length === 0) {
     return res.status(400).json({ error: 'name_required' });
@@ -7594,6 +7608,7 @@ app.post('/api/projects/seed-from-probe', async (req, res) => {
   if (!req.user_id) {
     return res.status(401).json({ error: 'sign_in_required' });
   }
+  if (projectsLocked()) return res.status(403).json(PROJECTS_COMING_SOON);
   if (!db.isEnabled()) {
     return res.status(503).json({ error: 'db_unavailable' });
   }

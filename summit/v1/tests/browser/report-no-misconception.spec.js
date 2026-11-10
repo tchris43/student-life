@@ -88,6 +88,11 @@ const BASE = {
 };
 
 async function openWith(page, cards, studentReport) {
+  // Projects are locked by default (2026-11-09), which hides #emailCta. This spec
+  // measures the TALLER, unlocked page -- the worst case for reaching the bottom.
+  await page.route('**/api/me/menu', (r) => r.fulfill({
+    json: { isPaying: false, projectsEnabled: true, menu: [], settings: [] },
+  }));
   await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill({
     contentType: 'application/javascript',
     body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => '

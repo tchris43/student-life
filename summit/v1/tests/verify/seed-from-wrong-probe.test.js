@@ -40,6 +40,10 @@
 
 'use strict';
 
+// Projects are locked by default (PROJECTS_ENABLED, 2026-11-09); this file tests the
+// routes as they behave once switched on. The lock itself: tests/trusted/project-creation-locked.test.js.
+process.env.PROJECTS_ENABLED = '1';
+
 const test = require('node:test');
 const assert = require('node:assert/strict');
 

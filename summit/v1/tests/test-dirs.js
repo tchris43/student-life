@@ -20,7 +20,7 @@ const path = require('path');
 const TESTS_ROOT = __dirname;
 
 /** Suite directories, as names relative to tests/. Order is discovery order. */
-const SUITE_DIRS = ['unit', 'verify', 'contracts'];
+const SUITE_DIRS = ['unit', 'verify', 'contracts', 'trusted'];
 
 /** Absolute path of a suite dir. */
 function suiteDir(name) {
