@@ -11,8 +11,8 @@ until Scott signs the replay.** Order: #378 → #379 → #380.
 | Jev client + logging | EXISTS — `lib/jev.js` (CM-07, rulings #152/#153). Logs count + ms only; #378 wants request_id, model, p, θ per answer → **todo** |
 | Scorer arithmetic (k/n, bands, blend, omission, lecture mean) | BUILT, dark — `lib/probe/jev-scorer.js`, tests `tests/unit/jev-scorer.test.js` |
 | Question bank as data | BUILT with placeholder — `prompts/jev/probe_scorer_bank.json`. Only `step` is Scott's wording |
-| Per-principle transcript slicing | **BLOCKED on a [TAYLOR] fork** — see below |
-| step_verdicts table | row builder BUILT; migration **todo** |
+| Per-principle transcript slicing | BUILT — `lib/probe/jev-slice.js`; prober rows tagged after each turn (`db.tagTurnPrinciple`, migration 115, NOT APPLIED). Ruling #178 |
+| step_verdicts table | row builder BUILT; migration 116 written, NOT APPLIED |
 | Reader/bouncer call sites, move-line injection, drafts storage | #379/#380 — not started |
 | Replay harness | **todo**; replay over real student sessions is a [TAYLOR] privacy stop |
 
@@ -26,8 +26,8 @@ sliced from stored data.
 
 ## Tags
 
-- [TAYLOR] Slicing source: persist principle_id per message going forward, and what to do for
-  old sessions (whole learner transcript vs. re-classify).
+- RULED #178: store principle_id on the prober row going forward; an untagged learner turn goes
+  into EVERY principle's slice (an all-untagged old session = whole transcript per principle).
 - [TAYLOR] Replay sends real students' transcripts to TypeSafe. Ruling #153 deferred TypeSafe's
   retention answer "until first real student" (A3 still open).
 - [SCOTT] The real question bank (on Scott's machine) — `extension_bullet`, `term_gap`,

@@ -149,7 +149,11 @@ async function _writeExchange({
   // `provider: null` explicitly: on a database without migration 077 PostgREST rejects
   // the whole insert, and this write is fire-and-forget, so that would be SILENT
   // transcript loss (the shape of migrations 033/047).
-  const { error: msgErr } = await client.from('messages').insert([
+  // .select('id, role') hands back the new row ids (2026-11-09, #378) so the turn
+  // classifier can tag the prober's row with its principle AFTERWARDS
+  // (tagTurnPrinciple). It selects only columns that have always existed, so it
+  // cannot fail on a database missing a newer migration.
+  const { data: msgRows, error: msgErr } = await client.from('messages').insert([
     {
       session_id: sessionId,
       role: 'user',
@@ -166,8 +170,48 @@ async function _writeExchange({
       timestamp: now,
       agent: agent ?? null,
     },
-  ]);
+  ]).select('id, role');
   if (msgErr) throw new Error(`insert messages: ${msgErr.message}`);
+  const rows = Array.isArray(msgRows) ? msgRows : [];
+  const idOf = (role) => { const r = rows.find((x) => x && x.role === role); return r ? r.id : null; };
+  return { userMessageId: idOf('user'), assistantMessageId: idOf('assistant') };
+}
+
+// tagTurnPrinciple — record which principle a prober turn probed (migration 115).
+// A SEPARATE UPDATE, never part of the transcript insert: on a database without
+// migration 115 this fails and logs, and no transcript row is lost (ruling #178).
+// Fail-soft: returns false on any failure, never throws.
+// AUDIT: a missing tag is not neutral downstream — the Jev scorer puts an untagged
+// learner turn in EVERY principle's slice (lib/probe/jev-slice.js). That widens a
+// slice, it never narrows one, which is the safe direction for a lost write.
+// AUDIT: on a database WITHOUT migration 115 every turn would fail this write, and
+// '[db]' lines go to Sentry (lib/ops-log.js) — one alert per learner turn. So the
+// first "no such column" failure turns tagging off for this process and logs ONCE.
+// A restart after the migration is applied turns it back on.
+let principleColumnMissing = false;
+function _isMissingColumn(error) {
+  const msg = String((error && error.message) || '');
+  return (error && (error.code === '42703' || error.code === 'PGRST204')) || /principle_id/.test(msg) && /column/i.test(msg);
+}
+async function tagTurnPrinciple(messageId, principleId) {
+  const client = getClient();
+  if (!client || principleColumnMissing || messageId == null || typeof principleId !== 'string' || !principleId) return false;
+  try {
+    const { error } = await client.from('messages').update({ principle_id: principleId }).eq('id', messageId);
+    if (error) {
+      if (_isMissingColumn(error)) {
+        principleColumnMissing = true;
+        console.error(`[db] tagTurnPrinciple: messages.principle_id missing (migration 115 not applied) — turn tagging OFF until restart: ${error.message}`);
+        return false;
+      }
+      console.error(`[db] tagTurnPrinciple failed message=${messageId}: ${error.message}`);
+      return false;
+    }
+    return true;
+  } catch (err) {
+    console.error(`[db] tagTurnPrinciple threw message=${messageId}: ${err.message}`);
+    return false;
+  }
 }
 
 // ============================================================
@@ -522,6 +566,9 @@ function _messageRowToJson(row) {
     // consumer reads role/content/timestamp and ignores the rest.
     agent: row.agent,
     systemPromptChars: row.system_prompt_chars,
+    // Which principle a PROBER turn probed (migration 115, #378). Undefined before
+    // the migration and null on untagged rows; only the Jev scorer's slicer reads it.
+    principleId: row.principle_id ?? null,
   };
 }
 
@@ -8816,6 +8863,8 @@ module.exports = {
   setProbeMaterialCourse,
   recordChatExchange,
   writeChatExchange,
+  tagTurnPrinciple,
+  __resetPrincipleColumnCheck: () => { principleColumnMissing = false; },
   PERSIST_AGENT_LABELS,
   checkAgentLabelDrift,
   __setMockClient,

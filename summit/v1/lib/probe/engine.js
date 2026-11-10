@@ -1265,8 +1265,21 @@ async function runTurn(req, res, deps) {
       // silent: challenge mode's state is the interview's stage, so a lost save re-runs
       // the old stage next turn (#156). PERSIST-FAILURE is on ops-log's Sentry
       // allowlist, so this raises an issue (Taylor 2026-10-27).
-      try { await deps.saveProbeState(sessionId, next); } catch (e) {
+      // turn_principle_id is a per-turn signal for the transcript tag below, never state.
+      const { turn_principle_id: turnPrincipleId, ...stateToSave } = next;
+      try { await deps.saveProbeState(sessionId, stateToSave); } catch (e) {
         console.error(`[PERSIST-FAILURE] probe_state save failed session=${sessionId}: ${e && e.message}`);
+      }
+      // Tag this turn's PROBER row with the principle it probed (#378, ruling #178), so
+      // the Jev scorer can slice learner turns per principle. Waits for the transcript
+      // row to land (it needs the row id); both waits are off the learner's path.
+      // Only a turn whose principle the classifier actually NAMED is tagged — never the
+      // carried-forward next.principle_id. Untagged widens; a guess can narrow wrongly.
+      // AUDIT: a lost tag widens that principle's slice to every principle
+      // (lib/probe/jev-slice.js); it never drops production from a slice.
+      if (deps.tagTurnPrinciple && typeof turnPrincipleId === 'string' && persisted && persisted.written) {
+        const ids = await persisted.written;
+        if (ids && ids.assistantMessageId != null) await deps.tagTurnPrinciple(ids.assistantMessageId, turnPrincipleId);
       }
     })().catch((e) => console.error(`[probe-v2] counter: ${e.message}`));
 

@@ -201,7 +201,15 @@ async function nextScanState(deps, { sessionId, payload, probeState, messages, a
   const validIds = (payload && Array.isArray(payload.principle_hierarchy))
     ? payload.principle_hierarchy.map((p) => p && p.id).filter(Boolean)
     : [];
-  return turn._mergeProbeState(probeState || null, declared, established, validIds);
+  const next = turn._mergeProbeState(probeState || null, declared, established, validIds);
+  // turn_principle_id (#378, ruling #178): the principle the classifier ACTUALLY named
+  // for this turn, or null. NOT next.principle_id — that carries the previous
+  // principle forward when classification fails, which is right for the probe
+  // counter and wrong for scoring: the turn where a guess is needed is the turn the
+  // Prober changed topic. The engine tags the transcript with this and strips it
+  // before saving probe_state, so the saved shape does not change.
+  const named = declared && (!validIds.length || validIds.includes(declared)) ? declared : null;
+  return next ? { ...next, turn_principle_id: named } : next;
 }
 
 // Mode → Scorer (2026-07-27): the material's creator-chosen probe mode, so
@@ -399,4 +407,6 @@ module.exports = {
   studentReportView: view.studentReportView,
   shapeReportSection: report.shapeProfReport,
   shapeCompletionCounts: report.shapeCompletionCounts,
+  // tests only (#378): the post-turn state, including the per-turn principle tag
+  _nextScanState: nextScanState,
 };

@@ -126,7 +126,9 @@ test('db spec 10: recordChatExchange UPDATE branch sets consent on every UPDATE'
         update: () => ({ error: null }),
       },
       messages: {
-        insert: () => ({ error: null }),
+        // The real insert now chains .select('id, role') (#378) — a fake without it
+        // throws inside the fire-and-forget write and the transcript half goes untested.
+        insert: () => ({ select: async () => ({ data: [{ id: 1, role: 'user' }, { id: 2, role: 'assistant' }], error: null }) }),
       },
     },
   });

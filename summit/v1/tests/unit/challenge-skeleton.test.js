@@ -353,3 +353,48 @@ test('given the interview has ended, when another message arrives, then it is re
   assert.equal(world.outcomes.length, turns, 'still no new turn');
   // COUNTER-EXAMPLE: delete the `if (iv.over) throw` in takeTurn and a seventh turn runs.
 });
+
+// ── #378 / ruling #178: the prober row remembers its principle ────────────────
+// The engine tags the turn's ASSISTANT row once the mode's next state names a
+// principle. Challenge state names none, so a wrapper adds one here.
+function tagWorld(t, principleId) {
+  const world = setup(t, 'up');
+  world.tags = [];
+  let id = 100;
+  world.deps.persist = async (row) => {
+    world.rows.push(row);
+    id += 2;
+    return { written: Promise.resolve({ userMessageId: id - 1, assistantMessageId: id }) };
+  };
+  world.deps.tagTurnPrinciple = async (messageId, p) => { world.tags.push([messageId, p]); return true; };
+  if (principleId) {
+    const spied = modes.modeFor;
+    modes.modeFor = (pedagogy) => {
+      const mode = spied(pedagogy);
+      return {
+        ...mode,
+        takeTurn: async (...args) => {
+          const o = await mode.takeTurn(...args);
+          const next = o.nextState;
+          return { ...o, nextState: async () => ({ ...(await next()), principle_id: 'carried-forward', turn_principle_id: principleId }) };
+        },
+      };
+    };
+    t.after(() => { modes.modeFor = spied; });
+  }
+  return world;
+}
+
+test('given the mode state names a principle, when a turn ends, then the PROBER row is tagged with it (#378)', async (t) => {
+  const world = tagWorld(t, 'u1');
+  await say(world, SCRIPT[0]);
+  assert.deepEqual(world.tags, [[102, 'u1']], 'the assistant row id, not the learner row');
+  // COUNTER-EXAMPLE: tag ids.userMessageId, or drop the tag call from engine.runTurn.
+});
+
+test('given the mode state names no principle, when a turn ends, then nothing is tagged', async (t) => {
+  const world = tagWorld(t, null);
+  await say(world, SCRIPT[0]);
+  assert.deepEqual(world.tags, []);
+  assert.equal(world.saves, 1, 'the state save still happened');
+});

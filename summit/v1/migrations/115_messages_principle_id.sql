@@ -1,0 +1,22 @@
+-- ============================================================================
+-- 115 — each probe turn remembers which principle it was about
+-- ============================================================================
+--
+-- IN ONE LINE: messages.principle_id (nullable text), written on the PROBER's row
+-- after the turn classifier names the principle that question probed.
+--
+-- WHY: the Jev scorer (shared-todo #378) judges each principle from that
+-- principle's learner turns only. Until now only the CURRENT principle was kept
+-- (sessions.probe_state), so no past turn could be attributed. Ruling #178:
+-- store it going forward; sessions without it are scored on the whole learner
+-- transcript.
+--
+-- SAFE TO APPLY ANY TIME, and safe to NOT apply: the column is written by a
+-- separate fail-soft UPDATE after the transcript insert (db.tagTurnPrinciple),
+-- never by the insert itself, so a database without this column loses no
+-- transcript rows — it just records no principles.
+--
+-- STATUS: NOT APPLIED. Apply to staging AND production.
+-- ============================================================================
+
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS principle_id text;

@@ -5,7 +5,7 @@
 //   buildPrincipleQuestions(node, bank, opts)      → { questions } — one Jev request per principle
 //   scorePrinciple(node, answers, cfg, opts)       → per-principle result (verdicts, k/n, j/m, score)
 //   scoreLecture(principleResults)                 → { lecture_score, principle_gaps, gap_classes, omitted }
-//   stepVerdictRows(sessionId, principleResults)   → rows for the step_verdicts table
+//   stepVerdictRows(sessionId, results, cfg, ids)  → rows for the step_verdicts table (omitted principles: none)
 // USED BY: nothing live yet. Wired only into the replay harness until Scott signs the
 //   replay (#378 deploy gate). The Aug 3 agent_scorer stays the live scorer.
 // HIDES: question naming, the produced/uncertain/absent bands, the transfer blend,
@@ -205,9 +205,15 @@ function scoreLecture(principleResults) {
 }
 
 // turnIdsByUnit: unit_id → the learner message ids that principle's slice covered.
-function stepVerdictRows(sessionId, principleResults, turnIdsByUnit = {}) {
+// theta + jev_model ride on every row (migration 116 NOT NULL): a verdict read
+// without the threshold it was banded at cannot be audited once θ is tuned.
+// AUDIT: an OMITTED principle (seed never posed) writes NO rows. Session Review and
+// "resolve only what they got wrong" read this table, and a never-asked principle
+// would otherwise show the learner a row of "absent" steps. Open to Scott (#382).
+function stepVerdictRows(sessionId, principleResults, cfg, turnIdsByUnit = {}) {
   const rows = [];
   for (const r of principleResults) {
+    if (r.omitted) continue;
     for (const v of r.stepVerdicts) {
       rows.push({
         session_id: sessionId,
@@ -215,6 +221,8 @@ function stepVerdictRows(sessionId, principleResults, turnIdsByUnit = {}) {
         step_key: v.step_key,
         p: v.p,
         verdict: v.verdict,
+        theta: cfg.theta,
+        jev_model: cfg.model,
         turn_ids: turnIdsByUnit[r.unit_id] || [],
       });
     }

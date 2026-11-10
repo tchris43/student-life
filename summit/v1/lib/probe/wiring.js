@@ -351,6 +351,8 @@ function createProbeWiring({ db }) {
       // a broken counter must never cost a learner their scan.
       getProbeState: (sessionId) => db.getProbeState(sessionId),
       saveProbeState: (sessionId, state) => db.saveProbeState(sessionId, state),
+      // Per-turn principle tag for the Jev scorer's slicing (migration 115, ruling #178).
+      tagTurnPrinciple: (messageId, principleId) => db.tagTurnPrinciple(messageId, principleId),
       // Duplicate-send guard (migration 113, #158): used only when the page sends a turnId.
       claimTurn: (sessionId, turnId) => db.claimProbeTurn(sessionId, turnId),
       releaseTurn: (sessionId, turnId) => db.releaseProbeTurn(sessionId, turnId),

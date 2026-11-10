@@ -108,9 +108,16 @@ test('rubricBullets: bulleted lines split; an unbulleted rubric is one bullet', 
 
 test('stepVerdictRows: one row per (unit, step) carrying p, verdict and turn ids', () => {
   const r = scorePrinciple(bigO, ans({ step__s1: 0.9, step__s2: 0.5, step__s3: 0.1, term_gap: 0, seed_posed: 1 }), cfg);
-  const rows = stepVerdictRows('sess', [r], { p1: [11, 13] });
+  const rows = stepVerdictRows('sess', [r], cfg, { p1: [11, 13] });
   assert.strictEqual(rows.length, 3);
-  assert.deepStrictEqual(rows[1], { session_id: 'sess', unit_id: 'p1', step_key: 's2', p: 0.5, verdict: 'uncertain', turn_ids: [11, 13] });
+  assert.deepStrictEqual(rows[1], { session_id: 'sess', unit_id: 'p1', step_key: 's2', p: 0.5, verdict: 'uncertain', theta: 0.70, jev_model: 'jev-1.13.0', turn_ids: [11, 13] });
+  // Counter-example: drop theta/jev_model → every insert hits migration 116's NOT NULL.
+});
+
+// Counter-example: write rows for a principle whose seed was never posed.
+test('stepVerdictRows: an omitted (never-posed) principle writes no rows', () => {
+  const r = scorePrinciple(bigO, ans({ step__s1: 0.1, step__s2: 0.1, step__s3: 0.1, term_gap: 0, seed_posed: 0.2 }), cfg);
+  assert.deepStrictEqual(stepVerdictRows('sess', [r], cfg), []);
 });
 
 test('config reads env overrides and falls back to Scott defaults', () => {
