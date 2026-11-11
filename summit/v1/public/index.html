@@ -4421,7 +4421,11 @@
     // without one.
     function stripLoopMarker(text) {
       if (typeof text !== 'string') return text;
-      return text.replace(/⟦\s*\d+\s*\/\s*\d+\s*⟧\s*/, '');
+      // GLOBAL (2026-11-11, L37): A3 can write two markers in one message — "⟦1/2⟧ …
+      // ⟦2/2⟧" on a Bridge Forward turn (prod msg 24117) — and the first-only strip
+      // showed the second to the student. Progress parsing (LOOP_MARKER_RE) reads the
+      // RAW fullResponse, so stripping every display copy changes nothing there.
+      return text.replace(/⟦\s*\d+\s*\/\s*\d+\s*⟧\s*/g, '');
     }
 
     // #195 item 12 — backstop strip for A3's internal principle-ID leak (the
