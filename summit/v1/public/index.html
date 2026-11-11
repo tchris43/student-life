@@ -4453,7 +4453,9 @@
     // everyone, learners included, while he watches the loop live. Flip
     // STRIP_CORE_LOOP_TAG back to true to restore the strip — that one line is
     // the whole toggle; the call sites are untouched.
-    const STRIP_CORE_LOOP_TAG = false;
+    // RESTORED 2026-11-11 (Taylor, before the CS 111 launch): students saw the tag on
+    // every turn. Pinned by tests/verify/tutor-header-shown.test.js (L37).
+    const STRIP_CORE_LOOP_TAG = true;
     function stripCoreLoopTag(text) {
       if (typeof text !== 'string') return text;
       if (!STRIP_CORE_LOOP_TAG) return text;
