@@ -3068,6 +3068,12 @@
     // ungraded sessions) or the report doesn't parse, we fall back to the plain
     // markdown render, so nothing regresses.
     function gvEsc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
+    // gvCode — model-written report text with `inline code` rendered as code (L38,
+    // 2026-11-11: "`ba555`" showed raw backticks). Escapes EVERYTHING first, then turns
+    // only backtick spans into <code>, so nothing but a code span can come out of it —
+    // never Markdown, never HTML from the model. Use it for model text; the learner's
+    // own quoted words stay gvEsc/textContent.
+    function gvCode(s) { return gvEsc(s == null ? '' : s).replace(/`([^`\n]+)`/g, '<code>$1</code>'); }
     function gvMd(s) { return (window.marked && typeof marked.parse === 'function') ? marked.parse(String(s)) : '<p>' + gvEsc(s) + '</p>'; }
     // STATUS COMES FROM THE SERVER NOW (Taylor 2026-09-22). The scores in this
     // payload are on the learner's 70-100 DISPLAY scale, so these raw-scale
@@ -3243,7 +3249,7 @@
               r.gapClass === 'term' || r.gapClass === 'polish'
                 ? `<span class="gv-pill term" title="You produced the reasoning here — what is missing is the vocabulary, not the understanding.">${r.gapClass === 'term' ? 'Term only' : 'Wording'}</span>`
                 : ''}
-            <span class="gv-gname">${/^p\d+$/i.test(r.id) ? `<span class="gv-pid">${gvEsc(r.id)}</span>` : ''}${gvEsc(r.name)}</span>
+            <span class="gv-gname">${/^p\d+$/i.test(r.id) ? `<span class="gv-pid">${gvEsc(r.id)}</span>` : ''}${gvCode(r.name)}</span>
             <span class="gv-caret" aria-hidden="true"></span>
           </summary>
           <div class="gv-gexp">${r.blurb
@@ -3401,8 +3407,8 @@
       if (!n) return;
       repVisited[repAt] = true;
 
-      document.getElementById('repKind').textContent = repEyebrow(n);
-      document.getElementById('repBelief').textContent = n.label || n.principle || '';
+      document.getElementById('repKind').innerHTML = gvCode(repEyebrow(n));
+      document.getElementById('repBelief').innerHTML = gvCode(n.label || n.principle || '');
 
       // The learner's own sentence, marked. With no verified quote there is nothing
       // to highlight and nowhere to jump, so the restatement stands alone.
@@ -3412,11 +3418,11 @@
         said.innerHTML = 'You said <mark>' + gvEsc(n.quote) + '</mark>';
         goto.style.display = n.quote_turn ? '' : 'none';
       } else {
-        said.textContent = n.belief || '';
+        said.innerHTML = gvCode(n.belief || '');
         goto.style.display = 'none';
       }
       const fixEl = document.getElementById('repFix');
-      fixEl.textContent = n.explanation || '';
+      fixEl.innerHTML = gvCode(n.explanation || '');
       fixEl.classList.remove('open');
       const moreBtn = document.getElementById('repFixMore');
       moreBtn.style.display = 'none';
@@ -3448,7 +3454,7 @@
         document.getElementById('repProbTitle').textContent = n.problem.title || '';
         document.getElementById('repProbFacts').textContent =
           String(n.problem.id || '').replace(/^LC/, 'LeetCode ');
-        document.getElementById('repProbWhy').textContent = n.connection || '';
+        document.getElementById('repProbWhy').innerHTML = gvCode(n.connection || '');
         go.href = n.problem.url || '#';
       }
 
@@ -3511,7 +3517,7 @@
 
       const glist = repNotes.map((c, i) =>
         '<button class="g" type="button" data-i="' + i + '">'
-        + '<span class="txt"><span class="nm">' + gvEsc(c.label || c.principle || '') + '</span>'
+        + '<span class="txt"><span class="nm">' + gvCode(c.label || c.principle || '') + '</span>'
         + '<span class="pb">' + gvEsc(c.problem
           ? (c.problem.title + ' · ' + String(c.problem.id || '').replace(/^LC/, 'LC '))
           : 'No problem authored yet') + '</span></span>'
@@ -3519,13 +3525,13 @@
 
       const chips = repHeld.map((c) =>
         '<span class="chip' + (c.kind === 'unprobed' ? ' unprobed' : '') + '">'
-        + gvEsc(c.label || c.principle || '')
+        + gvCode(c.label || c.principle || '')
         + (c.kind === 'unprobed' ? ' — not probed' : '') + '</span>').join('')
         + noBelief.map((c) =>
-          '<span class="chip">' + gvEsc(c.label || c.principle || '')
+          '<span class="chip">' + gvCode(c.label || c.principle || '')
           + ' — ' + DECLINE_WORD[c.decline_reason] + '</span>').join('')
         + gapsOnly.map((c) =>
-          '<span class="chip unprobed">' + gvEsc(c.label || c.principle || '')
+          '<span class="chip unprobed">' + gvCode(c.label || c.principle || '')
           + ' — nothing produced</span>').join('');
 
       const dots = repNotes.map((c, i) =>
@@ -3870,7 +3876,7 @@
           // The colour already came from the raw value; the length now matches it.
           // Falls back to `score` when there is no scoreRank (demo, older stub).
           + ' style="--w:' + (barPct(r)) + '%">'
-          + '<span class="lb">' + pid + '<span class="nm">' + gvEsc(r.name) + '</span></span>'
+          + '<span class="lb">' + pid + '<span class="nm">' + gvCode(r.name) + '</span></span>'
           + '<span class="bar"><i></i></span>'
           + '<span class="sc">' + (r.score == null ? '&mdash;' : r.score) + '</span>'
           + '</' + tag + '>';
@@ -3919,7 +3925,7 @@
         // Static, unlike the dial — the dial counts up from 0, so this line is the
         // one place the final score always reads correctly. Display scale (70-100).
         +     gvScoreLine(lectureScore)
-        +     '<h2>' + gvEsc(line) + '</h2>'
+        +     '<h2>' + gvCode(line) + '</h2>'
         +     (fullProse ? '' : read)
         +     '<ul class="a-tally">' + tally + '</ul>'
         +   '</div>'
