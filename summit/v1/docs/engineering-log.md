@@ -154,3 +154,20 @@ Nothing calls it yet (CM-15a). Commit a572dc0.
 - Jev latency and cost per call: not measurable yet (no caller, no pricing from TypeSafe).
   Play-test 1 baseline: ~290 ms per decision through the local server.
 **Lesson:** (Taylor)
+
+## 2026-11-11 — Course access for students (CS 111 Exam 3 Review, code RRVAY9)
+
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor)
+**What changed:** The dashboard box sends a short bare code to the course join (links and
+probe ids open the probe as before); enrolled courses show on home, probe first then
+projects; a course copy whose student is still enrolled starts free (`lib/course-access.js`,
+access_mode 'course'); free users get no "+ New project" and no access-code banner.
+Commit 310b3ec, promoted to production 2026-11-11.
+**Before → after:**
+- `server.js` → 12477 lines (+15), `db.js` +21, new `lib/course-access.js` 32 lines.
+- New tests: `course-project-paywalled.test.js` red 3/4 → 4/4; `dashboard-course-access.spec.js`
+  red 5/8 → 8/8. Full gate passed on push.
+- Not measured: time-to-course for a real student (the prod walk was done by Taylor).
+**Lesson:** (Taylor)
