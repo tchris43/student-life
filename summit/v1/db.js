@@ -6095,6 +6095,26 @@ async function getCourseStudentView(userId, courseId) {
   };
 }
 
+// A course's PUBLISHED probes, for the student's home screen (handoff 2026-11-11, §2).
+// Only id + title: the payload (answer key) never leaves the server on this path.
+// Returns [] on error — the caller shows the course's projects without its probe
+// rather than failing the whole view.
+async function listPublishedCourseProbes(courseId) {
+  const client = getClient();
+  if (!client || !courseId) return [];
+  const { data, error } = await client
+    .from('probe_materials')
+    .select('material_id, title, created_at')
+    .eq('course_id', courseId)
+    .eq('payload_status', 'published')
+    .order('created_at', { ascending: true });
+  if (error) {
+    console.error(`[db] listPublishedCourseProbes failed course=${courseId}:`, error.message);
+    return [];
+  }
+  return (data || []).map((r) => ({ materialId: r.material_id, title: r.title }));
+}
+
 // Scoped template-item load for the /start endpoint. is_template + course_id
 // guards are LOAD-BEARING: a student copy id (is_template=false) or another
 // course's item id must NOT match. Returns the row or null.
@@ -9060,6 +9080,7 @@ module.exports = {
   getCourseLight,
   isEnrolledIn,
   getCourseStudentView,
+  listPublishedCourseProbes,
   getCourseTemplateItem,
   // Probe experiment (migration 019)
   getCohortForUser,

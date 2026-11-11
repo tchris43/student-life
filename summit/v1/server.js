@@ -107,6 +107,7 @@ const generatedCount = require('./lib/generated-count.js');
 const { computeSessionScore, RUBRIC_VERSION_LEGACY } = require('./lib/computed-score.js');
 const { isProjectTrackSession } = require('./lib/project-track.js');
 const subscriptionAccess = require('./lib/subscription-access.js');
+const { courseCoversProject } = require('./lib/course-access.js');   // course items are free to their students (2026-11-11)
 const outboundWrites = require('./lib/outbound-writes.js');
 const projectSessionContext = require('./lib/project-session-context.js');
 
@@ -2640,6 +2641,13 @@ app.post('/api/chat', async (req, res) => {
     if (process.env.PAYWALL_DISABLED === '1' || profile.isBypass) {
       sessionIsBypass = true;
       sessionAccessMode = 'bypass';
+    } else if (await courseCoversProject(db, req.user_id, req.body && req.body.projectId)) {
+      // A course item: the course is the access (handoff 2026-11-11, §5). Stamped as a
+      // bypass session because every credit decrement (project-track, end_intake) skips
+      // on is_bypass_session; access_mode 'course' records WHY, so revenue and ops
+      // queries can tell it from an internal bypass account.
+      sessionIsBypass = true;
+      sessionAccessMode = 'course';
     } else {
       const access = await subscriptionAccess.resolveAccess({
         userId: req.user_id, profile, db,
@@ -7254,7 +7262,9 @@ app.get('/api/me/menu', async (req, res) => {
   return res.json({
     isPaying,
     // The projects lock (see PROJECTS_COMING_SOON). Pages hide create buttons off it.
-    projectsEnabled: !projectsLocked(),
+    // Free users never get one (handoff 2026-11-11, §3): they work on the projects
+    // their course gives them, not projects of their own.
+    projectsEnabled: !projectsLocked() && isPaying,
     menu: decision.menu.map((id) => MENU_ITEMS[id]).filter(Boolean),
     settings: decision.settings.map((id) => SETTINGS_ITEMS[id]).filter(Boolean),
   });
@@ -9102,6 +9112,9 @@ app.get('/api/courses/:id/student-view', requireCourseAccess, async (req, res) =
   if (!view) {
     return res.status(500).json({ error: 'failed_to_load_view' });
   }
+  // The course's published probes, shown first on the student's home screen
+  // (handoff 2026-11-11, §2). A failed read shows the projects without them.
+  view.probes = await db.listPublishedCourseProbes(req.course.id);
   return res.json(view);
 });
 

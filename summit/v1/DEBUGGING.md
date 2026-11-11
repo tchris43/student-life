@@ -2149,6 +2149,12 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If a new interview's FIRST message fails with "That message did not go through." and a reload fixes it: check public/challenge.html openInterview() — the greeting must be shown but never pushed into `convo`; /api/chat 400s a history that starts with the assistant (first_message_not_user). Render logs show `[chat] first_message_not_user`.
 - If a challenge problem's example shows the wrong output or odd scratch text: check lib/probe/modes/challenge/generate.js computeExamples() — outputs must come from running the reference, and an explanation is kept only when the model's own output matched. Problems generated before 2026-11-10 still carry model-typed examples.
 
+## Course access for students (dashboard code box, lib/course-access.js)
+- If a course code opens probe.html ("Could not start"): check public/onboarding/dashboard.html `looksLikeCourseCode` — only bare 4–32 letters/digits go to /api/courses/join; anything with a dash or a link is read as a probe.
+- If an enrolled student is paywalled on a course project: check lib/course-access.js `courseCoversProject` — it needs the COPY (is_template=false, course_id set) and a live course_enrollments row; any read error answers false (paywall). The session row should show access_mode='course'.
+- If the course shows no probe: student-view lists only probe_materials with course_id = the course AND payload_status='published' (db.listPublishedCourseProbes).
+- If a free user sees "+ New project": /api/me/menu projectsEnabled is `!projectsLocked() && isPaying`.
+
 ## Admin material API (tools/material-cli.js, lib/admin-materials.js)
 - If `material-cli` says 401: the deployed server's ADMIN_PASSWORD differs from the one sent (env or summit/v1/.env).
 - If a publish is refused with errors: each names the unit and field; the rules are PROBE_DECOMPOSE_SCHEMA + validateProbeCarve, the same gate a real carve passes.

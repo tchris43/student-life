@@ -241,6 +241,16 @@
       display: flex; align-items: baseline; gap: var(--su-3); margin-bottom: var(--su-2);
     }
     .home-results .hr-head .su-label { margin-bottom: 0; }
+    /* Course items on the home screen: name, a Probe/Project label, Start.
+       .su sets display, which beats the hidden attribute; this puts it back. */
+    #home-courses[hidden] { display: none; }
+    /* The subscription strip ships with class "hidden" and is revealed by removing it,
+       but nothing ever defined .hidden for it: an empty bordered panel showed on every
+       load (found 2026-11-11 by the banner test). */
+    #home-subscription.hidden { display: none; }
+    .home-course + .home-course { margin-top: var(--su-6); }
+    .home-course .su-row { gap: var(--su-3); }
+    .home-course .su-row-end { display: flex; align-items: center; gap: var(--su-3); }
 
     .launch {
       text-align: center;
@@ -518,6 +528,14 @@
           <!-- The "start something else" link under the probe list was REMOVED 2026-09-30 (Taylor,
                CS111 pilot): the dashboard no longer offers the session picker. -->
         </div>
+      </div>
+
+      <!-- Your courses (handoff 2026-11-11, §2). A student who joined a course with its
+           code never saw it here: the courses view is behind the menu, and the menu hides
+           it from free accounts. Each course lists its probe first, then its projects.
+           Hidden until loadHomeCourses finds an enrolled course — no empty heading. -->
+      <div class="su su-end" id="home-courses" hidden>
+        <div class="su-cell" id="home-courses-list"></div>
       </div>
 
       <!-- The "Continue where you left off" card was REMOVED 2026-08-21: a dark
@@ -1020,6 +1038,78 @@
         // would only catch by refreshing.
         console.error('[dashboard] loadHomeResults failed:', err);
         wrap.classList.add('empty');
+      }
+    }
+
+    // ---- Your courses (home) — handoff 2026-11-11, §2 ----
+    // Enrolled courses only: a course the user MANAGES lives on the professor pages.
+    // Probe first, then the course's projects, each with its own Start. A failed read
+    // leaves the section hidden; the code box above does not depend on it.
+    async function loadHomeCourses() {
+      const wrap = document.getElementById('home-courses');
+      const list = document.getElementById('home-courses-list');
+      try {
+        const res = await authedFetch('/api/courses');
+        if (!res.ok) return;
+        const data = await res.json();
+        const enrolled = (data && Array.isArray(data.courses) ? data.courses : []).filter((c) => c.role !== 'manager');
+        if (!enrolled.length) return;
+        const views = (await Promise.all(enrolled.map(async (c) => {
+          const r = await authedFetch('/api/courses/' + encodeURIComponent(c.id) + '/student-view');
+          return r.ok ? r.json() : null;
+        }))).filter(Boolean);
+        if (!views.length) return;
+        list.innerHTML = views.map(renderHomeCourse).join('');
+        list.querySelectorAll('[data-start-item]').forEach((b) => b.addEventListener('click', () => startCourseItem(b)));
+        wrap.hidden = false;
+      } catch (e) {
+        console.error('[dashboard] loadHomeCourses failed:', e);
+      }
+    }
+
+    function courseItemRow({ name, kind, action }) {
+      return '<div class="su-row" data-course-item>'
+        + '<span class="su-row-name">' + escapeHtml(name) + '</span>'
+        + '<span class="su-row-end"><span class="su-badge" data-kind-label>' + kind + '</span>' + action + '</span>'
+        + '</div>';
+    }
+
+    function renderHomeCourse(v) {
+      const probes = (v.probes || []).map((p) => courseItemRow({
+        name: p.title || 'Probe', kind: 'Probe',
+        action: '<a class="su-btn" href="/probe.html?materialId=' + encodeURIComponent(p.materialId) + '">Start</a>',
+      }));
+      const projects = (v.items || []).map((it) => {
+        const locked = it.unlockAt && new Date(it.unlockAt).getTime() > Date.now();
+        const action = locked
+          ? '<button class="su-btn" disabled>Opens ' + escapeHtml(formatDate(it.unlockAt)) + '</button>'
+          : it.copyId
+            ? '<a class="su-btn" href="/?projectId=' + encodeURIComponent(it.copyId) + '&new=1">Continue</a>'
+            : '<button class="su-btn" data-start-item="' + escapeHtml(it.id) + '" data-course="' + escapeHtml(v.id) + '">Start</button>';
+        // Every course item is a Project to the student, whatever its item_type.
+        return courseItemRow({ name: it.name, kind: 'Project', action });
+      });
+      return '<div class="home-course">'
+        + '<span class="su-label">' + escapeHtml(v.title) + '</span>'
+        + '<div class="su-rows">' + probes.concat(projects).join('') + '</div>'
+        + '</div>';
+    }
+
+    // Same call as the course page's Start (course-student.html): get-or-create this
+    // student's copy, then open it.
+    async function startCourseItem(btn) {
+      btn.disabled = true;
+      btn.textContent = 'Starting\u2026';
+      try {
+        const res = await authedFetch('/api/courses/' + encodeURIComponent(btn.dataset.course)
+          + '/items/' + encodeURIComponent(btn.dataset.startItem) + '/start', { method: 'POST' });
+        if (!res.ok) throw new Error('start ' + res.status);
+        const { copyId } = await res.json();
+        window.location.href = '/?projectId=' + encodeURIComponent(copyId) + '&new=1';
+      } catch (e) {
+        console.error('[dashboard] start course item failed:', e);
+        btn.disabled = false;
+        btn.textContent = 'Try again';
       }
     }
 
@@ -1671,16 +1761,54 @@
       const err = document.getElementById('home-join-error');
       if (!form) return;
 
+      const NOT_FOUND = "We couldn't find that code \u2014 check with your instructor";
+      function showError(text) {
+        err.textContent = text;
+        err.style.display = 'block';
+        btn.disabled = false;
+        btn.textContent = 'Start';
+        input.focus();
+      }
+
+      // ONE BOX, TWO KINDS OF CODE (handoff 2026-11-11, §1). A course join code
+      // (6 letters/digits, e.g. RRVAY9) used to be read as a probe id and dead-ended
+      // on probe.html. The SHAPE decides, so a probe never costs a join round-trip:
+      // a pasted link or a probe id (a uuid, with dashes) opens the probe as before;
+      // a short bare code is a course code.
+      // AUDIT: if probe ids ever become short dashless slugs (probe-join.js allows
+      // it), they would go to the course join first and 404 as "not found".
+      function looksLikeCourseCode(raw) {
+        return /^[A-Za-z0-9]{4,32}$/.test(raw);
+      }
+
+      async function joinCourse(code) {
+        btn.disabled = true;
+        btn.textContent = 'Joining\u2026';
+        let res;
+        try {
+          res = await authedFetch('/api/courses/join', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: code.toUpperCase() }),
+          });
+        } catch (_) {
+          return showError('Couldn\u2019t reach Summit. Check your connection and try again.');
+        }
+        if (res.status === 404) return showError(NOT_FOUND);
+        if (!res.ok) return showError('Something went wrong joining that course. Try again.');
+        const joined = await res.json();
+        // Already enrolled lands on the same page with no message: the server's
+        // enrollByCode answers alreadyEnrolled without a second row.
+        window.location.href = '/onboarding/course-student.html?id=' + encodeURIComponent(joined.courseId);
+      }
+
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        const target = window.resolveProbeTarget(input.value);
-        if (!target) {
-          err.textContent = "That doesn't look like a probe link or code. Paste the whole link your instructor shared.";
-          err.style.display = 'block';
-          input.focus();
-          return;
-        }
+        const raw = input.value.trim();
         err.style.display = 'none';
+        if (looksLikeCourseCode(raw)) { joinCourse(raw); return; }
+        const target = window.resolveProbeTarget(raw);
+        if (!target) return showError(NOT_FOUND);
         // Disabled on the way out: navigation is not instant, and a second press
         // mid-navigation is the obvious thing an impatient student does.
         btn.disabled = true;
@@ -1790,6 +1918,7 @@
       // lazily when their view is opened. Consent is guaranteed by signup; the
       // chat page still enforces it at session start, so no gate redirect here.
       loadHomeResults();
+      loadHomeCourses();
 
       // Open the view named in the hash (so a refresh/back keeps the "page").
       const initial = (location.hash || '').replace('#', '');
@@ -1931,18 +2060,10 @@
         return;
       }
 
-      label.textContent = 'Full access';
-      // Sales closed (pricing.js SELLING = false, 2026-09-30): no price, and
-      // the link names the only way in. Fail-closed when pricing.js is missing.
-      if (window.SummitPricing && window.SummitPricing.selling) {
-        body.innerHTML = 'Unlimited sessions'
-          + (priceLabel ? ' for ' + priceLabel : '') + '. '
-          + '<a class="su-link" href="/onboarding/paywall.html">See what’s included</a>';
-      } else {
-        body.innerHTML = 'Full access is by access code during the beta. '
-          + '<a class="su-link" href="/onboarding/paywall.html">Enter a code</a>';
-      }
-      wrap.classList.remove('hidden');
+      // A FREE USER SEES NO STRIP (handoff 2026-11-11, §4). It said "Full access is
+      // by access code during the beta", which tells a student who joined a course —
+      // and can use all of it — that they are locked out. The "Unlimited sessions for
+      // $X" promo for when sales open went with it; bringing it back is its own call.
     }
     loadSubscriptionStrip();
   </script>

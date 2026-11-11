@@ -282,12 +282,24 @@
 
     function renderItems() {
       const items = currentView.items || [];
-      if (items.length === 0) {
+      const probes = currentView.probes || [];
+      if (items.length === 0 && probes.length === 0) {
         return '<p class="empty-list">No sessions configured yet.</p>';
       }
-      return items.map(it => {
+      // The course's probe comes first, labelled "Probe" (handoff 2026-11-11, §2 — the
+      // same order and labels as the dashboard's course section).
+      const probeRows = probes.map(p => '' +
+        '<div class="item-row">' +
+          '<div class="left"><p class="name-line">' +
+            '<span class="name">' + escapeHtml(p.title || 'Probe') + '</span>' +
+            '<span class="type-badge project">Probe</span>' +
+          '</p></div>' +
+          '<div class="right"><a class="primary" href="/probe.html?materialId=' + encodeURIComponent(p.materialId) + '">Start</a></div>' +
+        '</div>').join('');
+      return probeRows + items.map(it => {
         const state = unlockState(it, currentView.isOwner);
-        const typeLabel = it.itemType === 'standalone' ? 'Standalone' : 'Project';
+        // Every course item is a "Project" to the student, whatever its item_type.
+        const typeLabel = 'Project';
         const hasCopy = !!it.copyId;
         let actionHtml;
         if (state === 'locked') {
