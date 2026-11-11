@@ -548,6 +548,11 @@
 
     // Render the full project page.
     function render(project) {
+      // A STUDENT'S COPY OF A COURSE ITEM (2026-11-11). The professor built it; the
+      // student only works through it. The developer-facing parts of this page
+      // ("A2 reads…", the master gameplan card, uploading more source, deleting the
+      // project) are hidden for it.
+      const studentCopy = !project.isTemplate && !!project.courseId;
       const sessions = project.sessions || [];
       const closedSessions = sessions.filter(s => s.phase === 'closed').length;
       const curriculum = project.masterGameplan && project.masterGameplan.curriculum;
@@ -688,7 +693,7 @@
         +     (project.scopeDescription
               ? '<p class="description clamped" id="project-description">' + escapeHtml(project.scopeDescription) + '</p>'
                 + '<button type="button" class="description-toggle" id="description-toggle">Show more</button>'
-              : '<p class="description" style="color:var(--su-mute); font-style:italic;">No description — A2 will work from uploaded source material only.</p>')
+              : (studentCopy ? '' : '<p class="description" style="color:var(--su-mute); font-style:italic;">No description — A2 will work from uploaded source material only.</p>'))
         +     '<p class="progress-line">'
         +       (project.masterGameplan
                 ? closedSessions + ' of ' + totalSessions + ' sessions complete · ' + fillPercent + '% climbed'
@@ -718,7 +723,7 @@
         +   '</div>'
         + '</section>'
 
-        + '<section class="section">'
+        + (studentCopy ? '' : ('<section class="section">'
         +   '<div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;">'
         +     '<h2 style="margin:0;">Master gameplan</h2>'
         +     (project.masterGameplan
@@ -726,7 +731,7 @@
               : '')
         +   '</div>'
         +   renderGameplanCard(project)
-        + '</section>'
+        + '</section>'))
 
         + '<section class="section">'
         +   '<h2>Sessions</h2>'
@@ -735,13 +740,13 @@
 
         + '<section class="section">'
         +   '<h2>Source material</h2>'
-        +   '<p class="section-sub">Raw files were discarded after parsing. Parsed text is what A2 reads.</p>'
-        +   renderSourceList(project)
+        +   (studentCopy ? '' : '<p class="section-sub">Raw files were discarded after parsing. Parsed text is what A2 reads.</p>')
+        +   renderSourceList(project, studentCopy)
         + '</section>'
 
-        + '<div class="footer-actions">'
+        + (studentCopy ? '' : ('<div class="footer-actions">'
         +   '<button class="danger" id="open-delete">Delete project</button>'
-        + '</div>';
+        + '</div>'));
 
       // While the probe is building, re-fetch + re-render until it publishes —
       // the banner clears and the start buttons enable on their own.
@@ -786,7 +791,8 @@
 
       // Wire up edit/delete handlers (re-bound on every render)
       document.getElementById('open-edit').addEventListener('click', () => openEditModal(project));
-      document.getElementById('open-delete').addEventListener('click', () => {
+      const openDelete = document.getElementById('open-delete');
+      if (openDelete) openDelete.addEventListener('click', () => {
         document.getElementById('delete-modal').hidden = false;
       });
       wireCurriculumEdit(project);
@@ -1354,16 +1360,17 @@
         + '</div>';
     }
 
-    function renderSourceList(project) {
+    function renderSourceList(project, studentCopy) {
       const files = project.sourceFiles || [];
       // Upload affordance lives ABOVE the file list so it's always visible,
       // even when there are no files yet. Handler is wired in render() below
       // (which has closure over the project object for the projectId).
-      let html = ''
+      // A student's course copy gets none: its source is the professor's.
+      let html = studentCopy ? '' : (''
         + '<button class="secondary" id="add-source-btn" style="margin-bottom:12px;">+ Upload another source</button>'
         + '<input type="file" id="add-source-input" multiple accept=".pdf,.docx,.pptx,.txt,.md" style="display:none">'
         // Static markup only — no interpolation, so nothing to escape here.
-        + '<a class="upload-help" href="/faq.html#uploading-source-material" target="_blank" rel="noopener">Upload help</a>';
+        + '<a class="upload-help" href="/faq.html#uploading-source-material" target="_blank" rel="noopener">Upload help</a>');
       if (files.length === 0) {
         html += '<p class="empty-list">No source files uploaded.</p>';
         return html;
@@ -1374,7 +1381,7 @@
         +     '<p class="filename">' + escapeHtml(f.filename) + '</p>'
         +     '<p class="file-meta">' + (f.mimeType || 'unknown') + ' · ' + (f.parsedTextLength || 0).toLocaleString() + ' chars parsed</p>'
         +   '</div>'
-        +   '<button class="danger" data-delete-source="' + escapeHtml(f.id) + '">Delete</button>'
+        +   (studentCopy ? '' : '<button class="danger" data-delete-source="' + escapeHtml(f.id) + '">Delete</button>')
         + '</div>'
       ).join('');
       return html;

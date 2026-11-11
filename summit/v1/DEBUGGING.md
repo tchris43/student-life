@@ -2154,6 +2154,8 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If an enrolled student is paywalled on a course project: check lib/course-access.js `courseCoversProject` — it needs the COPY (is_template=false, course_id set) and a live course_enrollments row; any read error answers false (paywall). The session row should show access_mode='course'.
 - If the course shows no probe: student-view lists only probe_materials with course_id = the course AND payload_status='published' (db.listPublishedCourseProbes).
 - If a free user sees "+ New project": /api/me/menu projectsEnabled is `!projectsLocked() && isPaying`.
+- If a student's course project shows "Preparing your material…" / re-carves: check db.js `carveFromTemplate` — the copy inherits the carve only when the TEMPLATE's decompose_status is 'ready' with a non-empty master_decomposition and prose; otherwise it carves its own.
+- If a student sees "A2" / "Master gameplan" / Upload / Delete on their project: project.html `studentCopy` = !isTemplate && courseId — check GET /api/projects/:id still returns both.
 
 ## Admin material API (tools/material-cli.js, lib/admin-materials.js)
 - If `material-cli` says 401: the deployed server's ADMIN_PASSWORD differs from the one sent (env or summit/v1/.env).

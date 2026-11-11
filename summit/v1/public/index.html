@@ -376,6 +376,10 @@
         if (titleEl) titleEl.textContent = "You're about to start a short probe";
         if (bodyEl) bodyEl.textContent = 'A probe is a short conversation that asks you questions instead of giving you answers — it finds where your reasoning breaks, not what you can recall. It runs first, so Summit knows what to focus on. Then you’ll set up how your course gets built.';
         if (timeEl) timeEl.hidden = false;
+      } else if (window.__designStudentCopy) {
+        if (titleEl) titleEl.textContent = 'Before your first session';
+        if (bodyEl) bodyEl.textContent = 'A few quick questions about what you already know, so this project starts in the right place — talk it through with Summit, or answer a short form.';
+        if (timeEl) timeEl.hidden = true;
       } else if (timeEl) {
         timeEl.hidden = true;   // (title/body keep their static chooser copy)
       }
@@ -607,6 +611,9 @@
           // designer, so don't set diagnostic copy or gate the buttons). Mirrors
           // resolveFirstSessionProbeRoute's published-material condition server-side.
           const probeBound = !!(project && project.probeOptIn && project.stage === 'first_session' && project.probeStatus === 'published');
+          // A student's copy of a course item: the professor set the course up, so
+          // "finish setting up your course" misdescribes what the student is doing.
+          window.__designStudentCopy = !!(project && !project.isTemplate && project.courseId);
           showDesignIntakeIntro(fireKickoff, probeBound);
         }
       });

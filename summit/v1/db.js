@@ -5905,6 +5905,26 @@ async function deleteCourse({ ownerId, courseId }) {
 // behavior assumed elsewhere will need a UNIQUE constraint or upsert if this
 // becomes user-visible. Logged in the slice plan as deferred hardening.
 // ✅ COLD-READ VERIFIED 2026-05-29 (lazy instantiation: name/scope/type/master copied, sources copied by value, rollback on partial failure)
+// The carve fields a student copy inherits from its course template. All or nothing, the
+// same discipline setProjectDecomposeOutput writes them with: 'ready' is stamped only
+// alongside a non-empty decomposition and its prose, so the copy can never read as
+// decomposed while missing the decomposition itself.
+function carveFromTemplate(template) {
+  const ready = template.decompose_status === 'ready'
+    && Array.isArray(template.master_decomposition) && template.master_decomposition.length > 0
+    && typeof template.master_decomposed_source === 'string' && template.master_decomposed_source.length > 0;
+  if (!ready) return {};
+  return {
+    master_decomposition: template.master_decomposition,
+    master_decomposed_source: template.master_decomposed_source,
+    ...(Array.isArray(template.master_decomposition_links) ? { master_decomposition_links: template.master_decomposition_links } : {}),
+    decompose_status: 'ready',
+    decompose_reason: null,
+    decompose_attempts: 0,
+    decompose_updated_at: new Date().toISOString(),
+  };
+}
+
 async function getOrCreateStudentCopy({ userId, templateProjectId }) {
   const client = getClient();
   if (!client) throw new Error('getOrCreateStudentCopy requires Supabase to be configured');
@@ -5934,7 +5954,7 @@ async function getOrCreateStudentCopy({ userId, templateProjectId }) {
   //    in by mistake).
   const { data: template, error: tErr } = await client
     .from('projects')
-    .select('id, name, scope_description, item_type, master_gameplan, course_id, is_template, probe_opt_in, probe_material_id')
+    .select('id, name, scope_description, item_type, master_gameplan, course_id, is_template, probe_opt_in, probe_material_id, decompose_status, master_decomposition, master_decomposition_links, master_decomposed_source')
     .eq('id', templateProjectId)
     .eq('is_template', true)
     .maybeSingle();
@@ -5965,6 +5985,13 @@ async function getOrCreateStudentCopy({ userId, templateProjectId }) {
       // hasn't published yet, the copy stays gated until they do.
       probe_opt_in: template.probe_opt_in,
       probe_material_id: template.probe_material_id,
+      // REUSE THE TEMPLATE'S CARVE (L35, 2026-11-11). Without these the copy reads as
+      // "has source, never decomposed", and the session-start gate kicked a fresh
+      // decompose for every student — paid per student, and with different unit keys
+      // than the template, so canonical_nodes (keyed by the template's node_key) could
+      // never link. Copied only when the template's carve is actually ready: a copy of
+      // a template still carving keeps status null and gets its own carve as before.
+      ...carveFromTemplate(template),
     })
     .select('id')
     .single();
