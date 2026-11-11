@@ -2267,9 +2267,14 @@
     // An assistant turn worth keeping in view — something the learner could be asked
     // to LOOK at. Prose is not: the scan can restate prose, it cannot restate a
     // diagram the learner can no longer see.
+    // NOT code (2026-11-11, L36). `pre, code` matched every question that quoted code —
+    // in a CS course, every question — so each answered question came straight back
+    // under "Shown earlier" and the tutor looked like it repeated itself. The pin copies
+    // the WHOLE message, so pinning a code question re-shows the question. Earlier code
+    // is still one tap away in the history toggle.
     function carriesArtefact(el) {
       if (!el || !el.classList || !el.classList.contains('assistant')) return false;
-      return !!el.querySelector('pre, code, img, svg, table');
+      return !!el.querySelector('img, svg, table');
     }
 
     function rollTurn() {
