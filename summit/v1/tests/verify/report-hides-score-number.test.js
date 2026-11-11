@@ -58,6 +58,7 @@ const { arrBuild, proseReportHtml } = new Function(
   'humanizePrincipleId', 'LearnerScale', 'window',
   [
     liftOneLiner('gvEsc(s)'),
+    liftOneLiner('gvCode(s)'),   // arrBuild renders model text through it (L38, 2026-11-11)
     liftOneLiner('gvMd(s)'),
     lift('gvStatus(score)'),
     lift('gvStatusOf(row)'),

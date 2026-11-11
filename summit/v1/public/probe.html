@@ -3073,7 +3073,7 @@
     // only backtick spans into <code>, so nothing but a code span can come out of it —
     // never Markdown, never HTML from the model. Use it for model text; the learner's
     // own quoted words stay gvEsc/textContent.
-    function gvCode(s) { return gvEsc(s == null ? '' : s).replace(/`([^`\n]+)`/g, '<code>$1</code>'); }
+    function gvCode(s) { return gvEsc(s == null ? '' : s).replace(/`([^`\n]+)`/g, (m, code) => '<code>' + code + '</code>'); }
     function gvMd(s) { return (window.marked && typeof marked.parse === 'function') ? marked.parse(String(s)) : '<p>' + gvEsc(s) + '</p>'; }
     // STATUS COMES FROM THE SERVER NOW (Taylor 2026-09-22). The scores in this
     // payload are on the learner's 70-100 DISPLAY scale, so these raw-scale
