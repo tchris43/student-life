@@ -108,6 +108,7 @@ const { computeSessionScore, RUBRIC_VERSION_LEGACY } = require('./lib/computed-s
 const { isProjectTrackSession } = require('./lib/project-track.js');
 const subscriptionAccess = require('./lib/subscription-access.js');
 const { courseCoversProject } = require('./lib/course-access.js');   // course items are free to their students (2026-11-11)
+const { INTEREST_QUESTION, shouldAskInterest } = require('./lib/course-interest.js');   // course copy session 1 asks interests (2026-11-12)
 const outboundWrites = require('./lib/outbound-writes.js');
 const projectSessionContext = require('./lib/project-session-context.js');
 
@@ -3389,6 +3390,24 @@ app.post('/api/chat', async (req, res) => {
     });
   }
 
+  // L42 — a course copy's first teaching session opens with a FIXED interest question,
+  // sent by the server with no model call (lib/course-interest.js). The tutor's real
+  // opening then fires on the learner's answer. Fail-soft: any read error → normal open.
+  // AUDIT: keyed on "kickoff + no closed session" — a learner who reloads before
+  // answering gets resumed (the client replays the stored transcript), not re-asked.
+  let askInterest = false;
+  if (projectTrack && phase === 'loop' && db.isEnabled() && existingSessionMeta?.projectId) {
+    try {
+      const [proj, closedSessions] = await Promise.all([
+        db.getProject(existingSessionMeta.userId, existingSessionMeta.projectId),
+        db.countClosedSessions({ projectId: existingSessionMeta.projectId }),
+      ]);
+      askInterest = shouldAskInterest({ projectTrack, messages, project: proj, closedSessions });
+    } catch (err) {
+      console.error(`[course-interest] check failed session=${sessionId}:`, err.message);
+    }
+  }
+
   // Set up SSE headers — this keeps the connection open for streaming
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -3396,6 +3415,30 @@ app.post('/api/chat', async (req, res) => {
   // AUDIT: flushHeaders() is required in Express 5 to prevent buffering.
   // Without it, SSE events get buffered and the client receives nothing.
   res.flushHeaders();
+
+  if (askInterest) {
+    res.write(`data: ${JSON.stringify({ type: 'token', content: INTEREST_QUESTION })}\n\n`);
+    res.write(`data: ${JSON.stringify({
+      type: 'done',
+      fullResponse: INTEREST_QUESTION,
+      total_chars_used: totalInputChars + INTEREST_QUESTION.length,
+      server_side_context_chars: systemPrompt.length,
+    })}\n\n`);
+    res.end();
+    if (isValidSessionId(sessionId)) {
+      const kick = messages[messages.length - 1];
+      db.recordChatExchange({
+        sessionId,
+        testerName,
+        consent: !!consent,
+        userContent: kick && typeof kick.content === 'string' ? kick.content : '',
+        assistantContent: INTEREST_QUESTION,
+        systemPromptChars: systemPrompt.length,
+        agent: 'agent3',
+      });
+    }
+    return;
+  }
 
   // AUDIT: Do NOT use req.on('close') before the streaming loop.
   // On Node 24 + Express 5, registering a close listener before await
