@@ -90,7 +90,12 @@ const HOOKS_SYSTEM = [
   'Return them with the emit_interest_hooks tool, one per unit_id, in any order.',
 ].join('\n');
 
-const hooksEnabled = () => process.env.INTEREST_HOOKS_ENABLED === '1';
+// ON for staging (Render deploys staging from `main`; Taylor approved the staging test
+// 2026-11-13) or when INTEREST_HOOKS_ENABLED=1. Production deploys from `production`, so it
+// stays OFF even after a promotion until Taylor sets the variable there.
+// AUDIT: if staging ever deploys from another branch, this silently turns off there.
+const hooksEnabled = () => process.env.INTEREST_HOOKS_ENABLED === '1'
+  || (process.env.INTEREST_HOOKS_ENABLED !== '0' && process.env.RENDER_GIT_BRANCH === 'main');
 
 // → [{ principleIndex, unitId, hook }] in plan order, or null on ANY failure. Never throws.
 // principleIndex = the unit's position in master.decomposition.

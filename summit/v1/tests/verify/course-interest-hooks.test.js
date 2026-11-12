@@ -194,3 +194,17 @@ test('7 — given student A\'s copy has hooks, when student B gets a copy of the
   assert.ok(inserts.length >= 1, 'a copy insert was attempted');
   for (const ins of inserts) assert.ok(!('interest_hooks' in ins[1]) && !('learner_interest' in ins[1]), JSON.stringify(ins[1]));
 });
+
+test('8 — given the production server (branch "production", no variable), then hooks are OFF; staging (branch "main") ON; "0" forces off', () => {
+  const save = { b: process.env.RENDER_GIT_BRANCH, f: process.env.INTEREST_HOOKS_ENABLED };
+  try {
+    delete process.env.INTEREST_HOOKS_ENABLED;
+    process.env.RENDER_GIT_BRANCH = 'production'; assert.equal(courseInterest.hooksEnabled(), false);
+    process.env.RENDER_GIT_BRANCH = 'main'; assert.equal(courseInterest.hooksEnabled(), true);
+    process.env.INTEREST_HOOKS_ENABLED = '0'; assert.equal(courseInterest.hooksEnabled(), false);
+    delete process.env.RENDER_GIT_BRANCH; delete process.env.INTEREST_HOOKS_ENABLED; assert.equal(courseInterest.hooksEnabled(), false);
+  } finally {
+    if (save.b === undefined) delete process.env.RENDER_GIT_BRANCH; else process.env.RENDER_GIT_BRANCH = save.b;
+    if (save.f === undefined) delete process.env.INTEREST_HOOKS_ENABLED; else process.env.INTEREST_HOOKS_ENABLED = save.f;
+  }
+});

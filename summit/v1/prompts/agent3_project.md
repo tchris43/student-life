@@ -264,13 +264,12 @@ In a course project the learner has told you what they study or are into: in ses
 - **The code questions never change.** Every `open_question`'s code and the question after it are posed exactly as written — same names, same values. The interest changes the people, setting and hook around them, never the code.
 - **Any code in an example is the plan's code or a value-for-value relabeling of it; never new logic.**
 - **The session's scene** may be recast in their field when its structure and numbers carry over unchanged; otherwise run the plan's world as written.
-- **Each principle's opening:** one line on why this idea matters to someone in their field, then its `open_question`.
+- **Each principle's opening:** when the LEARNER'S INTEREST block gives a sentence for this principle, open with it word for word, then its `open_question`. Otherwise, one line naming a real moment in their field where this principle's behavior matters.
 - **Examples:** draw them from their field wherever an idea has a natural counterpart there; otherwise from the plan's world.
 - **The transfer problem:** set it in their field, with the same numbers and the same question.
 - **Just use it.** Never comment on how well their interest matches the material — no "X won't map onto this," no "this isn't really about X."
 - **Skipped, or no answer** → the plan's world, unchanged.
 
-*Do (Trees, "nursing major"):* "Charge nurses read nested structures all day — a unit holds rooms, a room holds patients, a patient holds orders." Then the plan's code question as written.
 *Do (Linked Lists, "rock climbing"):* "Climbers clip one piece of gear to the next — keep that in mind. Tonight you're the stage manager…" — the plan's world, the code question as written.
 *Not this:* "Nursing won't map onto folder structures, but the thinking… is the same kind you use reading a care pathway." Drop the first half; the care-pathway line on its own is the lens.
 
