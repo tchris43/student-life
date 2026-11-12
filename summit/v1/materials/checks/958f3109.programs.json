@@ -1,0 +1,177 @@
+{
+  "decomposition[0].seed": {
+    "program": "moss = Tree(5, [Tree(2), Tree(7, [Tree(1), Tree(3)])])\noak = Tree(4, [Tree(9), moss, Tree(6, [Tree(8)])])\nprint(len(oak.branches), oak.branches[1].branches[0].label, oak.branches[0].is_leaf(), moss is oak.branches[1])\n",
+    "claims": "3 2 True True",
+    "stdin": ""
+  },
+  "decomposition[0].seed.extensions[0]": {
+    "program": "moss = Tree(5, [Tree(2), Tree(7, [Tree(1), Tree(3)])])\noak = Tree(4, [Tree(9), moss, Tree(6, [Tree(8)])])\nprint(len(oak.branches[1].branches), oak.branches[2].branches[0].is_leaf(), oak.branches[1].branches[1].branches[1].label)\n",
+    "claims": "2 True 3",
+    "stdin": ""
+  },
+  "decomposition[0].seed.extensions[1]": {
+    "program": "moss = Tree(5, [Tree(2), Tree(7, [Tree(1), Tree(3)])])\noak = Tree(4, [Tree(9), moss, Tree(6, [Tree(8)])])\nmoss.branches.append(Tree(0))\nprint(len(oak.branches[1].branches), len(moss.branches))\n",
+    "claims": "3 3",
+    "stdin": ""
+  },
+  "decomposition[1].seed": {
+    "program": "maple = Tree(5, [Tree(3), Tree(6, [Tree(2), Tree(9)])])\noak = Tree(4, [maple, Tree(1, [Tree(7)]), Tree(3)])\n\ndef total(t):\n    return t.label + sum([total(b) for b in t.branches])\n\ndef count_if(t, f):\n    n = 1 if f(t.label) else 0\n    return n + sum([count_if(b, f) for b in t.branches])\nprint(total(oak), count_if(oak, lambda x: x % 3 == 0), count_if(maple, lambda x: x > 3))\n",
+    "claims": "40 4 3",
+    "stdin": ""
+  },
+  "decomposition[1].seed.extensions[0]": {
+    "program": "maple = Tree(5, [Tree(3), Tree(6, [Tree(2), Tree(9)])])\noak = Tree(4, [maple, Tree(1, [Tree(7)]), Tree(3)])\n\ndef total(t):\n    return t.label + sum([total(b) for b in t.branches])\n\ndef count_if(t, f):\n    n = 1 if f(t.label) else 0\n    return n + sum([count_if(b, f) for b in t.branches])\n\ndef deepest(t):\n    return 1 + max([deepest(b) for b in t.branches] + [0])\n\n# question asks what deepest(oak) returns\nprint(deepest(oak))\n",
+    "claims": "4",
+    "stdin": ""
+  },
+  "decomposition[1].seed.extensions[1]": {
+    "program": "maple = Tree(5, [Tree(3), Tree(6, [Tree(2), Tree(9)])])\noak = Tree(4, [maple, Tree(1, [Tree(7)]), Tree(3)])\n\ndef total(t):\n    return t.label + sum([total(b) for b in t.branches])\n\ndef count_if(t, f):\n    n = 1 if f(t.label) else 0\n    return n + sum([count_if(b, f) for b in t.branches])\n\ndef count_if(t, f):\n    n = 1 if f(t) else 0\n    return n + sum([count_if(b, f) for b in t.branches])\n\ncount_if(oak, lambda x: x > 3)\n",
+    "claims": "TypeError",
+    "stdin": ""
+  },
+  "decomposition[2].seed": {
+    "program": "oak = Tree(3, [Tree(6, [Tree(1), Tree(9, [Tree(4), Tree(2)])]), Tree(8, [Tree(5)]), Tree(7)])\ndef path_to(t, x):\n    if t.label == x:\n        return [x]\n    for b in t.branches:\n        p = path_to(b, x)\n        if p:\n            return [t.label] + p\n    return []\nprint(path_to(oak, 4), path_to(oak, 7), path_to(oak, 0))\n",
+    "claims": "[3, 6, 9, 4] [3, 7] []",
+    "stdin": ""
+  },
+  "decomposition[2].seed.extensions[0]": {
+    "program": "oak = Tree(3, [Tree(6, [Tree(1), Tree(9, [Tree(4), Tree(2)])]), Tree(8, [Tree(5)]), Tree(7)])\ndef path_to(t, x):\n    if t.label == x:\n        return [x]\n    for b in t.branches:\n        p = path_to(b, x)\n        if p:\n            return p + [t.label]\n    return []\n# question asks what path_to(oak, 4) displays (repr == print for a list)\nprint(repr(path_to(oak, 4)))\n",
+    "claims": "[4, 9, 6, 3]",
+    "stdin": ""
+  },
+  "decomposition[2].seed.extensions[1]": {
+    "program": "oak = Tree(3, [Tree(6, [Tree(1), Tree(9, [Tree(4), Tree(2)])]), Tree(8, [Tree(5)]), Tree(7)])\ndef path_to(t, x):\n    if t.label == x:\n        return [x]\n    for b in t.branches:\n        p = path_to(b, x)\n        if p:\n            return [t.label] + p\n    return []\nprint(path_to(oak, 2))\n",
+    "claims": "[3, 6, 9, 2]",
+    "stdin": ""
+  },
+  "decomposition[2].seed.extensions[2]": {
+    "program": "oak2 = Tree(3, [Tree(6, [Tree(1), Tree(9, [Tree(4), Tree(2)])]), Tree(9, [Tree(5)]), Tree(7)])\ndef path_to(t, x):\n    if t.label == x:\n        return [x]\n    for b in t.branches:\n        p = path_to(b, x)\n        if p:\n            return [t.label] + p\n    return []\nprint(repr(path_to(oak2, 9)))\n",
+    "claims": "[3, 6, 9]",
+    "stdin": ""
+  },
+  "decomposition[3].seed": {
+    "program": "oak = Tree(2, [Tree(5, [Tree(3), Tree(1)]), Tree(9, [Tree(4)]), Tree(6, [Tree(0), Tree(7), Tree(8)])])\n\ndef size(t):\n    return 1 + sum([size(b) for b in t.branches])\n\ndef dive(t, f):\n    if t.is_leaf():\n        return [t.label]\n    return [t.label] + dive(min(t.branches, key=f), f)\n\ndef tag(t):\n    return t.label\nprint(dive(oak, tag), dive(oak, size))\n",
+    "claims": "[2, 5, 1] [2, 9, 4]",
+    "stdin": ""
+  },
+  "decomposition[3].seed.extensions[0]": {
+    "program": "oak = Tree(2, [Tree(5, [Tree(3), Tree(1)]), Tree(9, [Tree(4)]), Tree(6, [Tree(0), Tree(7), Tree(8)])])\n\ndef size(t):\n    return 1 + sum([size(b) for b in t.branches])\n\ndef dive(t, f):\n    if t.is_leaf():\n        return [t.label]\n    return [t.label] + dive(max(t.branches, key=size), f)\n\ndef tag(t):\n    return t.label\n# \"the result on oak\"; f is unused after the change, dive(oak, size) as in the seed\nprint(dive(oak, size))\n",
+    "claims": "[2, 6, 0]",
+    "stdin": ""
+  },
+  "decomposition[4].seed": {
+    "program": "def agree(s, t):\n    a, b, n = s, t, 0\n    while a is not Link.empty and b is not Link.empty:\n        if a.first == b.first:\n            n += 1\n        a, b = a.rest, b.rest\n    return n\n\ns = Link(5, Link(2, Link(6)))\nt = Link(5, Link(9, Link(6, Link(1))))\nprint(agree(s, t), s)\n",
+    "claims": "2 Link(5, Link(2, Link(6)))",
+    "stdin": ""
+  },
+  "decomposition[4].seed.extensions[0]": {
+    "program": "def agree(s, t):\n    a, b, n = s, t, 0\n    while a is not Link.empty and b is not Link.empty:\n        if a.first == b.first:\n            n += 1\n        a, b = a.rest, b.rest\n    return n\ndef agree_iv(s, t):\n    a, b, n = s, t, 0\n    while a is not Link.empty and b is not Link.empty:\n        if a.first == b.first:\n            n += 1\n        a = a.rest\n    return n\n\ns = Link(5, Link(2, Link(6)))\nt = Link(5, Link(9, Link(6, Link(1))))\n# correct step (i), then step (iv); key: both 2, then 1 and 1\nprint(agree(s, t), agree(t, s))\nprint(agree_iv(s, t), agree_iv(t, s))\n",
+    "claims": "2 2 1 1",
+    "stdin": ""
+  },
+  "decomposition[4].seed.extensions[1]": {
+    "program": "def agree(s, t):\n    a, b, n = s, t, 0\n    while a is not Link.empty and b is not Link.empty:\n        if a.first == b.first:\n            n += 1\n        a, b = a.rest, b.rest\n    return n\n\ns = Link.empty\nt = Link(5, Link(9))\n# only the (i) half; the key says (ii) \"raises an error\" without naming it\nprint(agree(s, t))\n",
+    "claims": "0",
+    "stdin": ""
+  },
+  "decomposition[5].seed": {
+    "program": "def shuffle(s, t):\n    if s is Link.empty:\n        return t\n    return Link(s.first, shuffle(t, s.rest))\nprint(shuffle(Link(5, Link(6)), Link(1, Link(2, Link(3)))))\n",
+    "claims": "Link(5, Link(1, Link(6, Link(2, Link(3)))))",
+    "stdin": ""
+  },
+  "decomposition[5].seed.extensions[0]": {
+    "program": "def shuffle(s, t):\n    if s is Link.empty:\n        return t\n    return Link(s.first, shuffle(t, s.rest))\n# question asks what each call returns; key writes them as Link(...) so repr\nprint(repr(shuffle(Link.empty, Link(9))), repr(shuffle(Link(9), Link.empty)))\n",
+    "claims": "Link(9) Link(9)",
+    "stdin": ""
+  },
+  "decomposition[5].seed.extensions[1]": {
+    "program": "def shuffle(s, t):\n    if s is Link.empty:\n        return Link.empty\n    return Link(s.first, shuffle(t, s.rest))\n# \"what does the original call ... display\" with no print -> interpreter display, repr\nprint(repr(shuffle(Link(5, Link(6)), Link(1, Link(2, Link(3))))))\n",
+    "claims": "Link(5, Link(1, Link(6, Link(2))))",
+    "stdin": ""
+  },
+  "decomposition[6].seed": {
+    "program": "def count_to(s, n):\n    if n == 0:\n        return 1\n    if s is Link.empty or n < 0:\n        return 0\n    return count_to(s.rest, n - s.first) + count_to(s.rest, n)\nprint(count_to(Link(3, Link(6, Link(2, Link(4)))), 9))\n",
+    "claims": "2",
+    "stdin": ""
+  },
+  "decomposition[6].seed.extensions[0]": {
+    "program": "def count_to(s, n):\n    if n == 0:\n        return True\n    if s is Link.empty or n < 0:\n        return False\n    return count_to(s.rest, n - s.first) or count_to(s.rest, n)\nprint(count_to(Link(3, Link(6, Link(2, Link(4)))), 9))\n",
+    "claims": "True",
+    "stdin": ""
+  },
+  "decomposition[6].seed.extensions[1]": {
+    "program": "def count_to(s, n):\n    if s is Link.empty or n < 0:\n        return 0\n    if n == 0:\n        return 1\n    return count_to(s.rest, n - s.first) + count_to(s.rest, n)\nprint(count_to(Link(3, Link(6, Link(2, Link(4)))), 9))\n",
+    "claims": "1",
+    "stdin": ""
+  },
+  "decomposition[6].seed.extensions[2]": {
+    "program": "def count_to(s, n):\n    if n == 0:\n        return 1\n    if s is Link.empty or n < 0:\n        return 0\n    return count_to(s.rest, n - s.first) + count_to(s.rest, n)\nprint(count_to(Link(3, Link(3, Link(3))), 6))\n",
+    "claims": "3",
+    "stdin": ""
+  },
+  "decomposition[6].seed.extensions[3]": {
+    "program": "def count_to(s, n):\n    if n == 0:\n        return 1\n    if s is Link.empty or n < 0:\n        return 0\n    return count_to(s.rest, n - s.first) + count_to(s.rest, n)\nprint(count_to(Link(0, Link(4, Link(5))), 9))\n",
+    "claims": "2",
+    "stdin": ""
+  },
+  "decomposition[7].seed": {
+    "program": "tags = {x % 3: x * 2 for x in range(12)}\nprint(len(tags), tags[1], 3 in tags, tags[0])\n",
+    "claims": "3 20 False 18",
+    "stdin": ""
+  },
+  "decomposition[7].seed.extensions[0]": {
+    "program": "tags = {x * 2: x % 3 for x in range(12)}\nprint(len(tags), tags[6], 3 in tags)\n",
+    "claims": "12 0 False",
+    "stdin": ""
+  },
+  "decomposition[7].seed.extensions[1]": {
+    "program": "tags = {x % 3: x * 2 for x in range(12)}\ntags[20]\n",
+    "claims": "KeyError",
+    "stdin": ""
+  },
+  "decomposition[7].seed.extensions[2]": {
+    "program": "# key: len(tags) == n only for n = 0, 1, 2 and 3\nprint([n for n in range(20) if len({x % 3: x * 2 for x in range(n)}) == n])\n",
+    "claims": "[0, 1, 2, 3]",
+    "stdin": ""
+  },
+  "decomposition[9].seed": {
+    "program": "import re\nstrings = ['pq:78', 'rrr66', 'P:79', 'pq::78', 'q:5', 'pqr:789']\n# key: fully matched are pq:78 and rrr66 only\nprint(*[s for s in strings if re.fullmatch(r'[pqr]+:?[6-9]{2}', s)])\n",
+    "claims": "pq:78 rrr66",
+    "stdin": ""
+  },
+  "decomposition[9].seed.extensions[0]": {
+    "program": "import re\nstrings = ['pq:78', 'rrr66', 'P:79', 'pq::78', 'q:5', 'pqr:789']\nprint(*[s for s in strings if re.search(r'[pqr]+:?[6-9]{2}', s)])\n",
+    "claims": "pq:78 rrr66 pqr:789",
+    "stdin": ""
+  },
+  "decomposition[9].seed.extensions[1]": {
+    "program": "import re\nstrings = ['pq:78', 'rrr66', 'P:79', 'pq::78', 'q:5', 'pqr:789']\n# key: verdicts unchanged on the six; pq:55 matches the \\d version, rejected by the original\nprint(*[s for s in strings if re.fullmatch(r'[pqr]+:?\\d{2}', s)])\nprint(bool(re.fullmatch(r'[pqr]+:?\\d{2}', 'pq:55')), bool(re.fullmatch(r'[pqr]+:?[6-9]{2}', 'pq:55')))\n",
+    "claims": "pq:78 rrr66 True False",
+    "stdin": ""
+  },
+  "decomposition[9].seed.extensions[2]": {
+    "program": "import re\nstrings = ['pq:78', 'rrr66', 'P:79', 'pq::78', 'q:5', 'pqr:789']\n# key: with {2,3}, pqr:789 fullmatches, q:5 still fails, current successes kept\nprint(*[s for s in strings if re.fullmatch(r'[pqr]+:?[6-9]{2,3}', s)])\n",
+    "claims": "pq:78 rrr66 pqr:789",
+    "stdin": ""
+  },
+  "decomposition[10].seed": {
+    "program": "import re\ndef ok(p, req, forb):\n    return all(re.fullmatch(p, s) for s in req) and not any(re.fullmatch(p, s) for s in forb)\nopts = [r'Lot\\s?\\d+', r'Lot \\d+', r'\\w+\\s?\\d+', r'Lot\\s?\\d{2}']\nprint(*[p for p in opts if ok(p, ['Lot 7', 'Lot7', 'Lot 1234'], ['Lot 7x', 'lot 7'])])\n",
+    "claims": "Lot\\s?\\d+",
+    "stdin": ""
+  },
+  "decomposition[10].seed.extensions[0]": {
+    "program": "import re\ndef ok(p, req, forb):\n    return all(re.fullmatch(p, s) for s in req) and not any(re.fullmatch(p, s) for s in forb)\nopts = [r'Lot\\s?\\d+', r'Lot \\d+', r'\\w+\\s?\\d+', r'Lot\\s?\\d{2}']\n# key: none of the four works; Lot[\\s_]?\\d+ (equivalently Lot(\\s|_)?\\d+) does\nprint(*[p for p in opts + [r'Lot[\\s_]?\\d+', r'Lot(\\s|_)?\\d+'] if ok(p, ['Lot 7', 'Lot7', 'Lot 1234', 'Lot_7'], ['lot 7', 'Lot 7x'])])\n",
+    "claims": "Lot[\\s_]?\\d+ Lot(\\s|_)?\\d+",
+    "stdin": ""
+  },
+  "decomposition[10].seed.extensions[1]": {
+    "program": "import re\n# key: \\w+\\s?\\d+ fully matches 'lot 7' and can match '1234'\nprint(bool(re.fullmatch(r'\\w+\\s?\\d+', 'lot 7')), bool(re.fullmatch(r'\\w+\\s?\\d+', '1234')))\n",
+    "claims": "True True",
+    "stdin": ""
+  },
+  "decomposition[10].seed.extensions[2]": {
+    "program": "import re\ndef ok(p, req, forb):\n    return all(re.fullmatch(p, s) for s in req) and not any(re.fullmatch(p, s) for s in forb)\nopts = [r'Lot\\s?\\d+', r'Lot \\d+', r'\\w+\\s?\\d+', r'Lot\\s?\\d{2}']\n# key: 'Lot 7 x' fails under (i) and (ii); (ii) correct once 'Lot7' is dropped from required\nprint(bool(re.fullmatch(opts[0], 'Lot 7 x')), bool(re.fullmatch(opts[1], 'Lot 7 x')))\nprint(ok(opts[1], ['Lot 7', 'Lot 1234'], ['Lot 7x', 'lot 7']))\n",
+    "claims": "False False True",
+    "stdin": ""
+  }
+}

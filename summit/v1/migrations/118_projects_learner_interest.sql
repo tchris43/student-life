@@ -1,0 +1,28 @@
+-- ============================================================================
+-- 118 — projects.learner_interest: a course student's answer to "what are you into?"
+-- ============================================================================
+--
+-- IN ONE LINE: the student's reply to the session-1 interest question (L42), kept on
+-- THEIR course copy so the project tutor can use it in session 2 and later.
+--
+-- THREE STATES, ON PURPOSE:
+--   NULL → never asked (or not a course copy)
+--   ''   → asked and declined ("skip", "no", ...) — so it is never asked again
+--   text → the answer, trimmed, at most 200 characters (capped by the server)
+--
+-- WRITTEN ONCE: the server's update only matches a row whose value is still NULL,
+-- so the first answer wins and a replayed turn changes nothing.
+--
+-- STUDENT-ONLY. No instructor/professor endpoint reads this column. Keep it that way.
+--
+-- NO GRANT NEEDED: a new column on an existing table inherits the table's grants.
+--
+-- SAFE TO APPLY ANY TIME, and safe to NOT apply yet: getProject falls back to its
+-- pre-118 select on a missing column (42703), the read used for the tutor context
+-- returns null on error, and the write is fail-soft ('[course-interest] save failed').
+-- Until applied, session 2+ simply run without the interest, as they do today.
+--
+-- STATUS: NOT APPLIED. Apply to staging AND production.
+-- ============================================================================
+
+ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS learner_interest text;

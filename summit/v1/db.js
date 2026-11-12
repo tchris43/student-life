@@ -2849,7 +2849,16 @@ async function getProject(userId, projectId) {
     .eq('user_id', userId)        // LOAD-BEARING: ownership check
     .maybeSingle();
 
-  let { data: project, error: projError } = await readProject(`${PROJECT_COLUMNS_BASE}, decompose_diag`);
+  // learner_interest (migration 118, L42) rides the same guard: try it first, and on a
+  // missing column fall back to the pre-118 select, then to the pre-101 one.
+  let { data: project, error: projError } = await readProject(`${PROJECT_COLUMNS_BASE}, decompose_diag, learner_interest`);
+  if (projError && projError.code === '42703') {
+    console.error(
+      `[db] getProject: learner_interest column absent (migration 118 not applied?) — `
+      + `reading without it project=${projectId}`,
+    );
+    ({ data: project, error: projError } = await readProject(`${PROJECT_COLUMNS_BASE}, decompose_diag`));
+  }
   if (projError && projError.code === '42703') {
     console.error(
       `[db] getProject: decompose_diag column absent (migration 101 not applied?) — `
@@ -2891,6 +2900,10 @@ async function getProject(userId, projectId) {
     masterGameplan: project.master_gameplan,
     isTemplate: !!project.is_template,
     courseId: project.course_id,
+    // migration 118 / L42 — the course student's answer to the session-1 interest
+    // question. null = never asked, '' = declined. undefined on a pre-118 database,
+    // normalized to null. STUDENT-ONLY: never add this to an instructor payload.
+    learnerInterest: project.learner_interest ?? null,
     stage: project.stage,        // 'first_session' | 'normal' (migration 031) — drives the first-session probe fork
     probeOptIn: !!project.probe_opt_in,          // migration 040 — creator opted this project into a probe
     probeMaterialId: project.probe_material_id,  // migration 040 — the project's own probe material (null = none)
@@ -3091,6 +3104,47 @@ async function getProjectMasterGameplan(projectId) {
     return null;
   }
   return data ? data.master_gameplan : null;
+}
+
+// ----- learner interest (migration 118, L42) -----
+// A course student's answer to the session-1 interest question, kept on THEIR copy so
+// the project tutor can use it in session 2+. null = never asked, '' = declined.
+// STUDENT-ONLY: no instructor endpoint reads this.
+
+// Reads the stored interest. Fail-soft: any error (incl. a pre-118 database) → null,
+// which the tutor context treats as "nothing to say".
+async function getProjectLearnerInterest({ userId, projectId } = {}) {
+  const client = getClient();
+  if (!client || !userId || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('learner_interest')
+    .eq('id', projectId)
+    .eq('user_id', userId)        // ownership: only the copy's own student
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProjectLearnerInterest failed project=${projectId}:`, error.message);
+    return null;
+  }
+  return data ? (data.learner_interest ?? null) : null;
+}
+
+// Stores the answer. FIRST ANSWER WINS: the update only matches a row whose
+// learner_interest is still null, so a replayed or second answer changes nothing.
+// Returns true when a row was written. Throws nothing the caller must handle beyond
+// a rejected promise — the caller treats any failure as fail-soft.
+async function saveProjectLearnerInterest({ userId, projectId, interest } = {}) {
+  const client = getClient();
+  if (!client || !userId || !projectId || typeof interest !== 'string') return false;
+  const { data, error } = await client
+    .from('projects')
+    .update({ learner_interest: interest })
+    .eq('id', projectId)
+    .eq('user_id', userId)        // ownership: a student can only write their own copy
+    .is('learner_interest', null)
+    .select('id');
+  if (error) throw new Error(error.message);
+  return Array.isArray(data) && data.length > 0;
 }
 
 // ----- decomposed source (todo #158) -----
@@ -9033,6 +9087,8 @@ module.exports = {
   getProjectSourceText,
   getProbeMaterialSourceText,
   getProjectMasterGameplan,
+  getProjectLearnerInterest,
+  saveProjectLearnerInterest,
   setProjectMasterGameplan,
   getProjectDecomposedSource,
   setProjectDecomposedSource,

@@ -108,7 +108,7 @@ const { computeSessionScore, RUBRIC_VERSION_LEGACY } = require('./lib/computed-s
 const { isProjectTrackSession } = require('./lib/project-track.js');
 const subscriptionAccess = require('./lib/subscription-access.js');
 const { courseCoversProject } = require('./lib/course-access.js');   // course items are free to their students (2026-11-11)
-const { INTEREST_QUESTION, shouldAskInterest } = require('./lib/course-interest.js');   // course copy session 1 asks interests (2026-11-12)
+const { INTEREST_QUESTION, shouldAskInterest, interestAnswerToSave, buildInterestBlock } = require('./lib/course-interest.js');   // course copy session 1 asks interests (2026-11-12)
 const outboundWrites = require('./lib/outbound-writes.js');
 const projectSessionContext = require('./lib/project-session-context.js');
 
@@ -1478,7 +1478,7 @@ async function buildProjectA3Context(basePrompt, sessionMeta, sessionId) {
     return projectSessionContext.buildProjectA3SystemPrompt(basePrompt, {});
   }
   try {
-    const [master, memories, gaps, closedCount, episode, styleNodes] = await Promise.all([
+    const [master, memories, gaps, closedCount, episode, styleNodes, learnerInterest] = await Promise.all([
       db.getProjectMasterGameplan(projectId),
       db.listProjectMemories({
         userId: sessionMeta.userId, projectId, scope: 'project', limit: 20,
@@ -1487,6 +1487,16 @@ async function buildProjectA3Context(basePrompt, sessionMeta, sessionId) {
       db.countClosedSessions({ projectId }),
       db.getProjectNextEpisode(projectId),
       db.listActiveStyleNodes({ userId: sessionMeta.userId }),
+      // L42 — the course student's session-1 interest answer. Its own catch: a failed
+      // read (or a pre-118 database) means "no interest block", never a thinner context.
+      Promise.resolve()
+        .then(() => (typeof db.getProjectLearnerInterest === 'function'
+          ? db.getProjectLearnerInterest({ userId: sessionMeta.userId, projectId })
+          : null))
+        .catch((err) => {
+          console.error(`[course-interest] read failed session=${sessionId}:`, err && err.message);
+          return null;
+        }),
     ]);
 
     const { context, warnings } = projectSessionContext.buildProjectSessionContext({
@@ -1506,7 +1516,10 @@ async function buildProjectA3Context(basePrompt, sessionMeta, sessionId) {
     for (const w of warnings) {
       console.warn(`[project-track] session=${sessionId} project=${projectId}: ${w}`);
     }
-    return projectSessionContext.buildProjectA3SystemPrompt(basePrompt, context);
+    // Appended AFTER the project context block, as its own sentinel block; empty when
+    // the interest is null (never asked) or '' (declined).
+    return projectSessionContext.buildProjectA3SystemPrompt(basePrompt, context)
+      + buildInterestBlock(learnerInterest);
   } catch (err) {
     console.error(`[project-track] context load failed session=${sessionId}:`, err.message);
     return projectSessionContext.buildProjectA3SystemPrompt(basePrompt, {});
@@ -3403,6 +3416,20 @@ app.post('/api/chat', async (req, res) => {
         db.countClosedSessions({ projectId: existingSessionMeta.projectId }),
       ]);
       askInterest = shouldAskInterest({ projectTrack, messages, project: proj, closedSessions });
+      // L42 follow-up — the learner's reply to the question is stored on the copy so
+      // session 2+ keep it ('' = declined). First answer wins (the db update only
+      // matches a null column). Fire-and-forget: a failed write must never block or
+      // fail this chat turn — the rest of session 1 still has it in the transcript.
+      const interestToSave = interestAnswerToSave({ projectTrack, messages, project: proj });
+      if (interestToSave !== null) {
+        Promise.resolve()
+          .then(() => db.saveProjectLearnerInterest({
+            userId: existingSessionMeta.userId,
+            projectId: existingSessionMeta.projectId,
+            interest: interestToSave,
+          }))
+          .catch((err) => console.error(`[course-interest] save failed session=${sessionId}:`, err && err.message));
+      }
     } catch (err) {
       console.error(`[course-interest] check failed session=${sessionId}:`, err.message);
     }
@@ -12516,6 +12543,7 @@ module.exports = {
   clampScoreInput, // exported for unit tests (an over-long OPTIONAL field must never discard a score)
   salvageScoreInput, // exported for unit tests (last-resort drop of malformed OPTIONAL fields)
   __setProjectA3Prompt, // test seam (#305) — see the definition for why
+  buildProjectA3Context, // exported for tests/verify/course-interest-kept.test.js (L42 interest hand-off)
   SCORING_TOOL_SCHEMA, // exported for unit tests (the A4 record_score contract — that
                        // application_read stays OPTIONAL is the load-bearing assertion)
   resolveAgent4Effort, // exported for unit tests (a bad AGENT4_EFFORT must fall
