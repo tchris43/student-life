@@ -17,6 +17,34 @@ Entry template:
 
 ---
 
+## 2026-11-13 — CS 111 course batch: answer-key check, interest as stored data, checked transfer numbers
+
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor)
+**What changed:** Promoted the 11-12 batch to prod (1dc6029) and applied the new opening
+questions + take-or-leave fix to both prod templates. New `tools/check-answer-keys.js`
+(CPython runs every seed/extension it can; flags self-correcting keys, two-output keys and
+undefined calls; Link print forms equal). Interest kept on the course copy (migration 118) and
+turned into one stored hook sentence per principle (migration 119, Haiku, staging only).
+Tutor prompt: one-example tension opening; plan-supplied transfer problem wins; Linked Lists
+session 2 gets 18, 6, 7, 9 in 25. Commits f2f7a65, d68db0b, bf2fd4c, a8cbf44 (staging; prod
+awaits Taylor). Scott todo #386.
+**Before → after:**
+- Live CS 111 material (958f3109): 3 of 45 items checkable by running code before the
+  programs file → 35 of 45 after; 0 wrong (2 Link keys differed only in print form, now accept both).
+- Known 11-11 answer-key errors caught by the checker: 7 of 12 testable (cases 2, 6–11); 1, 3–5
+  have no surviving code; 12 not mechanically detectable.
+- Interest lens (staging walks, nursing major): prompt-only → principle openings with a
+  nursing line ~0 of 4 (FAIL); stored hooks → 4 of 4 (PASS, 3 byte-for-byte, 1 differs in em-dash spacing).
+- Tension opening examples (replay): 3 → 1 (2/2 runs). Transfer premise true (greedy loses):
+  replay 2/2, staging walk PASS.
+- Paid runs: replays ≈ $1.10; staging walks by Claude (chat) not metered here.
+- Tests: `npm run test:verify` 350 → 369.
+**Lesson:** (Taylor)
+
+---
+
 ## 2026-10-27 — Challenge mode built end to end (rings 1–6), dark behind a flag
 
 **Problem:** (Taylor)
