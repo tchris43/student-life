@@ -1,0 +1,28 @@
+-- ============================================================================
+-- 119 — projects.interest_hooks: a course student's per-principle "why this matters to you" lines
+-- ============================================================================
+--
+-- IN ONE LINE: item 3b (2026-11-13). Written once per student from their interest answer
+-- (projects.learner_interest, migration 118) by one cheap model call, stored on THEIR course
+-- copy, and handed to the project tutor so each principle opens with its own line.
+--
+-- SHAPE: jsonb array, [{ "principleIndex": 0, "unitId": "u1", "hook": "…" }, …], one per
+-- principle in the plan. NULL = none written yet (or generation failed, or no interest).
+--
+-- WHY ITS OWN COLUMN: NOT inside master_gameplan, which the architect's Mode 2 rewrite
+-- replaces wholesale — the hooks would be silently wiped after every session.
+--
+-- WRITTEN ONCE: the server's update only matches a row whose value is still NULL.
+-- STUDENT-ONLY: no instructor endpoint reads it; a new copy never inherits it
+-- (getOrCreateStudentCopy lists its fields explicitly).
+--
+-- NO GRANT NEEDED: a new column on an existing table inherits the table's grants.
+--
+-- SAFE TO APPLY ANY TIME. Until applied, the read fails soft (logs
+-- "[db] getProjectInterestHooks failed", tutor gets the interest-only block) and nothing
+-- writes, because generation is OFF unless INTEREST_HOOKS_ENABLED=1.
+--
+-- STATUS: NOT APPLIED. Apply to staging AND production.
+-- ============================================================================
+
+ALTER TABLE public.projects ADD COLUMN IF NOT EXISTS interest_hooks jsonb;

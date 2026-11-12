@@ -50,11 +50,91 @@ function interestAnswerToSave({ projectTrack, messages, project }) {
   return answer.slice(0, MAX_INTEREST_CHARS);
 }
 
-// The block the tutor reads in later sessions. '' (declined) and null (never asked)
-// produce nothing.
-function buildInterestBlock(learnerInterest) {
-  if (typeof learnerInterest !== 'string' || learnerInterest.trim() === '') return '';
-  return `\n\n---LEARNER'S INTEREST (asked in session 1)---\n${learnerInterest}\n---END LEARNER'S INTEREST---`;
+// ---- Interest hooks (item 3b, 2026-11-13) ----
+// The prompt-only lens failed on staging: the tutor used the interest in the opening
+// and the transfer problem (both fed as data) and almost nowhere else. So the "why this
+// matters to someone in your field" line is now DATA: written once per student by a
+// cheap model, stored on the copy (projects.interest_hooks, migration 119), and handed to
+// the tutor per session with an open-with-this-sentence instruction.
+//
+// Hides: the model call, its prompt, its tool schema, and the parsing.
+// OFF unless INTEREST_HOOKS_ENABLED=1 (Taylor approves the wording + the paid call first).
+
+const HOOKS_MODEL = 'claude-haiku-4-5';
+const MAX_HOOK_CHARS = 240;
+const HOOKS_TOOL = {
+  name: 'emit_interest_hooks',
+  description: 'Return one hook sentence per principle, keyed by unit_id.',
+  input_schema: {
+    type: 'object',
+    additionalProperties: false,
+    required: ['hooks'],
+    properties: {
+      hooks: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['unit_id', 'hook'],
+          properties: { unit_id: { type: 'string' }, hook: { type: 'string' } },
+        },
+      },
+    },
+  },
+};
+// PROMPT CONTENT — wording pending Taylor's approval (status.md, item 3b). Not used while the flag is off.
+const HOOKS_SYSTEM = [
+  'You write one sentence per principle for a student learning a course.',
+  'Each sentence names a real, concrete moment in the student\'s own field where this principle\'s behavior matters, so they see why it matters to someone like them.',
+  'Second person, plain words, at most 30 words. Describe the moment; do not explain the principle, do not use code, and do not say whether their field "fits" the material.',
+  'Return them with the emit_interest_hooks tool, one per unit_id, in any order.',
+].join('\n');
+
+const hooksEnabled = () => process.env.INTEREST_HOOKS_ENABLED === '1';
+
+// → [{ principleIndex, unitId, hook }] in plan order, or null on ANY failure. Never throws.
+// principleIndex = the unit's position in master.decomposition.
+async function buildInterestHooks({ interest, master, callModelWithTool } = {}) {
+  try {
+    if (typeof interest !== 'string' || !interest.trim()) return null;
+    const units = (master && Array.isArray(master.decomposition) ? master.decomposition : [])
+      .filter((u) => u && typeof u.unit_id === 'string');
+    if (!units.length) return null;
+    const call = callModelWithTool || require('./ai-gateway.js').callModelWithTool;
+    const principles = units.map((u) => `- ${u.unit_id}: ${u.label || u.unit_id}${u.canonical_branch && u.canonical_branch.canonical_text ? ` — ${u.canonical_branch.canonical_text}` : ''}`).join('\n');
+    const res = await call(HOOKS_SYSTEM, [{ role: 'user', content:
+      `Student's field or interest: ${interest.trim()}\nCourse: ${(master && master.scope) || ''}\nPrinciples:\n${principles}` }],
+    HOOKS_TOOL, { model: HOOKS_MODEL, max_tokens: 1500, endpoint: 'interest_hooks' });
+    const block = res && Array.isArray(res.content) ? res.content.find((b) => b && b.type === 'tool_use' && b.name === HOOKS_TOOL.name) : null;
+    const got = block && block.input && Array.isArray(block.input.hooks) ? block.input.hooks : null;
+    if (!got) return null;
+    const byUnit = new Map(got.map((h) => [h && h.unit_id, h && typeof h.hook === 'string' ? h.hook.trim() : '']));
+    const out = units.map((u, i) => ({ principleIndex: master.decomposition.indexOf(u), unitId: u.unit_id, hook: (byUnit.get(u.unit_id) || '').slice(0, MAX_HOOK_CHARS) }));
+    return out.every((h) => h.hook) ? out : null;   // all or nothing: a partial set would lens some principles only
+  } catch (err) {
+    console.error('[course-interest] hook generation failed:', err && err.message);
+    return null;
+  }
 }
 
-module.exports = { INTEREST_QUESTION, shouldAskInterest, interestAnswerToSave, buildInterestBlock };
+// The block the tutor reads. '' (declined) and null (never asked) produce nothing.
+// With hooks for this session's units: each principle's sentence and the instruction to
+// open with it word for word. Without them (not generated yet / failed): interest only.
+function buildInterestBlock(learnerInterest, opts = {}) {
+  if (typeof learnerInterest !== 'string' || learnerInterest.trim() === '') return '';
+  const head = `\n\n---LEARNER'S INTEREST (asked in session 1)---\n${learnerInterest}`;
+  const tail = "\n---END LEARNER'S INTEREST---";
+  const { hooks, sessionUnits, master } = opts;
+  if (!Array.isArray(hooks) || !hooks.length || !Array.isArray(sessionUnits)) return head + tail;
+  const labels = new Map(((master && master.decomposition) || []).map((u) => [u && u.unit_id, u && u.label]));
+  const mine = sessionUnits.map((id) => hooks.find((h) => h && h.unitId === id)).filter((h) => h && h.hook);
+  if (!mine.length) return head + tail;
+  // PROMPT CONTENT — wording pending Taylor's approval (status.md, item 3b).
+  const lines = mine.map((h) => `- ${labels.get(h.unitId) || h.unitId}: ${h.hook}`).join('\n');
+  return `${head}\nOpen each of today's principles with its sentence below, word for word, then its open_question:\n${lines}${tail}`;
+}
+
+module.exports = {
+  INTEREST_QUESTION, shouldAskInterest, interestAnswerToSave, buildInterestBlock,
+  buildInterestHooks, hooksEnabled, HOOKS_SYSTEM, HOOKS_MODEL,
+};

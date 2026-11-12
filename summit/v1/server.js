@@ -108,7 +108,8 @@ const { computeSessionScore, RUBRIC_VERSION_LEGACY } = require('./lib/computed-s
 const { isProjectTrackSession } = require('./lib/project-track.js');
 const subscriptionAccess = require('./lib/subscription-access.js');
 const { courseCoversProject } = require('./lib/course-access.js');   // course items are free to their students (2026-11-11)
-const { INTEREST_QUESTION, shouldAskInterest, interestAnswerToSave, buildInterestBlock } = require('./lib/course-interest.js');   // course copy session 1 asks interests (2026-11-12)
+const { INTEREST_QUESTION, shouldAskInterest, interestAnswerToSave, buildInterestBlock } = require('./lib/course-interest.js');
+const courseInterest = require('./lib/course-interest.js');   // item 3b: called through the module so tests can stub buildInterestHooks   // course copy session 1 asks interests (2026-11-12)
 const outboundWrites = require('./lib/outbound-writes.js');
 const projectSessionContext = require('./lib/project-session-context.js');
 
@@ -1478,7 +1479,7 @@ async function buildProjectA3Context(basePrompt, sessionMeta, sessionId) {
     return projectSessionContext.buildProjectA3SystemPrompt(basePrompt, {});
   }
   try {
-    const [master, memories, gaps, closedCount, episode, styleNodes, learnerInterest] = await Promise.all([
+    const [master, memories, gaps, closedCount, episode, styleNodes, learnerInterest, interestHooks] = await Promise.all([
       db.getProjectMasterGameplan(projectId),
       db.listProjectMemories({
         userId: sessionMeta.userId, projectId, scope: 'project', limit: 20,
@@ -1495,6 +1496,15 @@ async function buildProjectA3Context(basePrompt, sessionMeta, sessionId) {
           : null))
         .catch((err) => {
           console.error(`[course-interest] read failed session=${sessionId}:`, err && err.message);
+          return null;
+        }),
+      // Item 3b — the stored per-principle hooks; same fail-soft posture.
+      Promise.resolve()
+        .then(() => (typeof db.getProjectInterestHooks === 'function'
+          ? db.getProjectInterestHooks({ userId: sessionMeta.userId, projectId })
+          : null))
+        .catch((err) => {
+          console.error(`[course-interest] hooks read failed session=${sessionId}:`, err && err.message);
           return null;
         }),
     ]);
@@ -1519,7 +1529,11 @@ async function buildProjectA3Context(basePrompt, sessionMeta, sessionId) {
     // Appended AFTER the project context block, as its own sentinel block; empty when
     // the interest is null (never asked) or '' (declined).
     return projectSessionContext.buildProjectA3SystemPrompt(basePrompt, context)
-      + buildInterestBlock(learnerInterest);
+      + buildInterestBlock(learnerInterest, {
+        hooks: interestHooks,
+        sessionUnits: context && context.curriculum_this_session && context.curriculum_this_session.units,
+        master,
+      });
   } catch (err) {
     console.error(`[project-track] context load failed session=${sessionId}:`, err.message);
     return projectSessionContext.buildProjectA3SystemPrompt(basePrompt, {});
@@ -3428,7 +3442,21 @@ app.post('/api/chat', async (req, res) => {
             projectId: existingSessionMeta.projectId,
             interest: interestToSave,
           }))
-          .catch((err) => console.error(`[course-interest] save failed session=${sessionId}:`, err && err.message));
+          .catch((err) => { console.error(`[course-interest] save failed session=${sessionId}:`, err && err.message); return false; })
+          // Item 3b — once a real (non-declined) interest is stored, write the per-principle
+          // hooks in the background: one cheap model call per student, never on the
+          // student's turn. OFF unless INTEREST_HOOKS_ENABLED=1. Fail-soft end to end: no
+          // hooks → the tutor falls back to the interest-only block.
+          // AUDIT: if the save lost a race (another tab answered first) saved is false
+          // and no hooks are written for this answer — the first answer's turn wrote them.
+          .then((saved) => {
+            if (!saved || !interestToSave || !courseInterest.hooksEnabled()) return null;
+            return courseInterest.buildInterestHooks({ interest: interestToSave, master: proj && proj.masterGameplan })
+              .then((hooks) => (hooks ? db.saveProjectInterestHooks({
+                userId: existingSessionMeta.userId, projectId: existingSessionMeta.projectId, hooks,
+              }) : null));
+          })
+          .catch((err) => console.error(`[course-interest] hooks failed session=${sessionId}:`, err && err.message));
       }
     } catch (err) {
       console.error(`[course-interest] check failed session=${sessionId}:`, err.message);

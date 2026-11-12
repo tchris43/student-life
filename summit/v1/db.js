@@ -3147,6 +3147,43 @@ async function saveProjectLearnerInterest({ userId, projectId, interest } = {}) 
   return Array.isArray(data) && data.length > 0;
 }
 
+// Item 3b — the student's per-principle interest hooks ([{ principleIndex, unitId, hook }]),
+// kept on THEIR copy (projects.interest_hooks, migration 119). Own column on purpose: NOT
+// inside master_gameplan, which the architect's Mode 2 rewrite replaces wholesale.
+// STUDENT-ONLY; a new copy never inherits them (getOrCreateStudentCopy lists its fields).
+
+// Fail-soft read: any error (incl. a pre-119 database) → null → interest-only block.
+async function getProjectInterestHooks({ userId, projectId } = {}) {
+  const client = getClient();
+  if (!client || !userId || !projectId) return null;
+  const { data, error } = await client
+    .from('projects')
+    .select('interest_hooks')
+    .eq('id', projectId)
+    .eq('user_id', userId)        // ownership: only the copy's own student
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] getProjectInterestHooks failed project=${projectId}:`, error.message);
+    return null;
+  }
+  return data && Array.isArray(data.interest_hooks) ? data.interest_hooks : null;
+}
+
+// FIRST WRITE WINS: matches only a row whose interest_hooks is still null. → true when written.
+async function saveProjectInterestHooks({ userId, projectId, hooks } = {}) {
+  const client = getClient();
+  if (!client || !userId || !projectId || !Array.isArray(hooks) || !hooks.length) return false;
+  const { data, error } = await client
+    .from('projects')
+    .update({ interest_hooks: hooks })
+    .eq('id', projectId)
+    .eq('user_id', userId)
+    .is('interest_hooks', null)
+    .select('id');
+  if (error) throw new Error(error.message);
+  return Array.isArray(data) && data.length > 0;
+}
+
 // ----- decomposed source (todo #158) -----
 // The Master-Architect's teaching prose (decomposed_source_material), split OUT of
 // the propose_curriculum tool call so a large source can't truncate the proposal.
@@ -9089,6 +9126,8 @@ module.exports = {
   getProjectMasterGameplan,
   getProjectLearnerInterest,
   saveProjectLearnerInterest,
+  getProjectInterestHooks,
+  saveProjectInterestHooks,
   setProjectMasterGameplan,
   getProjectDecomposedSource,
   setProjectDecomposedSource,

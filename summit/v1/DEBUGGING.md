@@ -2172,3 +2172,8 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If a Link answer is flagged WRONG: the checker treats `<5 1 6>` (print, __str__) and `Link(5, Link(1, Link(6)))` (__repr__) as the same list (`linkReprToStr`). A Tree printed by print/repr is NOT normalised — check COURSE_CLASSES matches the course.
 - If a key is FLAGged but its output matches: it self-corrects (wait / no: / strictly / final answer), states two outputs, or the question calls a function no seed defines. Read the key text; the flag is for a human.
 - If every check errors: CPython isn't on PATH; set PYTHON=<path>.
+
+## Interest hooks (item 3b — lib/course-interest.js buildInterestHooks, projects.interest_hooks)
+- If no principle opens with a nursing-style line: check INTEREST_HOOKS_ENABLED=1 on that server, then projects.interest_hooks on the student's copy (null = never written: flag off, declined interest, model failure → log `[course-interest] hook generation failed`, or migration 119 missing → `[db] getProjectInterestHooks failed`).
+- If hooks exist but the tutor ignores them: the block only lists units in curriculum_this_session.units — check the copy's curriculum session_index matches closedCount+1.
+- Hooks never change after first write (first write wins). To regenerate for a test copy, set interest_hooks to null and answer the interest question on a fresh copy.
