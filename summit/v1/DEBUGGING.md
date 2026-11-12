@@ -2169,5 +2169,6 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 
 ## Answer-key check (tools/check-answer-keys.js, lib/answer-key-check.js)
 - If most items show UNCHECKED: their change is described in words, they reuse an earlier seed's names, or they have fill-in blanks. Write a programs-file entry (materials/checks/<id>.programs.json) and pass --programs.
-- If a key printing a Tree/Link is flagged: COURSE_CLASSES (lib/answer-key-check.js) is CS 61A-style — `print` uses `__str__` (<5 1 6>), the interpreter uses `__repr__` (Link(5, ...)). Check which one the question asks for and which classes the course uses.
+- If a Link answer is flagged WRONG: the checker treats `<5 1 6>` (print, __str__) and `Link(5, Link(1, Link(6)))` (__repr__) as the same list (`linkReprToStr`). A Tree printed by print/repr is NOT normalised — check COURSE_CLASSES matches the course.
+- If a key is FLAGged but its output matches: it self-corrects (wait / no: / strictly / final answer), states two outputs, or the question calls a function no seed defines. Read the key text; the flag is for a human.
 - If every check errors: CPython isn't on PATH; set PYTHON=<path>.

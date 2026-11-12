@@ -106,7 +106,44 @@ function claimedOutput(answer) {
   return null;
 }
 
-const norm = (s) => String(s).replace(/\s+/g, ' ').trim();
+// CS 111's Link prints `<5 1 6>` through __str__ and shows `Link(5, Link(1, Link(6)))`
+// through __repr__ (Taylor 2026-11-13). Both name the same list, so compare in one form.
+function linkReprToStr(s) {
+  let t = String(s); let prev;
+  do {
+    prev = t;
+    t = t.replace(/Link\(([^(),<>]+?),\s*<([^<>]*)>\)/g, (_, a, b) => `<${a.trim()} ${b.trim()}>`)
+      .replace(/Link\(([^(),<>]+?)\)/g, (_, a) => `<${a.trim()}>`);
+  } while (t !== prev);
+  return t;
+}
+const norm = (s) => linkReprToStr(String(s)).replace(/\s+/g, ' ').trim();
+
+// A key that argues with itself: "40 3 4 … four? No: … Final answer: 40 4 3".
+// Taylor's list (2026-11-13): "wait", "no:", "strictly", plus the same family.
+const SELF_CORRECTS = /\bwait\b|(^|[\s—–-])no[:,]\s|\bstrictly\b|\bfinal (answer|display|value)\b|\brecompute\b|\bactually,|\bcorrection\b/i;
+function selfCorrects(answer) { return SELF_CORRECTS.test(String(answer || '')); }
+
+// Functions a question calls that no seed in the material defines (case 11: a problem
+// asked about ways(s, n) in a material that only defines count_to). Bare calls only.
+const PY_BUILTINS = new Set('print len max min sum sorted list range str int float bool isinstance repr abs any all map filter zip enumerate dict set tuple type input open iter next reversed round divmod pow hash id ord chr format getattr hasattr super object Exception ValueError TypeError IndexError KeyError'.split(' '));
+function definedNames(payload) {
+  const names = new Set();
+  for (const u of (payload && payload.decomposition) || []) {
+    const code = String((u && u.seed && u.seed.code) || '');
+    for (const m of code.matchAll(/^\s*(?:def|class)\s+([A-Za-z_]\w*)/gm)) names.add(m[1]);
+    for (const m of code.matchAll(/^\s*([A-Za-z_]\w*)\s*=/gm)) names.add(m[1]);
+  }
+  return names;
+}
+function unknownCalls(text, defined) {
+  const out = new Set();
+  for (const m of String(text || '').matchAll(/(^|[^.\w])([A-Za-z_]\w*)\(/g)) {
+    const n = m[2];
+    if (!PY_BUILTINS.has(n) && !defined.has(n) && !['Tree', 'Link'].includes(n)) out.add(n);
+  }
+  return [...out];
+}
 
 // Decide what to run for one item. → { program, stdin } | { unchecked: reason }
 function toProgram({ code, question, isExtension }) {
@@ -168,7 +205,25 @@ function listItems(payload) {
 function checkPayload(payload, opts = {}) {
   const run = opts.run || runPython;
   const programs = opts.programs || {};
+  const defined = definedNames(payload);
   return listItems(payload).map((item) => {
+    const row = checkItem(item);
+    // Text checks run on every item, checked or not: they need no code.
+    const flags = [];
+    if (selfCorrects(item.answer)) flags.push('the key corrects itself (wait / no: / strictly / final answer)');
+    if (row.verdict === 'mismatch' && row.actual && norm(item.answer).includes(row.actual)) flags.push('the key states more than one candidate output');
+    // Names the question defines for itself ("def deepest(t): …") and their parameters count too.
+    const local = new Set(defined);
+    for (const m of String(item.question || '').matchAll(/\bdef\s+([A-Za-z_]\w*)\s*\(([^)]*)\)/g)) {
+      local.add(m[1]);
+      for (const p of m[2].split(',')) { const n = p.split('=')[0].trim(); if (n) local.add(n); }
+    }
+    const unknown = unknownCalls(item.question, local);
+    if (unknown.length) flags.push(`the question calls ${unknown.join(', ')}, which no seed in this material defines`);
+    return flags.length ? { ...row, flags } : row;
+  });
+
+  function checkItem(item) {
     const base = { where: item.where, unit: item.unit, key: String(item.answer == null ? '' : item.answer).slice(0, 80) };
     const given = programs[item.where];
     let plan; let claimed; let source = 'auto';
@@ -203,7 +258,7 @@ function checkPayload(payload, opts = {}) {
     if (norm(claimed) === actual) return { ...base, verdict: 'ok', claimed, actual };
     if (err && norm(claimed).includes(err.split(':')[0])) return { ...base, verdict: 'ok', claimed, actual };
     return { ...base, verdict: 'mismatch', claimed, actual };
-  });
+  }
 }
 
-module.exports = { checkPayload, prelude, listItems, toProgram, claimedOutput, findPrintCalls, findTypedInputs, runPython, COURSE_CLASSES };
+module.exports = { checkPayload, prelude, selfCorrects, unknownCalls, definedNames, linkReprToStr, listItems, toProgram, claimedOutput, findPrintCalls, findTypedInputs, runPython, COURSE_CLASSES };

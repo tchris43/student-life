@@ -1,0 +1,1663 @@
+{
+ "links": [
+  {
+   "statement": "Because a branch is a whole tree, a tree function can call itself on a branch — this is what makes the comprehension [f(b) for b in t.branches] legal and meaningful.",
+   "to_unit_id": "tree_gather",
+   "from_unit_id": "tree_structure"
+  },
+  {
+   "statement": "The rest of a linked list is itself a whole linked list, which is what lets a function recurse on s.rest exactly as a tree function recurses on a branch.",
+   "to_unit_id": "link_recursive_build",
+   "from_unit_id": "link_walker"
+  },
+  {
+   "statement": "These are the same move on two structures: get the answer for the smaller part (branch or rest), then combine it with what is at hand at the current node or link.",
+   "to_unit_id": "link_recursive_build",
+   "from_unit_id": "tree_gather"
+  },
+  {
+   "statement": "Both return a root-down path built as [t.label] + recursive_result, but a search tries branches in turn and backs up after a failure while a descent commits to one key-chosen branch and never backs up.",
+   "to_unit_id": "tree_descent",
+   "from_unit_id": "tree_search_path"
+  },
+  {
+   "statement": "The key handed to a descent is often a gathering function, so each descent step runs a full gather over every candidate branch before choosing — reading a descent can require reading a gather first.",
+   "to_unit_id": "tree_descent",
+   "from_unit_id": "tree_gather"
+  },
+  {
+   "statement": "Both are backtracking: a failed route returns a value (an empty list, or 0) that the caller recognizes and discards before trying the next route.",
+   "to_unit_id": "take_or_leave",
+   "from_unit_id": "tree_search_path"
+  },
+  {
+   "statement": "count_if is the concrete case of a higher-order function: it receives a function as an argument and applies it to each label, and that argument may be a named function or a lambda.",
+   "to_unit_id": "vocabulary",
+   "from_unit_id": "tree_gather"
+  },
+  {
+   "statement": "dive is higher-order in the same way as count_if — the key passed to min is the handed-in function — so the vocabulary terms name what Principles 2 and 4 already do.",
+   "to_unit_id": "vocabulary",
+   "from_unit_id": "tree_descent"
+  },
+  {
+   "statement": "A pattern consumes a string one piece at a time the way a walker consumes a list one link at a time, and a full match is the case where nothing is left over at the end.",
+   "to_unit_id": "regex_pieces_fullmatch",
+   "from_unit_id": "link_walker"
+  }
+ ],
+ "depth_target": "Given a complete code block, class definition or regex pattern at exam ceiling, state exactly what an expression displays, choose which code correctly completes a blank and say why each distractor fails, and decide which strings a pattern fully matches — tracing tree recursion, linked-list walks and recursive builds, take-or-leave recursion, dictionary comprehensions and patterns one piece at a time, with two or three stacked traps per question.",
+ "decomposition": [
+  {
+   "seed": {
+    "code": "moss = Tree(5, [Tree(2), Tree(7, [Tree(1), Tree(3)])])\noak = Tree(4, [Tree(9), moss, Tree(6, [Tree(8)])])",
+    "answer": "3 2 True True",
+    "rubric": "Strong reasoning walks the same chain the scoring path counts. (1) Each item of oak.branches is a whole Tree, so the list [Tree(9), moss, Tree(6, [...])] has three items — len is 3, counting direct branches only, not the eight trees below oak. (2) oak.branches[1] is moss (indexes start at 0), a tree — not the number 5. (3) Chaining: moss.branches[0] is the tree labeled 2, and .label yields 2. (4) oak.branches[0] is Tree(9), whose branches list is empty, so is_leaf() is True. (5) moss was placed into oak's list itself, so it is the same object and `is` gives True. Answer without this reasoning, or any step asserted rather than derived, is a hole. Watch for: answering 8 (all descendants counted), 7 or 1 (chain taken from oak rather than from moss, or index misread), False on is_leaf (index 0 read as the second branch), False on the identity test (nested tree assumed copied).",
+    "problem": "For the trees below, what does print(len(oak.branches), oak.branches[1].branches[0].label, oak.branches[0].is_leaf(), moss is oak.branches[1]) display?",
+    "extensions": [
+     {
+      "answer": "2 True 3",
+      "rubric": "Reasoning must carry the same structure one level deeper: moss has two direct branches (Tree(2) and Tree(7, [...])), so 2. oak.branches[2] is Tree(6, [Tree(8)]), whose branches[0] is Tree(8), a leaf, so True. The triple chain lands in moss's branches[1] (the tree labeled 7) and then its branches[1], the tree labeled 3, so 3. Credit only when each chain step is named as a tree before .label or .is_leaf() is applied.",
+      "condition": "Now consider print(len(oak.branches[1].branches), oak.branches[2].branches[0].is_leaf(), oak.branches[1].branches[1].branches[1].label)."
+     },
+     {
+      "answer": "3 3",
+      "rubric": "The learner must use identity, not copying: oak.branches[1] and moss name the same object, so a change through one name is visible through the other. Both print 3. A strong answer explicitly states that placing a variable in a branch list stores a reference, not a copy, and connects this to the earlier `is` result. Answering 2 3 or 3 2 shows the copy misreading.",
+      "condition": "After the code above, someone runs moss.branches.append(Tree(0)) and then prints len(oak.branches[1].branches) and len(moss.branches). What is displayed, and what does this show?"
+     },
+     {
+      "answer": "No. Chaining only works while each step's tree actually has a branch at that index; on a leaf, branches is empty and branches[0] raises an IndexError. Depth is not uniform, and nothing about len(t.branches) at the root says how deep any branch runs.",
+      "rubric": "Judge the reasoning on its merits. A strong answer separates two independent facts — the count of direct branches at a node, and the depth below it — and shows that the chain terminates exactly where is_leaf() becomes true, which must be tested, not assumed. Naming the failure as an error on indexing an empty branches list is the sharpest resolution; a vague 'it might not work' without identifying the leaf/empty-list condition is a partial answer.",
+      "condition": "A student claims that because elm.branches has three items, writing elm.branches[0].branches[0].branches[0].label will always reach the deepest value in the first branch. Is that reliable? Push on where the claim breaks."
+     }
+    ]
+   },
+   "label": "A tree is a label and a list of whole trees",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Tree attribute holding the node's value",
+     "leaf_key": "tree_structure_leaf_label",
+     "canonical_text": "label"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Tree attribute holding the list of subtrees",
+     "leaf_key": "tree_structure_leaf_branches",
+     "canonical_text": "branches"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Tree method that reports an empty branch list",
+     "leaf_key": "tree_structure_leaf_is_leaf",
+     "canonical_text": "is_leaf()"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Name for a tree whose list of branches is empty",
+     "leaf_key": "tree_structure_leaf_leaf",
+     "canonical_text": "leaf"
+    },
+    {
+     "kind": "recall",
+     "class": "constant",
+     "input": true,
+     "label": "Index of the first item in a Python list",
+     "leaf_key": "tree_structure_leaf_index_start",
+     "canonical_text": "0"
+    }
+   ],
+   "unit_id": "tree_structure",
+   "scoring_n": 5,
+   "depends_on": [],
+   "scoring_path": [
+    {
+     "kind": "derivable",
+     "prompt": "Given how __init__ stores its two arguments and what was passed as elm's second argument, what kind of thing is each item of t.branches?",
+     "element": "__init__ stores self.label = label and self.branches = list(branches), and elm was built as Tree(3, [fern, Tree(8, [Tree(5)]), Tree(7)]) where fern is itself a Tree.",
+     "step_key": "tree_structure_s1",
+     "builds_on": [
+      "tree_structure_leaf_label",
+      "tree_structure_leaf_branches"
+     ],
+     "canonical": "Each item of t.branches is an entire Tree object, not a value; a tree is a label plus a list of whole trees."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Given that a branch is itself a tree, what is the difference between these two expressions?",
+     "element": "The two expressions elm.branches[0] and elm.branches[0].label.",
+     "step_key": "tree_structure_s2",
+     "builds_on": [
+      "tree_structure_s1"
+     ],
+     "canonical": "elm.branches[0] evaluates to a tree object; its value is only obtained by taking .label, so a branch must never be read as its number."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Given that each branch is a whole tree with its own branches list, how is a tree below the direct branches reached, and which tree does this chain name?",
+     "element": "The chained expression elm.branches[0].branches[1], and that list indexes start at 0.",
+     "step_key": "tree_structure_s3",
+     "builds_on": [
+      "tree_structure_s1",
+      "tree_structure_leaf_index_start"
+     ],
+     "canonical": "Because each branch is a whole tree, deeper trees are reached by chaining .branches[i] off a branch; counting from 0, elm.branches[0] is fern and its branches[1] is the tree labeled 9."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Given what the list itself holds and what is_leaf tests, what does len(t.branches) measure and when is a tree a leaf?",
+     "element": "elm.branches contains three items while nine trees in total appear in elm's construction; is_leaf returns not self.branches.",
+     "step_key": "tree_structure_s4",
+     "builds_on": [
+      "tree_structure_s1",
+      "tree_structure_leaf_is_leaf",
+      "tree_structure_leaf_leaf"
+     ],
+     "canonical": "branches holds only the direct branches, so len(t.branches) counts direct branches, never all descendants; a tree with an empty branches list is a leaf, which is what is_leaf() reports."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Given that the name fern was placed into elm's branch list, what is the relationship between fern and elm.branches[0]?",
+     "element": "The name fern was placed directly into the list passed to elm.",
+     "step_key": "tree_structure_s5",
+     "builds_on": [
+      "tree_structure_s1"
+     ],
+     "canonical": "A variable placed inside another tree's branch list is that same tree object, not a copy, so fern is elm.branches[0] is True."
+    }
+   ],
+   "open_question": "Here is the course's Tree class and two trees built with it:\n\nclass Tree:\n    def __init__(self, label, branches=[]):\n        self.label = label\n        self.branches = list(branches)\n\n    def is_leaf(self):\n        return not self.branches\n\nfern = Tree(6, [Tree(1), Tree(9, [Tree(4), Tree(2)])])\nelm = Tree(3, [fern, Tree(8, [Tree(5)]), Tree(7)])\n\n(Given: Python list indexes start at 0, and `is` tests whether two names refer to the same object.) Look at what __init__ stores in self.branches, at what the items of that list are, at the expressions elm.branches[0].branches[1] and elm.branches[0].label, at what elm.branches holds versus everything drawn below elm, at what is_leaf returns, and at how fern got into elm's list. From these alone, state what a branch of a tree is and what follows from that about reading, indexing, counting and identity in this structure.",
+   "canonical_branch": {
+    "label": "Tree structure",
+    "reasoning": "A Tree holds one label and a list of Tree objects, so every branch is itself a full tree reached by chaining; a tree with no branches is a leaf, and a tree placed inside another's branch list is the same object, not a copy.",
+    "material_type": "principle",
+    "canonical_text": "A branch is a whole tree, not a value"
+   }
+  },
+  {
+   "seed": {
+    "code": "maple = Tree(5, [Tree(3), Tree(6, [Tree(2), Tree(9)])])\noak = Tree(4, [maple, Tree(1, [Tree(7)]), Tree(3)])\n\ndef total(t):\n    return t.label + sum([total(b) for b in t.branches])\n\ndef count_if(t, f):\n    n = 1 if f(t.label) else 0\n    return n + sum([count_if(b, f) for b in t.branches])",
+    "answer": "40 4 3.\n\ntotal(oak) adds every label in the tree: 4 + (5 + 3 + 6 + 2 + 9) + (1 + 7) + 3 = 40.\n\ncount_if(oak, lambda x: x % 3 == 0) counts labels divisible by 3 anywhere in oak: 3 (maple's first branch), 6, 9, and 3 (oak's third branch) — that is 4.\n\ncount_if(maple, lambda x: x > 3) counts labels above 3 in maple: 5, 6 and 9 — that is 3.",
+    "rubric": "Mastery requires the answer 40 4 3 with reasoning that walks the gathering chain: (1) the function calls itself on every element of t.branches, one call per direct branch; (2) the branch answers are merged by sum; (3) what sits outside the sum (t.label in total, the 0-or-1 test in count_if) is the current node's own contribution, so the root is included; (4) on a leaf the comprehension is empty and sum([]) is 0, so no separate base case is needed and a leaf's value is just its own contribution; (5) each branch's answer already covers everything beneath it, so the root's answer covers all nine nodes; (6) in count_if the lambda is applied to each node's LABEL, not to a tree, and is passed along unchanged in every recursive call. Holes: summing only leaves or only direct branches; omitting the root's own label or the root's own test; applying the lambda to a tree; reading x % 3 == 0 backwards (counting labels NOT divisible by 3); counting maple's labels against the wrong tree. A correct number with no account of where the node's own contribution enters is not mastery.",
+    "problem": "For the Tree class used in this course, consider these two trees and two functions:\n\nWhat does print(total(oak), count_if(oak, lambda x: x % 3 == 0), count_if(maple, lambda x: x > 3)) display?",
+    "extensions": [
+     {
+      "answer": "4. The merge is max instead of sum, and 1 is still added outside it for the current node, so deepest counts the nodes on the longest root-to-leaf route: oak → maple → 6 → 9, four nodes. Working up: each leaf is 1, the tree labeled 6 is 1 + max(1, 1) = 2, maple is 1 + max(1, 2) = 3, and oak is 1 + max(3, 2, 1) = 4. The + [0] is needed because max([]) raises an error on a leaf, unlike sum([]), which is 0, so the leaf case must be supplied explicitly.",
+      "rubric": "Strong reasoning keeps the gathering shape fixed and changes only the combiner: recurse on every branch, merge with max, add the node's own 1 outside the merge, giving the count of nodes on the longest downward route (4). It must name the asymmetry that makes the leaf case explicit: sum([]) is 0 so size needs no base case, but max([]) is an error, so a neutral element must be supplied. Holes: answering 3 by counting edges without saying so; claiming max([]) is 0; relocating the 1 inside the comprehension.",
+      "condition": "Novel application. Suppose total is changed to\n\ndef deepest(t):\n    return 1 + max([deepest(b) for b in t.branches] + [0])\n\nWhat does deepest(oak) return, and why is the + [0] there?"
+     },
+     {
+      "answer": "f is now applied to the Tree object rather than its label, so x > 3 compares a Tree with an int and raises a TypeError on the very first node. Changing f(t) back to f(t.label) restores it. (The handed-in function is applied wherever the code applies it; the code decides whether it sees a node or a label.)",
+      "rubric": "Strong reasoning identifies that only the argument to f changed, that f is still passed unchanged down the recursion, and that the test now receives a Tree — producing an error rather than a wrong count, because comparison between Tree and int is undefined. It should note the general rule: the handed-in function is applied to whatever the code hands it, so one must read the application site, not assume it gets a label. A hole is answering 'it counts trees instead of labels' and reporting a number, which assumes a comparison that cannot run.",
+      "condition": "Limits. Someone rewrites count_if as\n\ndef count_if(t, f):\n    n = 1 if f(t) else 0\n    return n + sum([count_if(b, f) for b in t.branches])\n\nWhat happens on count_if(oak, lambda x: x > 3), and what single change restores the original behaviour?"
+     },
+     {
+      "answer": "Defensible: size(t) equals count_if(t, lambda x: True), since that makes n equal 1 at every node and leaves the merge identical. The equivalence holds because both have the same shape — recurse on every branch, merge with sum, add the node's own contribution outside. It stops where the node's contribution is not 0-or-1: total (adding t.label) and deepest (merging with max) cannot be expressed as count_if with any f, because count_if fixes both the combiner (sum) and the range of the node's contribution ({0,1}).",
+      "rubric": "Strong reasoning separates the invariant gathering skeleton (recurse on all branches; merge; add the node's own contribution outside the merge) from the two parameters a particular function fixes: the combiner and the node's contribution. It must supply a g that is constantly true, and must name at least one function outside count_if's reach and say which parameter puts it out of reach. Judge above-key reasoning on its merits: a learner who instead proposes a general fold over trees, parameterised by combiner and node function, and shows size, total and count_if as instances, has exceeded the key and should be credited. Holes: claiming they differ merely because one takes an argument; claiming any tree function is a count_if.",
+      "condition": "Multiple perspectives. A classmate says size and count_if are really the same function, and that size(t) is just count_if(t, g) for some g. Is that defensible? Give g, and say where the equivalence stops."
+     }
+    ]
+   },
+   "label": "A gathering function asks every branch and merges the answers",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "constant",
+     "input": true,
+     "label": "Value of sum([]) in Python",
+     "leaf_key": "tree_gather_leaf_sum_empty",
+     "canonical_text": "0"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Term for [f(b) for b in t.branches]",
+     "leaf_key": "tree_gather_leaf_comprehension",
+     "canonical_text": "list comprehension"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Tree attribute holding the list of direct branches",
+     "leaf_key": "tree_gather_leaf_branches_attr",
+     "canonical_text": "branches"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Tree attribute holding the node's value",
+     "leaf_key": "tree_gather_leaf_label_attr",
+     "canonical_text": "label"
+    }
+   ],
+   "unit_id": "tree_gather",
+   "scoring_n": 6,
+   "depends_on": [
+    "tree_structure"
+   ],
+   "scoring_path": [
+    {
+     "kind": "derivable",
+     "prompt": "What does the comprehension in each function produce, and on what is the function called?",
+     "element": "The expression [size(b) for b in t.branches] inside size, and [count_if(b, f) for b in t.branches] inside count_if",
+     "step_key": "tree_gather_s1",
+     "builds_on": [
+      "tree_gather_leaf_branches_attr",
+      "tree_gather_leaf_comprehension"
+     ],
+     "canonical": "The function calls itself on every branch, one call per direct branch, producing a list of one answer per branch."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What is done with the list of branch answers?",
+     "element": "The call sum(...) wrapped around that comprehension",
+     "step_key": "tree_gather_s2",
+     "builds_on": [
+      "tree_gather_s1"
+     ],
+     "canonical": "The branch answers are merged into one value by sum (max or another combiner would serve the same role)."
+    },
+    {
+     "kind": "input",
+     "prompt": "Given: in Python, sum([]) is 0.",
+     "leaf_ref": "tree_gather_leaf_sum_empty",
+     "step_key": "tree_gather_s3"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What does size evaluate to at such a node, and what does that mean for writing a leaf case?",
+     "element": "A tree whose branches list is empty, evaluated in 1 + sum([size(b) for b in t.branches])",
+     "step_key": "tree_gather_s4",
+     "builds_on": [
+      "tree_gather_s2",
+      "tree_gather_leaf_sum_empty"
+     ],
+     "canonical": "On a leaf the comprehension is empty and sum([]) is 0, so the expression is just 1 — the leaf needs no separate base case."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What decides whether the node itself contributes to the answer?",
+     "element": "The 1 + in size and the n = 1 if f(t.label) else 0 placed outside the sum in count_if",
+     "step_key": "tree_gather_s5",
+     "builds_on": [
+      "tree_gather_s2"
+     ],
+     "canonical": "Whether the current node is counted is decided by what is added outside the merge, independently of the branch answers."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "How much of the tree does one call's answer account for?",
+     "element": "The fact that each branch's own call has the same shape as the call made on it",
+     "step_key": "tree_gather_s6",
+     "builds_on": [
+      "tree_gather_s1",
+      "tree_gather_s2"
+     ],
+     "canonical": "Each branch's answer already includes everything beneath that branch, so the node's answer covers its entire subtree."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What is the handed-in function applied to, and what happens to it in the recursive call?",
+     "element": "f(t.label) in count_if, and the f passed in count_if(b, f)",
+     "step_key": "tree_gather_s7",
+     "builds_on": [
+      "tree_gather_leaf_label_attr",
+      "tree_gather_s1"
+     ],
+     "canonical": "f is applied to each node's label (not to a tree), and is passed along unchanged to every recursive call."
+    }
+   ],
+   "open_question": "Here is the Tree class used all term (a Tree has a label and a list of branches, each branch itself a Tree, and is_leaf() is true when branches is empty), and two functions written over it:\n\ndef size(t):\n    return 1 + sum([size(b) for b in t.branches])\n\ndef count_if(t, f):\n    n = 1 if f(t.label) else 0\n    return n + sum([count_if(b, f) for b in t.branches])\n\nNote these two facts you may need: in Python, sum([]) evaluates to 0, and a list comprehension over an empty list produces [].\n\nLook at where each function calls itself and on what; at what sits outside the sum in each; at what f is applied to in count_if and what f is in the recursive call; and at what each function evaluates to on a tree whose branches list is empty. Working from those, say what rule governs how a function of this shape computes its answer over a whole tree, and what determines the value it reports.",
+   "canonical_branch": {
+    "label": "Gathering tree recursion",
+    "reasoning": "A gathering function recurses on every branch, merges the branch answers with sum/max, and adds whatever the current node contributes outside the merge — so the result covers the whole subtree, and an empty branch list makes the leaf case fall out for free.",
+    "material_type": "principle",
+    "canonical_text": "Every branch answers; the node merges and adds its own"
+   }
+  },
+  {
+   "seed": {
+    "code": "def path_to(t, x):\n    if t.label == x:\n        return [x]\n    for b in t.branches:\n        p = path_to(b, x)\n        if p:\n            return [t.label] + p\n    return []",
+    "answer": "[3, 6, 9, 4] [3, 7] []",
+    "rubric": "Correct answer plus reasoning that walks the same chain the scoring path counts: (1) the node's own label is tested before any branch; (2) branches are tried one at a time in order — for 4, the leaf 1 is tried first and returns []; (3) an empty result is falsy so the loop moves on (backtracking), and the abandoned node 1 does not enter the path; (4) each successful call prepends its own label, giving root-down order 3, 6, 9, 4; (5) for 7 the first two branches report nothing and the third matches, so the path is [3, 7]; (6) for 0 nothing matches anywhere, so the final `return []` is reached and the result is the empty list, not None and not an error. A correct answer with no trace, or one that cannot say why 1 and 4's siblings are absent, is a hole.",
+    "problem": "Using the tree `oak = Tree(3, [Tree(6, [Tree(1), Tree(9, [Tree(4), Tree(2)])]), Tree(8, [Tree(5)]), Tree(7)])` and the function below, what does `print(path_to(oak, 4), path_to(oak, 7), path_to(oak, 0))` display?",
+    "extensions": [
+     {
+      "answer": "[4, 9, 6, 3] — the labels now accumulate target-first, so the list reads from the target up to the root rather than root-down.",
+      "rubric": "Strong reasoning notes the recursion is unchanged — the same nodes are visited and the same backtracking happens — and that only the assembly order flipped, because each returning call now appends rather than prepends. Naming the output without explaining that only step (4) of the chain changed is partial.",
+      "condition": "Novel application: the loop body is changed to `if p: return p + [t.label]` and everything else stays the same. What does `path_to(oak, 4)` now display, and what is wrong with the result as a path?"
+     },
+     {
+      "answer": "False. `path_to(oak, 2)` returns [3, 6, 9, 2]. Nodes 1 and 4 are touched but their calls return [], which is falsy, so no caller ever prepends to them — only calls on the successful chain reach `[t.label] + p`. The path records one label per level on the successful route, never the abandoned attempts.",
+      "rubric": "Must distinguish visiting from recording, and locate the distinction in the `if p:` guard: a failing branch's labels are never added because the guard is false. Mentioning that a path holds one label per level and never two side-by-side trees is a strong addition.",
+      "condition": "Multiple perspectives: a classmate claims that because the search explores node 1 and node 4's sibling before finding its answer, the returned path records every node the function touched. Using `path_to(oak, 2)`, settle the claim."
+     },
+     {
+      "answer": "[3, 6, 9]. The branches are tried in list order and the function returns immediately on the first success, so the first occurrence reached in that order wins; the second 9 is never searched.",
+      "rubric": "Reasoning must combine two steps of the chain: in-order branch traversal and immediate return on success. A strong answer adds that changing the branch order would change the answer, so the function finds *a* path, not *the* path, and is only well-defined when the target is unique.",
+      "condition": "Limits: the tree is changed so that the label 9 appears twice — `oak2 = Tree(3, [Tree(6, [Tree(1), Tree(9, [Tree(4), Tree(2)])]), Tree(9, [Tree(5)]), Tree(7)])`. What does `path_to(oak2, 9)` display, and what property of the function decides it?"
+     }
+    ]
+   },
+   "label": "A search returns the path it found, or nothing",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Term for moving on to the next branch after a branch reports failure",
+     "leaf_key": "tree_search_path_leaf_backtracking",
+     "canonical_text": "backtracking"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Truth value of an empty list in `if p:`",
+     "leaf_key": "tree_search_path_leaf_empty_falsy",
+     "canonical_text": "false"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Attribute holding a Tree's own value",
+     "leaf_key": "tree_search_path_leaf_label_attr",
+     "canonical_text": "label"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Attribute holding a Tree's list of direct branches",
+     "leaf_key": "tree_search_path_leaf_branches_attr",
+     "canonical_text": "branches"
+    }
+   ],
+   "unit_id": "tree_search_path",
+   "scoring_n": 6,
+   "depends_on": [
+    "tree_structure"
+   ],
+   "scoring_path": [
+    {
+     "kind": "input",
+     "prompt": "Hand over: an empty list is falsy, so `if p:` is false when p is `[]`.",
+     "leaf_ref": "tree_search_path_leaf_empty_falsy",
+     "step_key": "tree_search_path_s1"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Given the order of the two pieces of code in the body, what is checked before any branch is entered?",
+     "element": "The code's order: `if t.label == x: return [x]` appears before the `for b in t.branches` loop.",
+     "step_key": "tree_search_path_s2",
+     "builds_on": [],
+     "canonical": "The current node's own label is tested first; the branches are tried only if the node itself is not the target."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "How many branches are explored per pass of the loop, and in what order are they reached?",
+     "element": "`for b in t.branches:` iterates the branch list, and `p = path_to(b, x)` is called inside the loop.",
+     "step_key": "tree_search_path_s3",
+     "builds_on": [
+      "tree_search_path_s2"
+     ],
+     "canonical": "Branches are tried one at a time, in list order, each by a full recursive call before the next is started."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Relate the empty list returned at the end of the body to the `if p:` test in the caller's loop: what happens in the caller when a branch returns it?",
+     "element": "`return []` at the end of the body, and `if p:` guarding the return inside the loop.",
+     "step_key": "tree_search_path_s4",
+     "builds_on": [
+      "tree_search_path_s3",
+      "tree_search_path_s1"
+     ],
+     "canonical": "An empty list means 'not found in this branch'; `if p:` is false, so the caller abandons that branch and moves on to the next — this is backtracking."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What does each successful call put in front of what it received, and what does that make the order of the finished list?",
+     "element": "`return [t.label] + p` executed inside the loop the moment `p` is non-empty.",
+     "step_key": "tree_search_path_s5",
+     "builds_on": [
+      "tree_search_path_s4"
+     ],
+     "canonical": "Each successful call prepends its own label to the branch's path, so the list reads root-down to the target, one label per level."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Comparing those two traces against the finished lists, which visited nodes do not appear in the result, and why not?",
+     "element": "Trace of `path_to(oak, 2)`: nodes 1, 4 visited and discarded; and `path_to(oak, 8)`: node 5 below 8 never entered.",
+     "step_key": "tree_search_path_s6",
+     "builds_on": [
+      "tree_search_path_s5"
+     ],
+     "canonical": "Nodes on abandoned branches (1, 4) never appear because their calls returned []; nodes below the target (5) never appear because the function returns immediately on match."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "State what the function gives back when the target is nowhere in the tree.",
+     "element": "`path_to(oak, 10)` finishes with every branch having reported back and the body's last line reached.",
+     "step_key": "tree_search_path_s7",
+     "builds_on": [
+      "tree_search_path_s4"
+     ],
+     "canonical": "It returns the empty list — an absent target is an empty result, not None and not an error."
+    }
+   ],
+   "open_question": "Here is a tree and a function. `oak = Tree(3, [Tree(6, [Tree(1), Tree(9, [Tree(4), Tree(2)])]), Tree(8, [Tree(5)]), Tree(7)])`, and:\n\n```\ndef path_to(t, x):\n    if t.label == x:\n        return [x]\n    for b in t.branches:\n        p = path_to(b, x)\n        if p:\n            return [t.label] + p\n    return []\n```\n\nRecall, as a given, that an empty list is false in `if p:`. Walk `path_to(oak, 2)`, `path_to(oak, 8)` and `path_to(oak, 10)` through the code — note which nodes the code visits in each, what each call hands back to the call above it, and where `[t.label] + p` is reached and where `return []` is reached. From that trace, state the general rule for what this function returns and how the returned value is assembled.",
+   "canonical_branch": {
+    "label": "Search returns a path",
+    "reasoning": "A search checks the node, tries branches in order, and on success prepends its own label to the branch's reported path; a failed branch returns an empty list, which is falsy, so the loop simply moves to the next branch and the caller discards the abandoned route.",
+    "material_type": "principle",
+    "canonical_text": "Return root-down path on success, empty on failure"
+   }
+  },
+  {
+   "seed": {
+    "code": "oak = Tree(2, [Tree(5, [Tree(3), Tree(1)]), Tree(9, [Tree(4)]), Tree(6, [Tree(0), Tree(7), Tree(8)])])\n\ndef size(t):\n    return 1 + sum([size(b) for b in t.branches])\n\ndef dive(t, f):\n    if t.is_leaf():\n        return [t.label]\n    return [t.label] + dive(min(t.branches, key=f), f)\n\ndef tag(t):\n    return t.label",
+    "answer": "dive(oak, tag) is [2, 5, 1] and dive(oak, size) is [2, 9, 4].",
+    "rubric": "Strong reasoning walks the same chain the scoring path counts: min with key returns the branch tree itself, so dive recurses on exactly one branch; each call prepends its own label and the recursion stops only at a leaf, giving one label per level root-to-leaf. With tag, the key is the branch's own label: among 5, 9, 6 the smallest is 5; among 3 and 1 the smallest is the leaf 1 — [2, 5, 1]. With size, the key counts nodes: oak's branches hold 3, 2 and 4 nodes, so the tree labeled 9 is entered; its only branch is the leaf 4 — [2, 9, 4]. The answer must note the key alone decides the path and that unchosen branches are never revisited. Reporting the key's score instead of the label, stopping before the leaf, writing the path leaf-to-root, or listing every node is a hole; a correct pair of lists with no account of why the keys diverge is also a hole.",
+    "problem": "For the Tree class and the code below, what do dive(oak, tag) and dive(oak, size) each display?",
+    "extensions": [
+     {
+      "answer": "[2, 6, 0]. With max and the size key, oak's branches hold 3, 2 and 4 nodes, so the tree labeled 6 is entered. Its three branches are all leaves of size 1 — a tie — and max returns the first maximal item, the leaf labeled 0.",
+      "rubric": "Credit reasoning that oak's branches have sizes 3, 2, 4 so the tree labeled 6 is chosen, then recognizes all three of its branches are leaves of size 1 and that Python's max returns the FIRST maximal item on ties, yielding [2, 6, 0]. The key insight scored is tie-breaking by position, not by label. A learner who answers [2, 6, 8] has ranked by label rather than by the key and should be probed on what size returns for a leaf.",
+      "condition": "Change dive to use max(t.branches, key=size) instead of min. What is the result on oak?"
+     },
+     {
+      "answer": "No — when every candidate scores equally under the key, the key is inert and position decides (min/max take the first). The path is determined by the key only where the key separates the candidates; elsewhere it is determined by branch order.",
+      "rubric": "Look for the recognition that the key ranks, and ranking only decides when scores differ; ties fall back to list order. Judge on merits: a learner who frames this as 'the key under-determines the path' or who notes the descent is still deterministic (same tree, same result) is reasoning correctly above the key.",
+      "condition": "Suppose f is passed a tree whose branches are all leaves with equal labels and equal sizes. Does the choice of key matter then, and what does that say about when a descent's path is determined?"
+     },
+     {
+      "answer": "They are not the same: a search tries branches in order and backs up when a branch reports failure, so its path ends at a target that may be interior, and it can return the empty list; a descent commits to one key-chosen branch at every level, never backs up, always ends at a leaf, and never fails. The shared trait is only the [t.label] + rest construction of the path.",
+      "rubric": "A strong answer separates the shared mechanism (prepending the current label, one label per level, root-first) from the differing control: ordered trial with backtracking and a failure value versus committed single-branch descent that always terminates at a leaf. Mentioning that a descent's result never signals 'not found' earns credit. Treating the two as interchangeable, or claiming a descent also visits every node, is a hole.",
+      "condition": "A classmate says dive(elm, size) and path_to from the search principle both return a root-to-leaf path, so they are the same kind of function. Argue the case from the opposing side."
+     }
+    ]
+   },
+   "label": "A descending function follows one branch, chosen by the function it is handed",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "min(seq, key=f) returns what?",
+     "leaf_key": "tree_descent_leaf_min_key",
+     "canonical_text": "The item itself, not f(item)"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Tree method reporting an empty branches list",
+     "leaf_key": "tree_descent_leaf_is_leaf",
+     "canonical_text": "is_leaf()"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "input": true,
+     "label": "Term for a function taking a function as an argument",
+     "leaf_key": "tree_descent_leaf_higher_order",
+     "canonical_text": "Higher-order function"
+    }
+   ],
+   "unit_id": "tree_descent",
+   "scoring_n": 6,
+   "depends_on": [
+    "tree_structure",
+    "tree_gather"
+   ],
+   "scoring_path": [
+    {
+     "kind": "input",
+     "prompt": "Given: min(seq, key=f) compares the items by f(item) but returns the item itself.",
+     "leaf_ref": "tree_descent_leaf_min_key",
+     "step_key": "tree_descent_s1"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What kind of value does min(t.branches, key=f) hand to the recursive call?",
+     "element": "min(t.branches, key=f) inside dive, where t.branches is a list of Tree objects",
+     "step_key": "tree_descent_s2",
+     "builds_on": [
+      "tree_descent_s1"
+     ],
+     "canonical": "A single Tree object — one branch — not a label or a key score, so dive recurses on exactly one branch."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What does the returned list contain, and in what order?",
+     "element": "The body [t.label] + dive(chosen, f) and the base case return [t.label] when t.is_leaf()",
+     "step_key": "tree_descent_s3",
+     "builds_on": [
+      "tree_descent_s2",
+      "tree_descent_leaf_is_leaf"
+     ],
+     "canonical": "One label per level, root first, ending at a leaf's label — the recursion stops only at a leaf, so the path is complete root-to-leaf."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Trace dive(elm, tag).",
+     "element": "dive(elm, tag) with tag(t) = t.label, and elm's branches labeled 6, 8, 7 and fern's branches labeled 1, 9",
+     "step_key": "tree_descent_s4",
+     "builds_on": [
+      "tree_descent_s3"
+     ],
+     "canonical": "[3, 6, 1]: among labels 6, 8, 7 the smallest is 6, then among 1 and 9 the smallest is the leaf 1."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Trace dive(elm, size).",
+     "element": "dive(elm, size) with size counting every node beneath and including a tree; elm's three branches hold 5, 2 and 1 nodes",
+     "step_key": "tree_descent_s5",
+     "builds_on": [
+      "tree_descent_s3"
+     ],
+     "canonical": "[3, 7]: size ranks elm's branches 5, 2, 1, so the tree labeled 7 is chosen, and it is a leaf, so the path ends."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What does the difference between the two runs show about what decides the path?",
+     "element": "The two different results from the same dive on the same tree",
+     "step_key": "tree_descent_s6",
+     "builds_on": [
+      "tree_descent_s4",
+      "tree_descent_s5"
+     ],
+     "canonical": "The handed-in key alone decides the branch at each step: a key reading only a branch's own label can choose differently from a key that gathers over everything beneath it."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What happens to the branches not chosen?",
+     "element": "The branches of elm not appearing in either result",
+     "step_key": "tree_descent_s7",
+     "builds_on": [
+      "tree_descent_s4",
+      "tree_descent_s5"
+     ],
+     "canonical": "They are ignored permanently — a descent never backs up or revisits, so it visits one node per level rather than every node."
+    }
+   ],
+   "open_question": "Here is the course's Tree class (a label and a list of branch trees, with is_leaf() true when branches is empty), the tree elm = Tree(3, [fern, Tree(8, [Tree(5)]), Tree(7)]) where fern = Tree(6, [Tree(1), Tree(9, [Tree(4), Tree(2)])]), and two functions:\\n\\ndef dive(t, f):\\n    if t.is_leaf():\\n        return [t.label]\\n    return [t.label] + dive(min(t.branches, key=f), f)\\n\\ndef tag(t):\\n    return t.label\\n\\ndef size(t):\\n    return 1 + sum([size(b) for b in t.branches])\\n\\nTake as given: min(seq, key=f) compares items by f(item) and returns the item itself. Compare the runs dive(elm, tag) and dive(elm, size) and state the principle dive follows.",
+   "canonical_branch": {
+    "label": "Descending down one branch",
+    "reasoning": "At each node the handed-in key ranks the branches and min/max returns the branch itself, so the function recurses on that one tree only, prepending each label; it never backs up, so the result is a single root-to-leaf path whose shape is decided entirely by the key.",
+    "material_type": "principle",
+    "canonical_text": "A descent follows one key-chosen branch to a leaf"
+   }
+  },
+  {
+   "seed": {
+    "code": "def agree(s, t):\n    a, b, n = s, t, 0\n    while ____(1)____:\n        if a.first == b.first:\n            n += 1\n        ____(2)____\n    return n\n\ns = Link(5, Link(2, Link(6)))\nt = Link(5, Link(9, Link(6, Link(1))))\nprint(agree(s, t), s)",
+    "answer": "(i). The display is: 2 Link(5, Link(2, Link(6)))",
+    "rubric": "Mastery requires the choice AND the chain: (a) a and b start as extra names for the same objects s and t name; (b) a, b = a.rest, b.rest rebinds each walker one link forward from its own current position, changing no Link object; (c) therefore s still names the whole three-element list and prints as Link(5, Link(2, Link(6))) — answering 2 Link.empty or 2 () means the walk was read as consuming s; (d) the comparisons are in lockstep, one position per pass: 5/5 same, 2/9 different, 6/6 same, giving 2, with t's trailing 1 never compared; (e) the condition must use and because continuing after one walker empties evaluates .first on Link.empty, an error — this rules out (ii); (f) (iii) resets both walkers to the second link each pass so the loop never terminates; (iv) advances only a, comparing every element of s against t.first, giving 1. A correct option with no account of why s is unchanged is a hole.",
+    "problem": "The function agree(s, t) counts the positions at which two linked lists hold the same value. Two blanks are missing from the code below. For the code below, say which option fills blanks (1) and (2), and state exactly what print(agree(s, t), s) displays.\n\nOptions:\n(i) a is not Link.empty and b is not Link.empty  /  a, b = a.rest, b.rest\n(ii) a is not Link.empty or b is not Link.empty  /  a, b = a.rest, b.rest\n(iii) a is not Link.empty and b is not Link.empty  /  a, b = s.rest, t.rest\n(iv) a is not Link.empty and b is not Link.empty  /  a = a.rest",
+    "extensions": [
+     {
+      "answer": "Yes, both calls give 2 with the correct step. With step (iv) they differ: agree(s, t) walks a through s comparing each against t.first = 5, giving 1; agree(t, s) walks a through t comparing each against s.first = 5, also giving 1 here — but in general the two differ because only the first argument advances.",
+      "rubric": "Strong reasoning notes that the correct lockstep walk is symmetric because position i of each list is compared with position i of the other, and that the loop stops at the shorter list either way. For (iv) the reasoning must identify that the fixed comparand is the first element of whichever list is in the second position, so the result depends on argument order — the asymmetry is the point, not the particular number.",
+      "condition": "Change the printed call to print(agree(s, t), agree(t, s)) with the same s and t. Does the second call give the same number, and would it if the step statement were (iv)?"
+     },
+     {
+      "answer": "(i) returns 0: the condition is false immediately, the body never runs, and no attribute is ever read from Link.empty. (ii) enters the loop because b is non-empty, then evaluates a.first on Link.empty and raises an error.",
+      "rubric": "Must treat Link.empty as a real list of length zero, not a missing value, and must locate the failure precisely at the attribute access a.first rather than at the comparison or the condition. Stating that (i) 'returns nothing' or raises confuses an empty walker with an error.",
+      "condition": "Suppose s = Link.empty and t = Link(5, Link(9)). With the correct choice (i), what does agree(s, t) return, and what would choice (ii) do?"
+     },
+     {
+      "answer": "One defensible version collects values into a Python list during the walk and builds links from the back, or appends by keeping a reference to the last link; the key claim is that nothing in the walk mutates s or t — only the names a and b are rebound and only new Link objects are created — so s and t remain fully available for any later use.",
+      "rubric": "Above the key: judge the construction on its merits — any scheme that produces the agreeing values in order is acceptable. What must appear is the load-bearing reason: the loop performs no mutation of existing links, so reading the originals afterwards is safe. Reasoning that claims the originals must be copied first, or that the walk destroyed them, shows the walker/original distinction is not held.",
+      "condition": "Rewrite the body so it also builds a linked list of the agreeing values, in order, and name what in the original code makes that safe to do while s and t are still needed afterwards."
+     }
+    ]
+   },
+   "label": "A walker moves along a linked list while the original stays put",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "term",
+     "input": true,
+     "label": "Link.empty — what it is",
+     "leaf_key": "link_walker_leaf_empty",
+     "canonical_text": "The empty linked list, a list of length zero"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Link attribute holding the value at the front",
+     "leaf_key": "link_walker_leaf_first",
+     "canonical_text": "first"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Link attribute holding the remainder of the list",
+     "leaf_key": "link_walker_leaf_rest",
+     "canonical_text": "rest"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "input": true,
+     "label": "How a linked list prints",
+     "leaf_key": "link_walker_leaf_repr",
+     "canonical_text": "In constructor form, e.g. Link(4, Link(9))"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "input": true,
+     "label": "Result of calling .first or .rest on Link.empty",
+     "leaf_key": "link_walker_leaf_err",
+     "canonical_text": "An error"
+    }
+   ],
+   "unit_id": "link_walker",
+   "scoring_n": 6,
+   "depends_on": [],
+   "scoring_path": [
+    {
+     "kind": "input",
+     "prompt": "Hand over: calling .first or .rest on Link.empty raises an error.",
+     "leaf_ref": "link_walker_leaf_err",
+     "step_key": "link_walker_s0"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "At the moment the loop begins, what do the names a and b refer to, and how many Link objects exist?",
+     "element": "The assignment a, b, n = s, t, 0 and the class definition in which a Link holds first and rest.",
+     "step_key": "link_walker_s1",
+     "builds_on": [
+      "link_walker_leaf_first",
+      "link_walker_leaf_rest"
+     ],
+     "canonical": "a and b are additional names for the very same Link objects that s and t name; no new links are created by the assignment."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What does executing a, b = a.rest, b.rest change?",
+     "element": "The statement a, b = a.rest, b.rest, written with a.rest rather than s.rest.",
+     "step_key": "link_walker_s2",
+     "builds_on": [
+      "link_walker_s1"
+     ],
+     "canonical": "It rebinds the names a and b one link further along; the Link objects themselves are unchanged, so each pass steps from the walker's own current position."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What does s print after the loop finishes?",
+     "element": "print(n, s) after the loop has run, with s never appearing on the left of an assignment.",
+     "step_key": "link_walker_s3",
+     "builds_on": [
+      "link_walker_s2"
+     ],
+     "canonical": "Link(4, Link(1, Link(8))) — s still names the whole original list, because only a moved; the walk does not consume or shorten s."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Which pairs of values get compared, and what is n?",
+     "element": "The lockstep step a, b = a.rest, b.rest together with the values 4,1,8 in s and 4,7,8,2 in t.",
+     "step_key": "link_walker_s4",
+     "builds_on": [
+      "link_walker_s2"
+     ],
+     "canonical": "One position per pass, in lockstep: 4 with 4, 1 with 7, 8 with 8, so n is 2; the trailing 2 in t is never compared."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Why must the two emptiness tests be joined with and rather than or?",
+     "element": "The loop condition joining the two tests, and the fact that .first on Link.empty is an error.",
+     "step_key": "link_walker_s5",
+     "builds_on": [
+      "link_walker_s4",
+      "link_walker_leaf_err"
+     ],
+     "canonical": "With or the loop continues while only one walker is non-empty, and a.first on the empty walker raises an error; the walk must stop as soon as either walker runs out."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What happens with each of these two alternative steps?",
+     "element": "Two alternative step statements: a, b = s.rest, t.rest, and a = a.rest alone.",
+     "step_key": "link_walker_s6",
+     "builds_on": [
+      "link_walker_s2",
+      "link_walker_s4"
+     ],
+     "canonical": "a, b = s.rest, t.rest resets both walkers to the second link every pass, so the loop never ends; a = a.rest alone advances only one walker, so every element of s is compared with t.first and the count is 1."
+    }
+   ],
+   "open_question": "Here is the Link class used in this course: a Link has a first value and a rest, where rest is either another Link or Link.empty, and Link.empty is a list of length zero. Printing a linked list shows it in constructor form, e.g. Link(4, Link(9)). You are given (handed, not to be derived): calling .first or .rest on Link.empty raises an error. Now consider this code:\\n\\ns = Link(4, Link(1, Link(8)))\\nt = Link(4, Link(7, Link(8, Link(2))))\\na, b, n = s, t, 0\\nwhile a is not Link.empty and b is not Link.empty:\\n    if a.first == b.first:\\n        n += 1\\n    a, b = a.rest, b.rest\\nprint(n, s)\\n\\nWork out what the two printed values are, and from that state the general principle about what the names a and b are doing to the lists s and t as the loop runs — including what would go wrong if the loop condition used or instead of and, if the step were written a, b = s.rest, t.rest, or if only a were advanced.",
+   "canonical_branch": {
+    "label": "Walker versus original",
+    "reasoning": "a = a.rest only moves the name one link forward; the Link objects are unchanged, so any other name still sees the whole list. Two walkers must each step from their own current position and the loop must stop as soon as either is empty, since .first on Link.empty is an error.",
+    "material_type": "principle",
+    "canonical_text": "Rebinding a walker never moves the list"
+   }
+  },
+  {
+   "seed": {
+    "code": "def shuffle(s, t):\n    if s is Link.empty:\n        return t\n    return Link(s.first, shuffle(t, s.rest))",
+    "answer": "Link(5, Link(1, Link(6, Link(2, Link(3))))).",
+    "rubric": "Mastery = correct answer + correct reasoning. The reasoning must walk the same chain the scoring path counts: (1) the base case returns the other list whole when the first-position list is empty; (2) the recursive call swaps the two lists and shortens the one that was first; (3) parameter roles follow positions, so the next element comes from the other list; (4) s.first is placed in front of everything the recursive call returns, so the outermost call supplies the leading element; (5) running it gives the alternation 5, 1, 6, then the base case returns Link(2, Link(3)) whole. Red flags: Link(5, Link(6, Link(1, Link(2, Link(3))))) (swap missed, read as concatenation); dropping the leftover 2 and 3 (base case misread as returning empty); a reversed result (links read as appended at the end rather than placed in front); claiming the input lists were consumed or emptied.",
+    "problem": "For the function below, what does print(shuffle(Link(5, Link(6)), Link(1, Link(2, Link(3))))) display?",
+    "extensions": [
+     {
+      "answer": "The first returns Link(9) (the base case fires immediately and hands back t). The second returns Link(9): s is not empty, so it returns Link(9, shuffle(Link.empty, Link.empty)), and that inner call's base case returns Link.empty, giving a one-element list.",
+      "rubric": "Strong reasoning distinguishes the two calls by which argument sits in the first position, and recognizes that Link.empty is a legitimate rest — not an error. A learner who says the second call errors, or who returns Link(9, Link.empty) as if that printed differently from Link(9), has not read the base case as returning a usable list.",
+      "condition": "Novel application: what does shuffle(Link.empty, Link(9)) return, and what does shuffle(Link(9), Link.empty) return?"
+     },
+     {
+      "answer": "Link(5, Link(1, Link(6, Link(2)))). The alternation still runs 5, 1, 6, 2, but when the first-position list runs out the call returns Link.empty instead of the other list, so the leftover 3 is dropped. In general: a base case that returns empty while the other input still has elements silently truncates the result.",
+      "rubric": "The reasoning must locate the loss precisely at the base case and name what the correct base case is for: it returns whatever is correct when one input has run out, which here is the other list, unchanged. Credit for stating the general rule — a base case that returns empty when the other input still has elements silently truncates the result.",
+      "condition": "Limits: the base case is changed to `if s is Link.empty: return Link.empty`. What does the original call shuffle(Link(5, Link(6)), Link(1, Link(2, Link(3)))) display now, and what general failure does this show?"
+     },
+     {
+      "answer": "Nothing. No existing link was modified: every Link(...) call made a brand-new link, and the base case returned an existing list by pointing at it. The arguments still print exactly as before, and the tail Link(2, Link(3)) is shared between the input and the result rather than copied.",
+      "rubric": "A strong answer separates construction from mutation: new links are made, existing links are only pointed at. The sharper reading also notes that the returned tail is the same object as the input's tail, so the result is partly built out of the original. A learner who claims the inputs were consumed has imported a walker/mutation model that this code never uses.",
+      "condition": "Multiple perspectives: from the point of view of the original lists, what has happened to them after the call? Explain using the expression Link(s.first, ...)."
+     }
+    ]
+   },
+   "label": "An answer for the whole list is built from the answer for the rest",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "term",
+     "input": true,
+     "label": "The attribute naming the empty linked list in the Link class",
+     "leaf_key": "link_recursive_build_leaf_link_empty",
+     "canonical_text": "Link.empty"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "input": true,
+     "label": "The expression that makes a new link holding value v in front of an existing list r",
+     "leaf_key": "link_recursive_build_leaf_link_ctor",
+     "canonical_text": "Link(v, r)"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "input": true,
+     "label": "The form in which repr prints a linked list",
+     "leaf_key": "link_recursive_build_leaf_repr",
+     "canonical_text": "Constructor form, e.g. Link(4, Link(9))"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "The name for the branch of a recursive function that returns without calling itself",
+     "leaf_key": "link_recursive_build_leaf_base_case",
+     "canonical_text": "Base case"
+    }
+   ],
+   "unit_id": "link_recursive_build",
+   "scoring_n": 6,
+   "depends_on": [
+    "link_walker"
+   ],
+   "scoring_path": [
+    {
+     "kind": "input",
+     "prompt": "Hand over: Link.empty is the empty linked list, and `is Link.empty` is how the code tests for it.",
+     "leaf_ref": "link_recursive_build_leaf_link_empty",
+     "step_key": "link_recursive_build_s0_empty"
+    },
+    {
+     "kind": "input",
+     "prompt": "Hand over: Link(v, r) builds a new link whose first is v and whose rest is the existing list r; repr prints it as Link(1, Link(7, ...)).",
+     "leaf_ref": "link_recursive_build_leaf_link_ctor",
+     "step_key": "link_recursive_build_s0_ctor"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What does weave hand back when the list in the first position has run out?",
+     "element": "The line `if s is Link.empty: return t` sitting at the top of weave.",
+     "step_key": "link_recursive_build_s1_base",
+     "builds_on": [
+      "link_recursive_build_s0_empty"
+     ],
+     "canonical": "It returns t, the other list, whole and unchanged — the base case returns whatever is correct when one input has run out, often the other list itself."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Compare the arguments of this call with the arguments weave received. What has changed?",
+     "element": "The recursive call `weave(t, s.rest)` inside the returned expression.",
+     "step_key": "link_recursive_build_s2_shorter",
+     "builds_on": [
+      "link_recursive_build_s1_base"
+     ],
+     "canonical": "The two lists have swapped positions, and the one that was first has been shortened to s.rest — so the next call's first argument is the old t and its answer is for a strictly shorter total."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "In the next call, which list is s and which is t?",
+     "element": "The parameter names s and t in the header `def weave(s, t)` alongside the swapped call `weave(t, s.rest)`.",
+     "step_key": "link_recursive_build_s3_positions",
+     "builds_on": [
+      "link_recursive_build_s2_shorter"
+     ],
+     "canonical": "Roles follow positions, not names: inside the next call s is the old t and t is the old s.rest, so s.first there is taken from the other list."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Where does s.first end up relative to everything the recursive call produces?",
+     "element": "The expression `Link(s.first, weave(t, s.rest))`.",
+     "step_key": "link_recursive_build_s4_front",
+     "builds_on": [
+      "link_recursive_build_s0_ctor",
+      "link_recursive_build_s2_shorter"
+     ],
+     "canonical": "s.first is placed in front of the whole list the recursive call returns, so the outermost call contributes the first element and each deeper call's element follows."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Run the calls and state what is displayed.",
+     "element": "The call weave(Link(1, Link(2, Link(3))), Link(7, Link(8))).",
+     "step_key": "link_recursive_build_s5_trace",
+     "builds_on": [
+      "link_recursive_build_s3_positions",
+      "link_recursive_build_s4_front"
+     ],
+     "canonical": "Link(1, Link(7, Link(2, Link(8, Link(3))))) — elements alternate 1, 7, 2, 8 as the lists swap, and when the first position is empty the remaining Link(3) is returned whole."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "State in one sentence the rule this function illustrates about recursive linked-list functions.",
+     "element": "The finished result alongside the original arguments, which still print as they did before the call.",
+     "step_key": "link_recursive_build_s6_principle",
+     "builds_on": [
+      "link_recursive_build_s5_trace"
+     ],
+     "canonical": "An answer for the whole list is built from the answer for the rest: base out at Link.empty, get the recursive answer for a shorter list, and make a new link in front of it — existing links are only pointed at, never changed."
+    }
+   ],
+   "open_question": "Here is the Link class used in this course: a Link has a `first` value and a `rest`, where `rest` is either another Link or `Link.empty`, the empty linked list; `Link(v, r)` makes a new link holding v in front of the list r; and repr prints a linked list in constructor form, e.g. `Link(4, Link(9))`. Consider this function:\n\ndef weave(s, t):\n    if s is Link.empty:\n        return t\n    return Link(s.first, weave(t, s.rest))\n\nand the call weave(Link(1, Link(2, Link(3))), Link(7, Link(8))). Work through what this call displays, and from that account say what rule governs how a recursive function over a linked list produces its answer.",
+   "$PARAMETER_NAME": "unused",
+   "canonical_branch": {
+    "label": "Recursive list building",
+    "reasoning": "A recursive list function bases out at Link.empty and otherwise makes one new link in front of what the recursive call returned, so the result is assembled outermost-first and the inputs are never changed. Reading one means reading the recursive call's arguments by position, not by name.",
+    "material_type": "principle",
+    "canonical_text": "Build the whole from the answer for the rest"
+   }
+  },
+  {
+   "seed": {
+    "code": "def count_to(s, n):\n    if n == 0:\n        return 1\n    if s is Link.empty or n < 0:\n        return 0\n    return ____(1)____ + ____(2)____",
+    "answer": "(ii), and the call returns 2. The two selections that reach 9 are 3 + 6 and 3 + 2 + 4.",
+    "rubric": "Mastery requires both the choice and the count, with the reasoning that names the fork. A strong answer: (1) says each element is a fork — take it or leave it — so there are exactly two recursive calls; (2) identifies the leave branch as count_to(s.rest, n), rest of the list, target unchanged; (3) identifies the take branch as count_to(s.rest, n - s.first), rest of the list, target reduced by the element; (4) says the two results are added because the question counts ways; (5) enumerates the routes to show 2: 3+6 and 3+2+4 (6+2 is only 8, 2+4 is 6, 3+6+2 overshoots and is cut off by n < 0); and (6) can say why each wrong choice fails — (i) never reduces the target so nothing ever reaches 0 (returns 0); (iv) takes on both branches so selections that skip an element are never tried (returns 0 here); (iii) recurses on s in the take branch, reusing the same element repeatedly and never shortening the list. A right letter with no account of take-vs-leave is a hole; a right letter with a wrong count is a hole.",
+    "problem": "count_to(s, n) takes a linked list of positive integers and returns the number of different selections of its elements that add up to exactly n. Two expressions are missing:\n\nWhich choice fills the two blanks: (i) count_to(s.rest, n) and count_to(s.rest, n); (ii) count_to(s.rest, n - s.first) and count_to(s.rest, n); (iii) count_to(s, n - s.first) and count_to(s.rest, n); (iv) count_to(s.rest, n - s.first) and count_to(s.rest, n - s.first). And with the correct choice, what does count_to(Link(3, Link(6, Link(2, Link(4)))), 9) return?",
+    "extensions": [
+     {
+      "answer": "It computes whether any selection at all adds up to exactly n — a yes/no existence question — and returns True on Link(3, Link(6, Link(2, Link(4)))) with n = 9. If max were used instead, with suitable base cases, it would report a best route rather than a count.",
+      "rubric": "A strong answer separates the fork (unchanged) from the combine (changed): the two recursive calls still enumerate take and leave, and only the merge decides what the function reports — added when counting ways, joined with or when asking whether any way exists, compared when seeking a best. It must give True and justify it by exhibiting one successful route (3+6 or 3+2+4). Saying 'True' with no account of why the structure is unchanged is partial credit only.",
+      "condition": "Change the combining operation: suppose the function instead returned `or` of the two calls, with base cases True for n == 0 and False otherwise. What does it now compute, and what does it return on the same list and target?"
+     },
+     {
+      "answer": "1. The route 3 + 6 reaches n == 0 while two links remain, so it is still counted; but the route 3 + 2 + 4 consumes the last element, and when the call is made the list is Link.empty with n == 0 — the empty test now fires first and returns 0. So only one selection is counted.",
+      "rubric": "The learner must locate the failure precisely: a route that hits zero exactly on the last element arrives at a call with both s is Link.empty and n == 0 true, and whichever test is written first decides the verdict. A strong answer walks the two routes separately, shows that 3+6 is unaffected because links remain, and shows 3+2+4 is lost, giving 1. Answering 0 (all routes lost) or 2 (no change) without that case split is a hole, as is naming the ordering rule abstractly without applying it to this list.",
+      "condition": "The base cases are reordered so that `if s is Link.empty or n < 0: return 0` is tested first and `if n == 0: return 1` second. On the same call count_to(Link(3, Link(6, Link(2, Link(4)))), 9), what is returned now?"
+     },
+     {
+      "answer": "3. The recursion forks on positions, not on values: it counts the subsets {element 1, element 2}, {element 1, element 3} and {element 2, element 3} as three distinct selections even though all three 3s are equal. If the intent were distinct multisets of values, the answer would be 1 and the function would need to collapse duplicates.",
+      "rubric": "This probes what the fork actually enumerates. A strong answer gets 3, and explains that take-or-leave branches once per position in the list, so equal values at different positions produce separate routes; it should then name the consequence — this counts position-subsets, not value-multisets — and note that a different specification would require different machinery. Answering 1 shows the learner is reasoning about values rather than tracing the recursion; the count alone, without the position-vs-value distinction, is partial.",
+      "condition": "The list is changed to Link(3, Link(3, Link(3))) and the target to 6. What does the correct version return, and what does that say about what this function is counting?"
+     },
+     {
+      "answer": "No. With 0 present, the take and leave branches on that element are identical in target, so each genuine selection is counted twice: taking 0 and leaving 0 both lead to the same remaining problem. 4 + 5 = 9 is the only sum, yet the function returns 2. The specification's restriction to positive integers is what makes each route distinct; a zero also means the target can reach 0 without 0 ever shrinking, so the shrinking guarantee rests on the list, not the target.",
+      "rubric": "This is the limits probe: name the condition that, changed, flips the answer. A strong answer identifies that positivity was load-bearing, shows the double-count concretely by tracing the 0 element's two branches to the same subproblem, and gives 2 where 1 was intended. Credit reasoning that further observes termination still holds (recursion is always on s.rest, so the list shortens regardless) even though correctness does not — and credit a learner who instead argues the specification is ambiguous for zeros, provided they distinguish selections by position from selections by value. Judge above-key reasoning on its merits.",
+      "condition": "Suppose the list may contain 0 as an element, e.g. Link(0, Link(4, Link(5))) with n == 9. Does the function still behave as specified?"
+     }
+    ]
+   },
+   "label": "Take-or-leave recursion follows both choices and combines them",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "term",
+     "input": true,
+     "label": "Attribute naming the empty linked list in the Link class",
+     "leaf_key": "take_or_leave_lf_link_empty",
+     "canonical_text": "Link.empty"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Attribute holding the remainder of a linked list after its first element",
+     "leaf_key": "take_or_leave_lf_rest",
+     "canonical_text": "rest"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Attribute holding a linked list's front value",
+     "leaf_key": "take_or_leave_lf_first",
+     "canonical_text": "first"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Term for a failed route returning a value the caller recognizes and discards",
+     "leaf_key": "take_or_leave_lf_backtracking",
+     "canonical_text": "backtracking"
+    }
+   ],
+   "unit_id": "take_or_leave",
+   "scoring_n": 6,
+   "depends_on": [
+    "link_recursive_build"
+   ],
+   "scoring_path": [
+    {
+     "kind": "input",
+     "prompt": "Hand over: Link.empty is the empty linked list, and s.first / s.rest are a list's front value and its remainder.",
+     "leaf_ref": "take_or_leave_lf_link_empty",
+     "step_key": "take_or_leave_s1"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "A selection either contains s.first or it does not. What does that mean the function must do at each element?",
+     "element": "The single element s.first standing at the front of the list, and the question 'how many selections add to n'",
+     "step_key": "take_or_leave_s2",
+     "builds_on": [
+      "take_or_leave_s1"
+     ],
+     "canonical": "Each element is a two-way fork — take it or leave it — so the function makes one recursive call per choice."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "For the branch where s.first is not used, what call is made and with what target?",
+     "element": "The leave branch: the element is not in the selection, and the remaining list is s.rest",
+     "step_key": "take_or_leave_s3",
+     "builds_on": [
+      "take_or_leave_s2"
+     ],
+     "canonical": "Leave: ways(s.rest, n) — recurse on the rest with the target unchanged."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "For the branch where s.first is used, what call is made and with what target?",
+     "element": "The take branch: s.first is in the selection and contributes its value toward n",
+     "step_key": "take_or_leave_s4",
+     "builds_on": [
+      "take_or_leave_s2"
+     ],
+     "canonical": "Take: ways(s.rest, n - s.first) — recurse on the rest with the target reduced by s.first."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "The two results are joined with +. What does that choice of operator do, and when would it be a different one?",
+     "element": "The + joining the two returned expressions, and the counting task",
+     "step_key": "take_or_leave_s5",
+     "builds_on": [
+      "take_or_leave_s3",
+      "take_or_leave_s4"
+     ],
+     "canonical": "The two results are combined — added when counting ways, compared when seeking a best, joined with or when asking whether any way exists."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What is each base case worth, and why is a target below zero treated the way it is?",
+     "element": "The two base-case lines: `if n == 0: return 1` and `if s is Link.empty or n < 0: return 0`",
+     "step_key": "take_or_leave_s6",
+     "builds_on": [
+      "take_or_leave_s1"
+     ],
+     "canonical": "A finished route is worth 1 when the target has reached exactly 0 (success) and 0 when the list runs out with target left or the target has gone below 0 (failure)."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Why must the zero test be written above the empty-list test?",
+     "element": "The order of the two if-statements: the n == 0 test written above the Link.empty test",
+     "step_key": "take_or_leave_s7",
+     "builds_on": [
+      "take_or_leave_s6"
+     ],
+     "canonical": "Success must be tested before emptiness, or a route that reaches exactly zero on the last element is read as a failure."
+    }
+   ],
+   "open_question": "Here is a function over a linked list of positive integers, with two expressions removed, and the Link class it uses (a Link has a `first` value and a `rest` that is itself a linked list; the empty list is written `Link.empty`):\n\ndef ways(s, n):\n    if n == 0:\n        return 1\n    if s is Link.empty or n < 0:\n        return 0\n    return ____(1)____ + ____(2)____\n\nThe name `ways(s, n)` is meant to report how many different selections of elements of s add up to exactly n. Note that the two returned expressions are added, that the first `if` is written above the second, and that `n < 0` appears in the second `if` at all. Using the structure of a linked list — `s.first` and `s.rest` — say what each blank must be and state, in one sentence, the general principle this function follows.",
+   "canonical_branch": {
+    "label": "Take-or-leave recursion",
+    "reasoning": "A selection problem treats every element as a two-way fork, so the function makes one recursive call on the rest with the target reduced (take) and one on the rest with the target unchanged (leave), then combines the two results; the base cases decide a finished route's worth, and the zero test must precede the empty-list test.",
+    "material_type": "principle",
+    "canonical_text": "Each element forks: recurse taking it and leaving it, combine both"
+   }
+  },
+  {
+   "seed": {
+    "code": "tags = {x % 3: x * 2 for x in range(12)}",
+    "answer": "3 20 False 18. The key x % 3 takes only the values 0, 1 and 2, so there are three distinct keys and len(tags) is 3. The key 1 is produced by x = 1, 4, 7 and 10; the last of these wins, so tags[1] is 10 * 2 = 20. The number 3 is never produced as a key, so 3 in tags is False. The key 0 is produced by x = 0, 3, 6 and 9; the last is 9, so tags[0] is 18.",
+    "rubric": "Strong reasoning walks the same chain the scoring path counts: (1) identifies x % 3 as the key expression and x * 2 as the value expression; (2) observes x % 3 ranges only over 0, 1, 2, so the length is the number of distinct keys (3), not the twelve items iterated; (3) finds the LAST x producing each queried key and doubles it (x = 10 for key 1 → 20; x = 9 for key 0 → 18), explicitly stating that a later entry replaces an earlier one with the same key; (4) states that `in` tests keys, not values, so 3 is not a key (and not a value either, since every value is even) and the result is False. A correct final string with no account of overwriting or of key-only membership is a hole; so is any answer of 12 for the length, or 2 for tags[1] (first value kept), or True for 3 in tags (values tested).",
+    "problem": "Consider the line below, where range(12) produces 0 through 11. What does print(len(tags), tags[1], 3 in tags, tags[0]) display?",
+    "extensions": [
+     {
+      "answer": "12, 0, False. The keys are now x * 2 for x = 0..11, which are twelve distinct even numbers, so nothing overwrites and the length is 12. The key 6 comes from x = 3, whose value is 3 % 3 = 0. The value 3 never occurs (x % 3 is 0, 1 or 2) and 3 is not an even key, so 3 in tags is False.",
+      "rubric": "Reasoning must show that swapping the two expressions changes which quantity collides: with distinct keys there is no overwriting and length equals the item count. It must still invert correctly — find the x giving key 6, then evaluate the value expression at that x. Reporting 3 (the key's source) in place of the value, or reusing the earlier length of 3, shows the key/value direction was not actually held.",
+      "condition": "Novel application: the comprehension is rewritten as tags = {x * 2: x % 3 for x in range(12)}. Now what do len(tags), tags[6] and 3 in tags give?"
+     },
+     {
+      "answer": "False. The map runs key → value only. 20 is a value, not a key; the keys are 0, 1 and 2. tags[20] raises a KeyError. Recovering a key from a value would require scanning the entries, which indexing does not do.",
+      "rubric": "The answer must name the one-way direction explicitly and must name KeyError as the concrete consequence, not merely say 'it doesn't work'. Saying it returns None is a hole — that is .get() behavior, not indexing.",
+      "condition": "Multiple perspectives: a student claims the dictionary is a two-way table and that tags[20] should give back 10 for the original comprehension. Evaluate the claim."
+     },
+     {
+      "answer": "Only for n = 0, 1, 2 and 3. For n ≤ 3 every x produces a distinct remainder, so entries and items are in one-to-one correspondence. At n = 4, x = 3 produces the key 0 again, overwriting the entry from x = 0; length stays at 3 while the item count keeps rising. The length is min(n, 3) for all n ≥ 0.",
+      "rubric": "The reasoning must locate the flip at the first repeated key (x = 3) rather than guessing a bound, and must state the general form len = min(n, 3) — i.e., that length is capped by the number of distinct values the key expression can take, independent of how long the sequence runs. Answering n = 3 alone without noting n < 3 also works, or asserting the length keeps growing, both miss the cap.",
+      "condition": "Limits: for how large an n does tags = {x % 3: x * 2 for x in range(n)} satisfy len(tags) == n? Identify the exact boundary and what changes at it."
+     }
+    ]
+   },
+   "label": "A dictionary comprehension builds a one-way map",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Which side of the colon in {a: b for x in seq} is the key",
+     "leaf_key": "dict_comprehension_leaf_syntax",
+     "canonical_text": "The left side (a) is the key; the right (b) is the value"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Error raised by looking up a key that was never produced",
+     "leaf_key": "dict_comprehension_leaf_keyerror",
+     "canonical_text": "KeyError"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "What `k in d` tests for a dictionary d",
+     "leaf_key": "dict_comprehension_leaf_in",
+     "canonical_text": "Keys only, never values"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "input": true,
+     "label": "The values produced by range(10)",
+     "leaf_key": "dict_comprehension_leaf_range",
+     "canonical_text": "0 through 9"
+    },
+    {
+     "kind": "recall",
+     "class": "constant",
+     "input": true,
+     "label": "What x % 4 computes",
+     "leaf_key": "dict_comprehension_leaf_mod",
+     "canonical_text": "The remainder of x divided by 4, always 0–3"
+    }
+   ],
+   "unit_id": "dict_comprehension",
+   "scoring_n": 5,
+   "depends_on": [],
+   "scoring_path": [
+    {
+     "kind": "input",
+     "prompt": "Hand over: x % 4 is the remainder of x divided by 4, and range(10) yields 0 through 9.",
+     "leaf_ref": "dict_comprehension_leaf_mod",
+     "step_key": "dict_comprehension_s1"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "For a single x, say 6, what entry does this comprehension produce?",
+     "element": "The comprehension {x % 4: x for x in range(10)}, with the colon separating two expressions",
+     "step_key": "dict_comprehension_s2",
+     "builds_on": [
+      "dict_comprehension_s1",
+      "dict_comprehension_leaf_syntax"
+     ],
+     "canonical": "The expression left of the colon, x % 4, is the key and the one right of it, x, is the value, so x = 6 produces the entry 2: 6."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "How many entries does codes end up with, and why is that not ten?",
+     "element": "The ten values of x % 4 over x = 0..9",
+     "step_key": "dict_comprehension_s3",
+     "builds_on": [
+      "dict_comprehension_s2"
+     ],
+     "canonical": "x % 4 takes only the values 0, 1, 2 and 3, and a key can appear only once, so len(codes) is 4 — the number of distinct keys, not the number of items iterated."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Both x = 2 and x = 6 produce the key 2. What is codes[2]?",
+     "element": "The two values of x, 2 and 6, that both produce the key 2",
+     "step_key": "dict_comprehension_s4",
+     "builds_on": [
+      "dict_comprehension_s3"
+     ],
+     "canonical": "Entries are created one at a time in order, so the later x overwrites the earlier value: codes[2] is 6, not 2."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "4 appears as a value in codes. What does 4 in codes evaluate to?",
+     "element": "The expression 4 in codes, where 4 occurs among the values but never among the keys",
+     "step_key": "dict_comprehension_s5",
+     "builds_on": [
+      "dict_comprehension_s3",
+      "dict_comprehension_leaf_in",
+      "dict_comprehension_leaf_keyerror"
+     ],
+     "canonical": "in tests keys only, and 4 is never produced as a key by x % 4, so 4 in codes is False; looking up codes[4] would raise a KeyError."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "State in one sentence the rule a dictionary comprehension follows.",
+     "element": "The three results together: 4, 6, False",
+     "step_key": "dict_comprehension_s6",
+     "builds_on": [
+      "dict_comprehension_s3",
+      "dict_comprehension_s4",
+      "dict_comprehension_s5"
+     ],
+     "canonical": "A dictionary comprehension builds a one-way map: each item produces one key→value entry, repeated keys overwrite so length equals the number of distinct keys, and lookup and membership go by key only."
+    }
+   ],
+   "open_question": "Here is a line of Python, where range(10) produces 0 through 9 and x % 4 is the remainder of x divided by 4:\n\n    codes = {x % 4: x for x in range(10)}\n\nEach x in turn produces one key expression, x % 4, and one value expression, x. Note that in a dictionary a key can appear only once. Then this is run:\n\n    print(len(codes), codes[2], 4 in codes)\n\nWork out what each of the three parts displays, and from that state the rule governing how a dictionary comprehension turns a sequence into entries and how those entries can be looked up.",
+   "canonical_branch": {
+    "label": "Dictionary comprehension",
+    "reasoning": "A dict comprehension evaluates key and value expressions per item, but a repeated key overwrites rather than adds, so length equals the number of distinct keys and membership tests keys alone.",
+    "material_type": "principle",
+    "canonical_text": "Distinct keys only; last value wins; lookup is key→value"
+   }
+  },
+  {
+   "seed": {
+    "code": "def dive(t, f):\n    if t.is_leaf():\n        return [t.label]\n    return [t.label] + dive(min(t.branches, key=f), f)\n\ndef tag(t):\n    return t.label",
+    "answer": "(a) higher-order function, (b) exception, (c) object-oriented programming, (d) recursion, (e) lambda function.",
+    "rubric": "Strong reasoning names the feature each description singles out, and says explicitly why the competing term loses. (a): dive both receives a function and calls itself — the description is about receiving, so higher-order function, not recursion. (b): the list is empty, so the index lookup interrupts execution and signals a problem — an exception; nothing was changed, so not mutability. (c): data (first, rest) bundled with behavior (__init__'s assertion) into one kind of thing — OOP; the fact that a Link contains a Link is not what the description is about. (d): two self-calls on a shorter list — recursion; combining results is not what makes it higher-order. (e): the inline unnamed function is the lambda, the receiver is the higher-order function. Correct terms with no stated discriminator, or a discriminator drawn from a property the description does not mention, is a hole.",
+    "problem": "Match each description to one term from this list: recursion, higher-order function, lambda function, exception, mutability, object-oriented programming, functional programming, testing. (a) dive(t, f) is given tag as its second argument and applies it to each candidate branch. (b) Evaluating path_to(oak, 0)[0] stops the program at that line. (c) class Link stores a first value and a rest, and asserts its own invariant in __init__. (d) count_to(s, n) answers for a list by asking the same question of s.rest twice. (e) key=lambda b: b.label is supplied where dive expects a function, written with no name.",
+    "extensions": [
+     {
+      "answer": "Both are wrong. dive is in fact recursive and (e)'s lambda is in fact passed to a higher-order function, but neither is what the description points at: (a) names what dive receives, so higher-order function; (e) names the inline, unnamed function itself, so lambda function. The receiver and the received are different roles.",
+      "rubric": "Credit requires granting that the student's observations are true of the code while denying they match the description, and naming the receiver/received distinction. Merely restating the answer key is a hole.",
+      "condition": "A student says (a) must be recursion because dive calls itself, and (e) must be higher-order because a lambda is a function used as a function. Rule on both."
+     },
+     {
+      "answer": "For example: 'dive reaches the next level of the tree by calling dive on the branch it chose.' The code is unchanged; only the feature singled out has moved from receiving a function to the self-call.",
+      "rubric": "A strong answer produces a description that singles out the self-call and nothing else, and states the general point: the term is fixed by the description's focus, not by the code, so one code block supports several correct matches under different descriptions.",
+      "condition": "Rewrite description (a) so that recursion becomes the correct term, changing nothing about the dive code itself."
+     },
+     {
+      "answer": "Yes — e.g. 'a function written inline with no name is passed to count_if' mentions both roles, so neither term is uniquely singled out. Such a description is defective for matching: a usable description names exactly one distinguishing feature, which is why the exam's items each point at one role.",
+      "rubric": "Credit for constructing a genuinely ambiguous description and for the general criterion — a matching item is well-posed only when exactly one term's distinguishing feature is singled out. Claiming no ambiguity is possible, or giving a description that still singles out one role, is a hole.",
+      "condition": "Could a single description make both 'higher-order function' and 'lambda function' defensible answers? If so, give one; if not, say what rules it out."
+     }
+    ]
+   },
+   "label": "The programming vocabulary: recursion, exception, OOP and neighboring terms",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Recursion",
+     "leaf_key": "vocabulary_leaf_recursion",
+     "canonical_text": "A function calling itself to break a problem into smaller parts until solvable directly"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Exception",
+     "leaf_key": "vocabulary_leaf_exception",
+     "canonical_text": "An event during a run that interrupts normal execution and signals a problem"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Object-oriented programming",
+     "leaf_key": "vocabulary_leaf_oop",
+     "canonical_text": "A style organizing data and behavior into objects with attributes"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Higher-order function",
+     "leaf_key": "vocabulary_leaf_hof",
+     "canonical_text": "A function that takes a function as an argument or returns one"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Lambda function",
+     "leaf_key": "vocabulary_leaf_lambda",
+     "canonical_text": "A small unnamed function written inline"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Functional programming",
+     "leaf_key": "vocabulary_leaf_functional",
+     "canonical_text": "Building programs from functions that avoid changing state"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Mutability",
+     "leaf_key": "vocabulary_leaf_mutability",
+     "canonical_text": "Whether an object can be changed after it is created"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Debugging",
+     "leaf_key": "vocabulary_leaf_debugging",
+     "canonical_text": "Finding and fixing errors"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Testing",
+     "leaf_key": "vocabulary_leaf_testing",
+     "canonical_text": "Checking that code behaves as intended"
+    }
+   ],
+   "unit_id": "vocabulary",
+   "scoring_n": 6,
+   "depends_on": [],
+   "scoring_path": [
+    {
+     "kind": "input",
+     "prompt": "Handed: the nine term definitions (recursion, higher-order function, lambda function, exception, object-oriented programming, functional programming, mutability, debugging, testing).",
+     "leaf_ref": "vocabulary_leaf_hof",
+     "step_key": "vocabulary_s1"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Which term does 'receives a function as its second argument' name, given count_if is also recursive?",
+     "element": "count_if(t, f) receives f as its second argument, and count_if also calls itself on each branch.",
+     "step_key": "vocabulary_s2",
+     "builds_on": [
+      "vocabulary_s1"
+     ],
+     "canonical": "Higher-order function — the description singles out receiving a function, not the self-call."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Which term does 'computes its answer by calling itself on each branch' name?",
+     "element": "size(t) returns 1 + sum([size(b) for b in t.branches]).",
+     "step_key": "vocabulary_s3",
+     "builds_on": [
+      "vocabulary_s1"
+     ],
+     "canonical": "Recursion — the function calls itself on smaller parts."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Which term names what happens at that line, and why is it not mutability?",
+     "element": "Evaluating Link.empty.first halts the program at that line; nothing in the object was altered.",
+     "step_key": "vocabulary_s4",
+     "builds_on": [
+      "vocabulary_s1"
+     ],
+     "canonical": "Exception — execution is interrupted and a problem signalled; nothing was changed, so mutability does not apply."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Which term does 'bundles data with behavior into one kind of thing' name, given a tree also contains trees?",
+     "element": "class Tree holds a label, a list of branches and the is_leaf behavior in one kind of thing, and a Tree contains Trees.",
+     "step_key": "vocabulary_s5",
+     "builds_on": [
+      "vocabulary_s1"
+     ],
+     "canonical": "Object-oriented programming — data and behavior bundled into objects with attributes; the self-containment is not what the description is about."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Which term names the lambda itself, as opposed to the function receiving it?",
+     "element": "lambda x: x > 4 is written in place with no name, and is passed to count_if.",
+     "step_key": "vocabulary_s6",
+     "builds_on": [
+      "vocabulary_s1",
+      "vocabulary_s2"
+     ],
+     "canonical": "Lambda function — a small unnamed function written inline; the receiver is the higher-order function."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What decides the match when more than one term is true of the same code?",
+     "element": "Several descriptions are true of code that also satisfies other terms (count_if is recursive and higher-order; the lambda is the argument of a higher-order function).",
+     "step_key": "vocabulary_s7",
+     "builds_on": [
+      "vocabulary_s2",
+      "vocabulary_s5",
+      "vocabulary_s6"
+     ],
+     "canonical": "The feature the description singles out decides the term; other true properties of the same code are irrelevant to the match."
+    }
+   ],
+   "open_question": "Here are nine terms with their definitions, handed to you as given: recursion — a function calls itself to break a problem into smaller parts until it can be solved directly; higher-order function — takes a function as an argument or returns one; lambda function — a small unnamed function written inline; exception — an event during a run that interrupts normal execution and signals a problem needing handling; object-oriented programming — organizes data and behavior into objects with attributes; functional programming — builds programs from functions that avoid changing state; mutability — whether an object can be changed after it is created; debugging — finding and fixing errors; testing — checking that code behaves as intended. Now five descriptions, each drawn from the course's own code: (a) count_if(t, f) receives f as its second argument; (b) size(t) computes its answer for a tree by calling size on each branch; (c) evaluating Link.empty.first halts the program at that line; (d) class Tree bundles a label, a list of branches and the is_leaf behavior into one kind of thing; (e) lambda x: x > 4 appears in place, with no name. Note that count_if both receives a function and calls itself, and that the thing count_if receives is often the lambda. Give the term each description names, and say what decides a match when more than one term is true of the same code.",
+   "canonical_branch": {
+    "label": "The programming vocabulary",
+    "reasoning": "Each vocabulary term fixes one distinguishing feature — self-call, receiving a function, interrupted execution, data bundled with behavior, inline unnamed. A snippet can satisfy several terms at once, so the match is decided by which feature the description singles out, not by which terms the code also happens to exhibit.",
+    "material_type": "principle",
+    "canonical_text": "A term names what the description is about, not what else is true"
+   }
+  },
+  {
+   "seed": {
+    "answer": "pq:78 and rrr66 only. pq:78 is two letters from [pqr], one colon taken by :?, then two digits inside 6-9. rrr66 is three letters, no colon (allowed by ?), then two digits in range. P:79 fails because uppercase P is not in [pqr] (bracketed sets are case-sensitive). pq::78 fails because :? allows at most one colon. q:5 fails because 5 is outside [6-9] and only one digit is present where {2} requires two. pqr:789 fails because {2} allows exactly two digits, so the final 9 is left over and fullmatch rejects anything left over.",
+    "rubric": "Strong reasoning walks the same chain the scoring path counts: (1) reads the pattern left to right as pieces, each consuming the next part of the string; (2) states that fullmatch requires every character to be accounted for, nothing left over and nothing missing; (3) uses case-sensitivity of [pqr] to reject P:79 and the range bound to reject 5; (4) uses ? = zero or one to admit rrr66 and reject pq::78; (5) uses {2} = exactly two to reject both q:5 (too few) and pqr:789 (one character left over), and + = one or more to admit both pq and rrr. A learner who names only the two accepted strings without giving the one reason each rejected string fails has an incomplete answer; a learner who rejects rrr66 has read ? as required, and one who accepts pqr:789 has read fullmatch as a search.",
+    "problem": "Which of these strings are fully matched by the pattern [pqr]+:?[6-9]{2} — pq:78, rrr66, P:79, pq::78, q:5, pqr:789?",
+    "extensions": [
+     {
+      "answer": "pq:78, rrr66 and pqr:789 match; P:79, pq::78 and q:5 still do not. re.search looks for the pattern anywhere in the string rather than over all of it, so pqr:789 matches on the substring pqr:78 with the trailing 9 simply outside the match. P:79 has no run starting from a lowercase p, q or r followed by two in-range digits ( :79 needs a letter before it, and P is not in the class), pq::78 has no place where [pqr]+ is followed by at most one colon and then two in-range digits, and q:5 never has two digits at all.",
+      "rubric": "The reasoning must isolate the one thing that changed: the requirement that the pattern consume the whole string. Credit for seeing that only pqr:789 flips, and for explaining it as the trailing character no longer needing to be used, not as a change in what the pieces mean. Checking the three remaining failures substring by substring — especially noticing that pq::78 fails everywhere, not just at position 0 — is the mark of a strong answer.",
+      "condition": "Change the matching call from re.fullmatch to re.search, keeping the same pattern. Which of the six strings now produce a match?"
+     },
+     {
+      "answer": "The claim is false. \\d matches any digit, not only 6 through 9. Among the six given strings the verdicts happen to be unchanged, because no listed string has exactly two digits outside 6-9 (q:5 still fails with only one digit). But a string like pq:55 would match the \\d version and be rejected by the original. So the classmate is right about this test set and wrong about the patterns being equivalent: the test set is too weak to tell them apart.",
+      "rubric": "The strongest answer separates two questions: do the patterns agree on these six strings (yes), and are the patterns equivalent (no). It should produce a discriminating string of its own, e.g. pq:55 or r12, matched by the \\d version and rejected by [6-9]{2}, and should name the general point that a pattern is only shown adequate by testing it against strings it must match and strings it must reject. Simply answering yes or no without constructing a separating string is a hole.",
+      "condition": "A classmate claims the pattern can be shortened to [pqr]+:?\\d{2} with no change in which of the six strings match. Evaluate the claim."
+     },
+     {
+      "answer": "Change {2} to {2,3} (or to {3}, though {3} would also break rrr66 and pq:78, which have two digits — so {2,3} is the edit that keeps the current successes). With [pqr]+:?[6-9]{2,3}, pqr:789 uses three in-range digits and fullmatches, while q:5 still fails because 5 is outside the range and only one digit is present, which is below the minimum of two. Changing + or ? instead would not help, since the failure of pqr:789 is located entirely in the digit count.",
+      "rubric": "Credit for first localizing the failure — pqr:789 fails only at {2}, with one character left over — rather than editing a piece that was never the problem. The answer must then check the edit against the strings that must keep matching (pq:78, rrr66) and the string that must keep failing (q:5), and should notice that {3} alone would break the two-digit successes. Reasoning that changes the range to [0-9] to admit the 9 misreads which character is left over, since 9 is already in [6-9].",
+      "condition": "Which single smallest edit to the pattern [pqr]+:?[6-9]{2} would make pqr:789 fully match while still rejecting q:5?"
+     }
+    ]
+   },
+   "label": "A pattern is matched one piece at a time, and a full match uses the whole string",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "re function that requires the pattern to account for the entire string",
+     "leaf_key": "regex_pieces_fullmatch_leaf_fullmatch",
+     "canonical_text": "re.fullmatch"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "What [xyz] matches",
+     "leaf_key": "regex_pieces_fullmatch_leaf_bracket_class",
+     "canonical_text": "Exactly one character from that set, case-sensitive"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "What [0-4] denotes inside brackets",
+     "leaf_key": "regex_pieces_fullmatch_leaf_range",
+     "canonical_text": "A range: one character from 0 through 4"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Quantifier meaning one or more of the preceding piece",
+     "leaf_key": "regex_pieces_fullmatch_leaf_plus",
+     "canonical_text": "+"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "Quantifier meaning zero or one of the preceding piece",
+     "leaf_key": "regex_pieces_fullmatch_leaf_question",
+     "canonical_text": "?"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "What {2} after a piece means",
+     "leaf_key": "regex_pieces_fullmatch_leaf_brace2",
+     "canonical_text": "Exactly two of that piece"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "What an ordinary character such as - matches",
+     "leaf_key": "regex_pieces_fullmatch_leaf_literal",
+     "canonical_text": "Itself"
+    }
+   ],
+   "unit_id": "regex_pieces_fullmatch",
+   "scoring_n": 6,
+   "depends_on": [],
+   "scoring_path": [
+    {
+     "kind": "input",
+     "prompt": "Hand over: re.fullmatch is the matching call in question here (as opposed to re.search or re.match).",
+     "leaf_ref": "regex_pieces_fullmatch_leaf_fullmatch",
+     "step_key": "regex_pieces_fullmatch_s1"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Taking the pattern's symbols in the order they are written and the string's characters in the order they are written, how does one get lined up with the other?",
+     "element": "The pattern written as the sequence of symbols [abc] then + then _ then ? then [5-8] then {3}, and the string abc_678 written left to right.",
+     "step_key": "regex_pieces_fullmatch_s2",
+     "builds_on": [],
+     "canonical": "The pattern is read left to right as a sequence of pieces, and each piece in turn consumes the next part of the string: [abc]+ takes abc, _? takes the underscore, [5-8]{3} takes 678."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "One candidate has a character the pieces do not use and another runs out before the pieces are satisfied. What does re.fullmatch do in each case?",
+     "element": "The two strings abc_5678 and c_9 tested against the pattern; abc_5678 has one more character at the end than the pieces use, c_9 has fewer.",
+     "step_key": "regex_pieces_fullmatch_s3",
+     "builds_on": [
+      "regex_pieces_fullmatch_s1",
+      "regex_pieces_fullmatch_s2"
+     ],
+     "canonical": "re.fullmatch succeeds only if the pieces account for every character with nothing left over and nothing missing, so both the string with a trailing extra and the string that runs short fail."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "A_567 begins with A and c_9 has 9 where a digit piece stands. What does each tell you about what a bracketed set or range accepts?",
+     "element": "The candidate A_567 against the piece [abc], and the candidate c_9 against the piece [5-8].",
+     "step_key": "regex_pieces_fullmatch_s4",
+     "builds_on": [
+      "regex_pieces_fullmatch_s2"
+     ],
+     "canonical": "A bracketed set matches exactly one character drawn from that set and is case-sensitive, and a range matches one character inside the stated bounds, so A fails [abc] and 9 fails [5-8]."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "One candidate has no underscore and one has two. Which succeeds at that piece, and what does ? permit?",
+     "element": "The candidates ba555 (no underscore) and ab__67 (two underscores) against the piece _? .",
+     "step_key": "regex_pieces_fullmatch_s5",
+     "builds_on": [
+      "regex_pieces_fullmatch_s2"
+     ],
+     "canonical": "? permits zero or one of the piece before it, so the string with no underscore passes and the string with two underscores fails."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Compare the digit runs of these candidates against {3}, and the letter runs against +. How many characters does each quantifier allow?",
+     "element": "The candidates abc_678 (three digits), abc_5678 (four digits) and c_9 (one digit) against the piece [5-8]{3}, and abc versus ba before the + .",
+     "step_key": "regex_pieces_fullmatch_s6",
+     "builds_on": [
+      "regex_pieces_fullmatch_s2"
+     ],
+     "canonical": "{3} allows exactly three of the piece, no more and no fewer, while + allows one or more, so three digits pass, four or one fail, and both abc and ba satisfy [abc]+."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "State the single rule the successes and failures together establish.",
+     "element": "The verdicts reached for all six candidates: abc_678 and ba555 succeed; A_567, ab__67, c_9, abc_5678 fail.",
+     "step_key": "regex_pieces_fullmatch_s7",
+     "builds_on": [
+      "regex_pieces_fullmatch_s3",
+      "regex_pieces_fullmatch_s4",
+      "regex_pieces_fullmatch_s5",
+      "regex_pieces_fullmatch_s6"
+     ],
+     "canonical": "A pattern is matched one piece at a time, left to right, each piece consuming the next part of the string, and a full match succeeds only when the pieces together use up the whole string exactly."
+    }
+   ],
+   "open_question": "Here is a regular expression pattern: [abc]+_?[5-8]{3} . In this notation [abc] is a bracketed set, [5-8] is a range written with a hyphen, + follows a piece, ? follows a piece, {3} follows a piece, and _ is an ordinary underscore character. Here are six candidate strings: abc_678, ba555, A_567, ab__67, c_9, abc_5678. Suppose each candidate is tested with re.fullmatch against that pattern. Work out which candidates succeed and which fail, and from the pattern of successes and failures state the general rule about how a pattern is read against a string and about what re.fullmatch requires of the string as a whole.",
+   "canonical_branch": {
+    "label": "Full match, piece by piece",
+    "reasoning": "A regex is a left-to-right sequence of pieces, each consuming the next part of the string; re.fullmatch succeeds only when the pieces together account for the whole string, with nothing left over and nothing missing.",
+    "material_type": "principle",
+    "canonical_text": "Pieces match in order; fullmatch consumes every character"
+   }
+  },
+  {
+   "seed": {
+    "answer": "(i) Lot\\s?\\d+",
+    "rubric": "Mastery requires the choice (i) AND the reasoning chain, matching the scoring path: \\s? allows the space to be present or absent, so both 'Lot 7' and 'Lot7' match; \\d+ allows any number of digits, so 'Lot 1234' matches too; \\d+ matches digits only, so the trailing x in 'Lot 7x' is left over and the full match fails; the literal 'Lot' fixes the letters and their case, so 'lot 7' fails. Each rejected option must be rejected for the right reason: (ii) requires the space, so it rejects 'Lot7' (too narrow); (iii) replaces the literal letters with \\w+, which fixes neither letter nor case, so it accepts 'lot 7' (too broad) — and \\w also includes digits; (iv) fixes the count at exactly two digits, so it rejects both 'Lot 7' and 'Lot 1234' (too narrow). A correct letter with no reasoning, or with reasoning that names only one failing string, is a hole.",
+    "problem": "Which pattern fully matches Lot 7, Lot7 and Lot 1234, but does not fully match Lot 7x or lot 7? (i) Lot\\s?\\d+  (ii) Lot \\d+  (iii) \\w+\\s?\\d+  (iv) Lot\\s?\\d{2}",
+    "extensions": [
+     {
+      "answer": "None of the four works, because \\s? cannot match the underscore. A working pattern is Lot[\\s_]?\\d+ (equivalently Lot(\\s|_)?\\d+): the class now allows a space, an underscore, or nothing, while the literal Lot still excludes 'lot 7' and \\d+ still excludes the trailing x.",
+      "rubric": "Strong reasoning states that the separator position now has three possibilities (space, underscore, absent), that \\s covers only whitespace so it must be widened into a class, and that the widening must not be so broad as to readmit the forbidden strings — \\w? would be too broad in spirit (it would allow Lotx7) even though it does not directly admit 'lot 7' or 'Lot 7x'. Credit any class that covers exactly space and underscore with ? for optionality. Rejecting \\w+ as too broad again shows the principle carried over.",
+      "condition": "Novel application: the required strings change to Lot 7, Lot7, Lot 1234 and Lot_7, while lot 7 and Lot 7x must still be rejected. Does any of the four patterns still work, and if not, what pattern does?"
+     },
+     {
+      "answer": "Flexibility is the defect, not the virtue. The task is defined by two sets: strings that must match and strings that must be rejected. \\w+ fixes neither which letters nor which case appear, so 'lot 7' — an explicitly forbidden string — is fully matched, and the pattern is wrong. Breadth is only an asset where nothing is forbidden; \\w including digits even means \\w+\\s?\\d+ can match '1234' with no letters at all, which widens it further.",
+      "rubric": "Strong reasoning names the two-sided test explicitly (required set and forbidden set), identifies 'lot 7' as the string that breaks (iii), and states that a pattern is judged by exclusion as much as by inclusion. Noting that \\w includes digits — so a run of digits can be split between \\w+ and \\d+ — shows the class's boundaries are understood. An answer that merely says 'it is too broad' without naming the forbidden string it admits is partial.",
+      "condition": "Multiple perspectives: a classmate argues that (iii) \\w+\\s?\\d+ is the best answer because \\w includes digits, so it is the most flexible. Evaluate that argument."
+     },
+     {
+      "answer": "(ii) becomes correct if 'Lot7' is dropped from the required list (or moved to the forbidden list): the only thing (ii) got wrong was the mandatory space. (i) fails the moment a required string carries anything after the digits or before them that is not covered — e.g. if 'Lot 7x' moved to the required list, or if 'lot 7' moved to the required list, since the literal Lot fixes the case. 'Lot 7 x' fails under both (i) and (ii) because neither pattern has any piece after \\d+ to account for the space and the x.",
+      "rubric": "Strong reasoning isolates one condition at a time and names which pattern piece that condition turns on: the mandatory-space defect of (ii) lives entirely in the unspaced required string; the case-fixing of the literal Lot is the single hinge for 'lot 7'; the absence of any piece after \\d+ is the hinge for every trailing character, which is the full-match rule. Judge above-key reasoning on its merits: any change correctly traced to the exact pattern piece it flips counts, provided the learner states the full-match requirement that nothing may be left over.",
+      "condition": "Limits: keep pattern (i) Lot\\s?\\d+ and keep 'Lot 7x' forbidden, but now 'Lot 7 x' (with a space before the x) is also presented. Which single change to the required/forbidden lists would make pattern (ii) Lot \\d+ the correct choice instead, and which single change would make even (i) fail?"
+     }
+    ]
+   },
+   "label": "Character classes and quantifiers decide what a pattern allows and excludes",
+   "leaves": [
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "\\d matches what?",
+     "leaf_key": "regex_classes_quantifiers_leaf_d",
+     "canonical_text": "Any digit"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "\\w matches what?",
+     "leaf_key": "regex_classes_quantifiers_leaf_w",
+     "canonical_text": "Any letter, digit or underscore, either case"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "\\s matches what?",
+     "leaf_key": "regex_classes_quantifiers_leaf_s",
+     "canonical_text": "A whitespace character, such as a space"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "The quantifier + means",
+     "leaf_key": "regex_classes_quantifiers_leaf_plus",
+     "canonical_text": "One or more of the piece before it"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "The quantifier ? means",
+     "leaf_key": "regex_classes_quantifiers_leaf_qmark",
+     "canonical_text": "Zero or one of the piece before it"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "The quantifier {3} means",
+     "leaf_key": "regex_classes_quantifiers_leaf_braces",
+     "canonical_text": "Exactly three of the piece before it"
+    },
+    {
+     "kind": "recall",
+     "class": "term",
+     "label": "A quantifier applies to how much of the pattern?",
+     "leaf_key": "regex_classes_quantifiers_leaf_scope",
+     "canonical_text": "The single piece just before it"
+    }
+   ],
+   "unit_id": "regex_classes_quantifiers",
+   "scoring_n": 6,
+   "depends_on": [
+    "regex_pieces_fullmatch"
+   ],
+   "scoring_path": [
+    {
+     "kind": "input",
+     "prompt": "Handed: \\s matches a whitespace character such as a space; \\d matches any digit; \\w matches any letter, digit or underscore in either case.",
+     "leaf_ref": "regex_classes_quantifiers_leaf_s",
+     "step_key": "regex_classes_quantifiers_s1"
+    },
+    {
+     "kind": "input",
+     "prompt": "Handed: + means one or more of the piece before it, ? means zero or one, {3} means exactly three.",
+     "leaf_ref": "regex_classes_quantifiers_leaf_qmark",
+     "step_key": "regex_classes_quantifiers_s2"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What does writing the whitespace piece as \\s? rather than as a literal space let the pattern do across those two strings?",
+     "element": "The piece \\s? sitting between Ext and \\d+ in Ext\\s?\\d+, and the strings \"Ext 77\" and \"Ext77\".",
+     "step_key": "regex_classes_quantifiers_s3",
+     "builds_on": [
+      "regex_classes_quantifiers_s1",
+      "regex_classes_quantifiers_s2"
+     ],
+     "canonical": "Because ? allows zero or one, the same pattern matches both the spaced and the unspaced string; a required literal space would reject \"Ext77\"."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What happens to those strings under a fixed count?",
+     "element": "The piece \\d{3} in Ext\\s?\\d{3}, and the strings \"Ext 77\" and \"Ext 7\".",
+     "step_key": "regex_classes_quantifiers_s4",
+     "builds_on": [
+      "regex_classes_quantifiers_s2"
+     ],
+     "canonical": "{3} demands exactly three digits, so a pattern with a fixed count rejects required strings whose digit runs are shorter or longer — it is too narrow."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What is the difference between writing the letters literally and writing a class in their place?",
+     "element": "The literal letters Ext in Ext\\s?\\d+ against the forbidden string \"ext 77\", and the class \\w+ in \\w+\\s?\\d+ against that same string.",
+     "step_key": "regex_classes_quantifiers_s5",
+     "builds_on": [
+      "regex_classes_quantifiers_s1"
+     ],
+     "canonical": "Literal letters fix both the letters and their case, so \"ext 77\" is excluded; \\w+ fixes neither, so the broad class lets the forbidden string through."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Why does that string fail?",
+     "element": "The final piece \\d+ in Ext\\s?\\d+ and the forbidden string \"Ext 7B\".",
+     "step_key": "regex_classes_quantifiers_s6",
+     "builds_on": [
+      "regex_classes_quantifiers_s1"
+     ],
+     "canonical": "\\d+ matches digits only, so the trailing B is left unaccounted for and the full match fails — exclusion comes from a class that cannot cover the extra character."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Name the two ways a candidate pattern can be wrong.",
+     "element": "The results so far: one pattern that fails a required string and one that accepts a forbidden string.",
+     "step_key": "regex_classes_quantifiers_s7",
+     "builds_on": [
+      "regex_classes_quantifiers_s3",
+      "regex_classes_quantifiers_s4",
+      "regex_classes_quantifiers_s5"
+     ],
+     "canonical": "Too narrow — it fails a string that must match; too broad — it accepts a string that must be rejected."
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What must be done with a candidate pattern before it can be called correct?",
+     "element": "The four candidate patterns and the two lists of strings.",
+     "step_key": "regex_classes_quantifiers_s8",
+     "builds_on": [
+      "regex_classes_quantifiers_s7",
+      "regex_classes_quantifiers_s6"
+     ],
+     "canonical": "Test it against every string it must match and every string it must reject; only the pattern that passes all of both is the right choice."
+    }
+   ],
+   "open_question": "Here is a pattern and five strings. Pattern: Ext\\s?\\d+ . Strings: \"Ext 77\", \"Ext77\", \"Ext 7\", \"Ext 7B\", \"ext 77\". Take it as given that \\s matches one whitespace character such as a space, \\d matches any digit, \\w matches any letter, digit or underscore in either case, that + means one or more of the piece just before it, ? means zero or one of the piece just before it, and {3} means exactly three of the piece just before it; and that a full match must account for every character of the string. Now consider three alternative patterns written for the same five strings: Ext \\d+ , \\w+\\s?\\d+ , and Ext\\s?\\d{3}. Working from the pattern pieces and the strings themselves, say what rule decides whether a pattern is the right choice for a set of strings that must match and a set that must not.",
+   "canonical_branch": {
+    "label": "Classes and quantifiers",
+    "reasoning": "A character class fixes what characters are allowed and a quantifier fixes how many; choosing a pattern means testing it against the required strings (too narrow fails one) and the forbidden strings (too broad admits one).",
+    "material_type": "principle",
+    "canonical_text": "A pattern must accept every required string and reject every forbidden one"
+   }
+  }
+ ],
+ "decomposed_source_material": "## COURSE ITEM: CS 111 — Exam 3 Review: Reading Recursive Structures and Patterns\n\n### The frame all eleven principles sit inside\n\nThe exam's single question form: a complete class definition, function, or pattern is shown, and the student states exactly what an expression displays, which choice completes a blank, or which strings a pattern matches. Nothing is authored from scratch — every task is *reading code and predicting its behaviour*. The distractors are not random; each one is manufactured from a specific misreading, so naming the misreading behind a wrong answer is itself part of the skill.\n\nDifficulty standard (this is the ceiling every item below is written to): every question sits on a complete code block or pattern, and most stack two or three traps in a single read. No exam question tests one isolated fact. Readiness test: the learner can (a) say in one sentence what a recursive function computes, (b) predict its result on a given structure, (c) name the rule behind each blank in a fill-in question, and (d) test a pattern against a string one piece at a time.\n\nThe two shared classes every tree and linked-list item uses:\n\n```python\nclass Tree:\n    def __init__(self, label, branches=[]):\n        self.label = label\n        self.branches = list(branches)\n    def is_leaf(self):\n        return not self.branches\n\nclass Link:\n    empty = ()\n    def __init__(self, first, rest=empty):\n        assert rest is Link.empty or isinstance(rest, Link)\n        self.first = first\n        self.rest = rest\n```\n\n`repr` of a linked list prints constructor form: `Link(4, Link(9))`. A `Link` whose `rest` is `Link.empty` prints with no second argument.\n\nThe two running structures used throughout the tree material:\n\n```python\nfern = Tree(6, [Tree(1), Tree(9, [Tree(4), Tree(2)])])\nelm  = Tree(3, [fern, Tree(8, [Tree(5)]), Tree(7)])\n```\n\nDrawn out: `elm`'s root label is 3; its three direct branches are `fern` (label 6), a tree labeled 8 with one branch labeled 5, and a leaf labeled 7. `fern`'s branches are a leaf labeled 1 and a tree labeled 9 with leaves 4 and 2. Total node count of `elm`: 9 (labels 3, 6, 1, 9, 4, 2, 8, 5, 7).\n\n---\n\n### Principle 1 — A tree is a label and a list of whole trees\n\n**Key facts.** A `Tree` carries exactly two things: one `label` (a value) and `branches` (a *list of `Tree` objects*). A tree whose branch list is empty is a leaf, and `is_leaf()` reports exactly that (`not self.branches` — an empty list is falsy). `t.branches[i]` is an entire tree, never a number; to get a number you must say `t.branches[i].label`. Indexes start at 0. `branches` holds only the **direct** branches, so `len(t.branches)` counts direct children, not all descendants. Deeper trees are reached by chaining attribute access: `t.branches[0].branches[1]`. A variable placed inside another tree's branch list is *that same object*, not a copy — identity (`is`) therefore holds.\n\n**Worked example (exam ceiling).** `print(len(elm.branches), elm.branches[0].branches[1].label, elm.branches[2].is_leaf(), fern is elm.branches[0])` displays **`3 9 True True`**. Step by step: `elm` has three direct branches (fern, the 8-tree, the 7-leaf), so `len` is 3. `elm.branches[0]` is `fern`; `fern.branches[1]` is the tree labeled 9; its `.label` is 9. `elm.branches[2]` is the leaf labeled 7, which has no branches, so `is_leaf()` is `True`. `fern` was placed directly into `elm`'s branch list, so the names refer to one object and `is` is `True`.\n\n**The five manufactured misreadings and what each produces.** `8 9 True True` — every descendant counted instead of direct branches. `3 1 True True` — index 1 read as \"the first branch.\" `3 8 True True` — the second chain step taken from `elm` rather than from `fern`. `3 9 False True` — index 2 read as the 8-tree (which has a branch). `3 9 True False` — the nested tree assumed to be a copy.\n\n**Analogy from the material itself.** The branch list is like a folder containing whole folders, not file contents: opening `branches[0]` hands you another folder, and you must ask for its name (`.label`) separately.\n\n---\n\n### Principle 2 — A gathering function asks every branch and merges the answers\n\n**Key facts.** Reading any recursive tree function reduces to two questions: *what does it do at the current node*, and *how does it combine the branches' results*. A gathering function calls itself on **every** branch, typically in a comprehension `[f(b) for b in t.branches]`, then merges the resulting list with `sum`, `max`, or similar. A leaf often needs no separate base case: on a leaf the comprehension is `[]` and `sum([]) == 0`, so `1 + sum([...])` is just 1 — the base case is built in. The result covers everything beneath the node, because each branch's answer already includes its own subtree. A function handed in as an argument is applied wherever the code applies it — here to each node's *label*, not to the tree — and is passed along unchanged in the recursive call. Whether the current node itself counts depends entirely on what is added *outside* the merge.\n\n**Worked example (exam ceiling).**\n```python\ndef size(t):\n    return 1 + sum([size(b) for b in t.branches])\ndef count_if(t, f):\n    n = 1 if f(t.label) else 0\n    return n + sum([count_if(b, f) for b in t.branches])\n```\n`print(size(elm), count_if(elm, lambda x: x > 4), count_if(fern, lambda x: x % 2 == 0))` displays **`9 5 3`**. `size` adds 1 for the node plus the sizes of all branches, so it counts every node: 9. `count_if(elm, x > 4)` adds 1 only where the label passes: labels above 4 in `elm` are 6, 9, 8, 5, 7 → five. `count_if(fern, even)`: even labels in fern are 6, 4, 2 → three (note the root 6 is tested, and 1 and 9 are odd).\n\n**Misreadings.** `5 5 3` — only leaves counted. `3 5 3` — only direct branches. `8 5 3` — root left out. `9 4 3` — a qualifying label missed in a deeper branch. `9 5 2` — the root of `fern` not tested.\n\n---\n\n### Principle 3 — A search returns the path it found, or nothing\n\n**Key facts.** A search checks the current node first; if it is not the target, it tries the branches one at a time, **in order**. A returned empty list means \"not found here\": `if p:` is false for `[]`, so the loop moves on to the next branch — and *moving on after a failed branch is backtracking*. On success the function returns immediately, placing its own label in front of the path the branch reported: `[t.label] + p`. The path therefore reads root-down to the target. If no branch succeeds, the function returns `[]` to its caller. A valid path contains exactly one label per level and never two sibling trees.\n\n**Worked example (exam ceiling).**\n```python\ndef path_to(t, x):\n    if t.label == x:\n        return [x]\n    for b in t.branches:\n        p = path_to(b, x)\n        if p:\n            return [t.label] + p\n    return []\n```\n`print(path_to(elm, 2), path_to(elm, 8), path_to(elm, 10))` displays **`[3, 6, 9, 2] [3, 8] []`**. For 2: from 3 the search enters 6, tries leaf 1 (empty, discarded), enters 9, tries 4 (empty, discarded), then finds 2; each level prepends its label. For 8: the entire first branch reports `[]`, then the second branch's own label *is* the target, so it returns `[8]` and the path stops there — it does not continue down to 5. For 10: every branch reports `[]`, so the top-level result is `[]`.\n\n**Misreadings.** `[3, 6, 1, 9, 4, 2]` — abandoned nodes kept in the path. `[2, 9, 6, 3]` — path built target-first. `[2]` — target returned alone, prepending ignored. `[3, 8, 5]` — search continued past the target. `None` or an error for 10 — a missing target not read as an empty list.\n\n---\n\n### Principle 4 — A descending function follows one branch, chosen by the function it is handed\n\n**Key facts.** A descending function picks **one** branch at each node and recurses only on it. `[t.label] + dive(chosen, f)` builds a path: root's label first, one label per level, ending at a leaf. `min(seq, key=f)` and `max(seq, key=f)` compare items by `f(item)` but **return the item itself**, not the value of `f` — with `seq` a list of trees, the result is a tree. The handed-in function decides the path: a key reading only a branch's own label can choose differently from a key that gathers over everything beneath (a Principle 2 function). When the key is itself recursive, each step of the descent first runs that key to completion on every candidate branch. Unlike Principle 3's search, a descent never backs up: once a branch is chosen, the others are ignored forever.\n\n**Worked example (exam ceiling).**\n```python\ndef dive(t, f):\n    if t.is_leaf():\n        return [t.label]\n    return [t.label] + dive(min(t.branches, key=f), f)\ndef tag(t):\n    return t.label\n```\n`dive(elm, tag)` → **`[3, 6, 1]`**; `dive(elm, size)` → **`[3, 7]`**. With `tag`, each step enters the branch with the smallest label: among 6, 8, 7 it enters 6; among 1 and 9 it enters leaf 1. With `size`, each step enters the branch with the fewest nodes: `elm`'s three branches have sizes 5, 2 and 1, so it enters the leaf labeled 7 and stops immediately.\n\n**Misreadings.** `[3, 6, 1]` for both — the key assumed not to matter. `[3, 6]` — path stopped before the leaf. `[1, 6, 3]` — path built leaf-to-root. `[3, 8, 5]` for `size` — \"smallest branch\" taken as the one with fewest *branches* rather than fewest nodes. `[3, 1]` or `[1]` for `size` — the key's score reported in place of the tree's label. `[3, 6, 1, 9, 4, 2, 8, 5, 7]` — descent read as a full traversal.\n\n---\n\n### Principle 5 — A walker moves along a linked list while the original stays put\n\n**Key facts.** A linked list is either `Link.empty` or a `Link` with a `first` value and a `rest` that is itself a linked list. `Link.empty` is a real list of length zero. Elements are reachable only from the front: `s.first`, then `s.rest.first`, and so on. `a = a.rest` moves the *name* `a` one link forward; it does not change the list, and any other name still refers to the whole of it. Two walkers stepped with `a, b = a.rest, b.rest` move in lockstep, one position per pass; the walk must stop as soon as **either** runs out. A step must move from the walker's current position (`a.rest`), never from the original (`s.rest`). Calling `.first` or `.rest` on `Link.empty` is an error, so a loop that continues after one walker empties fails.\n\n**Worked example (exam ceiling).** `agree(s, t)` counts positions where two linked lists hold the same value.\n```python\ndef agree(s, t):\n    a, b, n = s, t, 0\n    while ____(1)____:\n        if a.first == b.first:\n            n += 1\n        ____(2)____\n    return n\ns = Link(4, Link(1, Link(8)))\nt = Link(4, Link(7, Link(8, Link(2))))\nprint(agree(s, t), s)\n```\nChoices: (i) `a is not Link.empty and b is not Link.empty` / `a, b = a.rest, b.rest`; (ii) same body but `or`; (iii) correct condition / `a, b = s.rest, t.rest`; (iv) correct condition / `a = a.rest`.\n\n**Answer: (i), displaying `2 Link(4, Link(1, Link(8)))`.** Both walkers advance together, so each pass compares one position: 4 vs 4 (same), 1 vs 7 (different), 8 vs 8 (same) → 2. The loop ends when `a` empties; the trailing 2 in `t` is never compared. The names `s` and `t` never moved, so `s` still prints all three elements.\n\n**Misreadings.** (ii) `or` keeps looping after `a` is empty and crashes on `a.first`. (iii) resets both walkers to the second link every pass — infinite loop. (iv) advances only `a`, comparing every element of `s` against `t.first` → count 1. A reader who expects `2 Link.empty` or `2 ()` has read the walk as *consuming* `s`.\n\n---\n\n### Principle 6 — An answer for the whole list is built from the answer for the rest\n\n**Key facts.** A recursive list function has a base case at `Link.empty` and a recursive case that calls itself on a shorter list. `Link(s.first, result)` makes a *new* link in front of whatever the recursive call returned; the finished list reads in the order links were placed in front, first call outermost. Read each argument of the recursive call exactly — a call may pass the lists in a *different order* than it received them, and parameter roles follow positions, not names. The base case returns whatever is correct when one input runs out — often the other list, unchanged and whole. Inputs are never mutated: new links are made; existing links are only pointed at.\n\n**Worked example (exam ceiling).**\n```python\ndef weave(s, t):\n    if s is Link.empty:\n        return t\n    return Link(s.first, weave(t, s.rest))\n```\n`weave(Link(1, Link(2, Link(3))), Link(7, Link(8)))` displays **`Link(1, Link(7, Link(2, Link(8, Link(3)))))`**. Trace: take 1 from the first list, recurse with the lists swapped so the next element comes from the other list: 7, then 2, then 8. When the list in the *first position* is empty, the other list — here `Link(3)` — is returned whole and becomes the tail.\n\n**Misreadings.** `Link(1, Link(2, Link(3, Link(7, Link(8)))))` — swap not noticed, read as concatenation. `Link(1, Link(7, Link(2, Link(8))))` — leftover 3 dropped when the shorter list ran out. `Link(7, Link(1, ...))` — first element taken from the wrong list. `Link(3, Link(8, Link(2, Link(7, Link(1)))))` — result read as built in reverse.\n\n---\n\n### Principle 7 — Take-or-leave recursion follows both choices and combines them\n\n**Key facts.** When a problem asks about *selections* from a list, each element is a fork: take it or leave it, and the function makes one recursive call per branch. **Leave**: recurse on `s.rest` with the target unchanged. **Take**: recurse on `s.rest` with the target reduced by `s.first`. The two results are combined — added when counting ways, compared when seeking a best, joined with `or` when asking whether any way exists. Base cases decide what a finished route is worth: target exactly zero is success; target below zero, or an empty list with target left over, is failure. **Order of base cases matters**: the zero test must come before the empty-list test, or a route that hits zero on the last element is scored as failure. Every recursive call must be on `s.rest`, or the recursion never shortens.\n\n**Worked example (exam ceiling).**\n```python\ndef ways(s, n):\n    if n == 0:\n        return 1\n    if s is Link.empty or n < 0:\n        return 0\n    return ____(1)____ + ____(2)____\n```\nChoices: (i) `ways(s.rest, n - s.first)` and `ways(s.rest, n)`; (ii) both `ways(s.rest, n - s.first)`; (iii) both `ways(s.rest, n)`; (iv) `ways(s, n - s.first)` and `ways(s.rest, n)`.\n\n**Answer: (i), and `ways(Link(2, Link(3, Link(5, Link(4)))), 9)` returns 2.** One call takes the first element and seeks the remainder in the rest; the other leaves it and seeks the whole target in the rest. The two selections reaching 9 are 2+3+4 and 5+4.\n\n**Misreadings.** (ii) takes on both branches, so selections that skip an element are never tried → returns 0. (iii) never takes anything, so the target never falls → returns 0. (iv) recurses on `s` in the take branch, reusing the same element repeatedly and counting selections the problem forbids (e.g. 2+2+5).\n\n---\n\n### Principle 8 — A dictionary comprehension builds a one-way map\n\n**Key facts.** `{key_expr: value_expr for x in seq}` creates entries one at a time; the expression left of the colon is the key, right of it the value. A key can appear only once: when a later `x` produces an existing key, its value **replaces** the earlier one, so the dictionary's length is the number of *distinct keys*, not the length of the sequence. Lookup is key → value only; `k in d` tests keys, never values; looking up an absent key raises `KeyError`. An expression inside the brackets is evaluated first, and its result is the key looked up.\n\n**Worked example (exam ceiling).** `codes = {x % 4: x for x in range(10)}`; `print(len(codes), codes[2], 4 in codes)` displays **`4 6 False`**. `x % 4` yields only 0, 1, 2, 3 → four entries. Key 2 is produced by `x = 2` and again by `x = 6`; the later value wins, so `codes[2]` is 6. (Full map: `{0: 8, 1: 9, 2: 6, 3: 7}`.) 4 is never a key, so `4 in codes` is `False` — even though 4 *is* a value.\n\n**Misreadings.** `10 6 False` — one entry assumed per `x`. `4 2 False` — first value kept for a repeated key. `4 6 True` — `in` read as testing values. `4 2 True` — both. `10 2 True` — keys and values swapped.\n\n---\n\n### Principle 9 — The vocabulary\n\n**Definitions to be known verbatim-equivalent.** *Recursion*: a problem-solving method in which a function calls itself to break a problem into smaller parts until it can be solved directly. *Exception*: an event during a program's run that interrupts normal execution and signals a problem needing special handling. *Object-oriented programming*: a style that organizes data and behavior into objects with attributes, making code reusable and modular. Neighbouring terms that supply the distractors: a *higher-order function* takes a function as an argument or returns one; a *lambda function* is a small unnamed function written inline; *functional programming* builds programs from functions that avoid changing state; *mutability* is whether an object can be changed after creation; *debugging* is finding and fixing errors; *testing* is checking that code behaves as intended.\n\n**Worked example (exam ceiling).** Match each description to one of: recursion, higher-order function, lambda function, exception, mutability, object-oriented programming. (a) `count_if` receives a function as its second argument. (b) `size` computes its answer for a tree by calling `size` on each branch. (c) Evaluating `Link.empty.first` halts the program at that line. (d) `Tree` bundles a label, a list of branches and the `is_leaf` behavior into one kind of thing. (e) `lambda x: x > 4` is written in place, with no name.\n**Answer:** (a) higher-order function, (b) recursion, (c) exception, (d) object-oriented programming, (e) lambda function.\n\n**Misreadings.** (a) as recursion — `count_if` *is* also recursive, but the description is about receiving a function. (a) as lambda function — the lambda is the argument, not the receiver. (b) as higher-order function — the description is about the self-call. (c) as mutability — nothing was changed; an attribute lookup failed. (d) as recursion — a tree does contain trees, but the description is about bundling data with behavior.\n\n---\n\n### Principle 10 — A pattern is matched one piece at a time, and a full match uses the whole string\n\n**Key facts.** A regular expression is read left to right as a sequence of pieces; each piece must match the next part of the string. `re.fullmatch` succeeds only if the pattern accounts for *every* character — nothing left over, nothing missing. `[xyz]` matches exactly one character from the set and is case-sensitive; `[0-4]` is a range. `+` means one or more of the preceding piece; `?` means zero or one; `{2}` means exactly two. An ordinary character such as `-` matches itself.\n\n**Worked example (exam ceiling).** Which strings are fully matched by `[xyz]+-?[0-4]{2}`: `xy-03`, `zzz44`, `X-12`, `xy--12`, `y-5`, `xyz-123`?\n**Answer: `xy-03` and `zzz44` only.** `xy-03`: two letters from the set, one hyphen, two in-range digits. `zzz44`: three letters, no hyphen (allowed by `?`), two in-range digits. Each failure has exactly one named cause: `X-12` — uppercase X is not in `[xyz]`; `xy--12` — `-?` allows at most one hyphen; `y-5` — 5 is outside `[0-4]` and only one digit is present; `xyz-123` — `{2}` allows exactly two digits, so a character is left over and the full match fails.\n\n---\n\n### Principle 11 — Character classes and quantifiers decide what a pattern allows and excludes\n\n**Key facts.** `\\d` matches any digit; `\\w` matches any letter, digit or underscore, in either case; `\\s` matches a whitespace character such as a space. A quantifier applies to the **single piece just before it**: `\\d+` is one or more digits, `\\s?` an optional whitespace character, `\\d{3}` exactly three digits. Choosing a pattern means testing it against every string it must match *and* every string it must reject: too narrow fails a required string, too broad accepts a forbidden one. Literal letters fix both letter and case; a class like `\\w` does not. `\\w` includes digits — so a run of digits can be split between `\\w+` and a following `\\d+`, letting a pattern match a string with no letters at all.\n\n**Worked example (exam ceiling).** Which pattern fully matches `Rm 204`, `Rm204` and `Rm 2`, but not `Rm 2A` or `rm 204`: (i) `Rm\\s?\\d+`; (ii) `Rm \\d+`; (iii) `\\w+\\s?\\d+`; (iv) `Rm\\s?\\d{3}`?\n**Answer: (i).** `Rm` fixes the letters and their case, `\\s?` permits the space present or absent, `\\d+` permits any count of digits and nothing else — so trailing `A` and lowercase `rm` both fail.\n**Misreadings.** (ii) requires the space → rejects `Rm204`. (iii) replaces the literal `Rm` with `\\w+`, which also accepts `rm 204`. (iv) requires exactly three digits → rejects `Rm 2`.\n\n---\n\n### The links between principles — the connections a learner should be able to produce\n\n**Structure → recursion (1→2,3,4 and 5→6,7).** Principle 1's \"a branch is a whole tree\" is precisely what licenses the functions of Principles 2–4 to call themselves on a branch: the recursive call needs an argument of the same type it received. Principle 5's \"the rest is a whole list\" does the identical job for Principles 6 and 7. Without the structural fact, every recursive call is a type error waiting to happen.\n\n**Same move, two structures (2 ↔ 6).** Gathering over a tree and building a list from the answer for the rest are one idea: get the answer for the smaller part, then combine it with what is at hand. The only difference is how many smaller parts there are — many branches (merge with `sum`/`max`) versus one rest (prepend one link).\n\n**Path-builders, opposite control flow (3 ↔ 4).** Both return a path from the root, built the same way (`[t.label] + ...`, root-first, one label per level). They differ on commitment: a search tries branches in turn and **backs up** after a failure; a descent **commits** to one branch chosen by a key and never reconsiders. This is why `path_to` can end in `[]` but `dive` always ends at a leaf.\n\n**Gather inside descent (2 → 4).** Principle 4's key function is often a Principle 2 gathering function — `dive(elm, size)` is the canonical case. Reading a descent can therefore require reading a gather first, and running it to completion on every candidate branch at every step.\n\n**Backtracking as a shared pattern (3 ↔ 7).** Both are backtracking: a failed route returns a value the caller can *recognise and discard* — the empty list in `path_to`, the 0 in `ways`. In both, the caller's `if p:` or `+` is what makes failure harmless.\n\n**Higher-order functions as the connective tissue (2, 4, 9).** `count_if` and `dive` are higher-order functions; the argument may be a named function (`tag`, `size`) or a lambda (`lambda x: x > 4`). The vocabulary of Principle 9 is thus not a separate topic but a naming layer over the code already read.\n\n**Consuming input one piece at a time (10, 11 ↔ 5).** Regex matching shares with the tracing principles the habit of consuming input piecewise: a pattern uses up a string the way a walker uses up a list, and a **full match** is exactly the case where nothing is left over — the regex analogue of a walk that ends precisely when the list empties.\n\n**Dictionary comprehension as a bridge (8 ↔ 2).** The comprehension syntax in `{k: v for x in seq}` is the same construct as `[f(b) for b in t.branches]` in Principle 2; what Principle 8 adds is the collapsing behaviour of duplicate keys, which has no list analogue.\n"
+}

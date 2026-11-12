@@ -55,18 +55,22 @@ async function loadPayload() {
   const programs = programsFile ? JSON.parse(fs.readFileSync(programsFile, 'utf8')) : {};
   const rows = checkPayload(payload, { programs });
   const count = (v) => rows.filter((r) => r.verdict === v).length;
-  console.log(`${label}\n${rows.length} items: ${count('ok')} match, ${count('mismatch')} WRONG, ${count('unchecked')} not checked\n`);
-  for (const r of rows.filter((x) => x.verdict === 'mismatch')) {
-    console.log(`WRONG  ${r.where}  (${r.unit})${r.source === 'programs file' ? '  [programs file]' : ''}`);
-    console.log(`  key says:   ${r.claimed}`);
-    console.log(`  code gives: ${r.actual}`);
-    if (r.reason) console.log(`  ${r.reason}`);
+  const flagged = rows.filter((r) => r.flags && r.flags.length);
+  console.log(`${label}\n${rows.length} items: ${count('ok')} match, ${count('mismatch')} WRONG, ${flagged.length} flagged, ${count('unchecked')} NOT CHECKED\n`);
+  for (const r of rows.filter((x) => x.verdict === 'mismatch' || (x.flags && x.flags.length))) {
+    const head = r.verdict === 'mismatch' ? 'WRONG ' : 'FLAG  ';
+    console.log(`${head} ${r.where}  (${r.unit})${r.source === 'programs file' ? '  [programs file]' : ''}`);
+    if (r.verdict === 'mismatch') {
+      console.log(`  key says:   ${r.claimed}`);
+      console.log(`  code gives: ${r.actual}`);
+      if (r.reason) console.log(`  ${r.reason}`);
+    }
+    for (const f of r.flags || []) console.log(`  ! ${f}`);
     console.log(`  key text:   ${r.key}`);
   }
   if (args.includes('--all')) {
     for (const r of rows.filter((x) => x.verdict !== 'mismatch')) console.log(`${r.verdict.toUpperCase().padEnd(9)} ${r.where}  ${r.reason || ''}`);
-  } else if (count('unchecked')) {
-    console.log(`(${count('unchecked')} items not checked — add --all to list them and why)`);
   }
-  process.exit(count('mismatch') ? 1 : 0);
+  console.log(`\nNOT CHECKED: ${count('unchecked')} of ${rows.length}${count('unchecked') && !args.includes('--all') ? ' (add --all to list them and why)' : ''}`);
+  process.exit(count('mismatch') || flagged.length ? 1 : 0);
 })().catch((e) => die(e.message));
