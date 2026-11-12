@@ -827,6 +827,8 @@
            this is a project session (mirrors Dashboard). New Session is hidden
            in the same call, so the two never show together. -->
       <a class="header-btn" id="project-btn" href="#" hidden>Project</a>
+      <!-- L43 — always-available feedback; opens the shared dialog in /feedback-widget.js. -->
+      <button type="button" class="header-btn" data-feedback-open>Feedback</button>
       <button class="header-btn" onclick="window.location.href='/onboarding/dashboard.html'">Dashboard</button>
       <a href="settings.html" class="header-link">Settings</a>
     </div>
@@ -4680,5 +4682,6 @@
 
     init();
   </script>
+  <script src="/feedback-widget.js"></script>
 </body>
 </html>

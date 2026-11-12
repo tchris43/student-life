@@ -57,6 +57,9 @@
       text-decoration: none;
     }
     .page-header .breadcrumb a:hover { color: #ffffff; text-decoration: underline; }
+    /* L43 — always-available feedback (opens /feedback-widget.js). */
+    .page-header .fb-head { margin-left: 16px; padding: 0; background: none; border: 0; font: inherit; color: var(--su-on-accent, #FFFFFF); cursor: pointer; }
+    .page-header .fb-head:hover { text-decoration: underline; }
 
     /* ---- Container ---- */
     .container {
@@ -433,7 +436,7 @@
       </svg>
       <h1>SUMMIT</h1>
     </a>
-      <span class="breadcrumb"><a href="/onboarding/dashboard.html">← Dashboard</a></span>
+      <span class="breadcrumb"><a href="/onboarding/dashboard.html">← Dashboard</a><button type="button" class="fb-head" data-feedback-open>Feedback</button></span>
   </header>
 
   <main class="container" id="container">
@@ -1485,5 +1488,6 @@
     })();
   </script>
 
+  <script src="/feedback-widget.js"></script>
 </body>
 </html>

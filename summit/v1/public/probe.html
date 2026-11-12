@@ -688,6 +688,8 @@
        from the scan and the report; a modal sits over the fixed stepper layout
        instead of squeezing it. */
     .fb-link { font: inherit; font-size: 13px; background: none; border: none; padding: 0; color: var(--su-accent, #1f3a60); text-decoration: underline; cursor: pointer; }
+    /* L43 — the always-on header link sits on the dark band; the accent colour vanished there. */
+    .header .fb-link { color: var(--su-on-accent, #FFFFFF); }
     #fbDialog { max-width: min(480px, calc(100vw - 32px)); width: 100%; border: 1px solid var(--su-rule, #d2d2d7); border-radius: 6px; padding: 16px; }
     #fbDialog::backdrop { background: rgba(0,0,0,0.35); }
     #fbDialog .fb-actions { display: flex; gap: 8px; justify-content: flex-end; }
@@ -1538,6 +1540,8 @@
       <h1>SUMMIT</h1>
       <span class="header-subtitle">Probe</span>
     </div>
+    <!-- L43 — always-available feedback; same dialog + session id as the scan link. -->
+    <button type="button" class="fb-link" data-fb="scan">Feedback</button>
   </header>
 
   <main class="probe-main">
