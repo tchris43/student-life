@@ -2156,6 +2156,8 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If a free user sees "+ New project": /api/me/menu projectsEnabled is `!projectsLocked() && isPaying`.
 - If a student's course project shows "Preparing your material…" / re-carves: check db.js `carveFromTemplate` — the copy inherits the carve only when the TEMPLATE's decompose_status is 'ready' with a non-empty master_decomposition and prose; otherwise it carves its own.
 - If a student sees "A2" / "Master gameplan" / Upload / Delete on their project: project.html `studentCopy` = !isTemplate && courseId — check GET /api/projects/:id still returns both.
+- If a student sees a unit id in a tutor message ("On to u2", "That's u3 built"): `swapUnitIds` (public/index.html) swaps THIS project's ids for unit names using `window.__unitLabels`, set in `showProjectIndicator` from `project.masterGameplan.decomposition` (needs unit_id + label). Check both render paths still call it, and that the page loaded the project before the message rendered. Code spans are left alone on purpose.
+- If the project grader judges a closing problem by its own reading of a term, or suggests off-course next work: A4's message should carry a `---COURSE PLAN` block (server.js scoreSession, `courseScopeBlock`) with the plan's scope + each unit's opening question. Missing → the session has no projectId, or getProjectMasterGameplan failed (logged `[score] course-plan inject failed`).
 
 ## Admin material API (tools/material-cli.js, lib/admin-materials.js)
 - If `material-cli` says 401: the deployed server's ADMIN_PASSWORD differs from the one sent (env or summit/v1/.env).

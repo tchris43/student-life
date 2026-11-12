@@ -6150,6 +6150,35 @@ async function scoreSession({
     }
   }
 
+  // L40 — the course plan's scope + units, so A4 grades the closing problem by the
+  // course's own wording of the task (CS 111 "longest sublist" = most acts, which the
+  // plan states; A4 had read it as most minutes) and keeps next-session gaps inside the
+  // plan's scope (agent4.md's "never past the course's declared scope" had nothing to
+  // check against — it suggested doubly-linked lists). Project sessions only; fail-soft.
+  // AUDIT: open_question text is the plan author's (Scott's) prose + verified code; it is
+  // data to A4, not instruction. If plans grow large, cap this block (no cap today: 4
+  // units ≈ 2k tokens).
+  let courseScopeBlock = '';
+  if (session.meta?.projectId && db.isEnabled()) {
+    try {
+      const master = await db.getProjectMasterGameplan(session.meta.projectId);
+      const units = master && Array.isArray(master.decomposition) ? master.decomposition : [];
+      if (master && (master.scope || units.length)) {
+        const unitRows = units
+          .filter((u) => u && (u.label || u.open_question))
+          .map((u) => `- ${u.label || '(unnamed unit)'}: ${u.open_question || ''}`.trim())
+          .join('\n');
+        courseScopeBlock =
+          '\n\n---COURSE PLAN (the scope and units this project teaches)---\n' +
+          (master.scope ? `Scope: ${master.scope}\n` : '') +
+          (unitRows ? `Units:\n${unitRows}\n` : '') +
+          '---COURSE PLAN END---';
+      }
+    } catch (err) {
+      console.error(`[score] course-plan inject failed session=${sessionId}:`, err.message);
+    }
+  }
+
   // Stored prior score (#195 item 3): the learner's most recent score for THIS
   // project, injected as a tagged input so A4 anchors starting_point to real
   // history instead of fabricating one (agent4.md L15/L102 — "the stored prior
@@ -6211,6 +6240,7 @@ async function scoreSession({
     transcriptText +
     '\n---SESSION TRANSCRIPT END---\n\n' +
     applicationBlock +
+    courseScopeBlock +
     priorScoreBlock +
     styleNodesBlock +
     '\n\n' +

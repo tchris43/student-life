@@ -289,6 +289,12 @@
         if (project) {
           window.__scoreProjectId = projectId;
           window.__scoreProjectName = project.name || null;
+          // L39 — unit id → unit name, for swapUnitIds on every tutor message.
+          const units = project.masterGameplan && Array.isArray(project.masterGameplan.decomposition)
+            ? project.masterGameplan.decomposition : [];
+          const unitLabels = {};
+          for (const u of units) if (u && u.unit_id && u.label) unitLabels[u.unit_id] = u.label;
+          window.__unitLabels = unitLabels;
         }
         const indicator = document.getElementById('project-indicator');
         const link = document.getElementById('project-indicator-link');
@@ -2053,7 +2059,7 @@
                 // first token arrived — the caret takes over from here (clearDots is
                 // paired with every cursorSpan removal in this handler, so every branch
                 // that tears the turn down drops the dots too)
-                assistantBubble.textContent = stripCoreLoopTag(stripInternalPrincipleId(stripGenMarker(stripLoopMarker(stripIntakeTag(stripWhySummitTags(fullResponse))))));
+                assistantBubble.textContent = swapUnitIds(stripCoreLoopTag(stripInternalPrincipleId(stripGenMarker(stripLoopMarker(stripIntakeTag(stripWhySummitTags(fullResponse)))))), window.__unitLabels);
                 assistantBubble.appendChild(cursorSpan);
                 scrollToBottom();
               } else if (data.type === 'ping') {
@@ -3425,7 +3431,7 @@
       sessionEnded = false;
       const userInput = document.getElementById('userInput');
       if (userInput) {
-        userInput.placeholder = 'Ask Agent 3 about the problem or your score…';
+        userInput.placeholder = 'Ask your tutor about the problem or your score…';
         userInput.disabled = false;
       }
       const finishBtn = document.getElementById('finishBtn');
@@ -3765,7 +3771,7 @@
       footer.className = 'score-footer';
       const hint = document.createElement('div');
       hint.className = 'score-footer-hint';
-      hint.textContent = 'Have a question about the problem or your score? Ask Agent 3 in the box below. When you’re ready:';
+      hint.textContent = 'Have a question about the problem or your score? Ask your tutor in the box below. When you’re ready:';
       footer.appendChild(hint);
       const nextBtn = document.createElement('button');
       nextBtn.className = 'score-next-btn';
@@ -3813,7 +3819,7 @@
             // Wording tracks the main footer hint above — both say "your score" again
             // now that the number is back on the card (Taylor 2026-07-30).
             hint.textContent = 'That was the last session in this course. Have a question about the '
-              + 'problem or your score? Ask Agent 3 in the box below. When you’re ready:';
+              + 'problem or your score? Ask your tutor in the box below. When you’re ready:';
           })
           .catch(function () { /* fail-open — keep the next-session button */ });
       }
@@ -4442,6 +4448,27 @@
       return text.replace(/\bNew principle:\s*\S+\s*/gi, '');
     }
 
+    // L39 — A3 has the plan's unit ids in context and says them ("U1 is closed. On to
+    // u2", prod 24191). Swap each of THIS session's ids for its unit name, display only
+    // (fullResponse stays raw for the transcript / A4). Keyed on the plan's own id list,
+    // never a generic uN pattern, and code spans/fences are left alone — a CS variable
+    // named u1 is real content. `labels` = { unit_id: label } from showProjectIndicator.
+    // AUDIT: an id that is also an ordinary word in prose would be swapped too; today's
+    // ids are "u1".."u4" or long slugs, so that can't happen yet.
+    function swapUnitIds(text, labels) {
+      if (typeof text !== 'string' || !labels) return text;
+      const ids = Object.keys(labels).filter((id) => id && labels[id]).sort((a, b) => b.length - a.length);
+      if (!ids.length) return text;
+      const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const idRe = new RegExp('(^|[^\\w`])(' + ids.map(esc).join('|') + ')(?![\\w`])', 'gi');
+      const byLower = {};
+      for (const id of ids) byLower[id.toLowerCase()] = labels[id];
+      // Split on code (```fences``` and `inline`) and only rewrite the prose parts.
+      return text.split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((part, i) =>
+        i % 2 ? part : part.replace(idRe, (m, pre, id) => pre + byLower[id.toLowerCase()])
+      ).join('');
+    }
+
     // Core-loop render-strip (agent3.md § OUTPUT FORMAT, added in the 2026-08-05
     // publish): A3 opens EVERY loop turn with an identifier tag —
     // [Agent 3 — <date> — Core Loop — <phase> — Tier <N> — <Archetype>] — which is
@@ -4491,7 +4518,7 @@
         bubble.textContent = '';
         return;
       }
-      content = stripCoreLoopTag(stripInternalPrincipleId(stripGenMarker(stripLoopMarker(stripIntakeTag(stripWhySummitTags(content))))));
+      content = swapUnitIds(stripCoreLoopTag(stripInternalPrincipleId(stripGenMarker(stripLoopMarker(stripIntakeTag(stripWhySummitTags(content)))))), window.__unitLabels);
       if (typeof window.marked === 'undefined') {
         bubble.textContent = content;
         return;
