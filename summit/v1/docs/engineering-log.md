@@ -36,8 +36,8 @@ Entry template:
 **Before → after:**
 - Carve: 470 s, 11 units. The answer-key checker could auto-run 0 of 44 keys (the source has no
   "what does this print" items). Claude checked all 44 by hand-written code and fixed 10 on staging.
-- Structure: `challenge/grade.js` 218 → 150 lines. New modules: move-review 88, session-review ~150,
-  -probe 54, -project 59, -run ~55 lines.
+- Structure: `challenge/grade.js` 218 → 150 lines. New modules: move-review 90, session-review 151,
+  -probe 49, -project 54, -run 53 lines.
 - Tests: challenge-grade 11/11 before and after the move. New: walk-driver 5, session-review 12,
   -probe 4, -project 4, -wiring 9. All were seen red first, and the 48 files near the changed
   surfaces pass 693/693.
