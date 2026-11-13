@@ -8,10 +8,10 @@
 // Turns about no principle (the interest question, intake, "ok" inside teaching) are not cut here: they touch
 // no principle, so reviewSession lists them in `unscored` (Taylor Q3b [ASSUMED-pending-Scott]).
 // The caller passes the transcript it already scores (scoreSession drops the Indictment Close, A22).
-// TO CHANGE: SCORING_INSTRUCTIONS is PROMPT CONTENT — pending Taylor's approval with the review prompt.
+// TO CHANGE: SCORING_INSTRUCTIONS is PROMPT CONTENT, approved by Taylor 2026-11-13.
 'use strict';
 
-// ⚠ PROMPT CONTENT — PENDING TAYLOR'S APPROVAL.
+// PROMPT CONTENT — approved by Taylor 2026-11-13 (notes/session_review_wording_2026-11-13.md). Change only with his approval.
 const SCORING_INSTRUCTIONS = 'You grade one teaching session of a course: the tutor teaches, asks, and closes with a transfer problem.';
 const ROLES = { asker: 'TUTOR', learner: 'STUDENT' };
 

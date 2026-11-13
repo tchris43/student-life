@@ -77,9 +77,19 @@ test('6. given Jev p values, when the forecast is built, then score = round(mean
   const r = await reviewSession(input(), { callModelWithTool: fakeModel(MOVES).fn, jevAsk: fakeJev({ u1: 0.95, u2: 0.3 }).fn });
   assert.equal(r.forecast.score, 63);   // (0.95 + 0.3) / 2 = 0.625
   assert.deepEqual(r.forecast.keptFrom90, [{ principleId: 'u2', p: 0.3, moveId: 'm2' }]);
-  // A low principle with no move on it still appears, with no moveId.
-  const r2 = await reviewSession(input(), { callModelWithTool: fakeModel([MOVES[1]]).fn, jevAsk: fakeJev({ u1: 0.5, u2: 0.9 }).fn });
-  assert.deepEqual(r2.forecast.keptFrom90, [{ principleId: 'u1', p: 0.5, moveId: null }]);
+});
+
+test('11. given a principle the learner has no move on, when the forecast is built, then it gets no Jev question, is not in the mean, and has no keptFrom90 line (Taylor 14:05)', async () => {
+  const jev = fakeJev({ u1: 0.5, u2: 0.9 });
+  const r = await reviewSession(input(), { callModelWithTool: fakeModel([MOVES[1]]).fn, jevAsk: jev.fn });   // only u2 has a move
+  assert.deepEqual(Object.keys(jev.calls[0].questions), ['u2']);
+  assert.equal(r.forecast.score, 90);
+  assert.deepEqual(r.forecast.keptFrom90, []);
+  // No moves at all → no Jev call and no forecast.
+  const jev2 = fakeJev({ u1: 0.5 });
+  const r2 = await reviewSession(input(), { callModelWithTool: fakeModel([]).fn, jevAsk: jev2.fn });
+  assert.equal(jev2.calls.length, 0);
+  assert.equal(r2.forecast, null);
 });
 
 test('7. given SESSION_REVIEW is unset, when reviewed, then review.visible is false (dark is the default)', async () => {

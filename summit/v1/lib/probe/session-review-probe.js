@@ -7,10 +7,10 @@
 // NOT included: decomposed_source_material (the whole source, ~100 KB; the reviewer grades against the keys).
 // Intake turns in a first-session probe need no cut here: they touch no principle, so reviewSession lists them
 // in `unscored` (Taylor Q3b [ASSUMED-pending-Scott]).
-// TO CHANGE: SCORING_INSTRUCTIONS is PROMPT CONTENT — pending Taylor's approval with the review prompt.
+// TO CHANGE: SCORING_INSTRUCTIONS is PROMPT CONTENT, approved by Taylor 2026-11-13.
 'use strict';
 
-// ⚠ PROMPT CONTENT — PENDING TAYLOR'S APPROVAL.
+// PROMPT CONTENT — approved by Taylor 2026-11-13 (notes/session_review_wording_2026-11-13.md). Change only with his approval.
 const SCORING_INSTRUCTIONS = 'You grade a placement probe: a short scan where the prober asks one or two questions per principle.';
 const ROLES = { asker: 'PROBER', learner: 'STUDENT' };
 

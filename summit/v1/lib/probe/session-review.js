@@ -45,9 +45,9 @@ const EMIT_SESSION_REVIEW_TOOL = {
   },
 };
 
-// ⚠ PROMPT CONTENT — PENDING TAYLOR'S APPROVAL (and Scott's). Adapted from the challenge grader's rules
+// PROMPT CONTENT — approved by Taylor 2026-11-13 (Scott still to see it). Adapted from the challenge grader's rules
 // (Scott's prototype, ruling #164) with the interview words replaced by the caller's role words. Not live:
-// nothing calls reviewSession until S4, and S4 does not go live before this wording is approved.
+// nothing calls reviewSession until S4.
 function reviewPrompt({ reference, scoring, principles }, base) {
   const { asker, learner } = scoring.roles;
   const numbered = base.map((m) => `${asker}: ${m.asked}\n[${m.id}] ${learner}: ${m.said}`).join('\n\n');
@@ -61,7 +61,7 @@ function reviewPrompt({ reference, scoring, principles }, base) {
   ].join('\n\n');
 }
 
-// ⚠ PROMPT CONTENT — PENDING APPROVAL. One yes/no question per principle (Scott's forecast, prototype
+// PROMPT CONTENT — approved by Taylor 2026-11-13. One yes/no question per principle (Scott's forecast, prototype
 // session-review/template.html:1432-1462), carrying that principle's moves as evidence so the forecast
 // cannot score a principle without seeing what the learner said about it (Claude's test 10).
 function jevQuestion(principle, moves) {
@@ -115,14 +115,17 @@ async function reviewSession(input, deps = {}) {
   const keyMoments = moves.filter((m) => m.key).map((m) => m.id);
 
   // Forecast (Q4: Jev down → no forecast; the review still stands).
+  // A principle with no move is left out entirely: no question, not in the mean, no keptFrom90 line
+  // (Taylor 2026-11-13 14:05 — the learner was never asked, so there is nothing to forecast from).
   let forecast = null;
-  try {
-    const qs = Object.fromEntries([...known.values()].map((p) => [p.id, jevQuestion(p, moves.filter((m) => m.principleId === p.id))]));
+  const asked = [...known.values()].filter((p) => moves.some((m) => m.principleId === p.id));
+  if (asked.length) try {
+    const qs = Object.fromEntries(asked.map((p) => [p.id, jevQuestion(p, moves.filter((m) => m.principleId === p.id))]));
     const answers = await jevAsk(qs, {
       stage: { id: 'review', label: 'Review', goal: 'Forecast each principle from the session.' },
       history: base.map((m) => ({ role: 'asker_then_learner', content: `${scoring.roles.asker}: ${m.asked}\n${scoring.roles.learner}: ${m.said}` })),
     });
-    const ps = [...known.keys()].map((id) => ({ id, p: answers && answers[id] && typeof answers[id].noul === 'number' ? answers[id].noul : null })).filter((x) => x.p != null);
+    const ps = asked.map((x) => x.id).map((id) => ({ id, p: answers && answers[id] && typeof answers[id].noul === 'number' ? answers[id].noul : null })).filter((x) => x.p != null);
     if (ps.length) {
       const score = Math.round(100 * ps.reduce((s, x) => s + x.p, 0) / ps.length);
       const keptFrom90 = ps.filter((x) => x.p < 0.8).map((x) => {
