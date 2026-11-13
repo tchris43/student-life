@@ -76,7 +76,11 @@ function jevQuestion(principle, moves) {
 // AUDIT: line-level, and only lines of 20+ chars — a short or paraphrased leak gets through. The prompt
 // tells the model not to copy; this is the backstop for a verbatim copy.
 function scrubReference(moves, reference, transcriptText) {
-  const lines = String(reference || '').split(/\n+/).map((l) => l.trim()).filter((l) => l.length >= 20 && !transcriptText.includes(l));
+  // Each line, and each line's value after a "Label: " prefix (a sheet line reads "Seed answer: <answer>", and a
+  // copied correction carries only the answer — found by the probe adapter's test, 2026-11-13).
+  const lines = String(reference || '').split(/\n+/).map((l) => l.trim())
+    .flatMap((l) => { const v = l.replace(/^[^:]{1,40}:\s+/, ''); return v !== l ? [l, v] : [l]; })
+    .filter((l) => l.length >= 20 && !transcriptText.includes(l));
   const leaks = (s) => typeof s === 'string' && lines.some((l) => s.includes(l));
   for (const m of moves) for (const f of ['verdict', 'true', 'correction_title']) if (leaks(m[f])) m[f] = '';
   return moves;
