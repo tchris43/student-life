@@ -2177,3 +2177,9 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If no principle opens with a nursing-style line: check INTEREST_HOOKS_ENABLED=1 on that server, then projects.interest_hooks on the student's copy (null = never written: flag off, declined interest, model failure → log `[course-interest] hook generation failed`, or migration 119 missing → `[db] getProjectInterestHooks failed`).
 - If hooks exist but the tutor ignores them: the block only lists units in curriculum_this_session.units — check the copy's curriculum session_index matches closedCount+1.
 - Hooks never change after first write (first write wins). To regenerate for a test copy, set interest_hooks to null and answer the interest question on a fresh copy.
+
+## API test driver (tools/walk.js — staging only)
+- If it says `refusing: … is not the staging host`: by design — only https://summit-staging-qgb7.onrender.com (or, with --dry, its own 127.0.0.1 server) is allowed.
+- If `generateLink`/`verifyOtp failed`: the staging keys in `.env.pilot` (service + ANON) are wrong, or the `+claudewalk@` account is gone (pass `--email`). No password is ever involved.
+- If a turn resumes the wrong conversation: the transcript lives in `%TEMP%/summit-walk/<projectId>.json`; pass `--new` for a fresh session.
+- If `--dry` reaches a path the mock doesn't cover: it fails (API key is blanked) instead of spending. `score` is refused in dry mode for that reason.
