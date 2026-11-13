@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { probeReviewInput } = require('../../lib/probe/session-review-probe.js');
 const { reviewSession } = require('../../lib/probe/session-review.js');
+process.env.SESSION_REVIEW = 'dark';   // unset = off (Taylor 14:07)
 
 const PAYLOAD = {
   decomposed_source_material: 'THE WHOLE SOURCE TEXT, which is long and must not be sent to the reviewer twice.',

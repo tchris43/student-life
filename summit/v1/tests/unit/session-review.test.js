@@ -8,6 +8,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { reviewSession } = require('../../lib/probe/session-review.js');
 
+// Every test runs with the review ON (dark) unless it sets SESSION_REVIEW itself; unset means OFF (Taylor 14:07).
+process.env.SESSION_REVIEW = 'dark';
+
 const PRINCIPLES = [{ id: 'u1', label: 'A tree is a label and a list of trees' }, { id: 'u2', label: 'Gather from every branch' }];
 const REFERENCE = 'REFERENCE ANSWER: collect returns labels in preorder, root first, then each branch left to right.';
 const SCORING = { instructions: 'Grade each learner turn against the reference.', roles: { asker: 'TUTOR', learner: 'STUDENT' } };
@@ -92,22 +95,37 @@ test('11. given a principle the learner has no move on, when the forecast is bui
   assert.equal(r2.forecast, null);
 });
 
-test('7. given SESSION_REVIEW is unset, when reviewed, then review.visible is false (dark is the default)', async () => {
-  const saved = process.env.SESSION_REVIEW; delete process.env.SESSION_REVIEW;
-  try {
-    const r = await reviewSession(input(), { callModelWithTool: fakeModel(MOVES).fn, jevAsk: fakeJev({ u1: 0.9, u2: 0.3 }).fn });
-    assert.equal(r.visible, false);
-  } finally { if (saved !== undefined) process.env.SESSION_REVIEW = saved; }
-});
-
-test('8. given SESSION_REVIEW is visible, when reviewed, then review.visible is true; any other value reads as dark', async () => {
+test('7. given SESSION_REVIEW is unset (or unknown), when called, then it returns null and makes no model or Jev call (Taylor 14:07: unset = off)', async () => {
   const saved = process.env.SESSION_REVIEW;
   try {
+    for (const v of [undefined, 'on', 'true']) {
+      if (v === undefined) delete process.env.SESSION_REVIEW; else process.env.SESSION_REVIEW = v;
+      const m = fakeModel(MOVES); const j = fakeJev({ u1: 0.9, u2: 0.3 });
+      assert.equal(await reviewSession(input(), { callModelWithTool: m.fn, jevAsk: j.fn }), null, String(v));
+      assert.equal(m.calls.length + j.calls.length, 0, String(v));
+    }
+  } finally { process.env.SESSION_REVIEW = saved; }
+});
+
+test('8. given SESSION_REVIEW is dark, then review.visible is false; given visible, then true', async () => {
+  const saved = process.env.SESSION_REVIEW;
+  try {
+    process.env.SESSION_REVIEW = 'dark';
+    assert.equal((await reviewSession(input(), { callModelWithTool: fakeModel(MOVES).fn, jevAsk: fakeJev({}).fn })).visible, false);
     process.env.SESSION_REVIEW = 'visible';
     assert.equal((await reviewSession(input(), { callModelWithTool: fakeModel(MOVES).fn, jevAsk: fakeJev({}).fn })).visible, true);
-    process.env.SESSION_REVIEW = 'on';
-    assert.equal((await reviewSession(input(), { callModelWithTool: fakeModel(MOVES).fn, jevAsk: fakeJev({}).fn })).visible, false);
-  } finally { if (saved === undefined) delete process.env.SESSION_REVIEW; else process.env.SESSION_REVIEW = saved; }
+  } finally { process.env.SESSION_REVIEW = saved; }
+});
+
+test('8b. given SESSION_REVIEW is off, when an operator asks for one session on demand, then it runs and is stored dark (never visible)', async () => {
+  const saved = process.env.SESSION_REVIEW;
+  try {
+    delete process.env.SESSION_REVIEW;
+    const m = fakeModel(MOVES);
+    const r = await reviewSession(input(), { callModelWithTool: m.fn, jevAsk: fakeJev({ u1: 0.9, u2: 0.3 }).fn, onDemand: true });
+    assert.equal(m.calls.length, 1);
+    assert.equal(r.visible, false);
+  } finally { process.env.SESSION_REVIEW = saved; }
 });
 
 test('9. given the model returns no tool_use, when reviewed, then it throws', async () => {

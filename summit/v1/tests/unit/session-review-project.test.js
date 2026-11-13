@@ -7,6 +7,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { projectReviewInput } = require('../../lib/probe/session-review-project.js');
 const { reviewSession } = require('../../lib/probe/session-review.js');
+process.env.SESSION_REVIEW = 'dark';   // unset = off (Taylor 14:07)
 
 const MASTER = {
   scope: 'CS 111 linked lists',

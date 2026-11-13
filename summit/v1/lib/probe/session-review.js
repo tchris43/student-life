@@ -8,8 +8,8 @@
 //     -> { mode, visible, moves: [{ ...move, principleId }], keyMoments: [moveId ≤3], unscored: [{ id, said }],
 //          forecast: { score, keptFrom90: [{ principleId, p, moveId }] } | null, evidence }
 // HIDES: Scott's move rules (move-review.js), the review prompt + tool schema, the model call, the Jev forecast,
-//   and the SESSION_REVIEW setting (dark | visible; unset or anything else = dark — Taylor's Q4, 2026-11-13).
-//   Callers store every review and render it only when review.visible.
+//   and the SESSION_REVIEW setting (off | dark | visible; unset or anything else = OFF — Taylor 2026-11-13 14:07).
+//   Off → returns null with no model or Jev call. Callers store every review and render it only when review.visible.
 // THROWS when the model returns no review (the caller's background job catches it; it never fails a session).
 // USED BY: nothing yet (S4 wires the probe path dark, S8 the project path). Interface: docs/handoff/status.md,
 //   "PROPOSED S2 INTERFACE" (2026-11-13 20:40), PASSED by Claude 20:53 with changes (a)-(c).
@@ -86,10 +86,15 @@ function scrubReference(moves, reference, transcriptText) {
   return moves;
 }
 
-const isVisible = () => process.env.SESSION_REVIEW === 'visible';
+// off | dark | visible. UNSET or anything else = OFF (Taylor 2026-11-13 14:07, replacing 'default dark').
+const reviewSetting = () => (['dark', 'visible'].includes(process.env.SESSION_REVIEW) ? process.env.SESSION_REVIEW : 'off');
 
 async function reviewSession(input, deps = {}) {
   const { mode, sessionId, transcript, reference, scoring, principles } = input;
+  // Off → nothing runs and nothing is paid. deps.onDemand = an operator's one-session run (tools/review-session.js),
+  // which runs while the setting is off and is always stored dark.
+  const setting = reviewSetting();
+  if (setting === 'off' && !deps.onDemand) return null;
   const callModelWithTool = deps.callModelWithTool || require('../ai-gateway.js').callModelWithTool;
   const jevAsk = deps.jevAsk || require('../ai-gateway.js').jevAsk;
   const known = new Map((principles || []).map((p) => [p.id, p]));
@@ -140,7 +145,7 @@ async function reviewSession(input, deps = {}) {
     forecast = null;
   }
 
-  return { mode, visible: isVisible(), moves, keyMoments, unscored, forecast, evidence: evidenceFrom(moves, mode) };
+  return { mode, visible: setting === 'visible', moves, keyMoments, unscored, forecast, evidence: evidenceFrom(moves, mode) };
 }
 
-module.exports = { reviewSession, EMIT_SESSION_REVIEW_TOOL };
+module.exports = { reviewSession, reviewSetting, EMIT_SESSION_REVIEW_TOOL };

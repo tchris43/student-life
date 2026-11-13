@@ -2183,3 +2183,9 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If `generateLink`/`verifyOtp failed`: the staging keys in `.env.pilot` (service + ANON) are wrong, or the `+claudewalk@` account is gone (pass `--email`). No password is ever involved.
 - If a turn resumes the wrong conversation: the transcript lives in `%TEMP%/summit-walk/<projectId>.json`; pass `--new` for a fresh session.
 - If `--dry` reaches a path the mock doesn't cover: it fails (API key is blanked) instead of spending. `score` is refused in dry mode for that reason.
+
+## Session Review (item 7 — lib/probe/session-review*.js, sessions.session_review)
+- If no review appears: SESSION_REVIEW is unset = OFF (Taylor 2026-11-13). Only `dark`/`visible` run it; or run one session on demand with `node tools/review-session.js <id> --dry|--yes-paid` (staging).
+- If a review runs but nothing is stored: migration 120 (`sessions.session_review`) isn't on that database — `[db] saveSessionReview failed` in the log.
+- If a project review grades the wrong day's units: the index is closed sessions created before this one + 1 (session-review-run.js reviewProjectSession); a session with no createdAt counts all of them.
+- A probe or project score is never affected: the review runs after the report/score is saved, unawaited, and swallows its own errors.

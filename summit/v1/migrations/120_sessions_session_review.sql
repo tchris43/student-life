@@ -1,0 +1,13 @@
+-- IN ONE LINE: store Scott's move-by-move Session Review for a probe or project session.
+--
+-- WHAT
+-- One nullable jsonb column on sessions. reviewSession's output (moves, key moments, unscored turns, the Jev
+-- forecast, the evidence record, and whether it is visible) is written here by db.saveSessionReview (never throws).
+--
+-- WHEN IT IS WRITTEN
+-- Only when SESSION_REVIEW is dark or visible (unset = off, Taylor 2026-11-13 14:07), or when an operator runs
+-- tools/review-session.js for one chosen session. With the setting off nothing writes; a missing column is
+-- logged and skipped, never thrown.
+--
+-- SAFE TO RUN TWICE. Run on staging AND prod before the setting is turned on in either.
+ALTER TABLE public.sessions ADD COLUMN IF NOT EXISTS session_review jsonb;

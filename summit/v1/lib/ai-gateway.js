@@ -451,6 +451,19 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
   if (process.env.TEST_MOCK_ANTHROPIC === '1') {
     // Tool-aware mock: the Probe Scorer (emit_reports) gets a canned two-report
     // response; every other forced-tool caller (A2 gameplan) gets the default below.
+    // Session Review (item 7): every learner turn [mN] in the prompt becomes a 'held' move on the first
+    // listed principle, so the review → Jev forecast → store path runs end to end with no model call.
+    if (tool.name === 'emit_session_review') {
+      const prompt = String((messages && messages[0] && messages[0].content) || '');
+      const firstPrinciple = (prompt.match(/^- (\S+):/m) || [])[1] || '';
+      const ids = [...new Set((prompt.match(/\[m\d+\]/g) || []).map((x) => x.slice(1, -1)))];
+      return {
+        id: 'mock_msg_id', type: 'message', role: 'assistant', model: 'mock',
+        content: [{ type: 'tool_use', id: 'mock_tool_use_id', name: tool.name,
+          input: { moves: ids.map((id) => ({ id, principle_id: firstPrinciple, kind: 'held', verdict: '[mock] held' })) } }],
+        usage: { input_tokens: 0, output_tokens: 0 },
+      };
+    }
     if (tool.name === 'emit_reports') {
       return {
         id: 'mock_msg_id',

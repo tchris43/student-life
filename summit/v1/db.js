@@ -3978,15 +3978,19 @@ async function setProjectStage(projectId, stage) {
 //      so exclude them via bypass_project_curriculum. The column is NOT NULL
 //      DEFAULT false, so a plain `.eq(..., false)` is exact — no NULL hazard, and
 //      every normal teaching session (false) is still counted.
-async function countClosedSessions({ projectId }) {
+// before (optional, ISO time): count only sessions created before it — the Session Review uses it to place
+// a session in the plan as it stood when that session ran (item 7). Absent → today's behavior, unchanged.
+async function countClosedSessions({ projectId, before }) {
   const client = getClient();
   if (!client || !projectId) return 0;
-  const { count, error } = await client
+  let query = client
     .from('sessions')
     .select('session_id', { count: 'exact', head: true })
     .eq('project_id', projectId)
     .eq('phase', 'closed')
     .eq('bypass_project_curriculum', false);
+  if (before) query = query.lt('created_at', before);
+  const { count, error } = await query;
   if (error) {
     console.error(`[db] countClosedSessions failed project=${projectId}:`, error.message);
     return 0;
@@ -6622,6 +6626,22 @@ async function beginScoring(sessionId, userId, endId) {
 
 // FIREWALL: persist the two reports to SEPARATE columns and complete the
 // session. One UPDATE writes reports + phase + completion + scored_at.
+// Item 7 (migration 120): store one Session Review on its session. NEVER throws — the review is an
+// extra beside a report the learner already has, so a missing column (migration not run) or a write
+// error is logged and returns false.
+async function saveSessionReview(sessionId, review) {
+  try {
+    const client = getClient();
+    if (!client || !sessionId || !review) return false;
+    const { error } = await client.from('sessions').update({ session_review: review }).eq('session_id', sessionId);
+    if (error) { console.error(`[db] saveSessionReview failed session=${sessionId}:`, error.message); return false; }
+    return true;
+  } catch (err) {
+    console.error(`[db] saveSessionReview threw session=${sessionId}:`, err && err.message);
+    return false;
+  }
+}
+
 async function persistProbeReports(sessionId, { student, prof, principleGaps, lectureScore, gapClasses, headline, evidence }) {
   const client = getClient();
   if (!client) throw new Error('persistProbeReports requires Supabase to be configured');
@@ -8946,6 +8966,7 @@ async function getGrowthSnapshot() {
 }
 
 module.exports = {
+  saveSessionReview,
   claimProbeTurn,
   releaseProbeTurn,
   countChallengeMaterialsSince,

@@ -110,6 +110,7 @@ const subscriptionAccess = require('./lib/subscription-access.js');
 const { courseCoversProject } = require('./lib/course-access.js');   // course items are free to their students (2026-11-11)
 const { INTEREST_QUESTION, shouldAskInterest, interestAnswerToSave, buildInterestBlock } = require('./lib/course-interest.js');
 const courseInterest = require('./lib/course-interest.js');   // item 3b: called through the module so tests can stub buildInterestHooks   // course copy session 1 asks interests (2026-11-12)
+const sessionReviewRun = require('./lib/probe/session-review-run.js');   // item 7: Session Review (off unless SESSION_REVIEW is set)
 const outboundWrites = require('./lib/outbound-writes.js');
 const projectSessionContext = require('./lib/project-session-context.js');
 
@@ -6662,6 +6663,10 @@ async function scoreSession({
     });
     persisted = true;
     scoreRowId = newRow.id;
+    // Session Review (item 7, S8): background, never awaited, never throws (reviewProjectSession catches).
+    // Inert unless SESSION_REVIEW is dark|visible — unset = off, so nothing is read or paid.
+    sessionReviewRun.reviewProjectSession({ sessionId, meta: session.meta, transcript: scoredMessages })
+      .catch((e) => console.error('[score] session review failed:', e && e.message));
   } catch (err) {
     // Return the score to the user even if persistence failed.
     // The score IS the learner's; infra problems shouldn't deny them the result.

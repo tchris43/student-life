@@ -147,6 +147,11 @@ function createProbeWiring({ db }) {
       setIncomplete: db.setProbeIncomplete,
       markResultsDelayed: db.markProbeResultsDelayed,
       persistReports: db.persistProbeReports,
+      // Session Review (item 7, S4): runs after the report is saved, in the background. Inert unless
+      // SESSION_REVIEW is dark|visible (unset = off). A challenge payload has no carve units, so
+      // probeReviewInput returns null and challenge sessions are skipped (they have their own grader).
+      runSessionReview: ({ sessionId, transcript, payload }) => require('./session-review-run.js')
+        .reviewAndStore({ input: require('./session-review-probe.js').probeReviewInput({ sessionId, transcript, payload }), sessionId }),
       // Keeps the scoring claim from looking abandoned while the card build and
       // closing read run under it (both now finish BEFORE the report goes 'ready').
       // Fail-soft by contract — see db.touchProbeScoringLease.

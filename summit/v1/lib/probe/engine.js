@@ -396,6 +396,16 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
     evidence: reports.evidence,
   });
 
+  // Session Review (item 7, S4). AFTER the commit point, so the learner's report is already released.
+  // NOT awaited: it runs in the background, can't delay scoring, and its failure can never touch this
+  // session (reviewAndStore never throws; the catch is a second guard). Optional dep — absent, or
+  // SESSION_REVIEW off (unset), and nothing runs or is paid.
+  if (deps.runSessionReview) {
+    Promise.resolve()
+      .then(() => deps.runSessionReview({ sessionId, transcript, payload }))
+      .catch((err) => console.error(`[runScoringTrigger] session review failed session=${sessionId}:`, err && err.message));
+  }
+
   // Optional post-score hook (first-session-probe bridge — Mechanism B). Injected
   // ONLY for project-bound probes via buildProbeScoringDeps; standalone probes pass
   // no onScored, so the core is unchanged for them. Errors are isolated by the hook
