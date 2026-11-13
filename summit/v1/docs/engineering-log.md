@@ -17,6 +17,40 @@ Entry template:
 
 ---
 
+## 2026-11-13 (PM) — New Exam 3 probe, API test driver, Session Review wired dark (batch B1–B4)
+
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor)
+**What changed:**
+- B1: new material aa458225 "CS111 Exam 3 Concepts (v2)" carved on staging and swapped in as the
+  CS 111 course's only probe; 942914a1 was detached and kept. The carve ran in-process against the
+  staging DB because the staging admin password isn't stored locally.
+- B3: `tools/walk.js`, staging-only HTTP driver. Mints claudewalk with no password; `--dry` runs a
+  local mock-AI server.
+- B4 (item 7): Scott's move rules lifted into `lib/probe/move-review.js` (pure move). Shared
+  `session-review.js`, plus probe and project inputs, wired after the probe report save and after the
+  project score save. Unawaited, behind SESSION_REVIEW (off | dark | visible; unset = off).
+  `tools/review-session.js` reviews one chosen session on demand. Migration 120 written, not run.
+- Commits d3327af, 212c49a, acb0548, 64f309b, de55cf9, c95046d, c2cad98, 0af85ce (staging only).
+**Before → after:**
+- Carve: 470 s, 11 units. The answer-key checker could auto-run 0 of 44 keys (the source has no
+  "what does this print" items). Claude checked all 44 by hand-written code and fixed 10 on staging.
+- Structure: `challenge/grade.js` 218 → 150 lines. New modules: move-review 88, session-review ~150,
+  -probe 54, -project 59, -run ~55 lines.
+- Tests: challenge-grade 11/11 before and after the move. New: walk-driver 5, session-review 12,
+  -probe 4, -project 4, -wiring 9. All were seen red first, and the 48 files near the changed
+  surfaces pass 693/693.
+- Bugs caught by tests before shipping: a reference answer could leak into the student's correction
+  (label-prefixed sheet line); a project session would be graded against the wrong day's units on a
+  later re-run (closed-session count without a time bound).
+- Paid runs: the B1 carve (~$1, approved) and Claude's B2 walk (approved). No review was run against
+  a real model.
+- Not measurable yet: review quality and cost per session (S6/S9 comparison runs await approval).
+**Lesson:** (Taylor)
+
+---
+
 ## 2026-11-13 — CS 111 course batch: answer-key check, interest as stored data, checked transfer numbers
 
 **Problem:** (Taylor)
