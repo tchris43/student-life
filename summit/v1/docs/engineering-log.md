@@ -17,6 +17,25 @@ Entry template:
 
 ---
 
+## 2026-11-17 — Students see no score number (batch C1)
+
+**Problem:** (Taylor)
+**Options considered:** (Taylor)
+**Chose / why:** (Taylor)
+**What changed:**
+- Probe report (public/probe.html): dial, "NN · Band" line and the band-description headline removed; area cells say
+  Gap / Shaky / Solid / Not probed; `stripScoreLines` removes the Scorer's own score phrases from the write-up.
+- Project score card (public/index.html): big number, 10-dot track, "starting from NN" and reasoning toggle removed.
+- Scoring, stored rows, learner payload, prof views untouched. Supersedes ruling #116 for students.
+- Commits f08e8a8, 04e5e93 (staging, then production after Claude's PASS).
+**Before → after:**
+- Stored student reports carrying a score phrase in their prose: 24 of 74 before the strip, 3 after (all code
+  content like `scores[91]`, correctly kept). Those phrases printed the RAW score.
+- Verify test: red 4/6 → green 6/6; one more case added after Claude's staging FAIL, red → green 7/7.
+- Structure: probe.html +~25 net lines; index.html −~30 lines.
+**Lesson:** (Taylor)
+
+---
 ## 2026-11-13 (PM) — New Exam 3 probe, API test driver, Session Review wired dark (batch B1–B4)
 
 **Problem:** (Taylor)
