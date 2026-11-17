@@ -1005,7 +1005,12 @@ After a session is scored (phase `closed`), the composer stays OPEN and follow-u
 - If **the score card renders ABOVE the learner's transfer answer**: the `agent4` label rule lost. `pickScoreCardAnchorIndex` anchors on the LAST `'agent4'` message (the close capstone) and only falls back to timestamps when the transcript has no capstone at all. **Timestamps alone get this exactly backwards** — `server.js` persists the capstone AFTER `scoreSession` writes the `scores` row, so by the clock the answer looks later than the score that graded it. Check that `agent` survives the trip: `db.js _messageRowToJson` must return it, and migration 065 must be applied or the capstone row was never written in the first place (see the transcript-loss note below).
 - If **the score card shows no principle label**: `window.__scoreProjectName` is null — standalone session (no project.name) or `showProjectIndicator` didn't run before render. The label was always optional — but since the number came out (2026-07-29) it is the card's only heading, so a standalone session now opens straight into the gaps section. That's intended, not a broken render.
 
-## Learner-facing score display — HIDDEN on the probe card, RESTORED on the session card (2026-07-30)
+## Student sees no score number (batch C1, 2026-11-17)
+- If a number shows on a student's probe report: check `stripScoreLines` (public/probe.html) — the Scorer wrote a score phrase in a new shape; add the shape to tests/verify/student-sees-no-score-number.test.js first.
+- If the project score card shows a number: check `renderScoreCard` (public/index.html) — the number, dots, "starting from" and reasoning toggle were removed on purpose; a revert of one brings it back.
+- If the prof view lost scores: C1 touched only probe.html + index.html student renderers — look elsewhere.
+
+## Learner-facing score display — HIDDEN on the probe card, RESTORED on the session card (2026-07-30) (superseded by C1 above)
 
 **The two learner reports disagree ON PURPOSE.** Read this before "fixing" the inconsistency.
 

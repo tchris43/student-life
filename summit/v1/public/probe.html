@@ -1402,7 +1402,7 @@
        glance in a way a column of numerals is not — and the numeral sits beside
        it for the learner who wants the value. */
     .arr .a-row{
-      display:grid; grid-template-columns:minmax(0,1fr) 200px 42px;
+      display:grid; grid-template-columns:minmax(0,1fr) 200px 84px;
       align-items:center; gap:20px;
       padding:10px 0; border-bottom:1px solid var(--paper-sunk);
       width:100%; text-align:left; background:none;
@@ -1464,7 +1464,7 @@
     @media (max-width:640px){
       .arr .a-verdict{grid-template-columns:minmax(0,1fr); gap:22px; padding:28px 0 26px;}
       .arr .a-row{
-        grid-template-columns:minmax(0,1fr) 42px;
+        grid-template-columns:minmax(0,1fr) 84px;
         grid-template-areas:"lb sc" "bar bar"; gap:5px 14px;
       }
       .arr .a-row .lb{grid-area:lb;} .arr .a-row .sc{grid-area:sc;} .arr .a-row .bar{grid-area:bar;}
@@ -3110,6 +3110,8 @@
     // The overall score placed on Scott's scale. Band cuts mirror the scale's
     // fixed anchors (agent_scorer.md:87-93): 70 = ready to advance, 85+ = expert
     // territory. This is presentation only — the number itself is untouched.
+    // ⚠ SUPERSEDED 2026-11-17 by batch C1 — the student sees NO number now (see
+    // stripScoreLines below). Kept for history:
     // SCORE SHOWN WITH ITS BAND (ruling #116, Taylor 2026-10-06): the learner's
     // report reads the number beside its band — "82 · Core" — on the 70-100 display
     // scale (finishers never below 70, ruling #74). This SUPERSEDES the 2026-07-29
@@ -3135,16 +3137,25 @@
       var b = (typeof LearnerScale !== 'undefined') ? LearnerScale.bandForDisplay(score) : null;
       return b || { tag: 'forming', name: 'Forming', desc: 'The understanding is forming — real in places, with holes still to close.' };
     }
-    // "82 · Core" — the ONE builder for the learner's score-beside-band line (ruling
-    // #116). Used by the arrival screen AND the prose fallback, so a report never
-    // shows the number without its band or the band without its number.
-    // No score (lecture_score is OPTIONAL, shared-todo #51) -> no line: never an
-    // invented 70 for a measurement nobody made.
-    function gvScoreLine(score) {
-      if (typeof score !== 'number' || !isFinite(score)) return '';
-      const b = gvBand(score);
-      return '<p class="a-score"><b>' + gvEsc(score) + '</b> &middot; '
-        + '<span class="a-band ' + gvEsc(b.tag) + '">' + gvEsc(b.name) + '</span></p>';
+    // NO SCORE NUMBER ON THE STUDENT'S SCREEN (batch C1, Taylor 2026-11-17: "I want
+    // students to trust the gap list, not the number"). SUPERSEDES ruling #116's
+    // "82 · Core" line, which lived here as gvScoreLine. The score is still computed,
+    // stored and shown to the professor — only the student's report stops printing it.
+    //
+    // The Scorer's own write-up states the score too, as its own bold line — the
+    // shapes seen in stored reports (2026-11-17, 7 of the last 74):
+    //   **Overall Score: 52 / 100**   **Lecture score: 72**
+    //   **Overall lecture score: 61/100**   **Lecture score: 38/100** — reflecting ...
+    // and that number is RAW (the firewall only shifts the structured fields). This
+    // removes exactly that phrase and keeps whatever follows it on the line.
+    // AUDIT: shape-matched, not a general number filter — "ways(3)", "O(n)" and code
+    // values in the write-up are real content and must survive. A NEW phrasing from
+    // the Scorer ("you scored 52") would slip through; pinned shapes are in
+    // tests/verify/student-sees-no-score-number.test.js.
+    function stripScoreLines(md) {
+      return String(md || '')
+        .replace(/\*{0,2}[ \t]*(?:overall[ \t]+)?(?:lecture[ \t]+)?score[ \t]*:[ \t]*\d{1,3}(?:[ \t]*\/[ \t]*100)?[ \t]*\*{0,2}[ \t]*(?:[—–-][ \t]*)?/gi, '')
+        .replace(/\n{3,}/g, '\n\n');
     }
     // The band banner. WAS the anchored-SCORE banner (a 40px number, a 0–100 track
     // with the marker's position, and copy naming 70 / 85 / "high-80s to low-90s").
@@ -3758,6 +3769,7 @@
     }
 
     function arrBuild(cards, md, lectureScore, title, headline) {
+      md = stripScoreLines(md);   // batch C1: no score line from the Scorer's prose
       // PRINCIPLE NAMES, and there are TWO shapes in the wild.
       // A kind:'gap' card records an absence and stores `principle: null` (verified
       // on probe-v2-c60497da, all nine cards), and probe_principle_gaps carries no
@@ -3812,7 +3824,6 @@
       // would paint the best possible result in the failure colour.
       const DIAL_C = { forming: 'var(--amber)', core: 'var(--a-green)', advanced: 'var(--a-green)', excellent: 'var(--a-green)' };
       // 358 ≈ the circumference of the r=57 track. Offset 0 would be a full ring.
-      const dashoff = hasScore ? Math.round(358 - (358 * Math.max(0, Math.min(100, lectureScore)) / 100)) : 358;
 
       // THE OPENING SENTENCE. The Scorer's own headline when it emitted one
       // (migration 088) — per-learner, naming what they can and cannot do. It is
@@ -3865,6 +3876,7 @@
         return v == null ? 0 : Math.max(2, v);
       };
 
+      const ROW_WORD = { gap: 'Gap', fragile: 'Shaky', holding: 'Solid', none: 'Not probed' };
       const rowHtml = rows.map((r) => {
         const jump = r.hasNote && noteIndex[r.id] != null;
         const tag = jump ? 'button' : 'div';
@@ -3882,7 +3894,9 @@
           + ' style="--w:' + (barPct(r)) + '%">'
           + '<span class="lb">' + pid + '<span class="nm">' + gvCode(r.name) + '</span></span>'
           + '<span class="bar"><i></i></span>'
-          + '<span class="sc">' + (r.score == null ? '&mdash;' : r.score) + '</span>'
+          // NO NUMBER HERE (batch C1). The cell says what the bar's colour means
+          // instead — the word a student acts on — and the bar keeps its length.
+          + '<span class="sc">' + (ROW_WORD[r.status] || '') + '</span>'
           + '</' + tag + '>';
       }).join('');
 
@@ -3906,7 +3920,7 @@
 
       return ''
         + '<div class="arr" id="arr" style="--bandc:' + (dialStatus ? DIAL_C[dialStatus] : 'var(--amber)')
-        +   '; --dashoff:' + dashoff + '">'
+        +   '">'
         + '<header class="a-top">'
         +   '<span class="a-brand">SUMMIT</span>'
         +   '<span class="a-crumb"><b>' + gvEsc(title || 'Your probe') + '</b></span>'
@@ -3914,21 +3928,14 @@
         +   '<a class="rep-back" href="/onboarding/dashboard.html">&larr; Dashboard</a>'
         + '</header>'
 
-        + '<div class="a-verdict' + (hasScore ? '' : ' no-dial') + '">'
-        +   '<div class="a-dial">'
-        +     '<svg viewBox="0 0 128 128" aria-hidden="true">'
-        +       '<circle class="tr" cx="64" cy="64" r="57"></circle>'
-        +       '<circle class="fl" cx="64" cy="64" r="57"></circle>'
-        +     '</svg>'
-        +     '<div class="rd"><span class="n" id="arrNum">' + (hasScore ? 0 : '') + '</span>'
-        +       '<span class="d">of 100</span></div>'
-        +   '</div>'
+        // NO DIAL, NO "82 · Core" (batch C1, Taylor 2026-11-17). The dial drew the
+        // score as "NN of 100" and the line under the eyebrow printed it beside its
+        // band (ruling #116, now superseded for the student). The verdict leads on
+        // the headline and the gap tally instead. lectureScore still picks the
+        // fallback headline (band.desc) when the Scorer wrote none.
+        + '<div class="a-verdict no-dial">'
         +   '<div>'
         +     '<p class="a-eyebrow">Your read</p>'
-        // THE NUMBER BESIDE ITS BAND (ruling #116, Taylor 2026-10-06): "82 · Core".
-        // Static, unlike the dial — the dial counts up from 0, so this line is the
-        // one place the final score always reads correctly. Display scale (70-100).
-        +     gvScoreLine(lectureScore)
         +     '<h2>' + gvCode(line) + '</h2>'
         +     (fullProse ? '' : read)
         +     '<ul class="a-tally">' + tally + '</ul>'
@@ -3978,21 +3985,7 @@
 
       requestAnimationFrame(() => { el.classList.add('in'); });
 
-      const num = $('arrNum');
-      if (num && typeof lectureScore === 'number') {
-        if (reduce) {
-          num.textContent = lectureScore;
-        } else {
-          let start = null;
-          const step = (ts) => {
-            if (start === null) start = ts;
-            const p = Math.min((ts - start) / 1300, 1);
-            num.textContent = Math.round((1 - Math.pow(1 - p, 3)) * lectureScore);
-            if (p < 1) requestAnimationFrame(step);
-          };
-          requestAnimationFrame(step);
-        }
-      }
+      // (The score count-up lived here; batch C1 removed the number it counted to.)
 
       const go = $('arrGo');
       if (go) go.onclick = () => onGo(0);
@@ -4002,15 +3995,16 @@
     }
 
     // The PROSE FALLBACK — a report whose cards cannot draw a map (no principle_id).
-    // It still carries the score beside its band (ruling #116): before this, a
+    // No score line since batch C1 (2026-11-17); it carried "76 · Forming" under ruling #116. Before that, a
     // learner on this path saw the Scorer's write-up and no score at all.
     // Pure (string in, string out) so tests/verify/report-hides-score-number.test.js
     // can pin it without a DOM.
     function proseReportHtml(md, lectureScore) {
+      md = stripScoreLines(md);
       const body = (window.marked && typeof window.marked.parse === 'function')
         ? window.marked.parse(md)
         : '<div style="white-space:pre-wrap">' + gvEsc(md) + '</div>';
-      return gvScoreLine(lectureScore) + body;
+      return body;   // batch C1: no score line; the Scorer's own score lines stripped above
     }
 
     function renderReport(studentReport, projectId, principleGaps, gapClasses, cards, transfer, lectureScore, headline) {

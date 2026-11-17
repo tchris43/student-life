@@ -121,27 +121,31 @@ test('scoring completes after the tab closes', async ({ browser, world, sharedPr
   }
   await page.close();
 
-  // Then: scoring still completes — reopening the probe shows the student's score
-  // (Taylor 2026-10-02: "reopening a probe should just show your score").
+  // Then: scoring still completes — reopening the probe shows the finished report
+  // (Taylor 2026-10-02: "reopening a probe should just show your score"; since batch
+  // C1, 2026-11-17, the student's report carries the gaps and no score number).
   const again = await context.newPage();
   await expect(async () => {
     await again.goto(probe.url);
-    await expect(again.getByText(SCORE).first()).toBeVisible({ timeout: 5_000 });
-  }, 'reopening the probe shows a finished score').toPass({ timeout: 90_000, intervals: [2_000] });
+    await W.waitForReport(again, 5_000);
+    await expect(nameBox(again), 'the report, not a restarted probe').toBeHidden();
+  }, 'reopening the probe shows the finished report').toPass({ timeout: 90_000, intervals: [2_000] });
 });
 
-test('report shows scores and gaps on an understandable scale', async ({ browser, world, sharedProbe }) => {
+// Batch C1 (Taylor 2026-11-17): "I want students to trust the gap list, not the
+// number." SUPERSEDES the 2026-10-02 "scores on an understandable scale" check — the
+// student's report shows the gaps and NO score number. The prof still sees scores
+// (see the Reynolds tests below).
+test('report shows gaps and no score number', async ({ browser, world, sharedProbe }) => {
   const probe = needProbe(test, sharedProbe);
   const { page } = await W.newPerson(test, browser, world);
   await W.beginAndGetFirstQuestion(test, page, probe.url, unique('Ria Report'));
   await W.finishProbe(test, page);
   await W.waitForReport(page);
-  await expect(page.getByText(SCORE).first(), 'a score is shown').toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(/gap/i).filter({ visible: true }).first(), 'gaps are shown').toBeVisible();
-  // Taylor 2026-10-02: the scale should not give anyone who finishes a number under 70.
-  const scores = [...(await W.screenText(page)).matchAll(SCORE_ALL)].map((m) => Number(m[1]));
-  console.log(`scores on the report: ${scores.join(', ')}`);
-  expect(scores.filter((n) => n < 70), 'no score under 70 for a student who finished').toEqual([]);
+  await expect(page.getByText(/gap/i).filter({ visible: true }).first(), 'gaps are shown').toBeVisible({ timeout: 60_000 });
+  const scores = [...(await W.screenText(page)).matchAll(SCORE_ALL)].map((m) => m[0]);
+  expect(scores, 'no score number on the student report').toEqual([]);
+  expect(await W.screenText(page), 'no "of 100" dial').not.toMatch(/of 100/i);
 });
 
 test('unsubscribed student is offered paid help', async ({ browser, world, sharedProbe }) => {
@@ -177,7 +181,7 @@ test('reopening a finished probe points to the dashboard', async ({ browser, wor
   // he has yet to update): reopening "should just show the report like normal".
   await page.goto(probe.url);
   await W.waitForReport(page, 30_000);
-  await expect(page.getByText(SCORE).first(), 'reopening shows the report with the score').toBeVisible();
+  await expect(page.getByText(/gap/i).filter({ visible: true }).first(), 'reopening shows the report with its gaps').toBeVisible();
   await expect(nameBox(page), 'the probe does not restart').toBeHidden();
 });
 
