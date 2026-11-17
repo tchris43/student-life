@@ -3830,14 +3830,15 @@
       // OPTIONAL by design at every layer, so both fallbacks below stay live:
       // fixed band text when there is a score, and a count sentence when there is
       // not. Neither is personal, which is the whole reason the field exists.
+      // BATCH C1 (Claude's staging FAIL 2026-11-17): the band description is the
+      // score in words ("Expert territory — …" = 100), so it no longer leads for a
+      // student. With no Scorer headline the count sentence leads, score or not.
       const line = (typeof headline === 'string' && headline.trim())
         ? headline.trim()
-        : (hasScore
-            ? band.desc
-            : (counts.gap + counts.fragile
-                ? 'Your probe surfaced ' + (counts.gap + counts.fragile) + ' place'
-                  + (counts.gap + counts.fragile === 1 ? '' : 's') + ' where the understanding gave way.'
-                : 'You held every principle the probe reached.'));
+        : (counts.gap + counts.fragile
+            ? 'Your probe surfaced ' + (counts.gap + counts.fragile) + ' place'
+              + (counts.gap + counts.fragile === 1 ? '' : 's') + ' where the understanding gave way.'
+            : 'You held every principle the probe reached.');
 
       // The prose is the Scorer's own closing advice — real learner-facing text,
       // not a headline synthesised here. Absent on reports that never wrote one.
@@ -3931,8 +3932,8 @@
         // NO DIAL, NO "82 · Core" (batch C1, Taylor 2026-11-17). The dial drew the
         // score as "NN of 100" and the line under the eyebrow printed it beside its
         // band (ruling #116, now superseded for the student). The verdict leads on
-        // the headline and the gap tally instead. lectureScore still picks the
-        // fallback headline (band.desc) when the Scorer wrote none.
+        // the headline and the gap tally instead (no band description either --
+        // see the `line` fallback above).
         + '<div class="a-verdict no-dial">'
         +   '<div>'
         +     '<p class="a-eyebrow">Your read</p>'

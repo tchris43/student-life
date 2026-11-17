@@ -99,6 +99,18 @@ test('the probe report shows no overall score number, no "of 100", no band line'
   assert.doesNotMatch(html, /id="arrNum"/, 'the count-up target is gone, so nothing can count up to the score');
 });
 
+test('with no Scorer headline, the report does not fall back to the band description', () => {
+  // Claude's staging FAIL 2026-11-17 on probe-v2-5bf95c83: "Expert territory — multiple
+  // perspectives and topic-wide depth." is the 100/Excellent band in words.
+  // COUNTER-EXAMPLE: arrBuild's `hasScore ? band.desc : …` headline fallback.
+  for (const display of [70, 80, 93, 100]) {
+    const text = visibleText(arrBuild(CARDS, '', display, 'T', null));
+    const desc = LearnerScale.bandForDisplay(display).desc;
+    assert.ok(!text.includes(desc), `band description for ${display} on screen: ${desc}`);
+    assert.match(text, /place where the understanding gave way|held every principle/, 'the count sentence leads instead');
+  }
+});
+
 test('the probe report shows no number next to any area', () => {
   // COUNTER-EXAMPLE: the `<span class="sc">74</span>` cell on each row.
   const text = visibleText(arrBuild(CARDS, '', 82, 'Recursion', 'h'));
