@@ -127,7 +127,9 @@ test('the probe report still shows the gap list, weakest first, the tally and th
   assert.match(text, /1 gap\b/, 'tally kept');
   assert.match(text, /One thing to check.|d+ things to check./, 'walk-through kept');
   // C5 wording (Taylor 2026-11-18 10:17): a flagged gap is something to CHECK, not a verdict.
-  assert.match(text, /If your answer holds up when you trace it, you had it right./, 'walk-through invites the check');
+  assert.ok(text.includes('Summit will walk you through each one with your own answer beside it.'), 'walk-through copy');
+  // Taylor 10:20: "Don't say this: 'If your answer holds up when you trace it, you had it right.'"
+  assert.doesNotMatch(text, /holds up when you trace it/, 'that sentence stays out');
   assert.doesNotMatch(text, /doing the damage|gave way/, 'old verdict wording gone');
 });
 
