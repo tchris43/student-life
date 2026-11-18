@@ -3836,8 +3836,8 @@
       const line = (typeof headline === 'string' && headline.trim())
         ? headline.trim()
         : (counts.gap + counts.fragile
-            ? 'Your probe surfaced ' + (counts.gap + counts.fragile) + ' place'
-              + (counts.gap + counts.fragile === 1 ? '' : 's') + ' where the understanding gave way.'
+            ? 'Your probe flagged ' + (counts.gap + counts.fragile) + ' place'
+              + (counts.gap + counts.fragile === 1 ? '' : 's') + ' worth checking.'
             : 'You held every principle the probe reached.');
 
       // The prose is the Scorer's own closing advice — real learner-facing text,
@@ -3960,10 +3960,10 @@
         // problem is the failure a learner never forgives.
         + (noteCount
             ? '<div class="a-go"><div class="copy">'
-              + '<strong>' + (noteCount === 1 ? 'One belief is doing the damage.'
-                  : noteCount + ' beliefs are doing the damage.') + '</strong>'
-              + '<span>Summit will walk you through them one at a time, with the moment '
-                + 'each one showed up open beside it.</span>'
+              + '<strong>' + (noteCount === 1 ? 'One thing to check.'
+                  : noteCount + ' things to check.') + '</strong>'
+              + '<span>Summit will walk you through each one with your own answer beside it. '
+                + 'If your answer holds up when you trace it, you had it right.</span>'
               + '</div>'
               + '<button class="a-next" type="button" id="arrGo">Walk me through them '
               + '<span class="ar">&rarr;</span></button></div>'

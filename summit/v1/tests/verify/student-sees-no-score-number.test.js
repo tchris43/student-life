@@ -12,7 +12,7 @@
 // and a "View reasoning" toggle whose prose states the number (agent4.md).
 //
 // KEPT, and pinned here so the fix cannot over-delete: the per-area rows (weakest
-// first), the gap/shaky/solid tally, the "beliefs doing the damage" walk-through
+// first), the gap/shaky/solid tally, the "things to check" walk-through (was "beliefs doing the damage" until C5)
 // button, the Scorer's write-up text, and the project card's gaps section. Nothing
 // stored or prof-facing is touched — this file only reads the two student pages.
 //
@@ -107,7 +107,7 @@ test('with no Scorer headline, the report does not fall back to the band descrip
     const text = visibleText(arrBuild(CARDS, '', display, 'T', null));
     const desc = LearnerScale.bandForDisplay(display).desc;
     assert.ok(!text.includes(desc), `band description for ${display} on screen: ${desc}`);
-    assert.match(text, /place where the understanding gave way|held every principle/, 'the count sentence leads instead');
+    assert.match(text, /place worth checking|held every principle/, 'the count sentence leads instead');
   }
 });
 
@@ -125,7 +125,10 @@ test('the probe report still shows the gap list, weakest first, the tally and th
   const iBase = text.indexOf('Base case'); const iRec = text.indexOf('Recursion', text.indexOf('Where you stand'));
   assert.ok(iBase > -1 && iRec > iBase, 'weakest-first order kept (Base case before Recursion)');
   assert.match(text, /1 gap\b/, 'tally kept');
-  assert.match(text, /beliefs? (is|are) doing the damage/, 'walk-through kept');
+  assert.match(text, /One thing to check.|d+ things to check./, 'walk-through kept');
+  // C5 wording (Taylor 2026-11-18 10:17): a flagged gap is something to CHECK, not a verdict.
+  assert.match(text, /If your answer holds up when you trace it, you had it right./, 'walk-through invites the check');
+  assert.doesNotMatch(text, /doing the damage|gave way/, 'old verdict wording gone');
 });
 
 test('the Scorer\'s write-up loses its score lines but keeps its content', () => {

@@ -135,7 +135,7 @@ for (const [name, vp] of [['SHORT', SHORT], ['PHONE', PHONE]]) {
       // ...nor a row that pretends to jump somewhere.
       await expect(page.locator('#report .a-row.jump')).toHaveCount(0);
       // And it must not claim beliefs are doing damage when none were found.
-      await expect(page.locator('#report')).not.toContainText(/beliefs? (is|are) doing the damage/i);
+      await expect(page.locator('#report')).not.toContainText(/things? to check|beliefs? (is|are) doing the damage/i);
     });
 
     test('the whole report is still reachable', async ({ page }) => {
