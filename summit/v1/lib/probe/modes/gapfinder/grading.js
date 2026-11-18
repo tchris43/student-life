@@ -262,8 +262,13 @@ async function runScorer({ transcript, payload, probeMode, sessionId, transferCl
     // endpoint (migration 066) — previously unrecorded. Kept distinct from the
     // teaching-session 'score' so the probe-vs-session cost split stays honest.
     {
-      model: process.env.SCORER_MODEL || 'claude-sonnet-4-6',
-      max_tokens: 8000,
+      // PROBE_SCORER_MODEL (batch C5, Taylor 2026-11-18 "ship it for now"): the PROBE Scorer
+      // only — SCORER_MODEL also drives project scoring, challenge grading and session review.
+      // AUDIT: the cap rises to 16000 ONLY when it is set: Opus 5 thinks by default and thinking
+      // shares max_tokens (replay outputs 4.2k–6.8k), so 8000 would truncate the tool call →
+      // Scorer throws → "results delayed". Unset = byte-identical to before. Kill switch: unset it.
+      model: process.env.PROBE_SCORER_MODEL || process.env.SCORER_MODEL || 'claude-sonnet-4-6',
+      max_tokens: process.env.PROBE_SCORER_MODEL ? 16000 : 8000,
       endpoint: 'probe-score',
       sessionId,
     },

@@ -2194,3 +2194,7 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If a review runs but nothing is stored: migration 120 (`sessions.session_review`) isn't on that database — `[db] saveSessionReview failed` in the log.
 - If a project review grades the wrong day's units: the index is closed sessions created before this one + 1 (session-review-run.js reviewProjectSession); a session with no createdAt counts all of them.
 - A probe or project score is never affected: the review runs after the report/score is saved, unawaited, and swallows its own errors.
+
+## Probe Scorer model (batch C5, 2026-11-18)
+- If probe reports go "results delayed" after PROBE_SCORER_MODEL was set: check `lib/probe/modes/gapfinder/grading.js` runScorer — the cap is 16000 only when PROBE_SCORER_MODEL is set; a thinking model on 8000 truncates the tool call. Kill switch: unset PROBE_SCORER_MODEL.
+- If project scores changed model too: something set SCORER_MODEL instead of PROBE_SCORER_MODEL (tests/verify/probe-scorer-model.test.js pins the split).
