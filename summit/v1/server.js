@@ -7397,7 +7397,8 @@ app.get('/api/me/menu', async (req, res) => {
     // The projects lock (see PROJECTS_COMING_SOON). Pages hide create buttons off it.
     // Free users never get one (handoff 2026-11-11, §3): they work on the projects
     // their course gives them, not projects of their own.
-    projectsEnabled: !projectsLocked() && isPaying,
+    // An allowlisted user gets the button whether or not their account is marked paying.
+    projectsEnabled: projectsAllowlisted(req.user_id) || (!projectsLocked(req.user_id) && isPaying),
     menu: decision.menu.map((id) => MENU_ITEMS[id]).filter(Boolean),
     settings: decision.settings.map((id) => SETTINGS_ITEMS[id]).filter(Boolean),
   });
@@ -7727,7 +7728,19 @@ async function requireProjectOwnership(req, res, next) {
 // AUDIT: success.html seeds a project right after checkout. While locked, a
 // student who pays lands on the "coming soon" answer instead of a project.
 const PROJECTS_COMING_SOON = { error: 'projects_coming_soon', message: 'Projects are coming soon.' };
-function projectsLocked() { return !isFlagOn('PROJECTS_ENABLED'); }
+// PROJECTS ALLOWLIST (Taylor 2026-11-18). PROJECTS_ALLOWED_USER_IDS is a comma-separated
+// list of user ids that skip the lock (Scott, cofounder, outside the pilot). Everyone else
+// — pilot students included — still gets "coming soon". Unset = nobody skips it.
+// Pinned by tests/trusted/project-creation-allowlist.test.js.
+function projectsAllowlisted(userId) {
+  if (!userId) return false;
+  const raw = process.env.PROJECTS_ALLOWED_USER_IDS || '';
+  return raw.split(',').map((x) => x.trim()).filter(Boolean).includes(String(userId));
+}
+function projectsLocked(userId) {
+  if (isFlagOn('PROJECTS_ENABLED')) return false;
+  return !projectsAllowlisted(userId);
+}
 
 // POST /api/projects — create a new project.
 // Body: { name: string (required), scope_description?: string }
@@ -7736,7 +7749,7 @@ app.post('/api/projects', async (req, res) => {
   if (!req.user_id) {
     return res.status(401).json({ error: 'sign_in_required' });
   }
-  if (projectsLocked()) return res.status(403).json(PROJECTS_COMING_SOON);
+  if (projectsLocked(req.user_id)) return res.status(403).json(PROJECTS_COMING_SOON);
   const body = req.body || {};
   if (!body.name || typeof body.name !== 'string' || body.name.trim().length === 0) {
     return res.status(400).json({ error: 'name_required' });
@@ -7784,7 +7797,7 @@ app.post('/api/projects/seed-from-probe', async (req, res) => {
   if (!req.user_id) {
     return res.status(401).json({ error: 'sign_in_required' });
   }
-  if (projectsLocked()) return res.status(403).json(PROJECTS_COMING_SOON);
+  if (projectsLocked(req.user_id)) return res.status(403).json(PROJECTS_COMING_SOON);
   if (!db.isEnabled()) {
     return res.status(503).json({ error: 'db_unavailable' });
   }
