@@ -3624,11 +3624,10 @@
       // (The 07-29 comment cited :287-334 / :449-490 — those refs were already stale.)
       const numberRow = document.createElement('div');
       numberRow.className = 'score-number-row';
-      // NO SCORE NUMBER (batch C1, Taylor 2026-11-17: "I want students to trust the
-      // gap list, not the number"). The big number, the 10-dot track, the "starting
-      // from NN" line and the reasoning toggle (which states the number in prose) are
-      // gone from the student's card. The tier move below stays — it is words, not a
-      // number. Everything is still stored and the professor's views are unchanged.
+      const currentEl = document.createElement('span');
+      currentEl.className = 'score-current';
+      currentEl.textContent = score;
+      numberRow.appendChild(currentEl);
 
       // THE TIER MOVE, NOT A NUMERIC DELTA (Taylor ruled 2026-09-22).
       //
@@ -3664,8 +3663,31 @@
         numberRow.appendChild(deltaEl);
       }
 
-      if (numberRow.children.length) card.appendChild(numberRow);
+      // Climb track: 10 dots, filled proportional to the score (0–100).
+      const track = document.createElement('span');
+      track.className = 'score-track';
+      const filled = Math.max(0, Math.min(10, Math.round(score / 10)));
+      for (let i = 0; i < 10; i++) {
+        const dot = document.createElement('span');
+        dot.className = i < filled ? 'dot filled' : 'dot';
+        track.appendChild(dot);
+      }
+      numberRow.appendChild(track);
+      card.appendChild(numberRow);
 
+      if (hasBaseline) {
+        const baseline = document.createElement('div');
+        baseline.className = 'score-baseline';
+        // Say which it is. An estimated baseline still carries information — it is A4's
+        // read of where the learner walked in — but presenting it identically to a
+        // measured one is what made the jump look invented.
+        baseline.textContent = baselineSource === 'probe'
+          ? 'starting from ' + starting_point + ' (your probe)'
+          : baselineSource === 'estimated'
+          ? 'estimated starting point: ' + starting_point + ' — no earlier measurement yet, so there’s no jump to report'
+          : 'starting from ' + starting_point;
+        card.appendChild(baseline);
+      }
 
       const divider = document.createElement('hr');
       divider.className = 'score-divider';
@@ -3734,9 +3756,16 @@
       // reasoning" will name the number. That is no longer a leak — the card shows the
       // number again — but if the number is ever hidden a second time, this block has
       // to go with it or the hiding is cosmetic only.
-      // REMOVED for the student (batch C1) — exactly as the AUDIT above required:
-      // A4 states the score in this prose, so hiding the number without it would be
-      // cosmetic only. The reasoning is still stored on the score row.
+      const reasoningDetails = document.createElement('details');
+      reasoningDetails.className = 'score-collapsible';
+      const reasoningSummary = document.createElement('summary');
+      reasoningSummary.textContent = 'View reasoning';
+      reasoningDetails.appendChild(reasoningSummary);
+      const reasoningBody = document.createElement('div');
+      reasoningBody.className = 'score-body';
+      renderToBubble(reasoningBody, reasoning);
+      reasoningDetails.appendChild(reasoningBody);
+      card.appendChild(reasoningDetails);
 
       // Footer — post-score continuation. Composer stays open (A3 review);
       // this is the explicit next-session jump.
@@ -3744,7 +3773,7 @@
       footer.className = 'score-footer';
       const hint = document.createElement('div');
       hint.className = 'score-footer-hint';
-      hint.textContent = 'Have a question about the problem or your gaps? Ask your tutor in the box below. When you’re ready:';
+      hint.textContent = 'Have a question about the problem or your score? Ask your tutor in the box below. When you’re ready:';
       footer.appendChild(hint);
       const nextBtn = document.createElement('button');
       nextBtn.className = 'score-next-btn';
@@ -3792,7 +3821,7 @@
             // Wording tracks the main footer hint above — both say "your score" again
             // now that the number is back on the card (Taylor 2026-07-30).
             hint.textContent = 'That was the last session in this course. Have a question about the '
-              + 'problem or your gaps? Ask your tutor in the box below. When you’re ready:';
+              + 'problem or your score? Ask your tutor in the box below. When you’re ready:';
           })
           .catch(function () { /* fail-open — keep the next-session button */ });
       }

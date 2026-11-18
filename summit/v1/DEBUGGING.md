@@ -1007,7 +1007,7 @@ After a session is scored (phase `closed`), the composer stays OPEN and follow-u
 
 ## Student sees no score number (batch C1, 2026-11-17)
 - If a number shows on a student's probe report: check `stripScoreLines` (public/probe.html) — the Scorer wrote a score phrase in a new shape; add the shape to tests/verify/student-sees-no-score-number.test.js first.
-- If the project score card shows a number: check `renderScoreCard` (public/index.html) — the number, dots, "starting from" and reasoning toggle were removed on purpose; a revert of one brings it back.
+- If the project score card LACKS its number: check `renderScoreCard` (public/index.html) — batch C4 (Taylor 2026-11-18) put the number, dots, "starting from" and reasoning toggle back on the PROJECT card only; the probe report stays number-free.
 - If the prof view lost scores: C1 touched only probe.html + index.html student renderers — look elsewhere.
 
 ## Learner-facing score display — HIDDEN on the probe card, RESTORED on the session card (2026-07-30) (superseded by C1 above)

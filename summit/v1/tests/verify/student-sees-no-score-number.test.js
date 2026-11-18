@@ -184,12 +184,19 @@ const PROJECT_SCORE = {
   application_read: 'All four parts landed.',
 };
 
-test('the project score card shows no score number, no starting number, no number in its reasoning', () => {
-  // COUNTER-EXAMPLE: pre-C1 card — score-current "79", "starting from 76 (your probe)",
-  // and the reasoning toggle quoting raw 64 / 42.
+test('the project score card shows the score number, starting point and reasoning', () => {
+  // BATCH C4 (Taylor 2026-11-18 08:20): "can we show the number only in projects and
+  // not in probe?" The project card gets its number back; every probe test above stays.
+  // COUNTER-EXAMPLE: the C1 card — no score-current, no "starting from NN", no
+  // "View reasoning" toggle.
   const text = renderCard(PROJECT_SCORE, { principle: 'Two pointers', projectId: 'p1', baselineSource: 'probe' });
-  const shown = [64, 42, LearnerScale.toLearnerScore(64), LearnerScale.toLearnerScore(42)];
-  for (const n of shown) assert.doesNotMatch(text, new RegExp(`\\b${n}\\b`), `project card shows ${n}: ${text}`);
+  const display = LearnerScale.toLearnerScore(64);
+  const start = LearnerScale.toLearnerScore(42);
+  assert.match(text, new RegExp(`\\b${display}\\b`), `project card lacks its score ${display}: ${text}`);
+  assert.match(text, new RegExp(`starting from ${start} \\(your probe\\)`), 'starting point shown');
+  assert.ok(text.includes('View reasoning'), 'reasoning toggle shown');
+  assert.ok(text.includes('Overall the learner scored 64'), 'reasoning text rendered');
+  assert.match(text, /or your score\?/, 'hint says "your score" again');
 });
 
 test('the project score card keeps the gaps, the final-problem read and the next-session button', () => {
