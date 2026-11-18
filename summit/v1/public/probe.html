@@ -3279,7 +3279,7 @@
       const conceptList = ordered.map(conceptRow).join('');
 
       const allClear = !gaps.length
-        ? `<div class="gv-allclear">No gaps surfaced — you held every principle probed. Strong probe.</div>`
+        ? `<div class="gv-allclear">Here's where each area landed.</div>`
         : '';
 
       return `
@@ -3838,7 +3838,7 @@
         : (counts.gap + counts.fragile
             ? 'Your probe flagged ' + (counts.gap + counts.fragile) + ' place'
               + (counts.gap + counts.fragile === 1 ? '' : 's') + ' worth checking.'
-            : 'You held every principle the probe reached.');
+            : 'Here\'s where each area landed.');
 
       // The prose is the Scorer's own closing advice — real learner-facing text,
       // not a headline synthesised here. Absent on reports that never wrote one.

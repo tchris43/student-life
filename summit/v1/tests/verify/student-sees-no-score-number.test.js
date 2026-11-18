@@ -107,8 +107,19 @@ test('with no Scorer headline, the report does not fall back to the band descrip
     const text = visibleText(arrBuild(CARDS, '', display, 'T', null));
     const desc = LearnerScale.bandForDisplay(display).desc;
     assert.ok(!text.includes(desc), `band description for ${display} on screen: ${desc}`);
-    assert.match(text, /place worth checking|held every principle/, 'the count sentence leads instead');
+    assert.match(text, /place worth checking/, 'the count sentence leads instead');
   }
+});
+
+test('with no gap or shaky area, the headline claims nothing the rows could contradict', () => {
+  // A2 (Taylor 2026-11-18 10:32): "You held every principle..." was shown above write-ups that listed
+  // gaps (prod walk 08:45). Rule: fixed student text never asserts a result the data under it can contradict.
+  // COUNTER-EXAMPLE: the pre-A2 fallback 'You held every principle the probe reached.'
+  const allHeld = CARDS.map((c) => ({ ...c, kind: "held", scoreStatus: "holding" }));
+  const text = visibleText(arrBuild(allHeld, "", 90, "T", null));
+  assert.ok(text.includes("Here’s where each area landed.") || text.includes("Here's where each area landed."), text.slice(0, 200));
+  assert.doesNotMatch(text, /held every principle/);
+  assert.doesNotMatch(PROBE_HTML, /held every principle|No gaps surfaced/, "no copy of the old line anywhere in probe.html");
 });
 
 test('the probe report shows no number next to any area', () => {
