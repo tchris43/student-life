@@ -22,6 +22,7 @@
 'use strict';
 
 const { TURN_FAILED_MARKER } = require('../../../generation-failures.js');
+const { stripScoreNumbers } = require('../../strip-score-numbers.js');
 
 // ── The Scorer call site ──────────────────────────────────────────────
 // emit_reports — the firewall contract at the Anthropic boundary: two top-level
@@ -278,8 +279,15 @@ async function runScorer({ transcript, payload, probeMode, sessionId, transferCl
   if (validateReports && !validateReports(block.input)) {
     throw new Error('Scorer: output failed schema validation');
   }
+  // A2 (batch 2026-11-20): the student report never shows a score number. The prompt forbids
+  // it; this deterministic filter enforces it. STUDENT report only (ruling #185) and text only
+  // (ruling #184) — every score field below is returned exactly as the Scorer wrote it.
+  const { text: studentReport, removed } = stripScoreNumbers(block.input.student_report);
+  if (removed.length) {
+    console.warn(`[probe-score] removed ${removed.length} score line(s) from student_report session=${sessionId || '?'}`);
+  }
   return {
-    student_report: block.input.student_report,
+    student_report: studentReport,
     prof_report: block.input.prof_report,
     principle_gaps: block.input.principle_gaps,        // content now [{principle_id, score}]
     gap_classes: block.input.gap_classes ?? null,      // #195 item 7a: [{principle_id, class}] | null

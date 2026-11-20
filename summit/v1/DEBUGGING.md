@@ -2198,3 +2198,5 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 ## Probe Scorer model (batch C5, 2026-11-18)
 - If probe reports go "results delayed" after PROBE_SCORER_MODEL was set: check `lib/probe/modes/gapfinder/grading.js` runScorer — the cap is 16000 only when PROBE_SCORER_MODEL is set; a thinking model on 8000 truncates the tool call. Kill switch: unset PROBE_SCORER_MODEL.
 - If project scores changed model too: something set SCORER_MODEL instead of PROBE_SCORER_MODEL (tests/verify/probe-scorer-model.test.js pins the split).
+- If a line vanished from a student probe report: grep logs for `[probe-score] removed N score line(s)` — `lib/probe/strip-score-numbers.js` drops whole lines that look like a score (N/100, "Overall: N", score-word + N%). Student report only; prof report and every score field untouched.
+- If the "can contain mistakes" notice is missing under a report: `#reportNotice` in public/probe.html is revealed by showReportRating (called from renderReport) and hidden in the stepper by `#resultScreen:has(.rep)`. Pinned by tests/browser/report-mistakes-notice.spec.js.

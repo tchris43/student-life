@@ -580,6 +580,8 @@
       color: var(--su-on-accent, #fff);
     }
     .share-btn:disabled { opacity: .55; cursor: default; }
+    /* A1 (batch 2026-11-20): the "can contain mistakes" line under every student report. Quiet footnote, not a banner. */
+    .report-notice { font-size: 12.5px; line-height: 1.5; color: var(--su-mute); margin: 14px 0 0; }
     .share-ask-state { font-size: 12px; color: var(--su-mute); margin-top: 8px; min-height: 1em; }
     /* The delete control is deliberately QUIETER than the share ask: it is an escape
        hatch, not the thing we want a learner reaching for by reflex. Same shell so it
@@ -696,6 +698,9 @@
     #fbDialog .fb-cancel { font: inherit; font-size: 14px; padding: 6px 14px; border: 1px solid var(--su-rule, #d2d2d7); border-radius: 4px; background: #fff; cursor: pointer; }
     #fbDialog [hidden] { display: none !important; }
     #resultScreen:has(.rep) #fbReportOpenRow { display: none; }
+    /* A1: the stepper's fixed-viewport layout has no room below it either. The student has
+       already seen the notice on the arrival map, the only way into the stepper. */
+    #resultScreen:has(.rep) #reportNotice { display: none; }
 
     /* ── THE FALLBACK PROSE MUST FIT THE SCREEN (2026-08-28) ─────────────────
        Walk 2026-08-26 blocker 5, re-seen on the 2026-08-27 walk. Taylor:
@@ -1755,6 +1760,10 @@
       <!-- #3: spinner sits beside the status text so "scoring" reads as active work, not a dead screen. -->
       <div class="scoring-row"><div class="spinner" id="resultSpinner" style="display:none"></div><div id="resultState" class="state-msg" style="padding:8px 0"></div></div>
       <div class="report" id="report"></div>
+      <!-- A1 (batch 2026-11-20, Taylor approved): fixed text in the PAGE, never the prompt or the
+           stored report, so it never varies and never goes missing. Revealed by showReportRating
+           (called from renderReport). Pinned by tests/browser/report-mistakes-notice.spec.js. -->
+      <p class="report-notice" id="reportNotice" hidden>This report is generated automatically and can contain mistakes. If something here doesn't match what you remember answering, check it against your course materials or ask your instructor.</p>
       <p id="fbReportOpenRow" hidden><button type="button" class="fb-link" data-fb="report">Is anything in this report wrong?</button></p>
       <!-- Rate your experience (2026-09-30, Taylor, CS111 pilot). Asked ONLY under the
            score report — not while scoring (Taylor 2026-09-30: "doesn't happen during
@@ -2895,6 +2904,8 @@
       if (after) after.hidden = false;
       const fb = $('fbReportOpenRow');
       if (fb) fb.hidden = false;
+      const notice = $('reportNotice');
+      if (notice) notice.hidden = false;
     }
 
     // ── Feedback dialog (Taylor 2026-11-09, friendly-tester build) ──────────
@@ -4511,6 +4522,7 @@
         // The report on screen is now describing something that no longer exists.
         // Clearing it matters: leaving it rendered reads as "the delete didn't work".
         $('report').innerHTML = '';
+        if ($('reportNotice')) $('reportNotice').hidden = true;
         $('shareAskResult').hidden = true;
         $('summitCta').style.display = 'none';
         $('projectCta').style.display = 'none';
