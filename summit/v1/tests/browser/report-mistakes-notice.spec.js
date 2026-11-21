@@ -9,10 +9,12 @@
 // report, so it cannot vary or go missing on a bad generation.
 //
 // Both render paths a student can land on are pinned: the arrival map (any cards) and
-// the prose fallback (no cards).
+// the prose fallback (no cards). Taylor 2026-11-20 17:04: the same notice ALSO sits at the
+// top, under the results headline, "to make sure they don't miss it" — so both copies are
+// pinned, and the top one must sit above the report.
 //
-// Counter-example: delete #reportNotice from probe.html, or stop renderReport from
-// un-hiding it, and both tests go red.
+// Counter-example: delete #reportNotice or #reportNoticeTop from probe.html, or stop
+// renderReport from un-hiding either, and both tests go red.
 //
 // Run: npx playwright test tests/browser/report-mistakes-notice.spec.js
 const { test, expect } = require('@playwright/test');
@@ -46,18 +48,27 @@ async function openWith(page, cards) {
   await page.goto('/probe.html?sessionId=s1');
 }
 
-test('given a report with cards, when it renders, then the mistakes notice shows under it', async ({ page }) => {
+
+async function expectBothNotices(page) {
+  const bottom = page.locator('#reportNotice');
+  await expect(bottom, 'no "can contain mistakes" notice under the report').toBeVisible();
+  await expect(bottom).toHaveText(NOTICE);
+  const top = page.locator('#reportNoticeTop');
+  await expect(top, 'no "can contain mistakes" notice at the top of the page').toBeVisible();
+  await expect(top).toHaveText(NOTICE);
+  const topBox = await top.boundingBox();
+  const reportBox = await page.locator('#report').boundingBox();
+  expect(topBox.y, 'the top notice must sit above the report, not inside or below it').toBeLessThan(reportBox.y);
+}
+
+test('given a report with cards, when it renders, then the mistakes notice shows at the top and under it', async ({ page }) => {
   await openWith(page, CARDS);
   await expect(page.locator('#report .arr')).toBeVisible({ timeout: 10_000 });
-  const notice = page.locator('#reportNotice');
-  await expect(notice, 'the arrival map rendered with no "can contain mistakes" notice').toBeVisible();
-  await expect(notice).toHaveText(NOTICE);
+  await expectBothNotices(page);
 });
 
-test('given a report with no cards, when the prose renders, then the mistakes notice shows under it', async ({ page }) => {
+test('given a report with no cards, when the prose renders, then the mistakes notice shows at the top and under it', async ({ page }) => {
   await openWith(page, []);
   await expect(page.locator('#report')).toContainText('Nothing produced', { timeout: 10_000 });
-  const notice = page.locator('#reportNotice');
-  await expect(notice, 'the prose report rendered with no "can contain mistakes" notice').toBeVisible();
-  await expect(notice).toHaveText(NOTICE);
+  await expectBothNotices(page);
 });
