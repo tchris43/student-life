@@ -908,8 +908,11 @@
              `display:flex` with no `flex-wrap`, so a full-width child would be
              squeezed into the button row instead of sitting under it — and adding
              flex-wrap there would change a layout rule every screen shares. -->
+        <!-- The Enter rule, stated under the box (L48, Taylor 2026-11-24). Text set by
+             CodeComposer.enterHint() so phones read "Tap Send". -->
+        <div class="enter-hint" id="enterHint">Enter to send · Shift+Enter for a new line</div>
         <div class="close-answer-note hidden" id="closeAnswerNote">
-          This one is graded — take your time. <b>Enter adds a new line;</b> use Submit when you're done.
+          This one is graded — take your time. <b id="closeAnswerHow">Enter submits it;</b> Shift+Enter adds a new line.
         </div>
       </div>
 
@@ -1687,8 +1690,13 @@
       const note = document.getElementById('closeAnswerNote');
       if (btn) { btn.textContent = 'Submit my answer'; btn.classList.add('send-btn-final'); }
       if (note) note.classList.remove('hidden');
+      // Enter SUBMITS here now, like every other turn (L48, Taylor 2026-11-24;
+      // replaces the 2026-07-29 newline-only close). AUDIT: a reflex Enter submits
+      // a half-written graded answer with no undo — accepted, and the note says so.
+      const how = document.getElementById('closeAnswerHow');
+      if (how) how.textContent = (window.CodeComposer && window.CodeComposer.isPhone()) ? 'Tap Submit when you are done;' : 'Enter submits it;';
       const input = document.getElementById('userInput');
-      if (input) input.placeholder = 'Take your time — Enter adds a new line';
+      if (input) input.placeholder = 'Take your time';
     }
 
     function exitCloseAnswerMode() {
@@ -4580,9 +4588,16 @@
       plusButton: document.getElementById('addBtn'),
       placeholder: 'Type your message...',
       onEnterSend: () => sendMessage(),
-      // CLOSE-TURN GUARD (Taylor 2026-07-29). On the transfer-problem answer turn
-      // ONLY, Enter makes a newline instead of sending — see enterCloseAnswerMode.
-      enterSends: () => !awaitingCloseAnswer,
+      // No enterSends: Enter sends on the closing answer too (L48, Taylor 2026-11-24;
+      // replaces the 2026-07-29 close-turn guard). While Summit is replying, Enter
+      // adds a line and the hint says to wait, instead of doing nothing.
+      canSend: () => !isStreaming,
+      onEnterBlocked: () => {
+        const h = document.getElementById('enterHint'); if (!h) return;
+        const standing = window.CodeComposer.enterHint();
+        h.textContent = 'Wait for the reply, then press Enter to send';
+        clearTimeout(h._t); h._t = setTimeout(() => { h.textContent = standing; }, 4000);
+      },
       // The "+" opens a menu: Upload files (triggers the hidden file input) +
       // the built-in Code block item. With this extra item present, the button
       // renders a menu instead of inserting a code block directly.
@@ -4603,6 +4618,7 @@
         onClick: () => window.open('/faq.html#uploading-source-material', '_blank', 'noopener'),
       }],
     });
+    { const h = document.getElementById('enterHint'); if (h) h.textContent = window.CodeComposer.enterHint(); }
 
     // ============================================================
     // PRE-SESSION BRIEF (T3) — first fresh session only, modal carousel

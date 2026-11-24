@@ -371,8 +371,9 @@ async function sendOnce(page, text, timeout) {
   // then press Send once Summit enables it.
   await box.click();
   await page.keyboard.type(text);
-  // On the closing problem the same button reads "Submit my answer" and Enter only
-  // adds a new line, so pressing Enter there would never send.
+  // On the closing problem the same button reads "Submit my answer". Clicking it (not
+  // Enter) keeps this helper the same on desktop and phone: on a phone Enter only adds
+  // a new line (L48, 2026-11-24).
   const send = page.getByRole('button', { name: /^(Send|Submit my answer)$/ });
   // Summit's reply is whatever comes back from the request the Send press makes. The
   // screen alone can't say "a new reply arrived": only the latest question stays

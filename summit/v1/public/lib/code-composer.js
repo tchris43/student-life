@@ -64,6 +64,18 @@
     }
   }
 
+  // A touch-only device with no hover: treated as a phone keyboard with no Shift key.
+  // AUDIT: a tablet with a keyboard attached usually reports hover:none too, so there
+  // Enter adds a line and Send sends. Accepted: it never loses text, only costs a tap.
+  function isPhone() {
+    try { return !!(global.matchMedia && global.matchMedia('(hover: none) and (pointer: coarse)').matches); }
+    catch (e) { return false; }
+  }
+  // The one hint line both pages show under the box, so the rule is stated in one place.
+  function enterHint() {
+    return isPhone() ? 'Tap Send to send · Enter for a new line' : 'Enter to send · Shift+Enter for a new line';
+  }
+
   // ---- attach the editor to a host div ------------------------------------
   function attach(root, opts) {
     opts = opts || {};
@@ -214,8 +226,20 @@
         // which is graded the instant it lands and cannot be taken back. On that one
         // turn the caller turns Enter-send off and requires the Submit button.
         // Absent (every other caller, every other turn) → unchanged behavior.
-        if (e.key === 'Enter' && !e.shiftKey) {
-          if (opts.enterSends && opts.enterSends() === false) return;   // newline, don't send
+        // ENTER RULE (Taylor 2026-11-24, L48): Enter sends, Shift+Enter adds a line,
+        // everywhere — the closing problem included, so callers no longer pass
+        // enterSends. Enter must never silently do nothing: when opts.canSend says
+        // a send isn't allowed right now (a reply is in flight), Enter adds the line
+        // and opts.onEnterBlocked shows why. A phone has no Shift key, so there
+        // Enter always adds a line and the Send button sends [ASSUMED].
+        // `return` below = browser-default newline.
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          if (isPhone()) return;
+          if (opts.enterSends && opts.enterSends() === false) return;
+          if (opts.canSend && opts.canSend() === false) {
+            if (opts.onEnterBlocked) opts.onEnterBlocked();
+            return;
+          }
           e.preventDefault();
           if (opts.onEnterSend) opts.onEnterSend();
         }
@@ -319,5 +343,5 @@
     return root;
   }
 
-  global.CodeComposer = { attach: attach, renderUserContent: renderUserContent };
+  global.CodeComposer = { attach: attach, renderUserContent: renderUserContent, isPhone: isPhone, enterHint: enterHint };
 })(window);

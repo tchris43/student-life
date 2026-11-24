@@ -2827,15 +2827,17 @@
       addMsg('bot', TRANSFER_LEAD);
       addMsg('bot', problem).classList.add('landed');
       const fb = $('finishBtn'); if (fb) fb.disabled = true;   // no second close
-      // Same composer treatment as a session's close: the button says what it does,
-      // and the placeholder says Enter is now a newline. Costs the learner nothing —
-      // they press once either way — and removes the accidental path entirely.
+      // The button says what it does. Enter now SUBMITS here too (Taylor 2026-11-24,
+      // L48: one Enter rule everywhere) — this used to be the one turn where Enter
+      // only added a line (2026-07-29), which reversed the rule students had used all
+      // scan. AUDIT: a reflex Enter now submits a half-written closing answer, graded
+      // at once with no undo. Taylor accepted that risk; the hint says it plainly.
       const sb = $('sendBtn');
       if (sb) { sb.textContent = 'Submit my answer'; sb.classList.add('send-btn-final'); }
       const inp = $('input');
-      if (inp) inp.placeholder = 'Take your time — Enter adds a new line';
+      if (inp) inp.placeholder = 'Take your time';
       const al = $('answerLabel'); if (al) al.textContent = 'Your answer to the closing problem';
-      const ah = $('answerHint'); if (ah) ah.textContent = 'Enter adds a new line · use the button to submit';
+      setAnswerHint(window.CodeComposer.enterHint());
       busy = false; $('sendBtn').disabled = false; $('input').focus();
       scrollToBottom();
       refreshSpine();   // the closing problem is now the current step
@@ -2843,6 +2845,23 @@
 
     // The learner's one answer. No reply is rendered and none exists server-side:
     // "Got it — that's everything" is the whole of Summit's last turn.
+    // The hint line under the answer box (L48). flashAnswerHint shows a short note
+    // (e.g. "wait for the reply") and puts the standing hint back after 4s.
+    let answerHintTimer = null;
+    function setAnswerHint(text) {
+      const ah = $('answerHint'); if (!ah) return;
+      clearTimeout(answerHintTimer);
+      ah.textContent = text;
+      ah.dataset.standing = text;
+    }
+    function flashAnswerHint(note) {
+      const ah = $('answerHint'); if (!ah) return;
+      const standing = ah.dataset.standing || ah.textContent;
+      clearTimeout(answerHintTimer);
+      ah.textContent = note;
+      answerHintTimer = setTimeout(() => { ah.textContent = standing; }, 4000);
+    }
+
     async function sendTransferAnswer(text) {
       busy = true; $('sendBtn').disabled = true; $('input').value = ''; clearDraft();
       // Back to one column BEFORE the answer is appended: the split pane exists to
@@ -5117,14 +5136,13 @@
       plusButton: $('addBtn'),
       placeholder: 'Type your response…',
       onEnterSend: () => sendTurn($('input').value),
-      // CLOSE-TURN GUARD — mirrors index.html's transfer-answer rule (Taylor
-      // 2026-07-29, and asked for here 2026-08-17). On the closing problem ONLY,
-      // Enter makes a newline instead of sending. It has to be PRE-send: once the
-      // answer posts, scoring runs and the session is closed — there is nothing to
-      // cancel and no rollback but a manual SQL UPDATE. A reflex Enter mid-thought
-      // would ship half an answer as the learner's final unaided response.
-      enterSends: () => !transferPending,
+      // No enterSends: Enter sends on the closing problem too (L48, Taylor 2026-11-24;
+      // replaces the 2026-07-29 / 08-17 close-turn guard). While a reply is in
+      // flight Enter adds a line and says why, instead of being swallowed.
+      canSend: () => !busy,
+      onEnterBlocked: () => flashAnswerHint('Wait for the reply, then press Enter to send'),
     });
+    setAnswerHint(window.CodeComposer.enterHint());
     $('sendBtn').addEventListener('click', () => sendTurn($('input').value));
   </script>
 </body>

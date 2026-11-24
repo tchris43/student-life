@@ -1059,6 +1059,16 @@ body.chat-page {
 .close-answer-note.hidden {
   display: none;
 }
+/* The standing Enter / Shift+Enter hint under the tutor chat box (L48). Quieter than
+   the close note: it is always there, so it must not compete with the conversation. */
+.enter-hint {
+  max-width: 800px;
+  margin: 4px auto 0;
+  padding: 0 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #8a8a8a;
+}
 
 .finish-btn {
   background: transparent;
