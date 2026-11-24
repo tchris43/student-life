@@ -2271,6 +2271,9 @@
       // in progress, so the close's lead + problem (two addMsg calls) stay together.
       if (role === 'user') rollTurn();
       ($('turnNow') || $('messages')).appendChild(div);
+      // A whole problem added at once (a resume replaying the transcript) replaces
+      // the kept one, same as a streamed problem does in landQuestion (L46).
+      if (text && isProblem(div)) rollBefore(div);
       scrollToBottom();
       return div;
     }
@@ -2296,10 +2299,28 @@
       return !!el.querySelector('img, svg, table');
     }
 
-    function rollTurn() {
+    // THE CURRENT PROBLEM STAYS ON SCREEN (2026-11-24, L46, #390 item 1). A "problem" is
+    // a tutor message the learner works FROM: one that carries a code block or a numbered
+    // list of 2+ parts. Rolling it into history on every send is what made 11 pilot
+    // students write "I can't see the rest of the questions": they answered part 1, the
+    // tutor said "And the other three?", and parts 2-4 were scrolled away above.
+    // So a send rolls only what came BEFORE the current problem; the problem and its
+    // follow-ups stay in #turnNow, in order, until a NEW problem lands (rollBefore).
+    // That keeps L36: a new question still replaces the old one, nothing is duplicated.
+    // AUDIT: a problem with no code and no numbered parts (prose only) is not kept — it
+    // rolls as before. AUDIT: many follow-ups on one problem grow #turnNow; the problem
+    // can scroll off again after ~3 long exchanges. Not seen in the pilot.
+    function isProblem(el) {
+      if (!el || !el.classList || !el.classList.contains('assistant')) return false;
+      if (el.querySelector('pre')) return true;
+      return [...el.querySelectorAll('ol')].some((ol) => ol.querySelectorAll(':scope > li').length >= 2);
+    }
+
+    // Move everything in #turnNow that comes before `stop` (or everything, if stop is null).
+    function moveToHistory(stop) {
       const now = $('turnNow'); const past = $('turnPast'); const pin = $('turnPinnedBody');
       if (!now || !past) return;
-      while (now.firstChild) {
+      while (now.firstChild && now.firstChild !== stop) {
         const el = now.firstChild;
         if (pin && carriesArtefact(el)) {
           // A clone goes to the pin and the original still lands in history, so the
@@ -2312,6 +2333,25 @@
       const wrap = $('turnPinned');
       if (wrap) wrap.hidden = !(pin && pin.children.length);
       updateHistoryToggle();
+    }
+
+    // On a learner send: roll the finished exchange, but keep the current problem.
+    function rollTurn() {
+      const now = $('turnNow');
+      if (!now) return;
+      const problems = [...now.children].filter(isProblem);
+      moveToHistory(problems.length ? problems[problems.length - 1] : null);
+    }
+
+    // When a NEW problem lands: the old problem and its follow-ups go to history. The
+    // learner's own last message stays, so they still see what they just sent.
+    function rollBefore(newProblem) {
+      const now = $('turnNow');
+      if (!now || newProblem.parentNode !== now) return;
+      const kids = [...now.children];
+      const before = kids.slice(0, kids.indexOf(newProblem));
+      const lastUser = before.filter((el) => el.classList.contains('user')).pop();
+      moveToHistory(lastUser || newProblem);
     }
 
     // The toggle is the INTERIM way back into earlier exchanges. The rail is meant
@@ -2553,6 +2593,10 @@
         if (window.marked && typeof window.marked.parse === 'function') bot.innerHTML = window.marked.parse(shown || '');
         else bot.textContent = shown;
         bot.classList.add('landed');
+        // A new problem replaces the kept one (L46). Before drawBreak, so the
+        // concept break stays with the new problem instead of going to history.
+        // A new AREA (pendingBreak) is a new question too, even in plain prose.
+        if (isProblem(bot) || pendingBreak) rollBefore(bot);
         if (pendingBreak) {
           const b = pendingBreak; pendingBreak = null;
           // NEVER THE ASSERTION, BUT ALWAYS THE SEAM. b.label is the derived short
@@ -2770,8 +2814,9 @@
       $('chatScreen').setAttribute('data-mode', 'transfer');
       // The close is a NEW turn. Without this the learner's previous answer is still
       // sitting in #turnNow and renders above the problem in the left pane, which
-      // reads as part of the problem statement.
-      rollTurn();
+      // reads as part of the problem statement. Everything goes, the last scan
+      // problem included (moveToHistory, not rollTurn, which keeps that problem).
+      moveToHistory(null);
       // A finish click may already have flipped to the scoring screen; come back.
       scoringStarted = false;
       stopScoringCycle();

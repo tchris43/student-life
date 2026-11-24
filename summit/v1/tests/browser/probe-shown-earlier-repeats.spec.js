@@ -37,7 +37,10 @@ test('given an answered question that contained code, when the next question arr
   const Q2 = 'Good. Now, what does `small = small = pillow.Box()` do?';
   await scan(page, [Q1, Q2]);
   await expect(page.locator('#turnPinned')).toBeHidden();
-  await expect(page.getByText('What does this print?')).toBeHidden();   // only in the collapsed history
+  // CHANGED 2026-11-24 (L46): Q2 here is a prose follow-up with no code block, so Q1 now
+  // STAYS in the current turn above it (students lost parts 2-4 when it rolled away). What
+  // this test guards is the repeat: Q1 must appear exactly ONCE, never copied back.
+  await expect(page.getByText('What does this print?')).toHaveCount(1);
 });
 
 test('given an answered question that showed a table, when the next question arrives, then the table stays in view under "Shown earlier"', async ({ page }) => {
