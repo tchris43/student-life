@@ -130,10 +130,30 @@
     }
 
     // ---- serialize --------------------------------------------------------
+    // A block's text WITH its line breaks (2026-11-24, L47). textContent drops them on
+    // WebKit (Safari, every iPhone browser): there a new line is a nested <div> or a
+    // <br>, not a "\n", so "1. 13" / "2. CS111" was sent as "1. 132. CS111" and scored
+    // as 132. Chromium/Firefox insert "\n" text, which this keeps as-is.
+    // AUDIT: only <br> and block children (div/p) count as a break. Another element a
+    // browser invents for a new line would be read inline again — re-run the WebKit
+    // test in tests/browser/answer-line-breaks-lost.spec.js after any browser upgrade.
+    function blockText(node) {
+      let out = '';
+      for (const c of node.childNodes) {
+        if (c.nodeType === 3) { out += c.nodeValue; continue; }
+        if (c.nodeType !== 1) continue;
+        const tag = c.nodeName;
+        if (tag === 'BR') { out += '\n'; continue; }
+        const isLineBlock = tag === 'DIV' || tag === 'P';
+        if (isLineBlock && out !== '' && !out.endsWith('\n')) out += '\n';
+        out += blockText(c);
+      }
+      return out;
+    }
     function getMarkdown() {
       const out = [];
       for (const b of blocks()) {
-        const t = b.textContent;
+        const t = blockText(b);
         if (isCode(b)) { if (t.trim() !== '') out.push('```\n' + t.replace(/\n+$/, '') + '\n```'); }
         else { if (t.trim() !== '') out.push(t); }
       }
@@ -199,7 +219,8 @@
           e.preventDefault();
           if (opts.onEnterSend) opts.onEnterSend();
         }
-        // Shift+Enter → default newline (normalized away by textContent on serialize).
+        // Shift+Enter → browser-default newline: "\n" on Chromium/Firefox, a nested
+        // <div>/<br> on WebKit. blockText() reads both as a line break (L47).
       } else { // code block
         if (e.key === 'Enter') { e.preventDefault(); insertTextAtCaret('\n'); }
         // Tab indents INSIDE a code block instead of moving focus out of the
