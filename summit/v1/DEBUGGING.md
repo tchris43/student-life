@@ -2149,6 +2149,10 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If a Jev-scored principle is lower than the transcript suggests: check `lib/probe/jev-slice.js` — a learner turn is credited to the PREVIOUS prober turn's `principle_id`; a wrong tag narrows the slice. Untagged turns go to every slice by design (ruling #178).
 - If `messages.principle_id` is always NULL: migration 115 not applied, or `[db] tagTurnPrinciple failed` in logs. The transcript itself is unaffected — the tag is a separate UPDATE.
 - If a principle score is null / lecture_score null: no derivable steps in `scoring_path` (old payload) or every seed_posed < `JEV_SEED_POSED_MIN` — caller must fall back to the Aug 3 scorer (`lib/probe/jev-scorer.js` scoreLecture).
+- If every principle shows "not asked": the seed-posed request must carry the PROBER's turns (`lib/probe/jev-score-session.js` step 1); learner-only history makes every seed look unasked.
+- If inserting `not_asked` step_verdicts rows fails with a check or NOT NULL error: migration 121 is not applied on that database.
+- If a learner's name or email shows up in a Jev request: `lib/jev-deidentify.js` — the name must be passed as `knownNames` (replay reads `sessions.tester_name` + auth metadata); a name with no "my name is" in front and not in knownNames is NOT caught.
+- If `[jev-scorer] uN: scoring_n 6 but 7 derivable links` appears: the carve's count drifted (#389 scan, 6 of 98 principles). Scoring uses the derivable count; the fix is Scott's post-carve gate.
 
 ## Challenge mode (coding interview, challenge.html)
 - If a new interview's FIRST message fails with "That message did not go through." and a reload fixes it: check public/challenge.html openInterview() — the greeting must be shown but never pushed into `convo`; /api/chat 400s a history that starts with the assistant (first_message_not_user). Render logs show `[chat] first_message_not_user`.
