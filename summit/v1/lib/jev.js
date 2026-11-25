@@ -3,6 +3,7 @@
 //   jevAsk(questions, { stage, history, problem, code }, opts?) → Promise<answers>
 //     opts.model  — pin a Jev model for this call (the scorer pins jev-1.13.0, #378);
 //                   default JEV_MODEL env, else jev-latest
+//     opts.knownNames — the learner's own names, replaced with [NAME] before sending
 //     opts.record — called once per SUCCESSFUL call with { model, modelReported,
 //                   requestId, latencyMs, answers } so a caller can store an auditable
 //                   row (#378: "log every answer with request_id, model version, p").
@@ -33,6 +34,8 @@
 //    200, an HTML error page. Ruling #60 wants an opt-in live call; none exists yet.
 'use strict';
 
+const { deidentify } = require('./jev-deidentify.js');
+
 const API = process.env.TYPESAFE_API_URL || 'https://api.typesafe.ai/v1/systemone';
 const MODEL = process.env.JEV_MODEL || 'jev-latest';
 // AUDIT: 5 s is a guess. Play-test 1 measured ~290 ms per decision through the local
@@ -51,10 +54,18 @@ class JevUnavailableError extends Error {
 let transport = null;
 function __setJevTransport(t) { transport = t || null; }
 
-// The fields ruling #152 lets out of Summit, and nothing else.
-function stateFor(input) {
+// The fields ruling #152 lets out of Summit, and nothing else — each de-identified
+// (#392 item 3): emails, account ids, student ids and the learner's names never leave.
+// history entries are rebuilt as { role, content } so an id riding on a message stays home.
+function stateFor(input, knownNames) {
   const { stage, history, problem, code } = input || {};
-  return { stage, history, problem, code };
+  const clean = (s) => deidentify(s, { knownNames });
+  return {
+    stage,
+    history: Array.isArray(history) ? history.map((h) => ({ role: h && h.role, content: clean(h && h.content) })) : history,
+    problem: clean(problem),
+    code: clean(code),
+  };
 }
 
 async function jevAsk(questions, input, opts = {}) {
@@ -65,7 +76,7 @@ async function jevAsk(questions, input, opts = {}) {
   const model = (opts && opts.model) || MODEL;
   const reply = (process.env.TEST_MOCK_ANTHROPIC === '1' && !transport)
     ? { answers: mockAnswers(questions), model: 'mock', request_id: null }
-    : await askTypeSafe(questions, stateFor(input), model);
+    : await askTypeSafe(questions, stateFor(input, opts && opts.knownNames), model);
   const answers = reply.answers;
   checkAnswers(questions, answers);
   const latencyMs = Date.now() - startedAt;

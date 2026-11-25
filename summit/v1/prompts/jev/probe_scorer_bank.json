@@ -1,6 +1,6 @@
 {
-  "_status": "PLACEHOLDER — Scott's real bank (Jev_Question_Bank_Probe-Scorer_2026-10-27.md) is on his machine. Only `step` is his wording (lifted from shared_todos #378). Replace this whole file with his bank; no code changes needed as long as the four keys stay.",
-  "_placeholders": "{canonical}, {element}, {rubric_bullet}, {seed_problem} are filled per question by lib/probe/jev-scorer.js.",
+  "_status": "PLACEHOLDER — Scott's real bank is on his machine (#389: structure final, wording follows). Only `step` is his wording (lifted from shared_todos #378). Replace the instructions text freely; the three keys step / term_used / seed_posed must stay.",
+  "_placeholders": "{canonical}, {element}, {seed_problem} are filled per question by lib/probe/jev-scorer.js. No extension question: the probe has no transfer (#389 pick 2).",
   "step": {
     "type": "noul",
     "instructions": "Did the learner state this step's canonical, correctly, in their own words? Canonical: {canonical}",
@@ -9,13 +9,9 @@
       "false": "The learner never said it, or said something that contradicts it and never corrected it."
     }
   },
-  "extension_bullet": {
+  "term_used": {
     "type": "noul",
-    "instructions": "PLACEHOLDER (not Scott's wording). Did the learner's answer to the extension contain this rubric point: {rubric_bullet}"
-  },
-  "term_gap": {
-    "type": "noul",
-    "instructions": "PLACEHOLDER (not Scott's wording). Did the learner describe the idea behind '{element}' correctly but lack or misuse its name?"
+    "instructions": "PLACEHOLDER (not Scott's wording). Did the learner use the term for '{element}' correctly?"
   },
   "seed_posed": {
     "type": "noul",

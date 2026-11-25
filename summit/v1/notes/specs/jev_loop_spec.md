@@ -39,3 +39,19 @@ sliced from stored data.
   on every valid carve; differ only on a #300 drift).
 - [ASSUMED] Rubric bullets = one per line of `extension.rubric`; an unbroken rubric is one bullet.
 - [ASSUMED] term_gap asked once per principle, not per step.
+
+## 2026-11-24 — built to Scott's #389 answers (#392)
+
+- Links read the WHOLE session's learner turns by default (`JEV_LINK_SCOPE=whole|slice`).
+- Term question is one atomic yes/no (`term_used`); class = concept (k < n) | term (k = n AND
+  term_used < θ) | none. Every probed principle gets an entry.
+- No extension on the probe: score = k/n. `extension_bullet` removed from the bank.
+- n = derivable links; a disagreeing `scoring_n` is logged and returned as `nMismatch`.
+- Seed never posed → link rows `not_asked` (p null), out of the score; `not_asked` list carries
+  the professor and student labels. Needs migration 121 (NOT APPLIED).
+- [ASSUMED] seed posed is asked once per session with the FULL conversation (prober + learner);
+  the old code sent learner turns only, so every seed would have looked unasked.
+- Model pin jev-1.14.0. Every field sent to Jev is de-identified at the door (`lib/jev-deidentify.js`).
+- Bank wording for `term_used` and `seed_posed` is still a PLACEHOLDER — Scott's file replaces it.
+- Planted look-alike cases: `experiments/jev-scorer/planted-cases.js`, stored as replay_cases
+  agent='jev_scorer' (shared-todos). Run with `scripts/jev-scorer-replay.js --planted`.
