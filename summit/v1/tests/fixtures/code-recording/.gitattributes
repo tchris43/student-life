@@ -1,0 +1,2 @@
+# Byte-exact fixtures: the reader test compares characters, CRLF included.
+* -text
