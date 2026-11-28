@@ -21,11 +21,9 @@
 // empty edit; counting from it would make the time before the first keystroke a "pause".
 'use strict';
 
-const { formatMoment } = require('./recording.js');
+const { formatMoment, applyEdit } = require('./recording.js');
 
 const PAUSE_MS = 20000;
-
-const apply = (text, e) => text.slice(0, e.offset) + e.newFragment + text.slice(e.offset + e.oldFragment.length);
 
 function candidateCodeMoves(recording, fileName) {
   const file = recording && recording.files.find((f) => f.name === fileName);
@@ -36,8 +34,10 @@ function candidateCodeMoves(recording, fileName) {
   let lastMs = null;
   for (const e of file.edits) {
     const before = text;
-    text = apply(text, e);
-    if (!e.oldFragment && !e.newFragment) continue;
+    text = applyEdit(text, e);
+    // A snapshot that changed nothing (the opening one) makes no move; one that did
+    // replaces the text and is marked, since the edits behind it went unrecorded.
+    if (text === before) continue;
     if (!cur || e.ms - lastMs >= PAUSE_MS) {
       cur = {
         id: 'm' + (moves.length + 1),
@@ -55,8 +55,16 @@ function candidateCodeMoves(recording, fileName) {
     }
     cur.end_ms = e.ms;
     cur.after = text;
-    cur.added += e.newFragment.length;
-    cur.removed += e.oldFragment.length;
+    // A snapshot's fragments are the whole file, not a change; count the real difference
+    // in length instead, and say the edits behind it were not recorded.
+    if (e.snapshot) {
+      cur.unrecorded_edits = true;
+      cur.added += Math.max(0, text.length - before.length);
+      cur.removed += Math.max(0, before.length - text.length);
+    } else {
+      cur.added += e.newFragment.length;
+      cur.removed += e.oldFragment.length;
+    }
     cur.edits += 1;
     lastMs = e.ms;
   }
