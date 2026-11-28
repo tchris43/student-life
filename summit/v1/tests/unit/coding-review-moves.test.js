@@ -77,3 +77,18 @@ test('a move containing a mid-recording snapshot says its edits were not recorde
   assert.strictEqual(m.unrecorded_edits, true);
   assert.deepStrictEqual([m.added, m.removed], [6, 0]);
 });
+
+// Real recordings (Taylor, PyCharm + VS Code, 2026-11-27): the recorder OPENS each file with
+// a snapshot of its text. With no starter file supplied, that opening snapshot must become
+// the file's start — not a change from '' marked "edits not recorded" on every review.
+// Counter-example: seed `start` only from `starters` → m1.before === '' and m1 is flagged.
+test('an opening snapshot with no starter file is the start, not an unrecorded change', () => {
+  const S = 'def f():\n    pass\n';
+  const r = rec([ev(0, 0, S, S), ev(30, S.length, '', 'print(f())\n')]);
+  assert.strictEqual(r.files[0].start, S);
+  const moves = candidateCodeMoves(r, 'a.py');
+  assert.strictEqual(moves.length, 1);
+  assert.strictEqual(moves[0].before, S);
+  assert.strictEqual(moves[0].after, S + 'print(f())\n');
+  assert.ok(!moves[0].unrecorded_edits);
+});
