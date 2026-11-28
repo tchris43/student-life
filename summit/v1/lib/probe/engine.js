@@ -1573,9 +1573,12 @@ async function startOrResume(req, res, deps) {
 
     // CM-04/CM-14: the material says which pedagogy it is (probe_config.pedagogy, ruling
     // #164 item 10), and that is stamped on the session once, here (#141). Anything but
-    // 'challenge' is Gap-Finder, as before. A challenge start while the feature is off
-    // is not-found (#164 item 13); a session already minted still resumes above.
-    const pedagogy = (payloadRow.config && payloadRow.config.pedagogy === 'challenge') ? 'challenge' : 'gapfinder';
+    // 'challenge' or 'codereview' is Gap-Finder, as before. A challenge start while the
+    // feature is off is not-found (#164 item 13); a session already minted still resumes above.
+    // codereview (Taylor 2026-11-27): a probe mode with no switch of its own — only a
+    // material set to it by hand (batch item 5) reaches it.
+    const stamped = payloadRow.config && payloadRow.config.pedagogy;
+    const pedagogy = (stamped === 'challenge' || stamped === 'codereview') ? stamped : 'gapfinder';
     if (pedagogy === 'challenge' && !(deps.isChallengeEnabled && deps.isChallengeEnabled())) {
       return res.status(404).json({ error: 'not_available' });
     }

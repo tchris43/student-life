@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <script src="/supabase-config.js"></script>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Summit — Upload your code</title>
+  <link rel="stylesheet" href="/summit-ui.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.105.1"></script>
+  <script>
+    // Same auth shape as probe.html: the Supabase session token rides on every API call.
+    const SUPABASE_URL = (window.SUMMIT_SUPABASE || {}).url;
+    const SUPABASE_ANON_KEY = (window.SUMMIT_SUPABASE || {}).anonKey;
+    window.supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+    window.authedFetch = async function authedFetch(url, options) {
+      const opts = options || {};
+      const headers = Object.assign({}, opts.headers || {});
+      try {
+        const { data } = await window.supabaseClient.auth.getSession();
+        const token = data && data.session && data.session.access_token;
+        if (token) headers['Authorization'] = 'Bearer ' + token;
+      } catch (e) { /* unauthed; server 401s */ }
+      return fetch(url, Object.assign({}, opts, { headers }));
+    };
+  </script>
+  <style>
+    /* Page-local layout only; every component is an su- class. */
+    .cu-main { max-width: 880px; padding: var(--su-5) var(--su-4) var(--su-7); }
+    .cu-main > * + * { margin-top: var(--su-5); }
+    .cu-move { padding: var(--su-4) 0; border-top: 1px solid var(--su-hair); }
+    .cu-move-head { display: flex; flex-wrap: wrap; gap: var(--su-2) var(--su-4); align-items: baseline; }
+    .cu-moment { font-family: var(--su-mono); font-weight: 600; }
+    .cu-facts { color: var(--su-mid); font-size: 14px; }
+    .cu-code { margin: var(--su-3) 0 0; padding: var(--su-3); background: var(--su-code-bg); color: var(--su-code-ink);
+      font-family: var(--su-mono); font-size: 13px; line-height: 1.5; overflow-x: auto; white-space: pre; border-radius: var(--su-radius); }
+    .cu-hidden { display: none; }
+  </style>
+</head>
+<body class="su">
+  <div class="su-band"><b>Summit</b> Coding review</div>
+  <main class="cu-main">
+    <div class="su-pagehead"><h1>Upload your code</h1></div>
+
+    <section id="find" aria-live="polite"><p>Finding your session…</p></section>
+
+    <form id="form" class="su-panel cu-hidden" novalidate>
+      <p class="su-label">Two files</p>
+      <div class="su-field">
+        <label for="code">Your code file</label>
+        <p class="su-help">The file you wrote, for example <code>practice.py</code>. Upload it exactly as you saved it.</p>
+        <input class="su-input" type="file" id="code" name="code" required>
+      </div>
+      <div class="su-field">
+        <label for="recording">The recording</label>
+        <p class="su-help">The file the BYU CS Code Recorder saved while you wrote it. It ends in <code>.recording.jsonl.gz</code>.</p>
+        <input class="su-input" type="file" id="recording" name="recording" accept=".gz" required>
+      </div>
+      <p id="error" class="su-error cu-hidden" role="alert"></p>
+      <button class="su-btn" type="submit" id="send">Upload</button>
+    </form>
+
+    <section id="done" class="cu-hidden">
+      <p class="su-label">What the recording shows</p>
+      <p id="summary"></p>
+      <p class="su-help">Each stretch below is a run of typing between pauses, with your code as it stood at the end of it.
+        Your review will point to these moments.</p>
+      <div id="moves"></div>
+      <div id="focus" class="cu-hidden">
+        <p class="su-label">Editor focus</p>
+        <ul id="focus-list" class="su-rows"></ul>
+      </div>
+    </section>
+    <div class="su-end"></div>
+  </main>
+
+  <script>
+    // AUDIT: code is ALWAYS written with textContent, never innerHTML — it is the
+    // student's file, and a string like "</pre><script>" in it must render as text.
+    (function () {
+      const params = new URLSearchParams(location.search);
+      let sessionId = params.get('session') || '';
+      const materialId = params.get('material') || '';
+      const $ = (id) => document.getElementById(id);
+      const show = (id, on) => $(id).classList.toggle('cu-hidden', !on);
+      const say = (id, text) => { const p = document.createElement('p'); p.textContent = text; $(id).replaceChildren(p); };
+      const moment = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+
+      function renderReview(row) {
+        $('summary').textContent = row.file_name + ' — ' + moment(row.duration_ms) + ' of recording, ' + row.moves.length +
+          (row.moves.length === 1 ? ' stretch of work.' : ' stretches of work.');
+        const list = $('moves');
+        list.replaceChildren();
+        for (const m of row.moves) {
+          const box = document.createElement('div'); box.className = 'cu-move';
+          const head = document.createElement('div'); head.className = 'cu-move-head';
+          const at = document.createElement('span'); at.className = 'cu-moment'; at.textContent = m.at;
+          const facts = document.createElement('span'); facts.className = 'cu-facts';
+          facts.textContent = (m.pause_before_s ? 'after a ' + m.pause_before_s + ' s pause · ' : '') +
+            m.added + ' characters added, ' + m.removed + ' removed';
+          head.append(at, facts);
+          const pre = document.createElement('pre'); pre.className = 'cu-code'; pre.textContent = m.after;
+          box.append(head, pre);
+          list.append(box);
+        }
+        // Leaving / returning to the editor is a timed fact only (Taylor) — no reading of it.
+        const focus = (row.focus || []);
+        if (focus.length) {
+          const ul = $('focus-list'); ul.replaceChildren();
+          for (const f of focus) {
+            const li = document.createElement('li'); li.className = 'su-row';
+            li.textContent = moment(f.ms) + ' — ' + (f.focused ? 'returned to the editor' : 'left the editor');
+            ul.append(li);
+          }
+          show('focus', true);
+        }
+        show('form', false);
+        show('done', true);
+      }
+
+      async function load() {
+        if (!sessionId && materialId) {
+          const r = await authedFetch('/api/probe/v2/my-session?materialId=' + encodeURIComponent(materialId));
+          if (r.status === 401) return say('find', 'Sign in first, then open this link again.');
+          const body = r.ok ? await r.json() : {};
+          sessionId = body.sessionId || '';
+          if (!sessionId) return say('find', 'Finish the design talk first, then come back to upload your code.');
+        }
+        if (!sessionId) return say('find', 'This link is missing its session. Open the upload link your professor gave you.');
+        const r = await authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/code-review');
+        if (r.status === 401) return say('find', 'Sign in first, then open this link again.');
+        if (r.ok) { show('find', false); return renderReview(await r.json()); }
+        const body = await r.json().catch(() => ({}));
+        if (body.error === 'not_uploaded') { show('find', false); return show('form', true); }
+        return say('find', 'This session has no code upload. Check you opened the right link.');
+      }
+
+      $('form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const code = $('code').files[0];
+        const rec = $('recording').files[0];
+        show('error', false);
+        if (!code || !rec) { $('error').textContent = 'Choose both files: your code file and the recording.'; return show('error', true); }
+        const form = new FormData();
+        form.append('code', code, code.name);
+        form.append('recording', rec, rec.name);
+        $('send').disabled = true;
+        try {
+          const r = await authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/code-upload', { method: 'POST', body: form });
+          const body = await r.json().catch(() => ({}));
+          if (!r.ok) { $('error').textContent = body.message || 'The upload did not work. Try again.'; show('error', true); return; }
+          const again = await authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/code-review');
+          if (again.ok) renderReview(await again.json());
+        } catch (err) {
+          $('error').textContent = 'The upload did not reach Summit. Check your connection and try again.';
+          show('error', true);
+        } finally {
+          $('send').disabled = false;
+        }
+      });
+
+      load().catch(() => say('find', 'Something went wrong loading this page. Refresh to try again.'));
+    })();
+  </script>
+</body>
+</html>

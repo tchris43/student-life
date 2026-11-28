@@ -102,3 +102,23 @@ test('codeAt gives the file as it stood at a moment; m:ss round-trips', () => {
   assert.strictEqual(parseMoment('12:3'), null, 'seconds must be two digits');
   assert.strictEqual(codeAt(r, 'nope.py', 0), null);
 });
+
+// Starter code (Claude chat 2026-11-27 17:42): students open the professor's starter file,
+// so the first edit can land INSIDE text the recording never typed. The professor's file
+// seeds the replay. Counter-example: ignore `starters` → every such recording is refused.
+test('a recording that starts from the professor\'s starter file rebuilds when given it', () => {
+  const starter = 'def f():\n    pass\n';
+  const buf = gz([ev(0, 'C:\\Users\\jdoe\\hw\\a.py', 13, 'pass', 'return 1'), ev(5, 'C:\\Users\\jdoe\\hw\\a.py', 0, '', '# hw7\n')]);
+  const r = readRecording(buf, { starters: { 'a.py': starter } });
+  assert.strictEqual(r.files[0].final, '# hw7\ndef f():\n    return 1\n');
+  assert.strictEqual(codeAt(r, 'a.py', 0), 'def f():\n    return 1\n');
+  assert.strictEqual(r.files[0].start, starter);
+});
+
+// Counter-example: guess the missing text instead of refusing.
+test('without the starter file, that recording is refused and the message says why', () => {
+  const buf = gz([ev(0, 'a.py', 13, 'pass', 'return 1')]);
+  const e = (() => { try { readRecording(buf); } catch (err) { return err; } })();
+  assert.strictEqual(e.reason, 'fragment_mismatch');
+  assert.match(e.message, /starter/i);
+});

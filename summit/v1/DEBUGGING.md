@@ -2149,6 +2149,9 @@ Verify tests: `tests/verify/school-ai-falls-back-to-summit.test.js`,
 - If a real recording is refused with fragment_mismatch: check lib/coding-review/recording.js readRecording — the recorder's offsets are UTF-16 string indexes (JS-native); a recorder version that counts bytes or code points breaks on the first non-ASCII character. Only VS Code 2026.5.1 has been seen.
 - If an honest upload is called "does not match": check lib/coding-review/upload-check.js _lines — only line endings are forgiven; a save-time final newline or BOM added after recording stopped looks like the wrong recording.
 - If a username shows up anywhere downstream: it can only come from the raw "document" field — readRecording keeps the file name only; look for a caller that parsed the .gz itself.
+- If an honest recording is refused with fragment_mismatch "If you started from starter code": the student opened the professor's starter file and the recorder did not log its text. Put the file on the material as probe_config.starter_files { "practice.py": "<text>" } ([ASSUMED] key, read in server.js code-upload route).
+- If code-upload returns 404 for a real student: server.js _ownCodeReviewSession — the session must be theirs AND stamped pedagogy 'codereview' at mint (lib/probe/engine.js, from probe_config.pedagogy). A material switched to codereview AFTER a student started keeps that session as gapfinder.
+- If code-upload returns 500 "could not be saved": migration 122 (probe_code_reviews) is not applied on that database, or its GRANT is missing (42501).
 - If a review is refused for a moment that looks real: lib/coding-review/moments.js — a moment must be m:ss with two-digit seconds and not after the recording's last event (durationMs counts from the FIRST event, including the empty opening edit).
 
 ## Jev scorer skeleton (#378 — DARK, 2026-11-09)

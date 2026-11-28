@@ -1,7 +1,9 @@
 // ==== Code recording reader — rebuild a student's file from a BYU CS Code Recorder log ====
 // PUBLIC API
-//   readRecording(gzBuffer) → { files: [{ name, edits: [{ ms, offset, oldFragment, newFragment }],
+//   readRecording(gzBuffer, { starters }?) → { files: [{ name, start, edits: [{ ms, offset, oldFragment, newFragment }],
 //                                          final }],
+//     starters: { fileName: text } — the professor's starter files; a file's replay starts
+//     from its starter text (else from empty).
 //                               focus: [{ ms, focused }], startedAt, durationMs }
 //     ms = milliseconds since the recording's first event. Throws RecordingError.
 //   codeAt(recording, name, ms) → the file's text after every edit at or before ms
@@ -75,7 +77,7 @@ function _parseLines(buf) {
   return events;
 }
 
-function readRecording(buf) {
+function readRecording(buf, { starters = {} } = {}) {
   const events = _parseLines(buf);
   const edits = events.filter((e) => e.type === 'edit');
   if (!edits.length) throw new RecordingError('no_edits', 'The recording has no edits in it.');
@@ -88,20 +90,26 @@ function readRecording(buf) {
   edits.forEach((e, i) => {
     const name = _fileName(e.document);
     let f = byName.get(name);
-    if (!f) { f = { path: e.document, edits: [], text: '' }; byName.set(name, f); }
+    if (!f) {
+      const start = typeof starters[name] === 'string' ? starters[name] : '';
+      f = { path: e.document, edits: [], start, text: start };
+      byName.set(name, f);
+    }
     if (f.path !== e.document) {
       throw new RecordingError('duplicate_file_name', `The recording has two different files named ${name}; it cannot tell them apart.`);
     }
     const at = f.text.slice(e.offset, e.offset + e.oldFragment.length);
     if (e.offset > f.text.length || at !== e.oldFragment) {
-      throw new RecordingError('fragment_mismatch', `The recording does not add up at edit ${i + 1} (${name}): the text it says it replaced is not there.`);
+      // AUDIT: the commonest honest cause is starter code the recording never typed — the
+      // first edits land inside the professor's file. Seed it via `starters`.
+      throw new RecordingError('fragment_mismatch', `The recording does not add up at edit ${i + 1} (${name}): the text it says it replaced is not there.${f.start ? '' : ' If you started from starter code, the starter file is needed to read this recording.'}`);
     }
     f.text = f.text.slice(0, e.offset) + e.newFragment + f.text.slice(e.offset + e.oldFragment.length);
     f.edits.push({ ms: e.time - t0, offset: e.offset, oldFragment: e.oldFragment, newFragment: e.newFragment });
   });
 
   return {
-    files: [...byName.entries()].map(([name, f]) => ({ name, edits: f.edits, final: f.text })),
+    files: [...byName.entries()].map(([name, f]) => ({ name, start: f.start, edits: f.edits, final: f.text })),
     focus: events.filter((e) => e.type === 'focusStatus').map((e) => ({ ms: e.time - t0, focused: e.focused === true })),
     startedAt: new Date(t0).toISOString(),
     durationMs: events[events.length - 1].time - t0,
@@ -111,7 +119,7 @@ function readRecording(buf) {
 function codeAt(recording, name, ms) {
   const f = recording && recording.files.find((x) => x.name === name);
   if (!f) return null;
-  let text = '';
+  let text = f.start || '';
   for (const e of f.edits) {
     if (e.ms > ms) break;
     text = text.slice(0, e.offset) + e.newFragment + text.slice(e.offset + e.oldFragment.length);
