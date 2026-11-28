@@ -108,7 +108,11 @@ function readRecording(buf, { starters = {} } = {}) {
     const name = _fileName(e.document);
     let f = byName.get(name);
     if (!f) {
-      const start = typeof starters[name] === 'string' ? starters[name] : '';
+      // The file's starting text: the professor's starter if supplied, else the recorder's
+      // OPENING snapshot (it opens every file with one — Taylor's PyCharm + VS Code
+      // recordings, 2026-11-27), else empty. Without this, the opening snapshot replays
+      // onto '' and every review shows move 1 as "edits not recorded".
+      const start = typeof starters[name] === 'string' ? starters[name] : (isSnapshot(e) ? e.newFragment : '');
       f = { path: e.document, edits: [], start, text: start, gaps: 0 };
       byName.set(name, f);
     }
