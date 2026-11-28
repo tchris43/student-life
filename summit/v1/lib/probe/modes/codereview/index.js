@@ -24,5 +24,9 @@ const { acceptUpload } = require('../../../coding-review/index.js');
 module.exports = {
   ...gapfinder,
   name: 'codereview',
+  // Ruling #194 (Taylor 2026-11-27): a design talk is one problem, so the prober wraps up
+  // after a few answers; Gap-Finder's floor (more than 5) marked the staging walk
+  // incomplete. 2+ exchanges score; 1 (the opener alone) does not.
+  incompleteAtOrBelow: 1,
   codeReview: { acceptUpload },
 };
