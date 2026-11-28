@@ -9617,6 +9617,70 @@ app.post('/api/probe/v2/:sessionId/rescore', async (req, res) => {
   return probeEngine.rescore(req, res, { isValidSessionId, getProbeResult: db.getProbeResult });
 });
 
+// ── Coding review (codereview probe mode, batch 2026-11-27) ─────────────────────
+// Thin routes: check WHO (the session's owner, on a codereview session — anything else
+// is a 404 like the probe reads above), then hand the files to the mode. WHAT was sent
+// (recording, code, match, moves) is checked behind lib/coding-review.
+// AUDIT: ownership is req.user_id vs the session row's user_id, read fresh here. A
+// session minted under another pedagogy never accepts an upload, even for its owner.
+async function _ownCodeReviewSession(req) {
+  if (!isValidSessionId(req.params.sessionId)) return null;
+  const meta = await db.getSessionMeta(req.params.sessionId);
+  return meta && meta.userId && meta.userId === req.user_id && meta.pedagogy === 'codereview' ? meta : null;
+}
+const handleCodeUpload = (req, res, next) => {
+  upload.fields([{ name: 'code', maxCount: 1 }, { name: 'recording', maxCount: 1 }])(req, res, (err) => {
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') return res.status(400).json({ error: 'file_too_large', message: 'File too large. Maximum size is 10MB.' });
+      return res.status(400).json({ error: 'upload_error', message: 'The upload could not be read. Try again.' });
+    }
+    next();
+  });
+};
+
+// POST /api/probe/v2/:sessionId/code-upload — fields `code` (the student's file) and
+// `recording` (the BYU CS Code Recorder .recording.jsonl.gz). 200 stored | 422 refused
+// with a plain-words message (wrong recording, broken file, one file missing) | 404.
+app.post('/api/probe/v2/:sessionId/code-upload', handleCodeUpload, async (req, res) => {
+  try {
+    if (!(await _ownCodeReviewSession(req))) return res.status(404).json({ error: 'not_found' });
+    const codeFile = req.files && req.files.code && req.files.code[0];
+    const recFile = req.files && req.files.recording && req.files.recording[0];
+    // [ASSUMED] the professor's starter files ride on the material's probe_config as
+    // starter_files: { fileName: text } (set by hand for Dec 4, batch item 5).
+    const meta = await db.getSessionMeta(req.params.sessionId);
+    const payloadRow = meta && meta.materialId ? await db.getProbePayload(meta.materialId) : null;
+    const starterFiles = payloadRow && payloadRow.config && payloadRow.config.starter_files;
+    const result = await probeModes.modeFor('codereview').codeReview.acceptUpload({
+      sessionId: req.params.sessionId,
+      starters: starterFiles && typeof starterFiles === 'object' ? starterFiles : {},
+      codeName: codeFile && codeFile.originalname,
+      codeBuf: codeFile && codeFile.buffer,
+      recordingBuf: recFile && recFile.buffer,
+    }, { save: db.saveCodeReviewUpload, getExisting: db.getCodeReview });
+    if (!result.ok) return res.status(422).json({ error: result.reason, message: result.message });
+    return res.status(200).json(result);
+  } catch (err) {
+    console.error(`[code-upload] failed session=${req.params.sessionId}:`, err && err.message);
+    return res.status(500).json({ error: 'upload_failed', message: 'Your files could not be saved. Try again in a minute.' });
+  }
+});
+
+// GET /api/probe/v2/:sessionId/code-review — the stored upload, moves and (later) review.
+// Never the raw recording: getCodeReview does not select it (it carries the username).
+app.get('/api/probe/v2/:sessionId/code-review', async (req, res) => {
+  try {
+    if (!(await _ownCodeReviewSession(req))) return res.status(404).json({ error: 'not_found' });
+    const row = await db.getCodeReview(req.params.sessionId);
+    if (!row) return res.status(404).json({ error: 'not_uploaded' });
+    const { recording_gz_b64: _raw, ...safe } = row; // belt and braces: never serve the raw bytes
+    return res.status(200).json(safe);
+  } catch (err) {
+    console.error(`[code-review] read failed session=${req.params.sessionId}:`, err && err.message);
+    return res.status(500).json({ error: 'read_failed' });
+  }
+});
+
 // GET /api/probe/v2/:sessionId/spine — the session screen's stepper rail.
 //
 // Returns the ordered concept list, which one is current, which have closed, and

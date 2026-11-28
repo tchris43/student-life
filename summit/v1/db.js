@@ -6642,6 +6642,38 @@ async function saveSessionReview(sessionId, review) {
   }
 }
 
+// ============================================================
+// Coding review (migration 122, batch 2026-11-27). One row per coding-review probe
+// session. Written ONLY through lib/coding-review acceptUpload, which has already
+// checked the recording, the code and the moves line up.
+// THROWS on a database error (unlike saveSessionReview): a student's upload that
+// silently failed to store would show "uploaded" and then vanish.
+// AUDIT: recording_gz_b64 still carries the recorder's full file path (the computer
+// username) inside its events. getCodeReview never returns it; read it only for a re-cut.
+// ============================================================
+async function saveCodeReviewUpload(row) {
+  const client = getClient();
+  if (!client) throw new Error('saveCodeReviewUpload requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_code_reviews')
+    .upsert({ ...row, updated_at: new Date().toISOString() }, { onConflict: 'session_id' });
+  if (error) throw new Error(`saveCodeReviewUpload: ${error.message}`);
+  return true;
+}
+
+// The row WITHOUT the raw recording, or null. THROWS on a database error.
+async function getCodeReview(sessionId) {
+  const client = getClient();
+  if (!client) return null;
+  const { data, error } = await client
+    .from('probe_code_reviews')
+    .select('session_id, file_name, code, recording_sha256, recording_bytes, duration_ms, moves, focus, review, created_at, updated_at')
+    .eq('session_id', sessionId)
+    .maybeSingle();
+  if (error) throw new Error(`getCodeReview: ${error.message}`);
+  return data || null;
+}
+
 async function persistProbeReports(sessionId, { student, prof, principleGaps, lectureScore, gapClasses, headline, evidence }) {
   const client = getClient();
   if (!client) throw new Error('persistProbeReports requires Supabase to be configured');
@@ -8967,6 +8999,8 @@ async function getGrowthSnapshot() {
 
 module.exports = {
   saveSessionReview,
+  saveCodeReviewUpload,
+  getCodeReview,
   claimProbeTurn,
   releaseProbeTurn,
   countChallengeMaterialsSince,

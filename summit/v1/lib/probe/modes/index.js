@@ -31,10 +31,12 @@
 
 const gapfinder = require('./gapfinder/index.js');
 const challenge = require('./challenge/index.js');
+const codereview = require('./codereview/index.js');
 
 // AUDIT: challenge is registered for the CM-15d skeleton, but no mint path stamps it
 // yet (CM-04), so only tests reach it.
-const MODES = Object.freeze({ gapfinder, challenge });
+// codereview (2026-11-27): minted when the material says probe_config.pedagogy = codereview.
+const MODES = Object.freeze({ gapfinder, challenge, codereview });
 
 // Never null, never throws. A NULL/absent pedagogy is a pre-lock row and reads as
 // Gap-Finder (ruling #141).

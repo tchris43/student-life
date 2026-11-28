@@ -1,0 +1,28 @@
+// ==== Coding-review mode — design talk + code upload + move-by-move review (batch 2026-11-27) ====
+// PUBLIC API (every mode exports this shape; see lib/probe/modes/gapfinder/index.js)
+//   turn:   parseInput, takeTurn, loadVariantPrompt, transcriptLabel   — Gap-Finder's, unchanged
+//   grade:  scoringVariant, grade, gradeSchema                         — Gap-Finder's, unchanged
+//   report: studentReportView, shapeReportSection, shapeCompletionCounts — Gap-Finder's, unchanged
+//   codeReview: { acceptUpload }   — the extra this mode adds (lib/coding-review)
+// USED BY: lib/probe/modes/index.js (→ engine), server.js code-upload / code-review routes
+// ====
+// IN ONE LINE: the design talk IS a probe conversation (Taylor 2026-11-27: "a probe mode,
+// like challenge / gapfinder"), run and scored exactly as Gap-Finder runs it today (batch
+// item 3); after it, the student uploads their code file + recording, and the review is
+// built from lib/coding-review. Recording logic stays behind that folder's interface.
+//
+// AUDIT: the design talk reuses Gap-Finder's transcriptLabel on purpose. A new
+// messages.agent label needs a migration widening messages_agent_check IN THE SAME
+// COMMIT, or every design-talk message is dropped (the persist-drift failure, 3 times).
+// AUDIT: the review itself (model call, move kinds, prompt) is NOT here yet — waiting on
+// Taylor's ruling on docs/handoff/coding-review-prompt-draft.md.
+'use strict';
+
+const gapfinder = require('../gapfinder/index.js');
+const { acceptUpload } = require('../../../coding-review/index.js');
+
+module.exports = {
+  ...gapfinder,
+  name: 'codereview',
+  codeReview: { acceptUpload },
+};

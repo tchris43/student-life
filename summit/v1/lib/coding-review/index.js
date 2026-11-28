@@ -1,0 +1,77 @@
+// ==== Coding review — the folder's front door ====
+// PUBLIC API
+//   acceptUpload({ sessionId, codeName, codeBuf, recordingBuf, starters? }, { save, getExisting })
+//     starters: { fileName: text } — the professor's starter files (replay starts from them)
+//     → { ok: true, file, moves, durationMs }
+//     | { ok: false, reason, message }   reason: missing_file | already_reviewed | the reader's
+//         (not_gzip | bad_line | no_edits | fragment_mismatch | duplicate_file_name)
+//         | the check's (not_in_recording | code_differs)
+//     save(row)          — writes the probe_code_reviews row (db.js saveCodeReviewUpload)
+//     getExisting(id)    — that session's row, or null (db.js getCodeReview)
+//   Also re-exported for the mode and the page: readRecording, resolveMoments, candidateCodeMoves.
+// USED BY: server.js POST /api/probe/v2/:sessionId/code-upload (via the codereview probe
+//   mode, Taylor 2026-11-27: the coding review is a probe mode; recording logic stays
+//   behind this folder).
+// HIDES: the recorder's format, the replay, the match rule, how moves are cut, the row shape.
+// =====================================================================
+//
+// The caller checks WHO is asking (session owner, codereview pedagogy). This file checks
+// WHAT was sent, and stores nothing unless the recording, the code file and the moves all
+// line up. Taylor: a mismatch means the wrong recording — say so plainly, don't review it.
+//
+// AUDIT: [ASSUMED] a re-upload replaces the row until a review exists; after that it is
+// refused, because the review's moments would no longer match the stored recording.
+// AUDIT: the raw recording is stored as uploaded (Taylor: it is the proof behind every
+// moment) and still carries the full path inside each event. Never serve it to a browser.
+'use strict';
+
+const crypto = require('node:crypto');
+const { readRecording, codeAt, formatMoment, parseMoment, RecordingError } = require('./recording.js');
+const { checkUpload } = require('./upload-check.js');
+const { candidateCodeMoves } = require('./moves.js');
+const { resolveMoments } = require('./moments.js');
+
+const _fileName = (s) => String(s || '').split(/[\\/]/).filter(Boolean).pop() || '';
+
+async function acceptUpload({ sessionId, codeName, codeBuf, recordingBuf, starters }, { save, getExisting }) {
+  const file = _fileName(codeName);
+  if (!Buffer.isBuffer(codeBuf) || !Buffer.isBuffer(recordingBuf) || !file) {
+    return { ok: false, reason: 'missing_file', message: 'Upload both files: your code file and the recording (.recording.jsonl.gz).' };
+  }
+  const existing = getExisting ? await getExisting(sessionId) : null;
+  if (existing && existing.review) {
+    return { ok: false, reason: 'already_reviewed', message: 'This session already has a review, so its upload can no longer be replaced.' };
+  }
+
+  let recording;
+  try {
+    recording = readRecording(recordingBuf, { starters: starters || {} });
+  } catch (err) {
+    if (err instanceof RecordingError) return { ok: false, reason: err.reason, message: err.message };
+    throw err;
+  }
+  const code = codeBuf.toString('utf8');
+  const check = checkUpload(recording, file, code);
+  if (!check.ok) return { ok: false, reason: check.reason, message: check.message };
+
+  const moves = candidateCodeMoves(recording, file);
+  await save({
+    session_id: sessionId,
+    file_name: file,
+    code,
+    recording_gz_b64: recordingBuf.toString('base64'),
+    recording_sha256: crypto.createHash('sha256').update(recordingBuf).digest('hex'),
+    recording_bytes: recordingBuf.length,
+    duration_ms: recording.durationMs,
+    moves,
+    focus: recording.focus,
+    review: null,
+  });
+  return { ok: true, file, moves: moves.length, durationMs: recording.durationMs };
+}
+
+module.exports = {
+  acceptUpload,
+  readRecording, codeAt, formatMoment, parseMoment, RecordingError,
+  resolveMoments, candidateCodeMoves,
+};

@@ -31,7 +31,7 @@ function candidateCodeMoves(recording, fileName) {
   const file = recording && recording.files.find((f) => f.name === fileName);
   if (!file) return [];
   const moves = [];
-  let text = '';
+  let text = file.start || '';
   let cur = null;
   let lastMs = null;
   for (const e of file.edits) {
