@@ -96,7 +96,8 @@
           const at = document.createElement('span'); at.className = 'cu-moment'; at.textContent = m.at;
           const facts = document.createElement('span'); facts.className = 'cu-facts';
           facts.textContent = (m.pause_before_s ? 'after a ' + m.pause_before_s + ' s pause · ' : '') +
-            m.added + ' characters added, ' + m.removed + ' removed';
+            m.added + ' characters added, ' + m.removed + ' removed' +
+            (m.unrecorded_edits ? ' · some edits here were not recorded' : '');
           head.append(at, facts);
           const pre = document.createElement('pre'); pre.className = 'cu-code'; pre.textContent = m.after;
           box.append(head, pre);

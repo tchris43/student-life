@@ -6,6 +6,8 @@
 //     from its starter text (else from empty).
 //                               focus: [{ ms, focused }], startedAt, durationMs }
 //     ms = milliseconds since the recording's first event. Throws RecordingError.
+//     historyGaps = snapshots after the first event (edits the recorder could not log)
+//   applyEdit(text, edit) → text after one edit (a snapshot replaces the whole file)
 //   codeAt(recording, name, ms) → the file's text after every edit at or before ms
 //                                  (null for a file the recording does not have)
 //   formatMoment(ms) → 'm:ss'      parseMoment('m:ss') → ms, or null if malformed
@@ -77,6 +79,21 @@ function _parseLines(buf) {
   return events;
 }
 
+// SNAPSHOT (BYU-CS-Course-Ops/jetbrains-recorder RECORDING_FORMAT.md, "Snapshot Event"):
+// "Snapshots are encoded as edit events with: offset = 0, oldFragment === newFragment",
+// emitted "instead of a delta when it cannot prove that the delta replays cleanly". A
+// snapshot SETS the whole file to newFragment. The recorder's opening event is one (an
+// empty file in Taylor's sample; the starter text, presumably, on a starter file).
+// AUDIT: by that rule a genuine no-op edit at offset 0 is indistinguishable from a
+// snapshot; the doc defines it as a snapshot, so it is read as one.
+const isSnapshot = (e) => e.offset === 0 && e.oldFragment === e.newFragment;
+
+// The ONE replay step, shared by readRecording, codeAt and moves.js.
+function applyEdit(text, e) {
+  if (e.snapshot || isSnapshot(e)) return e.newFragment;
+  return text.slice(0, e.offset) + e.newFragment + text.slice(e.offset + e.oldFragment.length);
+}
+
 function readRecording(buf, { starters = {} } = {}) {
   const events = _parseLines(buf);
   const edits = events.filter((e) => e.type === 'edit');
@@ -92,24 +109,30 @@ function readRecording(buf, { starters = {} } = {}) {
     let f = byName.get(name);
     if (!f) {
       const start = typeof starters[name] === 'string' ? starters[name] : '';
-      f = { path: e.document, edits: [], start, text: start };
+      f = { path: e.document, edits: [], start, text: start, gaps: 0 };
       byName.set(name, f);
     }
     if (f.path !== e.document) {
       throw new RecordingError('duplicate_file_name', `The recording has two different files named ${name}; it cannot tell them apart.`);
     }
+    const snapshot = isSnapshot(e);
+    // A snapshot after this file's first event means edits went unrecorded (recan counts
+    // these as "snapshot recovery" → analysis_incomplete). The opening one is not a gap.
+    if (snapshot && f.edits.length) f.gaps += 1;
     const at = f.text.slice(e.offset, e.offset + e.oldFragment.length);
-    if (e.offset > f.text.length || at !== e.oldFragment) {
+    if (!snapshot && (e.offset > f.text.length || at !== e.oldFragment)) {
       // AUDIT: the commonest honest cause is starter code the recording never typed — the
       // first edits land inside the professor's file. Seed it via `starters`.
       throw new RecordingError('fragment_mismatch', `The recording does not add up at edit ${i + 1} (${name}): the text it says it replaced is not there.${f.start ? '' : ' If you started from starter code, the starter file is needed to read this recording.'}`);
     }
-    f.text = f.text.slice(0, e.offset) + e.newFragment + f.text.slice(e.offset + e.oldFragment.length);
-    f.edits.push({ ms: e.time - t0, offset: e.offset, oldFragment: e.oldFragment, newFragment: e.newFragment });
+    const edit = { ms: e.time - t0, offset: e.offset, oldFragment: e.oldFragment, newFragment: e.newFragment };
+    if (snapshot) edit.snapshot = true;
+    f.text = applyEdit(f.text, edit);
+    f.edits.push(edit);
   });
 
   return {
-    files: [...byName.entries()].map(([name, f]) => ({ name, start: f.start, edits: f.edits, final: f.text })),
+    files: [...byName.entries()].map(([name, f]) => ({ name, start: f.start, edits: f.edits, final: f.text, historyGaps: f.gaps })),
     focus: events.filter((e) => e.type === 'focusStatus').map((e) => ({ ms: e.time - t0, focused: e.focused === true })),
     startedAt: new Date(t0).toISOString(),
     durationMs: events[events.length - 1].time - t0,
@@ -122,7 +145,7 @@ function codeAt(recording, name, ms) {
   let text = f.start || '';
   for (const e of f.edits) {
     if (e.ms > ms) break;
-    text = text.slice(0, e.offset) + e.newFragment + text.slice(e.offset + e.oldFragment.length);
+    text = applyEdit(text, e);
   }
   return text;
 }
@@ -138,4 +161,4 @@ function parseMoment(text) {
   return m ? (Number(m[1]) * 60 + Number(m[2])) * 1000 + 999 : null;
 }
 
-module.exports = { readRecording, codeAt, formatMoment, parseMoment, RecordingError };
+module.exports = { readRecording, codeAt, applyEdit, formatMoment, parseMoment, RecordingError };

@@ -122,3 +122,38 @@ test('without the starter file, that recording is refused and the message says w
   assert.strictEqual(e.reason, 'fragment_mismatch');
   assert.match(e.message, /starter/i);
 });
+
+// SNAPSHOTS (BYU-CS-Course-Ops/jetbrains-recorder RECORDING_FORMAT.md, "Snapshot Event"):
+// "Snapshots are encoded as edit events with: offset = 0, oldFragment === newFragment",
+// emitted "instead of a delta when it cannot prove that the delta replays cleanly". A
+// snapshot SETS the whole file. Taylor's sample opens with one (an empty file).
+// Counter-example: treat a snapshot as an ordinary edit → fragment_mismatch on a real file.
+const DOC = 'C:\\Users\\jdoe\\hw\\a.py';
+test('a snapshot sets the whole file, and the replay carries on from it', () => {
+  const starter = 'def f():\n    pass\n';
+  const r = readRecording(gz([ev(0, DOC, 0, starter, starter), ev(5, DOC, 13, 'pass', 'return 1')]));
+  assert.strictEqual(r.files[0].final, 'def f():\n    return 1\n');
+  assert.strictEqual(codeAt(r, 'a.py', 0), starter);
+  assert.deepStrictEqual(r.files[0].edits.map((e) => !!e.snapshot), [true, false]);
+});
+
+test('a snapshot in the middle replaces the text and is counted as a gap in the history', () => {
+  const r = readRecording(gz([ev(0, DOC, 0, '', 'abc'), ev(5, DOC, 0, 'xyz\n', 'xyz\n'), ev(6, DOC, 4, '', '!')]));
+  assert.strictEqual(r.files[0].final, 'xyz\n!');
+  assert.strictEqual(r.files[0].historyGaps, 1, 'a snapshot after the first edit means edits went unrecorded');
+});
+
+// The opening snapshot already carries the starter text, so a seeded starter must not
+// be added on top of it. Counter-example: apply the snapshot as an insert → doubled file.
+test('a starter file plus an opening snapshot of it does not double the text', () => {
+  const starter = 'def f():\n    pass\n';
+  const r = readRecording(gz([ev(0, DOC, 0, starter, starter)]), { starters: { 'a.py': starter } });
+  assert.strictEqual(r.files[0].final, starter);
+  assert.strictEqual(r.files[0].historyGaps, 0, 'the opening snapshot is not a gap');
+});
+
+// Other documented event types ride along without breaking the replay.
+test('recorder / user setting events are read and ignored by the replay', () => {
+  const r = readRecording(gz([ev(0, DOC, 0, '', 'a'), { type: 'userSettingChanged', timestamp: new Date(1e12 + 2000).toISOString(), setting: 'x', value: false }, ev(3, DOC, 1, '', 'b')]));
+  assert.strictEqual(r.files[0].final, 'ab');
+});

@@ -66,3 +66,14 @@ test('the real sample splits into five moves ending in the final file', () => {
 test('a file the recording does not have gives no moves', () => {
   assert.deepStrictEqual(candidateCodeMoves(rec([ev(0, 0, '', 'a')]), 'nope.py'), []);
 });
+
+// A snapshot mid-recording (RECORDING_FORMAT.md: emitted when a delta could not be
+// proven) means edits went unrecorded. Counter-example: count the snapshot's whole-file
+// fragments as typed characters, or show the move as fully recorded.
+test('a move containing a mid-recording snapshot says its edits were not recorded', () => {
+  const r = rec([ev(0, 0, '', 'abc'), ev(1, 0, 'abcdef', 'abcdef')]);
+  const [m] = candidateCodeMoves(r, 'a.py');
+  assert.strictEqual(m.after, 'abcdef');
+  assert.strictEqual(m.unrecorded_edits, true);
+  assert.deepStrictEqual([m.added, m.removed], [6, 0]);
+});
