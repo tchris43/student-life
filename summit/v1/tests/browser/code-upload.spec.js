@@ -77,3 +77,49 @@ test('the wrong recording: the plain-words message, nothing else shown', async (
   await expect(page.locator('#error')).toHaveText(message);
   await expect(page.locator('#done')).toBeHidden();
 });
+
+// The written review (2026-12-01). The AI's words sit beside the facts and look different;
+// a [moment m:ss] arrives already swapped for the real code. Counter-examples: render the
+// AI's text with innerHTML, or show nothing when the review failed (the page would wait forever).
+const REVIEW = {
+  moves: moves.map((m, i) => ({ id: m.id, kind: i === 1 ? 'edge_case' : 'built_up', label: i === 1 ? 'Handled an edge' : 'Built on it',
+    what: `what ${i}`, why: i === 1 ? 'x' : '', key: i === 1,
+    whyParts: i === 1 ? [{ kind: 'why', text: 'Maybe compare it with <b>this</b> — ' }, { kind: 'snapshot', moment: '0:30', code: 'def add_player(): pass' }] : [] })),
+  went_well: [{ text: 'Each function was filled one at a time.', parts: [{ kind: 'why', text: 'Each function was filled one at a time.' }], moves: ['m1'] }],
+  do_better: [{ text: 'Write the range rule first.', parts: [{ kind: 'why', text: 'Write the range rule first.' }], moves: ['m6'] }],
+  not_handled: ['Nothing was written for a blank name, which the problem mentions.'],
+};
+async function stubRow(page, row) {
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill({
+    contentType: 'application/javascript',
+    body: 'window.supabase = { createClient: () => ({ auth: { getSession: async () => ({ data: { session: { access_token: "t", user: { id: "u" } } } }) } }) };',
+  }));
+  await page.route('**/api/probe/v2/*/code-review', (r) => r.fulfill({ json: row }));
+}
+
+test('phone: a written review shows each move\'s label and the AI\'s words apart from the code', async ({ page }) => {
+  await page.setViewportSize(PHONE);
+  await stubRow(page, { ...ROW, review: REVIEW });
+  await page.goto('/code-upload.html?session=probe-v2-abc');
+  await expect(page.locator('.cu-move').nth(1).locator('.cu-kind')).toHaveText('Handled an edge · key moment');
+  await expect(page.locator('.cu-move').nth(1).locator('.cu-why')).toContainText('<b>this</b>');
+  await expect(page.locator('.cu-move').nth(1).locator('.cu-why pre')).toHaveText('def add_player(): pass');
+  await expect(page.locator('#went-well')).toContainText('one at a time');
+  await expect(page.locator('#do-better')).toContainText('range rule');
+  await expect(page.locator('#not-handled')).toContainText('blank name');
+  await expect(page.locator('#review-status')).toBeHidden();
+  await expectNoHorizontalOverflow(page);
+  await expectBottomReachable(page, 'main', '#not-handled');
+});
+
+test('a review still being written says so; a failed one says to upload again and shows the form', async ({ page }) => {
+  await stubRow(page, { ...ROW, review: { failed: true, reason: 'x' } });
+  await page.goto('/code-upload.html?session=probe-v2-abc');
+  await expect(page.locator('#review-status')).toContainText('could not be written');
+  await expect(page.locator('#form')).toBeVisible();
+  await page.unroute('**/api/probe/v2/*/code-review');
+  await page.route('**/api/probe/v2/*/code-review', (r) => r.fulfill({ json: { ...ROW, review: null } }));
+  await page.goto('/code-upload.html?session=probe-v2-abc');
+  await expect(page.locator('#review-status')).toContainText('being written');
+  await expect(page.locator('#form')).toBeHidden();
+});

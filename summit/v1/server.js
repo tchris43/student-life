@@ -9659,6 +9659,18 @@ app.post('/api/probe/v2/:sessionId/code-upload', handleCodeUpload, async (req, r
       recordingBuf: recFile && recFile.buffer,
     }, { save: db.saveCodeReviewUpload, getExisting: db.getCodeReview });
     if (!result.ok) return res.status(422).json({ error: result.reason, message: result.message });
+    // Write the review in the background (a model call, ~30 s); the page polls GET code-review.
+    // [ASSUMED] the problem the review sees is probe_config.problem_text if set, else the
+    // material's source text. reviewUpload never throws; a failure is stored as { failed }.
+    const problem = (payloadRow && payloadRow.config && payloadRow.config.problem_text)
+      || (payloadRow && payloadRow.payload && payloadRow.payload.decomposed_source_material) || '';
+    probeModes.modeFor('codereview').codeReview.reviewUpload({
+      sessionId: req.params.sessionId,
+      problem,
+      codeName: codeFile && codeFile.originalname,
+      recordingBuf: recFile && recFile.buffer,
+      starters: starterFiles && typeof starterFiles === 'object' ? starterFiles : {},
+    }, { saveReview: (id, review) => db.saveCodeReviewResult(id, review) });
     return res.status(200).json(result);
   } catch (err) {
     console.error(`[code-upload] failed session=${req.params.sessionId}:`, err && err.message);
