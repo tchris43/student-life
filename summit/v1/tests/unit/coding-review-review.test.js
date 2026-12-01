@@ -146,3 +146,11 @@ test('naming Python\'s pass placeholder is not saying whether the code works', a
   await run(model);
   assert.strictEqual(model.calls.length, 1);
 });
+
+// 2026-12-01 staging walk: the review failed on the word "correct" and the failure note did not
+// say WHERE, so nobody could tell a real verdict from a harmless use. Counter-example: keep the
+// bare word in the error.
+test('a refusal names the sentence that said it, so a harmless use can be told from a verdict', async () => {
+  const bad = good(); bad.went_well[0].text = 'You wrote the plan in the correct order before the body.';
+  await assert.rejects(run(fakeModel(bad, bad)), /You wrote the plan in the correct order/);
+});

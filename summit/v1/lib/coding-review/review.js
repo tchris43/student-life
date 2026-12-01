@@ -126,7 +126,9 @@ function shape(input, { moves, recording, fileName }) {
   const not_handled = (Array.isArray(input.not_handled) ? input.not_handled : []).filter((s) => typeof s === 'string' && s.trim()).slice(0, 3);
   texts.push(...not_handled);
   const said = texts.find((t) => WORKS_WORDS.test(t));
-  if (said) problems.push(`says whether the code works ("${said.match(WORKS_WORDS)[0]}")`);
+  // Name the sentence, not just the word: staging 2026-12-01 failed on "correct" with no way to
+  // tell a verdict from a harmless use ("the correct order").
+  if (said) problems.push(`says whether the code works ("${said.match(WORKS_WORDS)[0]}" in: ${said.slice(0, 160)})`);
   return { review: { moves: out, keyMoments, went_well, do_better, not_handled }, problems };
 }
 
