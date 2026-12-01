@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Your report — Summit</title>
+  <link rel="stylesheet" href="/summit-ui.css">
+  <script src="/jev-report-view.js"></script>
+  <style>
+    /* DARK PAGE (Jev scorer, #394): nothing links here. ?demo=1 shows sample concepts; ?session=<id> reads the learner's own /result.
+       Page-local rules only; no su- class is redefined. */
+    .jr { max-width: 960px; margin: 0 auto; padding: var(--su-5) var(--su-4); }
+    .jr-grid { display: grid; grid-template-columns: 280px 1fr; gap: var(--su-5); margin-top: var(--su-5); }
+    .jr-list { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--su-rule); }
+    .jr-list li { border-bottom: 1px solid var(--su-hair); }
+    .jr-pick { all: unset; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; gap: var(--su-2);
+      width: 100%; min-height: var(--su-tap); padding: var(--su-2) var(--su-3); cursor: pointer; font: inherit; }
+    .jr-pick[aria-current="true"] { background: var(--su-bg-sunk); box-shadow: inset 4px 0 0 var(--su-accent); font-weight: 600; }
+    .jr-pick:focus-visible { outline: 3px solid var(--su-accent); outline-offset: 2px; }
+    .jr-detail { border-top: 2px solid var(--su-rule); padding-top: var(--su-4); min-height: 240px; }
+    .jr-detail h2 { font-family: var(--su-serif); font-size: 24px; margin: var(--su-2) 0 var(--su-3); }
+    .jr-nav { display: flex; gap: var(--su-2); margin-top: var(--su-5); }
+    .jr-sum { color: var(--su-mid); margin: var(--su-2) 0 0; }
+    @media (max-width: 720px) { .jr-grid { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body class="su">
+  <div class="su-band"><b>Summit</b> <span>Your report</span></div>
+  <main class="jr">
+    <div class="su-pagehead"><h1>Where you stand, concept by concept</h1></div>
+    <p id="sum" class="jr-sum"></p>
+    <div id="empty" class="su-empty" hidden>This report is not available yet.</div>
+    <div id="grid" class="jr-grid" hidden>
+      <ul id="list" class="jr-list" aria-label="Concepts"></ul>
+      <section id="detail" class="jr-detail" aria-live="polite"></section>
+    </div>
+    <div class="su-end"></div>
+  </main>
+  <script>
+    // Until the scorer is wired the only data source is the demo fixture (?demo=1).
+    var DEMO = [
+      { principle_id: 'u1', name: 'Simplifying Big-O', status: 'clear' },
+      { principle_id: 'u2', name: 'Common drivers vs. causes', status: 'building' },
+      { principle_id: 'u3', name: 'Supply shifts and price', status: 'not_yet' },
+      { principle_id: 'u4', name: 'Elasticity', status: 'different_question' },
+    ];
+    var q = new URLSearchParams(location.search);
+    var cards = q.get('demo') === '1' ? DEMO : [];
+    var idx = 0;
+    function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+    function badge(status) { var t = JEV_REPORT.statusText(status); return el('span', 'su-badge ' + t.band, t.word); }
+    function render() {
+      var list = document.getElementById('list'); list.textContent = '';
+      cards.forEach(function (c, i) {
+        var li = el('li'); var b = el('button', 'jr-pick'); b.type = 'button';
+        b.appendChild(el('span', null, c.name)); b.appendChild(badge(c.status));
+        if (i === idx) b.setAttribute('aria-current', 'true');
+        b.addEventListener('click', function () { idx = i; render(); });
+        li.appendChild(b); list.appendChild(li);
+      });
+      var c = cards[idx], d = document.getElementById('detail'); d.textContent = '';
+      d.appendChild(badge(c.status)); d.appendChild(el('h2', null, c.name));
+      d.appendChild(el('p', null, JEV_REPORT.statusText(c.status).sentence));
+      var nav = el('div', 'jr-nav');
+      [['Previous', -1], ['Next', 1]].forEach(function (p) {
+        var b = el('button', 'su-btn su-btn-secondary', p[0]); b.type = 'button';
+        b.disabled = JEV_REPORT.stepIndex(idx, p[1], cards.length) === idx;
+        b.addEventListener('click', function () { idx = JEV_REPORT.stepIndex(idx, p[1], cards.length); render(); });
+        nav.appendChild(b);
+      });
+      d.appendChild(nav);
+    }
+    var JEV_REPORT = { statusText: statusText, stepIndex: stepIndex, summaryCounts: summaryCounts, cardsFromResult: cardsFromResult };
+    function show() {
+      var n = JEV_REPORT.summaryCounts(cards);
+      document.getElementById('empty').hidden = true;
+      document.getElementById('sum').textContent = n.clear + ' clear, ' + n.building + ' building, ' + n.not_yet + ' not yet. Click a concept to read it.';
+      document.getElementById('grid').hidden = false; render();
+    }
+    function say(msg) { var e = document.getElementById('empty'); e.textContent = msg; e.hidden = false; }
+    var sid = q.get('session');
+    if (cards.length) show();
+    else if (sid && /^[A-Za-z0-9_-]{6,80}$/.test(sid)) {
+      // The learner's own firewall endpoint (owner-checked, no prof report). Nothing new on the server.
+      fetch('/api/probe/v2/' + encodeURIComponent(sid) + '/result', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+        .then(function (data) {
+          var out = cardsFromResult(data);
+          if (!out.ready) say('Your report is not ready yet. Check back in a minute.');
+          else if (!out.cards.length) say('There are no concepts to show for this session.');
+          else { cards = out.cards; show(); }
+        })
+        .catch(function (st) { say(st === 401 ? 'Sign in to see your report.' : 'This report is not available.'); });
+    } else say('This report is not available yet.');
+  </script>
+</body>
+</html>

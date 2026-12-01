@@ -2,7 +2,7 @@
 
 **Operated by Christensen Harker LLC**
 
-Effective date: **2026-08-28** · Last updated: **2026-08-28**
+Effective date: **2026-12-01** · Last updated: **2026-12-01**
 
 ---
 
@@ -63,6 +63,10 @@ consented as described in Section 6;
 To produce a response, we send the tutoring conversation and the study material provided
 for that session to Anthropic; Anthropic processes it and returns the response to us.
 
+**4.1a Scoring provider.** To score some probe sessions, we send the learner's answers
+and the questions that were asked to Jev, a scoring service from TypeSafe. We send only
+what the scoring needs: the conversation text and the problem being scored.
+
 **4.2 What we do not send.** We do not send your name, email address, or account
 identifiers to Anthropic. Those are used only on our own systems — for sign-in and to
 check your consent settings — and never as part of a prompt. The only way personal
@@ -77,6 +81,11 @@ own terms, for abuse-prevention and legal purposes. **We do not have a Zero Data
 Retention arrangement with Anthropic**, so we cannot tell you that your conversation is
 discarded the moment a response is returned.
 
+**4.3a TypeSafe.** We have not yet confirmed TypeSafe's retention period or whether it
+uses submitted data for training, so we cannot tell you how long it keeps what we send
+or what else it does with it. What we send it has names, email addresses and ID numbers
+removed (see 4.2). We do not sell your information and do not authorize TypeSafe to.
+
 **4.4 Automated processing.** The Service uses automated systems to generate teaching
 content, scores, and reports. These are learning aids and estimates, not decisions that
 produce legal or similarly significant effects about you; see the Terms for their limits.
@@ -86,7 +95,7 @@ produce legal or similarly significant effects about you; see the Terms for thei
 We share personal information only as described here. **We do not sell your personal
 information.**
 
-**5.1 Service providers (subprocessors).** AI processing (Anthropic); payment processing
+**5.1 Service providers (subprocessors).** AI processing (Anthropic); answer scoring (TypeSafe); payment processing
 (Stripe); database, authentication, and hosting (Supabase); application hosting and
 compute (Render); and transactional email (Resend). **We do not use any third-party
 analytics or advertising provider.** A current list is available on request.

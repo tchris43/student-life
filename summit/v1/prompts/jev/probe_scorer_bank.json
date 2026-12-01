@@ -1,20 +1,12 @@
 {
-  "_status": "PLACEHOLDER — Scott's real bank is on his machine (#389: structure final, wording follows). Only `step` is his wording (lifted from shared_todos #378). Replace the instructions text freely; the three keys step / term_used / seed_posed must stay.",
-  "_placeholders": "{canonical}, {element}, {seed_problem} are filled per question by lib/probe/jev-scorer.js. No extension question: the probe has no transfer (#389 pick 2).",
+  "_status": "Scott's bank v1, 2026-11-27 (shared_files summit/v1/prompts/2026-11-27/Jev_Question_Bank_Probe-Scorer_v1_2026-11-27.md). Wording changes never touch code. The term question is removed (#394); link_confirm is v1.1, not here.",
+  "_placeholders": "{canonical} and {seed_problem} are filled per question by lib/probe/jev-scorer.js. Scott's rule J1: every question is atomic; any AND/OR lives in code.",
   "step": {
     "type": "noul",
-    "instructions": "Did the learner state this step's canonical, correctly, in their own words? Canonical: {canonical}",
-    "criteria": {
-      "true": "The learner said this, in any wording. A hedge, rough wording or a missing term does not make it absent. Wrong-then-corrected counts.",
-      "false": "The learner never said it, or said something that contradicts it and never corrected it."
-    }
-  },
-  "term_used": {
-    "type": "noul",
-    "instructions": "PLACEHOLDER (not Scott's wording). Did the learner use the term for '{element}' correctly?"
+    "instructions": "Did the learner state the link in this canonical, correctly, in their own words? A link that is right against the canonical counts in whatever words it arrives in — plain language, compressed phrasing, or a missing technical term the reasoning clearly carries do not make it absent. Hedged phrasing (\"I think\", \"maybe\") does not make it absent. Wrong-then-corrected counts as produced. Asserting a conclusion that merely rides on this link, without stating the link itself, does not count. Canonical: {canonical}"
   },
   "seed_posed": {
     "type": "noul",
-    "instructions": "PLACEHOLDER (not Scott's wording). Was this problem actually put to the learner in this conversation: {seed_problem}"
+    "instructions": "Did the Prober, in the prober turns, put this problem to the learner — the same question with the same values — rather than a different or improvised question? Problem as written: {seed_problem}"
   }
 }

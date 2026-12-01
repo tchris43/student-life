@@ -1,9 +1,9 @@
 // Jev scorer — code counts what Jev decides (shared-todo #378, DARK).
 //
 // The acceptance cases are Scott's own, from #378 §1 (CS 393, O(2n + 5)), updated to
-// his #389 answers (2026-11-20): no extension on the probe (score = k/n), the term
-// question is one atomic yes/no, every probed principle gets a gap class
-// (concept | term | none), and a never-posed seed keeps its rows as "not asked".
+// his #389 answers (2026-11-20) and #394 (2026-11-27): no extension on the probe
+// (score = k/n), NO term question (gap class = concept | none), and a principle whose
+// seed was never posed is "partial evidence": counted on produced links only, nothing missing.
 // Each test names the change that would make it fail.
 //
 // Run: node --test tests/unit/jev-scorer.test.js
@@ -59,14 +59,12 @@ test('uncertain band: 0.40 <= p < 0.70 is reported, not counted; edges are close
   assert.strictEqual(r.k, 1);
 });
 
-// #389 B: term gap = k = n AND term check < theta.
-// Counter-example: keep the old rule (term question wins over concept), or drop `k === n`.
-test('term gap only when every link was produced AND the term check is below theta', () => {
+// #394 change 1: the term question is dropped entirely.
+// Counter-example: keep a term check, or ever return class 'term'.
+test('gap class is only concept or none; a low term answer cannot create a term gap', () => {
   const allLinks = { step__s1: 0.9, step__s2: 0.9, step__s3: 0.9 };
-  assert.strictEqual(scorePrinciple(bigO, ans({ ...allLinks, term_used: 0.2 }), cfg, posed).gapClass, 'term');
-  assert.strictEqual(scorePrinciple(bigO, ans({ ...allLinks, term_used: 0.70 }), cfg, posed).gapClass, 'none');
-  // a missing link is a concept gap even when the term check is low
-  assert.strictEqual(scorePrinciple(bigO, ans({ ...allLinks, step__s1: 0.1, term_used: 0.2 }), cfg, posed).gapClass, 'concept');
+  assert.strictEqual(scorePrinciple(bigO, ans({ ...allLinks, term_used: 0.2 }), cfg, posed).gapClass, 'none');
+  assert.strictEqual(scorePrinciple(bigO, ans({ ...allLinks, step__s1: 0.1 }), cfg, posed).gapClass, 'concept');
 });
 
 // #389 pick 2: no extension on the probe at all.
@@ -75,7 +73,7 @@ test('no extension on the probe: score = k/n and no extension question is asked'
   const r = scorePrinciple(bigO, ans({ step__s1: 0.9, step__s2: 0.1, step__s3: 0.9, term_used: 1 }), cfg, posed);
   assert.strictEqual(r.score, 67);
   const { questions } = buildPrincipleQuestions(bigO, loadScorerBank());
-  assert.deepStrictEqual(Object.keys(questions).sort(), ['step__s1', 'step__s2', 'step__s3', 'term_used']);
+  assert.deepStrictEqual(Object.keys(questions).sort(), ['step__s1', 'step__s2', 'step__s3']);
   assert.match(questions.step__s2.instructions, /drop lower-order terms/);
 });
 
@@ -89,17 +87,21 @@ test('n is the derivable-link count; a disagreeing scoring_n is flagged', () => 
   assert.strictEqual(scorePrinciple(bigO, ans({ step__s1: 0.9, step__s2: 0.9, step__s3: 0.9, term_used: 1 }), cfg, posed).nMismatch, null);
 });
 
-// #389 pick 5: never posed → rows kept as "not asked", out of k/n and out of any score.
-// Counter-example: score the never-posed principle 0, or drop it from the result entirely.
-test('seed never posed → not asked: no score, out of the lecture mean, listed as not asked', () => {
-  const p1 = scorePrinciple(bigO, ans({ step__s1: 0.9, step__s2: 0.9, step__s3: 0.9, term_used: 1 }), cfg, posed);
-  const p2 = scorePrinciple({ ...bigO, unit_id: 'p2' }, {}, cfg, { seedPosed: false });
-  assert.deepStrictEqual([p2.notAsked, p2.score, p2.gapClass], [true, null, null]);
+// #394 change 2. Scott's Econ 378 case: seed not asked, his strong answer still earns links.
+// Counter-example: score the unasked principle 0 or "absent", or average it into the lecture.
+test('seed never posed → partial evidence: produced links counted, nothing missing, out of the lecture mean', () => {
+  const p1 = scorePrinciple(bigO, ans({ step__s1: 0.9, step__s2: 0.9, step__s3: 0.9 }), cfg, posed);
+  const p2 = scorePrinciple({ ...bigO, unit_id: 'p2' }, ans({ step__s1: 0.9, step__s2: 0.1, step__s3: 0.2 }), cfg, { seedPosed: false });
+  assert.deepStrictEqual([p2.partial, p2.k, p2.score, p2.gapClass], [true, 1, null, null]);
   const lec = scoreLecture([p1, p2]);
   assert.strictEqual(lec.lecture_score, 100);
   assert.deepStrictEqual(lec.principle_gaps, [{ principle_id: 'p1', score: 100 }]);
   assert.deepStrictEqual(lec.gap_classes, [{ principle_id: 'p1', class: 'none' }]);
-  assert.deepStrictEqual(lec.not_asked, [{ principle_id: 'p2', professor_label: 'p2 not asked for this student', student_label: 'not covered this time' }]);
+  assert.deepStrictEqual(lec.partial_evidence, [{
+    principle_id: 'p2', produced_links: 1,
+    professor_label: 'different question asked — partial evidence',
+    student_label: 'this was covered with a different question',
+  }]);
 });
 
 // Counter-example: return 0 (or NaN) instead of null when nothing was measurable.
@@ -118,16 +120,18 @@ test('stepVerdictRows: one row per (unit, step) carrying p, verdict and turn ids
   const r = scorePrinciple(bigO, ans({ step__s1: 0.9, step__s2: 0.5, step__s3: 0.1, term_used: 1 }), cfg, posed);
   const rows = stepVerdictRows('sess', [r], cfg, { p1: [11, 13] });
   assert.strictEqual(rows.length, 3);
-  assert.deepStrictEqual(rows[1], { session_id: 'sess', unit_id: 'p1', step_key: 's2', p: 0.5, verdict: 'uncertain', theta: 0.70, jev_model: 'jev-1.14.0', turn_ids: [11, 13] });
+  assert.deepStrictEqual(rows[1], { session_id: 'sess', unit_id: 'p1', step_key: 's2', p: 0.5, verdict: 'uncertain', theta: 0.70, jev_model: 'jev-1.14.0', turn_ids: [11, 13], partial_evidence: false });
   // Counter-example: drop theta/jev_model → every insert hits migration 116's NOT NULL.
 });
 
-// #389 pick 5. Counter-example: write no rows (the professor can't see the coverage gap),
-// or write "absent" rows (the student is told they missed something never asked).
-test('stepVerdictRows: a never-posed principle writes "not_asked" rows with no p', () => {
-  const r = scorePrinciple(bigO, {}, cfg, { seedPosed: false });
+// #394 change 2. Counter-example: write "absent" rows for a partial principle (the student is
+// told they missed links never asked), or forget the flag (the professor can't see it is partial).
+test('stepVerdictRows: a partial principle writes only its produced links, flagged partial_evidence', () => {
+  const r = scorePrinciple(bigO, ans({ step__s1: 0.9, step__s2: 0.1, step__s3: 0.5 }), cfg, { seedPosed: false });
   const rows = stepVerdictRows('sess', [r], cfg);
-  assert.deepStrictEqual(rows.map((x) => [x.step_key, x.verdict, x.p]), [['s1', 'not_asked', null], ['s2', 'not_asked', null], ['s3', 'not_asked', null]]);
+  assert.deepStrictEqual(rows.map((x) => [x.step_key, x.verdict, x.partial_evidence]), [['s1', 'produced', true]]);
+  const normal = stepVerdictRows('sess', [scorePrinciple(bigO, ans({ step__s1: 0.9, step__s2: 0.1, step__s3: 0.5 }), cfg, posed)], cfg);
+  assert.ok(normal.every((x) => x.partial_evidence === false));
 });
 
 // Counter-example: forget the pin, or leave the old 1.13.0 default.
