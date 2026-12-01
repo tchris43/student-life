@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="/summit-ui.css">
   <script src="/jev-report-view.js"></script>
   <style>
-    /* DARK PAGE (Jev scorer, #394): reachable only with ?demo=1 until the Jev scorer is wired.
+    /* DARK PAGE (Jev scorer, #394): nothing links here. ?demo=1 shows sample concepts; ?session=<id> reads the learner's own /result.
        Page-local rules only; no su- class is redefined. */
     .jr { max-width: 960px; margin: 0 auto; padding: var(--su-5) var(--su-4); }
     .jr-grid { display: grid; grid-template-columns: 280px 1fr; gap: var(--su-5); margin-top: var(--su-5); }
@@ -45,7 +45,8 @@
       { principle_id: 'u3', name: 'Supply shifts and price', status: 'not_yet' },
       { principle_id: 'u4', name: 'Elasticity', status: 'different_question' },
     ];
-    var cards = new URLSearchParams(location.search).get('demo') === '1' ? DEMO : [];
+    var q = new URLSearchParams(location.search);
+    var cards = q.get('demo') === '1' ? DEMO : [];
     var idx = 0;
     function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
     function badge(status) { var t = JEV_REPORT.statusText(status); return el('span', 'su-badge ' + t.band, t.word); }
@@ -70,13 +71,28 @@
       });
       d.appendChild(nav);
     }
-    var JEV_REPORT = { statusText: statusText, stepIndex: stepIndex, summaryCounts: summaryCounts };
-    if (!cards.length) { document.getElementById('empty').hidden = false; }
-    else {
+    var JEV_REPORT = { statusText: statusText, stepIndex: stepIndex, summaryCounts: summaryCounts, cardsFromResult: cardsFromResult };
+    function show() {
       var n = JEV_REPORT.summaryCounts(cards);
+      document.getElementById('empty').hidden = true;
       document.getElementById('sum').textContent = n.clear + ' clear, ' + n.building + ' building, ' + n.not_yet + ' not yet. Click a concept to read it.';
       document.getElementById('grid').hidden = false; render();
     }
+    function say(msg) { var e = document.getElementById('empty'); e.textContent = msg; e.hidden = false; }
+    var sid = q.get('session');
+    if (cards.length) show();
+    else if (sid && /^[A-Za-z0-9_-]{6,80}$/.test(sid)) {
+      // The learner's own firewall endpoint (owner-checked, no prof report). Nothing new on the server.
+      fetch('/api/probe/v2/' + encodeURIComponent(sid) + '/result', { credentials: 'same-origin' })
+        .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+        .then(function (data) {
+          var out = cardsFromResult(data);
+          if (!out.ready) say('Your report is not ready yet. Check back in a minute.');
+          else if (!out.cards.length) say('There are no concepts to show for this session.');
+          else { cards = out.cards; show(); }
+        })
+        .catch(function (st) { say(st === 401 ? 'Sign in to see your report.' : 'This report is not available.'); });
+    } else say('This report is not available yet.');
   </script>
 </body>
 </html>
