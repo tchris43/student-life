@@ -221,12 +221,14 @@ async function runScorer({ transcript, payload, probeMode, sessionId, transferCl
   const { callModelWithTool, systemPrompt, validateReports } = scorerDeps;
   // Mode label (Taylor 2026-07-27): tell the Scorer which mode ran so the
   // Gap-Finder "placement, not verdict" framing (agent_scorer.md) is explicit,
-  // not transcript-inferred. WHITELIST: only the two literal labels can ever be
+  // not transcript-inferred. WHITELIST: only these literal labels can ever be
   // interpolated — an unknown/absent mode injects NOTHING (byte-stable with the
   // pre-mode Scorer input; also keeps any junk string out of the model's input).
   const SCORER_MODE_LABELS = {
     gapfinder: '=== PROBE MODE: GAP-FINDER (wide placement scan — frame per the Gap-Finder rules) ===',
     pretest: '=== PROBE MODE: PRE-TEST (full practice test) ===',
+    // Coding review design talk (Taylor approved the exact wording 2026-12-01 16:32 UTC).
+    codereview: '=== PROBE MODE: CODING INTERVIEW PREP. A short design talk before the learner codes: interview prep tailored to them. It is not a placement scan, and no course is built after it, so never mention a course, placement or a map. Frame the report as feedback on how they planned: what they explained clearly, and what to think through before the next one. ===',
   };
   const parts = [
     '=== GROUND TRUTH (Agent 2 decomposition: principle hierarchy, seeds, correct answers, reasoning rubric, depth target). Grade against THIS, not your priors. SERVER-ONLY — never reproduced to the learner. ===',
