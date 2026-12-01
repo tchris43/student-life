@@ -154,3 +154,30 @@ test('a refusal names the sentence that said it, so a harmless use can be told f
   const bad = good(); bad.went_well[0].text = 'You wrote the plan in the correct order before the body.';
   await assert.rejects(run(fakeModel(bad, bad)), /You wrote the plan in the correct order/);
 });
+
+// Taylor 2026-12-01 (staging walk): the review wrote that a 2-minute pause was "probably reading
+// the test output". His rule: pauses are facts with times, nothing more. Code check, no prompt change.
+// Counter-example: ban "probably"/"maybe" outright → every approved suggestion ("maybe the first
+// version was hard to extend") is refused; or skip the check → the guess about the student ships.
+test('a guess about what the student was doing during a pause is retried once, then fails loudly', async () => {
+  const bad = good(); bad.moves[4].why = 'After the 2-minute pause, probably reading the test output.';
+  const model = fakeModel(bad, good());
+  const review = await run(model);
+  assert.strictEqual(model.calls.length, 2);
+  assert.ok(!JSON.stringify(review).includes('probably reading'));
+  await assert.rejects(run(fakeModel(bad, bad)), /what the student was doing/);
+});
+
+test('words about the student\'s state are refused too: stuck, distracted, rushed, confused', async () => {
+  for (const w of ['stuck', 'distracted', 'rushed', 'confused', 'frustrated']) {
+    const bad = good(); bad.do_better[0].text = `The student seemed ${w} at move 3.`;
+    await assert.rejects(run(fakeModel(bad, bad)), /what the student was doing/, w);
+  }
+});
+
+test('an approved-style suggestion about the CODE, with "maybe", is not refused', async () => {
+  const ok = good(); ok.moves[1].why = 'The loop was rewritten from scratch — maybe the first version was hard to extend; does the code before it look that way to you?';
+  const model = fakeModel(ok);
+  await run(model);
+  assert.strictEqual(model.calls.length, 1);
+});

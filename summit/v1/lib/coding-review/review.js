@@ -30,6 +30,8 @@
 //   eight [ASSUMED — Scott's call, shared to-do #395].
 // AUDIT: [ASSUMED] an unlabeled or unknown-kind move defaults to 'built_up' (the draft says
 //   "a neutral default kind, as shapeMoves does"; built_up is the plainest of the eight).
+// AUDIT: the "no guesses about the student" check (STATE_WORDS / ACTIVITY_GUESS) is Taylor's
+//   2026-12-01 ruling, code-only; it is narrow and will miss paraphrases.
 // AUDIT: [ASSUMED] the "never says whether it works" check is a word list (draft item 3).
 //   A word like "error" in "error message" will also trigger one retry. Cheap, and loud.
 'use strict';
@@ -82,6 +84,15 @@ const reviewPrompt = () => (_prompt ??= fs.readFileSync(PROMPT_PATH, 'utf8'));
 // Draft item 3: the review never says whether the code works.
 const WORKS_WORDS = /\b(correct(ly)?|incorrect|pass(es|ed|ing)|bugs?|buggy|broken|wrong|errors?)\b/i;
 
+// Taylor 2026-12-01: pauses and leaving the editor are facts with times, nothing more — never a
+// guess at what the student was doing or feeling. Narrow on purpose: it must NOT refuse the
+// approved suggestions about the CODE ("maybe the first version was hard to extend").
+//   (1) a state word about the student; (2) a hedge followed within a few words by an activity
+//   ("probably reading the test output", "perhaps away from the keyboard").
+const STATE_WORDS = /\b(stuck|distracted|rushed|confused|frustrated|struggl(?:ed|ing)|gave up|lost interest|bored|tired)\b/i;
+const ACTIVITY_GUESS = /\b(probably|likely|perhaps|presumably|seems? to have been|might have been|may have been)\W+(?:\w+\W+){0,3}(reading|thinking|checking|testing|running|debugging|looking|waiting|away|resting|planning|searching|googling|copying)\b/i;
+const guessesAboutStudent = (t) => STATE_WORDS.test(t) || ACTIVITY_GUESS.test(t);
+
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;');
 function modelInput(problem, moves) {
   const kinds = KIND_NAMES.map((k) => `- ${k}: ${CODE_KINDS[k].label} — ${CODE_KINDS[k].desc}`).join('\n');
@@ -128,6 +139,8 @@ function shape(input, { moves, recording, fileName }) {
   const said = texts.find((t) => WORKS_WORDS.test(t));
   // Name the sentence, not just the word: staging 2026-12-01 failed on "correct" with no way to
   // tell a verdict from a harmless use ("the correct order").
+  const guess = texts.find(guessesAboutStudent);
+  if (guess) problems.push(`guesses what the student was doing or feeling (in: ${guess.slice(0, 160)})`);
   if (said) problems.push(`says whether the code works ("${said.match(WORKS_WORDS)[0]}" in: ${said.slice(0, 160)})`);
   return { review: { moves: out, keyMoments, went_well, do_better, not_handled }, problems };
 }
@@ -147,8 +160,7 @@ async function writeReview({ problem, recording, fileName, moves, sessionId }, d
     lastProblems = problems;
     console.error(`[code-review] attempt ${attempt} refused session=${sessionId}: ${problems.join('; ')}`);
   }
-  const p = lastProblems.join('; ');
-  throw new Error(`code review: refused twice — ${p.includes('works') ? 'it said whether the code works' : ''}${p.includes('works') && p.includes('moment') ? '; ' : ''}${p.includes('moment') ? 'it cited a made-up moment' : ''} (${p})`);
+  throw new Error(`code review: refused twice — ${lastProblems.join('; ')}`);
 }
 
 module.exports = { writeReview, CODE_KINDS, EMIT_CODE_REVIEW_TOOL, WORKS_WORDS };
