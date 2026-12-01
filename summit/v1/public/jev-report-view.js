@@ -27,4 +27,21 @@ function summaryCounts(cards) {
   return c;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { statusText: statusText, stepIndex: stepIndex, summaryCounts: summaryCounts };
+// The learner's existing /result payload → report cards. Status is the server's scoreStatus,
+// decided from the RAW score before the display shift (probe.html does the same). A gap with no
+// status is "covered differently": we cannot say anything honest about it.
+var JEV_FROM_STATUS = { holding: 'clear', fragile: 'building', gap: 'not_yet' };
+function cardsFromResult(result) {
+  if (!result || result.status !== 'ready') return { ready: false, cards: [] };
+  var cards = [];
+  (Array.isArray(result.principleGaps) ? result.principleGaps : []).forEach(function (g) {
+    if (!g || g.principle_id == null) return;
+    var id = String(g.principle_id);
+    var human = id.replace(/[_-]+/g, ' ').trim();
+    human = human ? human.charAt(0).toUpperCase() + human.slice(1) : 'Concept';
+    cards.push({ principle_id: id, name: (g.name && String(g.name).trim()) || human, status: JEV_FROM_STATUS[g.scoreStatus] || 'different_question' });
+  });
+  return { ready: true, cards: cards };
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { statusText: statusText, stepIndex: stepIndex, summaryCounts: summaryCounts, cardsFromResult: cardsFromResult };
