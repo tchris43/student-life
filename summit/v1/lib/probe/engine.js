@@ -662,6 +662,9 @@ async function handleProbeV2Result(req, res, deps) {
   const share = {
     shareMode: result.shareMode || 'none',
     disclosureNotice: DISCLOSURE_NOTICES[result.shareMode] || null,
+    // The page needs to know a coding review (one scrollable chat; a link to the upload page
+    // when the talk ends). Said ONLY for that mode, so a Gap-Finder payload is unchanged.
+    ...(result.pedagogy === 'codereview' ? { pedagogy: 'codereview' } : {}),
   };
 
   // THE LEARNER'S DISPLAY SCALE (toLearnerGaps / toLearnerCards) moved to

@@ -309,6 +309,10 @@
     /* The learner's own answer stays in view, quietly, until the next question
        lands on top of it. Hiding it outright left a blank column during the wait,
        which reads as the app having eaten the answer. */
+    /* Coding review: every message stays, so the chat is a plain scrollable conversation —
+       questions a little smaller than the single focused card so a long talk is readable. */
+    .chat-screen[data-pedagogy="codereview"] .turn-now .message.assistant { font-size: 17px; line-height: 1.5; font-weight: 500; max-width: 38em; margin-bottom: 16px; }
+    .chat-screen[data-pedagogy="codereview"] .turn-now .message.user { margin-bottom: 16px; }
     .chat-screen .turn-now .message.user {
       font-size: 14px; line-height: 1.6; color: var(--su-mid); max-width: 36em;
       padding-left: 14px; border-left: 2px solid var(--su-accent); margin-bottom: 22px;
@@ -1758,6 +1762,17 @@
     <div class="screen" id="resultScreen" style="display:none">
       <div class="card">
       <h1>What surfaced</h1>
+      <!-- Coding review only (Taylor 2026-12-01): the way on from the design talk is to write the
+           program in VS Code with the recorder, then upload. Shown by setPedagogy(). -->
+      <div id="codeUploadNext" class="report-notice" hidden style="padding:14px 16px;margin:0 0 18px;max-width:70ch;">
+        <b>Next: write the program, then upload it.</b>
+        <ol style="margin:8px 0 10px;padding-left:22px">
+          <li>Write your solution in VS Code with the <b>BYU CS Code Recorder</b> turned on.</li>
+          <li>Save the file. The recorder saves a second file that ends in <code>.recording.jsonl.gz</code>.</li>
+          <li>Come back and upload both files.</li>
+        </ol>
+        <a id="codeUploadLink" class="finish-link" href="/code-upload.html">Go to the upload page</a>
+      </div>
       <!-- A1 top copy (Taylor 2026-11-20 17:04: "put the notice underneath the headline at the top of
            the page too. I want to make sure they don't miss it."). Same text and same reveal path as
            #reportNotice below the report. On the arrival map the h1 is hidden, so this is the first
@@ -1924,6 +1939,21 @@
     // matching Prober variant (resolveProberPrompt); falls back to the base Prober
     // while a variant is still a placeholder, or on resume where mode is unknown.
     let probeMode = null;
+    // 'codereview' for a coding-review session, else null (the server only says it for that mode).
+    // Changes two things only: the design talk is one scrollable chat, and the result screen links
+    // to the upload page. Everything else is the shared Gap-Finder page.
+    let sessionPedagogy = null;
+    function setPedagogy(p) {
+      sessionPedagogy = p === 'codereview' ? 'codereview' : null;
+      const chat = $('chatScreen');
+      if (chat) { if (sessionPedagogy) chat.setAttribute('data-pedagogy', sessionPedagogy); else chat.removeAttribute('data-pedagogy'); }
+      const panel = $('codeUploadNext');
+      if (panel) {
+        panel.hidden = !sessionPedagogy;
+        const a = $('codeUploadLink');
+        if (a && sessionId) a.setAttribute('href', '/code-upload.html?session=' + encodeURIComponent(sessionId));
+      }
+    }
 
     // Single-screen switcher: showing one screen hides every OTHER screen, so an
     // async boot (a resumed ?sessionId awaiting /result) can never leave two
@@ -2339,6 +2369,7 @@
     function rollTurn() {
       const now = $('turnNow');
       if (!now) return;
+      if (sessionPedagogy === 'codereview') return;   // one scrollable chat: nothing is rolled away
       const problems = [...now.children].filter(isProblem);
       moveToHistory(problems.length ? problems[problems.length - 1] : null);
     }
@@ -2348,6 +2379,7 @@
     function rollBefore(newProblem) {
       const now = $('turnNow');
       if (!now || newProblem.parentNode !== now) return;
+      if (sessionPedagogy === 'codereview') return;
       const kids = [...now.children];
       const before = kids.slice(0, kids.indexOf(newProblem));
       const lastUser = before.filter((el) => el.classList.contains('user')).pop();
@@ -4624,6 +4656,7 @@
     function adoptShareState(j) {
       if (!j) return;
       if (typeof j.shareMode === 'string') shareMode = j.shareMode;
+      if (j.pedagogy) setPedagogy(j.pedagogy);   // absent = this response did not say (a non-200 is {}), never a reset
       // Guarded on presence, not truthiness: pollResult calls this on a non-200 too,
       // where `j` is `{}`. Overwriting on an absent field would wipe the sentence
       // while keeping the mode. Absent means "this response did not say", not
@@ -4668,6 +4701,7 @@
         if (j.resumed) { stampSessionUrl(j.sessionId); await enterResumedSession(j.sessionId); return; }
         sessionId = j.sessionId;
         stampSessionUrl(sessionId);
+        setPedagogy(j.pedagogy);
         // The ask is keyed off /start's disclosure, which IS this session's locked
         // disclosed_mode — so a probe that shares nothing shows no control at all.
         shareMode = (j.disclosure && j.disclosure.mode) || 'none';
