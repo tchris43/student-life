@@ -85,7 +85,9 @@ test('the codereview mode runs the design talk exactly as Gap-Finder does', () =
   const cr = modeFor('codereview');
   const gf = MODES.gapfinder;
   assert.equal(cr.name, 'codereview');
-  for (const k of ['parseInput', 'takeTurn', 'loadVariantPrompt', 'transcriptLabel', 'scoringVariant', 'grade', 'studentReportView', 'shapeReportSection', 'shapeCompletionCounts']) {
+  // takeTurn (prompt + interview-prep block) and scoringVariant (the Scorer's label) differ since
+  // 2026-12-01 (Taylor approved the framing); coding-review-interview-framing.test.js pins those.
+  for (const k of ['parseInput', 'loadVariantPrompt', 'transcriptLabel', 'grade', 'studentReportView', 'shapeReportSection', 'shapeCompletionCounts']) {
     assert.equal(cr[k], gf[k], `${k} is Gap-Finder's`);
   }
   assert.equal(typeof cr.codeReview.acceptUpload, 'function');
