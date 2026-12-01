@@ -39,7 +39,7 @@
 
 const CURRENT = {
   terms: '2026-09-18',
-  privacy: '2026-08-28',
+  privacy: '2026-12-01',
 };
 
 // null = no floor, gate inert for that document. See the note above for why these
@@ -55,7 +55,7 @@ const CURRENT = {
 // is ever wired into /api/me/legal-status.)
 const MINIMUM = {
   terms: '2026-09-18',
-  privacy: '2026-08-28',
+  privacy: '2026-12-01',
 };
 
 // Which documents this user is behind on, given the newest version of each they
