@@ -1,0 +1,91 @@
+{
+ "links": [],
+ "depth_target": "Before coding, state the plan in order, choose the data structure and say why it fits, and name each input that needs its own handling.",
+ "decomposition": [
+  {
+   "unit_id": "plan_steps",
+   "label": "The plan: four functions on one dict, and main() as the only talker",
+   "depends_on": [],
+   "scoring_n": 3,
+   "open_question": "Before any code: what are the pieces, and how do they fit together?",
+   "scoring_path": [
+    {
+     "step_key": "plan_steps_s1",
+     "kind": "derivable",
+     "prompt": "What do the four functions work on?",
+     "element": "the shared dict",
+     "canonical": "x",
+     "builds_on": []
+    },
+    {
+     "step_key": "plan_steps_s2",
+     "kind": "derivable",
+     "prompt": "Which part prints and asks for input?",
+     "element": "main() only",
+     "canonical": "x",
+     "builds_on": [
+      "plan_steps_s1"
+     ]
+    }
+   ],
+   "seed": {
+    "problem": "Describe, step by step and in order, how your functions and main() fit together to keep the roster.",
+    "answer": "A",
+    "rubric": "R",
+    "code": "",
+    "extensions": []
+   },
+   "leaves": []
+  },
+  {
+   "unit_id": "data_structure",
+   "label": "The data structure: a dict from jersey number to name, and why",
+   "depends_on": [],
+   "scoring_n": 3,
+   "open_question": "What will hold the roster, and why that rather than a list?",
+   "scoring_path": [
+    {
+     "step_key": "data_structure_s1",
+     "kind": "derivable",
+     "prompt": "What holds the roster?",
+     "element": "the structure",
+     "canonical": "x",
+     "builds_on": []
+    }
+   ],
+   "seed": {
+    "problem": "Which data structure will you keep the roster in, how will you add and remove a player, and why that structure rather than a list of players?",
+    "answer": "A",
+    "rubric": "R",
+    "code": "",
+    "extensions": []
+   },
+   "leaves": []
+  },
+  {
+   "unit_id": "careful_inputs",
+   "label": "Inputs that need their own handling",
+   "depends_on": [],
+   "scoring_n": 3,
+   "open_question": "Which inputs need special care, and what must the code do for each?",
+   "scoring_path": [
+    {
+     "step_key": "careful_inputs_s1",
+     "kind": "derivable",
+     "prompt": "What happens with a number outside 0 to 99?",
+     "element": "range",
+     "canonical": "x",
+     "builds_on": []
+    }
+   ],
+   "seed": {
+    "problem": "Which inputs need special care, and what must the code do for each?",
+    "answer": "A",
+    "rubric": "R",
+    "code": "",
+    "extensions": []
+   },
+   "leaves": []
+  }
+ ]
+}
