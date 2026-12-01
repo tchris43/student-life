@@ -34,6 +34,13 @@
     .cu-code { margin: var(--su-3) 0 0; padding: var(--su-3); background: var(--su-code-bg); color: var(--su-code-ink);
       font-family: var(--su-mono); font-size: 13px; line-height: 1.5; overflow-x: auto; white-space: pre; border-radius: var(--su-radius); }
     .cu-hidden { display: none; }
+    /* The review: the AI's words sit apart from the facts (Taylor: facts from code, the why
+       from the AI, and they look different). The why is a quoted suggestion, never code. */
+    .cu-kind { font-weight: 600; }
+    .cu-what { margin: var(--su-2) 0 0; }
+    .cu-why { margin: var(--su-3) 0 0; padding-left: var(--su-3); border-left: 3px solid var(--su-hair); color: var(--su-mid); font-style: italic; }
+    .cu-why .cu-code { font-style: normal; }
+    .cu-points li + li { margin-top: var(--su-2); }
   </style>
 </head>
 <body class="su">
@@ -64,7 +71,11 @@
       <p id="summary"></p>
       <p class="su-help">Each stretch below is a run of typing between pauses, with your code as it stood at the end of it.
         Your review will point to these moments.</p>
+      <p id="review-status" class="su-help cu-hidden" aria-live="polite"></p>
       <div id="moves"></div>
+      <div id="went-well" class="cu-hidden"><p class="su-label">What went well</p><ul class="cu-points"></ul></div>
+      <div id="do-better" class="cu-hidden"><p class="su-label">Do better next time</p><ul class="cu-points"></ul></div>
+      <div id="not-handled" class="cu-hidden"><p class="su-label">Inputs not handled yet</p><ul class="cu-points"></ul></div>
       <div id="focus" class="cu-hidden">
         <p class="su-label">Editor focus</p>
         <ul id="focus-list" class="su-rows"></ul>
@@ -85,7 +96,34 @@
       const say = (id, text) => { const p = document.createElement('p'); p.textContent = text; $(id).replaceChildren(p); };
       const moment = (ms) => { const s = Math.floor(ms / 1000); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 
+      // The AI's words with each [moment m:ss] already swapped (server-side) for the real code then.
+      function whyNode(parts) {
+        const box = document.createElement('div'); box.className = 'cu-why';
+        for (const p of parts || []) {
+          if (p.kind === 'snapshot') {
+            const pre = document.createElement('pre'); pre.className = 'cu-code'; pre.textContent = p.code;
+            const lab = document.createElement('span'); lab.className = 'cu-moment'; lab.textContent = p.moment;
+            box.append(lab, pre);
+          } else {
+            const t = document.createElement('span'); t.textContent = p.text; box.append(t);
+          }
+        }
+        return box;
+      }
+      function points(id, list) {
+        const ul = $(id).querySelector('ul'); ul.replaceChildren();
+        for (const p of list || []) {
+          const li = document.createElement('li');
+          li.append(p.parts ? whyNode(p.parts) : document.createTextNode(p));
+          ul.append(li);
+        }
+        show(id, (list || []).length > 0);
+      }
+
+      let polls = 0;
       function renderReview(row) {
+        const review = row.review && !row.review.failed ? row.review : null;
+        const byId = new Map(((review && review.moves) || []).map((m) => [m.id, m]));
         $('summary').textContent = row.file_name + ' — ' + moment(row.duration_ms) + ' of recording, ' + row.moves.length +
           (row.moves.length === 1 ? ' stretch of work.' : ' stretches of work.');
         const list = $('moves');
@@ -98,9 +136,18 @@
           facts.textContent = (m.pause_before_s ? 'after a ' + m.pause_before_s + ' s pause · ' : '') +
             m.added + ' characters added, ' + m.removed + ' removed' +
             (m.unrecorded_edits ? ' · some edits here were not recorded' : '');
+          const r = byId.get(m.id);
+          if (r) {
+            const kind = document.createElement('span'); kind.className = 'cu-kind';
+            kind.textContent = r.label + (r.key ? ' · key moment' : '');
+            head.prepend(kind);
+          }
           head.append(at, facts);
           const pre = document.createElement('pre'); pre.className = 'cu-code'; pre.textContent = m.after;
-          box.append(head, pre);
+          box.append(head);
+          if (r && r.what) { const w = document.createElement('p'); w.className = 'cu-what'; w.textContent = r.what; box.append(w); }
+          box.append(pre);
+          if (r && r.why) box.append(whyNode(r.whyParts || [{ kind: 'why', text: r.why }]));
           list.append(box);
         }
         // Leaving / returning to the editor is a timed fact only (Taylor) — no reading of it.
@@ -114,8 +161,30 @@
           }
           show('focus', true);
         }
-        show('form', false);
+        points('went-well', review && review.went_well);
+        points('do-better', review && review.do_better);
+        points('not-handled', review && review.not_handled);
+        const status = $('review-status');
+        if (row.review && row.review.failed) {
+          status.textContent = 'Your review could not be written this time. Upload the same two files again to try once more.';
+          show('review-status', true);
+          show('form', true);
+        } else if (!review) {
+          status.textContent = 'Your review is being written. This takes about a minute; this page updates by itself.';
+          show('review-status', true);
+          show('form', false);
+          if (polls < 36) { polls += 1; setTimeout(refresh, 5000); }
+        } else {
+          show('review-status', false);
+          show('form', false);
+        }
         show('done', true);
+      }
+      async function refresh() {
+        try {
+          const r = await authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/code-review');
+          if (r.ok) renderReview(await r.json());
+        } catch (e) { /* the next poll or a refresh tries again */ }
       }
 
       async function load() {

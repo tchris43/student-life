@@ -6661,6 +6661,19 @@ async function saveCodeReviewUpload(row) {
   return true;
 }
 
+// Store the written review (or a { failed } marker) on the session's row. THROWS on a
+// database error (reviewUpload catches it and logs).
+async function saveCodeReviewResult(sessionId, review) {
+  const client = getClient();
+  if (!client) throw new Error('saveCodeReviewResult requires Supabase to be configured');
+  const { error } = await client
+    .from('probe_code_reviews')
+    .update({ review, updated_at: new Date().toISOString() })
+    .eq('session_id', sessionId);
+  if (error) throw new Error(`saveCodeReviewResult: ${error.message}`);
+  return true;
+}
+
 // The row WITHOUT the raw recording, or null. THROWS on a database error.
 async function getCodeReview(sessionId) {
   const client = getClient();
@@ -9000,6 +9013,7 @@ async function getGrowthSnapshot() {
 module.exports = {
   saveSessionReview,
   saveCodeReviewUpload,
+  saveCodeReviewResult,
   getCodeReview,
   claimProbeTurn,
   releaseProbeTurn,

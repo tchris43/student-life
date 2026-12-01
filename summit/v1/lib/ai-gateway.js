@@ -464,6 +464,22 @@ async function callModelWithTool(systemPrompt, messages, toolOrTools, options = 
         usage: { input_tokens: 0, output_tokens: 0 },
       };
     }
+    // Coding review: every <move id="mN"> in the input becomes a plain 'built_up' move, so the
+    // upload → review → store path runs end to end with no model call.
+    if (tool.name === 'emit_code_review') {
+      const prompt = String((messages && messages[0] && messages[0].content) || '');
+      const ids = [...new Set((prompt.match(/<move id="(m\d+)"/g) || []).map((x) => x.match(/m\d+/)[0]))];
+      return {
+        id: 'mock_msg_id', type: 'message', role: 'assistant', model: 'mock',
+        content: [{ type: 'tool_use', id: 'mock_tool_use_id', name: tool.name, input: {
+          moves: ids.map((id) => ({ id, kind: 'built_up', what: '[mock] added code', why: '', matters: false })),
+          went_well: [{ text: '[mock] went well', moves: ids.slice(0, 1) }],
+          do_better: [{ text: '[mock] do better', moves: ids.slice(-1) }],
+          not_handled: [],
+        } }],
+        usage: { input_tokens: 0, output_tokens: 0 },
+      };
+    }
     if (tool.name === 'emit_reports') {
       return {
         id: 'mock_msg_id',
