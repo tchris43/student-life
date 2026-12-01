@@ -84,7 +84,7 @@ test('a null floor makes that document never gate, even with no acceptance at al
   assert.equal(legal.needsAcceptance(null, { terms: null, privacy: null }), false);
 });
 
-test('THE LIVE FLOOR is 2026-09-18 on terms, 2026-08-28 on privacy', () => {
+test('THE LIVE FLOOR is 2026-09-18 on terms, 2026-12-01 on privacy', () => {
   // Pins the floor Taylor ruled. Raising it is a mass re-consent event, so it must
   // never happen as a side effect of some other edit — this test is the tripwire.
   //
@@ -95,15 +95,17 @@ test('THE LIVE FLOOR is 2026-09-18 on terms, 2026-08-28 on privacy', () => {
   // longer covers it. Taylor ruled the interruption acceptable on the ground that
   // there is effectively no real user base yet to interrupt.
   //
-  // PRIVACY UNTOUCHED on purpose. It was not edited, and raising a floor for a
-  // document that did not change would wall people for nothing.
+  // PRIVACY RAISED TO 2026-12-01 (Taylor approved the wording 2026-12-01), the third
+  // re-consent event. Sections 4.1a, 4.2, 4.3a and 5.1 now disclose TypeSafe's Jev as a
+  // scoring provider, which changes what users agree to: their answers go to a new vendor
+  // whose retention terms are unconfirmed. It ships with or before Jev scores real students.
   //
   // COUNTER-EXAMPLE: change either MINIMUM value in lib/legal-versions.js and this
   // fails. Lowering it back to null silently stops gating anyone; raising it walls
   // the whole user base again. Both should be deliberate enough to come with a
   // test edit.
   assert.equal(legal.MINIMUM.terms, '2026-09-18');
-  assert.equal(legal.MINIMUM.privacy, '2026-08-28');
+  assert.equal(legal.MINIMUM.privacy, '2026-12-01');
 });
 
 test('the live floor gates a user with no acceptance record — the whole user base', () => {
@@ -118,9 +120,10 @@ test('the live floor does NOT gate someone who has already accepted it', () => {
   // The other half: once a user ticks the box, they must stop being asked. A
   // failure here is the infinite loop between the landing redirect and the accept
   // screen.
-  assert.equal(legal.needsAcceptance({ terms: '2026-09-18', privacy: '2026-08-28' }), false);
-  // ...and someone still on the OLD terms IS gated, which is the point of the raise.
-  assert.equal(legal.needsAcceptance({ terms: '2026-08-28', privacy: '2026-08-28' }), true);
+  assert.equal(legal.needsAcceptance({ terms: '2026-09-18', privacy: '2026-12-01' }), false);
+  // ...and someone still on the OLD terms or the OLD privacy policy IS gated, which is the point of the raise.
+  assert.equal(legal.needsAcceptance({ terms: '2026-08-28', privacy: '2026-12-01' }), true);
+  assert.equal(legal.needsAcceptance({ terms: '2026-09-18', privacy: '2026-08-28' }), true);
 });
 
 test('a floor never exceeds CURRENT (you cannot require a version nobody can accept)', () => {
