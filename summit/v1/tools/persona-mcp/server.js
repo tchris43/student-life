@@ -48,7 +48,7 @@ function logCall(entry) {
   if (!LOG_DIR) return;
   fs.appendFileSync(path.join(LOG_DIR, "tool-calls.jsonl"), JSON.stringify(entry) + "\n");
   const turns = client.messages.map((m) => ({ role: m.role === "assistant" ? "tutor" : "student", shown: m.role === "assistant" ? stripProbeTags(m.content) : m.content, raw: m.content }));
-  fs.writeFileSync(path.join(LOG_DIR, "transcript.json"), JSON.stringify({ mode: CHALLENGE ? "challenge" : "gapfinder", baseUrl: BASE_URL, materialId: client.materialId, editor: client.editor, account: client.creds && client.creds.email, sessionId: client.sessionId, turns }, null, 2));
+  fs.writeFileSync(path.join(LOG_DIR, "transcript.json"), JSON.stringify({ mode: CHALLENGE ? "challenge" : "gapfinder", baseUrl: BASE_URL, materialId: client.materialId, editor: client.editor, account: client.creds && client.creds.email, sessionId: client.sessionId, spec: client.spec || null, turns }, null, 2));
 }
 
 const PROBE_TOOLS = [

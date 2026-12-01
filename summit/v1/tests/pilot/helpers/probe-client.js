@@ -138,7 +138,9 @@ class ProbeClient {
     this.pendingClosingProblem = false;
     if (j.resumed) return { ok: false, error: 'resumed_session_not_supported', sessionId: j.sessionId };
     this.messages.push({ role: 'user', content: 'Begin.' });   // the page's hidden opener
-    return { sessionId: this.sessionId, disclosure: j.disclosure || null, ...(await this.turn()) };
+    // The coding review also shows the problem above the first question (spec): the persona sees it too.
+    this.spec = typeof j.spec === 'string' ? j.spec : null;
+    return { sessionId: this.sessionId, disclosure: j.disclosure || null, ...(this.spec ? { spec: this.spec } : {}), ...(await this.turn()) };
   }
 
   async answer(text) {

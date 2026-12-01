@@ -1,0 +1,151 @@
+{
+ "links": [],
+ "depth_target": "Before coding, state the plan in order, choose the data structure and say why it fits, and name each input that needs its own handling — with what the code must do for it.",
+ "decomposition": [
+  {
+   "unit_id": "plan_steps",
+   "label": "The plan: four functions on one dict, and main() as the only talker",
+   "depends_on": [],
+   "scoring_n": 3,
+   "leaves": [],
+   "open_question": "Before any code: what are the pieces, and how do they fit together?",
+   "seed": {
+    "code": "",
+    "answer": "The four functions each take the roster dict and change or read it; none prints or asks for input; main() loops over a menu, asks the user for input, calls the functions and prints what they return.",
+    "rubric": "Mastery names (1) the four functions working on one shared roster dict, (2) main() as the only place that prints or asks, (3) main() looping over a menu and calling them. A plan where the functions print or ask for input has a hole at (2).",
+    "problem": "Describe, step by step and in order, how your functions and main() fit together to keep the roster.",
+    "extensions": []
+   },
+   "scoring_path": [
+    {
+     "kind": "derivable",
+     "prompt": "What do the four functions work on?",
+     "element": "the shared dict",
+     "step_key": "plan_steps_s1",
+     "builds_on": [],
+     "canonical": "The four functions all take the roster dict and read or change it"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Which part prints and asks for input?",
+     "element": "main() only",
+     "step_key": "plan_steps_s2",
+     "builds_on": [
+      "plan_steps_s1"
+     ],
+     "canonical": "Only main() prints or asks for input; the four functions never do"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What does main() do?",
+     "element": "the menu loop",
+     "step_key": "plan_steps_s3",
+     "builds_on": [
+      "plan_steps_s2"
+     ],
+     "canonical": "main() loops over a menu, reads the choice, calls the right function and prints the result"
+    }
+   ],
+   "canonical_branch": {
+    "label": "The plan: four functions on one dict, and main() as the only talker",
+    "reasoning": "The roster dict is shared state; keeping input and output in main() keeps the other four functions simple to test.",
+    "material_type": "principle",
+    "canonical_text": "Four functions work on one dict; main() loops over a menu and is the only place that talks to the user"
+   }
+  },
+  {
+   "unit_id": "data_structure",
+   "label": "The data structure: a dict from jersey number to name, and why",
+   "depends_on": [],
+   "scoring_n": 3,
+   "leaves": [],
+   "open_question": "The roster is a dict from jersey number to name. Why a dict rather than a list of players?",
+   "seed": {
+    "code": "",
+    "answer": "A dict from jersey number to name; add_player sets roster[number] = name (after the checks), remove_player pops the number; a dict finds a player by number directly and cannot hold the same number twice, where a list would need a scan per lookup.",
+    "rubric": "Mastery names (1) a dict keyed by jersey number, (2) how add and remove change it, (3) why: direct lookup and one entry per number versus scanning a list.",
+    "problem": "The roster is a dict from jersey number to name. Why a dict rather than a list of players, and how will you add and remove a player?",
+    "extensions": []
+   },
+   "scoring_path": [
+    {
+     "kind": "derivable",
+     "prompt": "What holds the roster?",
+     "element": "the structure",
+     "step_key": "data_structure_s1",
+     "builds_on": [],
+     "canonical": "A dict whose keys are jersey numbers and whose values are names"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "How are players added and removed?",
+     "element": "add and remove",
+     "step_key": "data_structure_s2",
+     "builds_on": [],
+     "canonical": "Add sets roster[number] = name; remove pops the number"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "Why a dict rather than a list?",
+     "element": "why this structure",
+     "step_key": "data_structure_s3",
+     "builds_on": [],
+     "canonical": "A dict finds a player by number directly and holds each number once; a list needs a scan for every lookup"
+    }
+   ],
+   "canonical_branch": {
+    "label": "The data structure: a dict from jersey number to name, and why",
+    "reasoning": "The number identifies a player, so keying the data by number gives direct lookup and makes a duplicate number visible.",
+    "material_type": "principle",
+    "canonical_text": "A dict from jersey number to name, because the number is the lookup key and can appear only once"
+   }
+  },
+  {
+   "unit_id": "careful_inputs",
+   "label": "Inputs that need their own handling",
+   "depends_on": [],
+   "scoring_n": 3,
+   "leaves": [],
+   "open_question": "Which inputs need special care, and what must the code do for each?",
+   "seed": {
+    "code": "",
+    "answer": "A number outside 0 to 99 is refused (add_player returns False); a number already taken is refused; a blank or all-space name is refused and other names have their spaces trimmed; a number or name not on the roster gives None from remove_player and find_number.",
+    "rubric": "Mastery names the out-of-range number, the duplicate number, the blank name, and the missing number or name, with what the code does for each. Leaving one out is a hole there.",
+    "problem": "Which inputs need special care, and what must the code do for each?",
+    "extensions": []
+   },
+   "scoring_path": [
+    {
+     "kind": "derivable",
+     "prompt": "What happens with a number outside 0 to 99?",
+     "element": "range",
+     "step_key": "careful_inputs_s1",
+     "builds_on": [],
+     "canonical": "add_player refuses it and returns False"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What happens with a number already taken, or a blank name?",
+     "element": "duplicate and blank",
+     "step_key": "careful_inputs_s2",
+     "builds_on": [],
+     "canonical": "Both are refused (False); names are trimmed before the blank check"
+    },
+    {
+     "kind": "derivable",
+     "prompt": "What do remove_player and find_number do when nothing matches?",
+     "element": "not found",
+     "step_key": "careful_inputs_s3",
+     "builds_on": [],
+     "canonical": "They return None"
+    }
+   ],
+   "canonical_branch": {
+    "label": "Inputs that need their own handling",
+    "reasoning": "Each named input needs code of its own; the problem states what each must produce.",
+    "material_type": "principle",
+    "canonical_text": "Out-of-range and duplicate numbers and blank names are refused; a missing number or name gives None"
+   }
+  }
+ ]
+}

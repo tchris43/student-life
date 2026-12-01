@@ -31,3 +31,11 @@ for (const term of ANSWER_TERMS) {
     assert.ok(!proberInput().includes(term), `questioner can see "${term}" but the student was never shown it`);
   });
 }
+
+// Checklist line 1 (Taylor 2026-12-01): the interviewer is handed the full problem, nothing missing.
+test('given a coding-review material with a spec, when the questioner input is built, then it holds the whole spec', () => {
+  const view = payloadForProber(carve, { pedagogy: 'codereview', spec: SPEC });
+  const msgs = turn.buildProberMessages(view, [{ role: 'user', content: 'Begin.' }], { mode: 'gapfinder' }, false, true, true, true);
+  const text = msgs.flatMap((m) => (Array.isArray(m.content) ? m.content.map((b) => b.text || '') : [String(m.content)])).join('\n');
+  assert.ok(text.includes(JSON.stringify(SPEC).slice(1, -1)), 'the interviewer cannot see the full problem the student was given');
+});

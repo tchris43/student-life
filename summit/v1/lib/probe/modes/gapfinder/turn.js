@@ -345,6 +345,9 @@ function sealProberPayload(payload, keepBridgeValue = false, stripRubric = false
       // answer: DROPPED
     })),
     depth_target: payload.depth_target,
+    // The problem the student was shown (coding review only; absent for every other mode, so their
+    // input is unchanged). Not an answer: the student has it on screen.
+    ...(typeof payload.problem_statement === 'string' && payload.problem_statement ? { problem_statement: payload.problem_statement } : {}),
   };
 }
 

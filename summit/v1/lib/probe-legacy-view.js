@@ -186,6 +186,7 @@ function neutralForCodeReview(view, payload, probeConfig) {
       const { scoring_path: _dropped, ...rest } = p;
       return { ...rest, label: String(p.id).replace(/_/g, ' ') };
     }),
+    ...(typeof probeConfig.spec === 'string' && probeConfig.spec.trim() ? { problem_statement: probeConfig.spec } : {}),
     protected_terms: answerTerms.protectedTerms(payload, probeConfig.spec),
   };
 }

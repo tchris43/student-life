@@ -24,7 +24,11 @@ const COMMON = new Set(('the and for are but not you your with that this from ha
   'a an if so no yes up out off only also just more most less very like make makes made use used using get gets give gives ' +
   'say says said want need needs way ways thing things part parts step steps first second next last same other another ' +
   'code write written function functions program app does done doing say tell show shows name names number numbers ' +
-  'input inputs value values case cases plan').split(/\s+/));
+  'input inputs value values case cases plan ' +
+  // Ordinary interview words that happen to sit in the answer text; an interviewer must be free to say them.
+  'appear ask because both call calling cannot change check choice direct directly find found hole keeping leaving ' +
+  'mastery missing named never once output per problem produce read result return right simple space take test ' +
+  'twice versu visible whose working identifie sets').split(/\s+/));
 
 const tokens = (text) => String(text == null ? '' : text).toLowerCase().match(/[a-z0-9][a-z0-9_]*/g) || [];
 const fold = (w) => (w.length > 4 && w.endsWith('s') && !w.endsWith('ss') ? w.slice(0, -1) : w);
