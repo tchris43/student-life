@@ -67,34 +67,48 @@ test('JEV_LINK_SCOPE=slice sends each principle only its own tagged turns', asyn
   assert.deepStrictEqual(r.lecture.principle_gaps.find((g) => g.principle_id === 'u2'), { principle_id: 'u2', score: 0 });
 });
 
-// The seed question needs the PROBER's turns (did the prober ask it?); the link question
-// must never see them (the prober's wording could carry the canonical).
-// Counter-example: ask seed_posed on learner-only history → every seed looks "never posed".
-test('seed posed is judged once per session on the full conversation; links never see prober text', async () => {
+// #394 change 3: Jev reads ALL Prober messages and only those; the link question must never
+// see them (the prober's wording could carry the canonical).
+// Counter-example: send the whole conversation to the seed question, or learner-only history.
+test('seed posed is judged once per session on Prober messages only; links never see prober text', async () => {
   const sent = [];
   await scoreSessionWithJev({ sessionId: 's', transcript, payload }, deps(sent));
   const seedCalls = sent.filter((c) => Object.keys(c.questions).some((k) => k.startsWith('seed_posed__')));
   assert.strictEqual(seedCalls.length, 1);
   assert.deepStrictEqual(Object.keys(seedCalls[0].questions).sort(), ['seed_posed__u1', 'seed_posed__u2']);
-  assert.ok(seedCalls[0].input.history.some((h) => h.role === 'assistant'));
+  assert.ok(seedCalls[0].input.history.length && seedCalls[0].input.history.every((h) => h.role === 'assistant'));
   for (const c of sent.filter((x) => x !== seedCalls[0])) assert.ok(c.input.history.every((h) => h.role === 'user'));
 });
 
-// #389 pick 5. Counter-example: score a never-posed principle (0 links → 0), or skip
-// asking its links but still put it in the mean.
-test('a never-posed principle is not asked about, gets "not_asked" rows and stays out of the score', async () => {
+// #394 change 3. Counter-example: ask Jev about a seed whose code is right there in a Prober
+// message (slower, costs money, and can disagree with an exact match).
+test('a seed whose code appears in a Prober message is asked without any Jev call about it', async () => {
+  const sent = [];
+  const withCode = { decomposition: [
+    { ...node('u1', ['a', 'b']), seed: { problem: 'p1', code: 'print(sum([1, 2]) + 0.7)' } },
+    node('u2', ['c']),
+  ] };
+  const t = [{ id: 1, role: 'assistant', content: 'Try:\nprint( sum([1,2]) + 0.7 )' }, ...transcript.slice(1)];
+  await scoreSessionWithJev({ sessionId: 's', transcript: t, payload: withCode }, deps(sent));
+  const seedCall = sent.find((c) => Object.keys(c.questions).some((k) => k.startsWith('seed_posed__')));
+  assert.deepStrictEqual(Object.keys(seedCall.questions), ['seed_posed__u2']);
+});
+
+// #394 change 2. Counter-example: skip the link questions for a not-posed principle (its produced
+// links are lost), score it 0, or write "absent" rows for it.
+test('a not-posed principle is scored on produced links only, flagged partial, out of the mean', async () => {
   const sent = [];
   const r = await scoreSessionWithJev({ sessionId: 's', transcript, payload }, deps(sent, {}, { posedUnits: ['u1'] }));
   assert.strictEqual(r.lecture.lecture_score, 50);
-  assert.deepStrictEqual(r.lecture.not_asked.map((x) => x.principle_id), ['u2']);
-  assert.ok(!sent.some((c) => c.questions.step__c), 'no link question is spent on a never-posed principle');
-  assert.deepStrictEqual(r.stepRows.filter((x) => x.unit_id === 'u2').map((x) => [x.verdict, x.p]), [['not_asked', null]]);
+  assert.deepStrictEqual(r.lecture.partial_evidence.map((x) => [x.principle_id, x.produced_links]), [['u2', 1]]);
+  assert.ok(sent.some((c) => c.questions.step__c), 'the link question is still asked for the partial principle');
+  assert.deepStrictEqual(r.stepRows.filter((x) => x.unit_id === 'u2').map((x) => [x.verdict, x.partial_evidence]), [['produced', true]]);
 });
 
 test('every Jev call is recorded with what it was for, model, theta, turns sent and time', async () => {
   const r = await scoreSessionWithJev({ sessionId: 's', transcript, payload }, deps([]));
   assert.deepStrictEqual(r.jevCalls.map((c) => [c.unit_id, c.model, c.theta, c.turns_sent, c.latency_ms]),
-    [['_seed_posed', 'jev-1.14.0', 0.70, 5, 7], ['u1', 'jev-1.14.0', 0.70, 3, 7], ['u2', 'jev-1.14.0', 0.70, 3, 7]]);
+    [['_seed_posed', 'jev-1.14.0', 0.70, 2, 7], ['u1', 'jev-1.14.0', 0.70, 3, 7], ['u2', 'jev-1.14.0', 0.70, 3, 7]]);
   assert.strictEqual(r.jevMs, 21);
   assert.strictEqual(r.stepRows.length, 3);
 });
