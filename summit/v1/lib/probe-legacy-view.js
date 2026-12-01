@@ -167,7 +167,27 @@ function payloadForProber(payload, probeConfig) {
   if (!isNewCarveShape(payload)) return payload;
   const plan = probeConfig && probeConfig.scan_plan;
   const scan = plan && Array.isArray(plan.scan) && plan.scan.length ? plan.scan : undefined;
-  return deriveLegacyProbeView(payload, { forProber: true, scan });
+  const view = deriveLegacyProbeView(payload, { forProber: true, scan });
+  if (probeConfig && probeConfig.pedagogy === 'codereview') return neutralForCodeReview(view, payload, probeConfig);
+  return view;
+}
+
+// The coding-review questioner is handed topic ids and questions only. A node's label and
+// scoring-step prompts/elements state the answers ("a dict from jersey number to name",
+// "the shared dict"), and the questioner repeated them to a student who had not said them
+// (staging walk 2026-12-01, risk L52). Absence is the fix, same as the seed answers.
+// `protected_terms` rides along for the turn's own check and never reaches the model: the seal
+// (sealProberPayload) copies only the fields it names.
+function neutralForCodeReview(view, payload, probeConfig) {
+  const answerTerms = require('./coding-review/answer-terms.js');
+  return {
+    ...view,
+    principle_hierarchy: view.principle_hierarchy.map((p) => {
+      const { scoring_path: _dropped, ...rest } = p;
+      return { ...rest, label: String(p.id).replace(/_/g, ' ') };
+    }),
+    protected_terms: answerTerms.protectedTerms(payload, probeConfig.spec),
+  };
 }
 
 // principleLabelsFor — { principle_id: label } for the professor report, either shape.

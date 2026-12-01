@@ -7,26 +7,26 @@
 //   jersey number to name, and why"), scoring_path PROMPTS ("What happens with a number outside 0 to
 //   99?") and ELEMENTS ("the shared dict") are handed to the questioner. Only `canonical` is stripped.
 // This test: the questioner's input must not hold an answer term the student was never shown.
-// The student was shown only the opening line below (what the page said at the start of the talk,
-// session probe-v2-b3b8a245). When the full spec is shown to the student, pass THAT text instead.
+// The student is now shown the spec first (Taylor 2026-12-01), so a term the spec holds is not a leak;
+// a term only the answer key holds (a topic label, a step's element) still must not reach the questioner.
 const test = require('node:test');
 const assert = require('node:assert');
 const carve = require('../fixtures/code-recording/roster/material-carve.json');
 const { payloadForProber } = require('../../lib/probe-legacy-view.js');
 const turn = require('../../lib/probe/modes/gapfinder/turn.js');
 
-const SHOWN_TO_STUDENT = "you're building a small console app to manage a sports team roster. Each player has a name and a jersey number. Before writing any code which inputs to your functions need special care, and what does the code have to do for each one?";
-const ANSWER_TERMS = ['dict', 'four functions', 'main()', '0 to 99', 'jersey number to name', 'shared'];
+const SPEC = "Write a small console app that keeps a sports team's roster. Each player has a name and a jersey number. The roster is a dict from jersey number (int) to player name (str). Jersey numbers are whole numbers from 0 to 99. Write four functions: add_player, remove_player, find_number and roster_lines (a list like \"7 - Ana\", sorted by number), and a main() menu that is the only place that talks to the user.";
+const ANSWER_TERMS = ['talker', 'shared', 'range', 'jersey number to name'];
 
 function proberInput() {
-  const view = payloadForProber(carve, {});
+  const view = payloadForProber(carve, { pedagogy: 'codereview', spec: SPEC });
   const msgs = turn.buildProberMessages(view, [{ role: 'user', content: 'Begin.' }], { mode: 'gapfinder' }, false, true, true, true);
   return JSON.stringify(msgs).toLowerCase();
 }
 
 for (const term of ANSWER_TERMS) {
   test(`given the roster material, when the questioner's input is built, then it does not hold "${term}" unless the student was shown it`, () => {
-    const shown = SHOWN_TO_STUDENT.toLowerCase();
+    const shown = SPEC.toLowerCase();
     if (shown.includes(term)) return;
     assert.ok(!proberInput().includes(term), `questioner can see "${term}" but the student was never shown it`);
   });

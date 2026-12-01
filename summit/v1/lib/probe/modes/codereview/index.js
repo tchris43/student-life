@@ -30,9 +30,20 @@ const gapfinder = require('../gapfinder/index.js');
 const FRAME_PATH = path.join(__dirname, '..', '..', '..', '..', 'prompts', 'agent_codereview_frame.md');
 let _frame = null;
 const frame = () => (_frame ??= fs.readFileSync(FRAME_PATH, 'utf8'));
+// A question may not use a word that only the answer key holds unless the student wrote it
+// (risk L52). Runs inside the existing supplied-content gate: nothing reaches the student, one
+// retry with the existing regenerate note, and the original goes out if the retry trips too.
+// A turn is held until 400 characters or its end, then checked.
+const answerTerms = require('../../../coding-review/answer-terms.js');
+function suppliedGate({ history, material }) {
+  const terms = material && material.payload && material.payload.protected_terms;
+  if (!Array.isArray(terms) || !terms.length) return false;
+  const studentText = (history || []).filter((m) => m.role === 'user' && typeof m.content === 'string').map((m) => m.content).join('\n');
+  return { window: 400, detect: (reply) => answerTerms.detect(reply, { protectedTerms: terms, studentText }) };
+}
 function takeTurn(doors, args) {
   const loadPrompt = (variant) => `${doors.loadPrompt(variant)}\n\n${frame()}`;
-  return gapfinder.takeTurn({ ...doors, loadPrompt }, args);
+  return gapfinder.takeTurn({ ...doors, loadPrompt }, { ...args, suppliedGate });
 }
 const { acceptUpload, reviewUpload } = require('../../../coding-review/index.js');
 

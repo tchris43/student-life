@@ -1593,6 +1593,10 @@ async function startOrResume(req, res, deps) {
     // The hello (#157): a mode that opens its own conversation names its first line here.
     const opening = modes.modeFor(pedagogy).openingLine;
     if (opening) out.opening = opening;
+    // Coding review (Taylor 2026-12-01): the student is shown the problem and its constraints
+    // before the first question, so the talk asks about what they were given. Only that mode
+    // carries the field, so a Gap-Finder start answer is unchanged.
+    if (pedagogy === 'codereview' && typeof payloadRow.config.spec === 'string' && payloadRow.config.spec.trim()) out.spec = payloadRow.config.spec;
     // Mode-dependent learner notice (spec A2). 'none' → no notice shown.
     if (reportMode !== 'none') out.disclosure = { mode: reportMode, notice: DISCLOSURE_NOTICES[reportMode] };
     return res.status(200).json(out);

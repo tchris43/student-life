@@ -249,7 +249,7 @@ function parseInput(body) {
 // prompt, sealing, tools, the end signal and both retries.
 // → { reply, ended: 'none'|'clean'|'cut', variant, promptChars, nextState() }.
 //   A throw carries err.turnInfo = { variant, promptChars } for the failure row.
-async function takeTurn(doors, { sessionId, requestedVariant, history, state, material, out }) {
+async function takeTurn(doors, { sessionId, requestedVariant, history, state, material, out, suppliedGate }) {
   const { payload, probeConfig } = material;
   let variant = null;
   let systemPrompt = null;
@@ -306,7 +306,7 @@ async function takeTurn(doors, { sessionId, requestedVariant, history, state, ma
       endpoint: 'probe-prober',
       sessionId,
       startedAt: proberStartedAt,
-    }, guardsSuppliedContent(variant));
+    }, (variant === 'gapfinder' && typeof suppliedGate === 'function' && suppliedGate({ history: cleanMessages, material })) || guardsSuppliedContent(variant));
 
     // ── SUPPLIED-CONTENT GUARD (feedback 46 — leading) ────────────────────
     // The turn handed over content the learner never produced — it named the

@@ -283,6 +283,12 @@ async function streamWithToolDetection(turn, res, expectedToolName, usageMeta = 
   // handleProbeV2Chat. Gap-Finder only — opts.detectSupplied gates it.
   let suppliedTurn = null;
   let suppressTurn = false;
+  // detectSupplied is `true` (Gap-Finder: the 60-char opener check) or a gate object
+  // { detect(buffered) -> matched|null, window } a mode supplies (coding review: its own check,
+  // over a longer buffer, because its turns are one or two sentences).
+  const gate = detectSupplied && typeof detectSupplied === 'object' ? detectSupplied : null;
+  const suppliedDetect = gate ? gate.detect : suppliedContent.detect;
+  const bufferChars = gate && gate.window ? gate.window : OPENER_WINDOW;
   function flushOpener() {
     if (openerFlushed) return;
     // AUDIT: a condemned turn must stay condemned. The gate below returns WITHOUT
@@ -302,7 +308,7 @@ async function streamWithToolDetection(turn, res, expectedToolName, usageMeta = 
     // opener is discarded AND the rest of the turn with it, because the sentence
     // after "The technique is shadow mode" is still built on the giveaway.
     if (detectSupplied && !suppressTurn) {
-      const matched = suppliedContent.detect(openerBuf);
+      const matched = suppliedDetect(openerBuf);
       if (matched) {
         suppliedTurn = { matched, discarded: openerBuf };
         suppressTurn = true;
@@ -329,7 +335,7 @@ async function streamWithToolDetection(turn, res, expectedToolName, usageMeta = 
       return;
     }
     openerBuf += text;
-    if (openerBuf.length >= OPENER_WINDOW) flushOpener();
+    if (openerBuf.length >= bufferChars) flushOpener();
   }
   let toolInputParsed = null;
   // Every tool call this turn, keyed by name (probe_meta, end_probe). Only calls

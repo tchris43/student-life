@@ -359,6 +359,9 @@
        earlier and the learner could not see it. Prose may roll away; anything they
        might be asked to LOOK AT may not. Compact and clearly secondary — it is
        reference material, not the question. */
+    .chat-screen .spec-card { margin: 18px 34px 4px; padding: 14px 16px; background: #f6f9fe; border: 1px solid #e9eff8;
+      border-radius: 10px; max-width: 40em; font-size: 14.5px; line-height: 1.6; }
+    .chat-screen .spec-card[hidden] { display: none; }
     .chat-screen .turn-pinned { margin: 0 34px 4px; padding: 12px 14px; background: #f6f9fe;
       border: 1px solid #e9eff8; border-radius: 10px; max-width: 40em; }
     .chat-screen .turn-pinned[hidden] { display: none; }
@@ -1717,6 +1720,12 @@
 <button type="button" class="history-toggle" id="historyToggle" hidden aria-expanded="false"></button>
       <div class="messages" id="messages">
         <!-- Everything before the learner's last message. Collapsed by default. -->
+        <!-- Coding review only: the problem the student is given, and the way to skip the talk. -->
+        <div class="spec-card" id="specCard" hidden>
+          <div class="pinned-head">The problem</div>
+          <div id="specText" style="white-space:pre-wrap"></div>
+          <p style="margin:12px 0 0"><a id="skipTalk" class="finish-link" href="/code-upload.html">Skip the design talk and upload your code</a></p>
+        </div>
         <div class="turn-past" id="turnPast" hidden></div>
         <!-- Anything an earlier turn SHOWED the learner: a diagram, a code block, a
              worked example. Pinned rather than rolled into history, because the scan
@@ -1943,6 +1952,16 @@
     // Changes two things only: the design talk is one scrollable chat, and the result screen links
     // to the upload page. Everything else is the shared Gap-Finder page.
     let sessionPedagogy = null;
+    // The problem and constraints the student is given (coding review). Text only, never HTML.
+    function showSpec(spec) {
+      const card = $('specCard');
+      if (!card) return;
+      const text = typeof spec === 'string' ? spec.trim() : '';
+      card.hidden = !text;
+      if (!text) return;
+      $('specText').textContent = text;
+      $('skipTalk').setAttribute('href', '/code-upload.html?session=' + encodeURIComponent(sessionId));
+    }
     function setPedagogy(p) {
       sessionPedagogy = p === 'codereview' ? 'codereview' : null;
       const chat = $('chatScreen');
@@ -4702,6 +4721,7 @@
         sessionId = j.sessionId;
         stampSessionUrl(sessionId);
         setPedagogy(j.pedagogy);
+        showSpec(j.spec);
         // The ask is keyed off /start's disclosure, which IS this session's locked
         // disclosed_mode — so a probe that shares nothing shows no control at all.
         shareMode = (j.disclosure && j.disclosure.mode) || 'none';

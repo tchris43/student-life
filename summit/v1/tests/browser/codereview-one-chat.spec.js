@@ -68,3 +68,27 @@ test('given a Gap-Finder result screen, then there is no upload panel', async ({
   await expect(page.locator('#resultScreen')).toBeVisible();
   await expect(page.locator('#codeUploadNext')).toBeHidden();
 });
+
+// The problem comes first, and there is a way to skip the talk (Taylor 2026-12-01).
+const SPEC = "Write a small console app that keeps a sports team's roster. Each player has a name and a jersey number.";
+async function startWith(page, extra) {
+  await page.route('**/api/probe/v2/my-session*', (r) => r.fulfill({ json: { sessionId: null } }));
+  await page.route('**/@supabase/supabase-js@*', (r) => r.fulfill(SUPA_STUB));
+  await page.route('**/api/probe/v2/start', (r) => r.fulfill({ json: { ok: true, sessionId: 's1', disclosure: { mode: 'none' }, ...extra } }));
+  await page.route('**/api/chat', (r) => r.fulfill({ status: 200, contentType: 'text/event-stream', body: sse(Q1) }));
+  await page.goto('/probe.html?materialId=m1');
+  await beginNamed(page);
+  await expect(page.locator('#turnNow')).toContainText(Q1);
+}
+
+test('given a coding-review start with a spec, when the talk opens, then the problem is shown above the first question with a link that skips to the upload page', async ({ page }) => {
+  await startWith(page, { pedagogy: 'codereview', spec: SPEC });
+  await expect(page.locator('#specCard')).toBeVisible();
+  await expect(page.locator('#specText')).toHaveText(SPEC);
+  await expect(page.locator('#skipTalk')).toHaveAttribute('href', '/code-upload.html?session=s1');
+});
+
+test('given a Gap-Finder start, then there is no problem card and no skip link', async ({ page }) => {
+  await startWith(page, {});
+  await expect(page.locator('#specCard')).toBeHidden();
+});
