@@ -8,14 +8,14 @@
 //   agent_scorer stays live until Scott signs the replay (#378 deploy gate).
 // =====================================================================
 //
-// IN ONE LINE: ask Jev once which seeds were posed, then once per posed principle about
+// IN ONE LINE: decide which seeds were posed (code first, Jev backup), then once per principle about
 // its links, count with jev-scorer.js, and keep a record of every Jev call so a number
 // can be audited back to the probabilities that produced it.
 //
 // TWO KINDS OF REQUEST, ON PURPOSE:
-//   seed posed — ONE request per session, history = the whole conversation (prober AND
-//     learner), because "was this problem asked?" is answered by the prober's turns.
-//   links + term — one request per posed principle, history = LEARNER turns only. The
+//   seed posed — code match first; ONE Jev request per session for the rest, history = the
+//     Prober's messages only, because "was this problem asked?" is answered by them.
+//   links — one request per principle, history = LEARNER turns only. The
 //     prober's wording can carry the canonical; Jev must credit what the learner said.
 //     Which learner turns: cfg.linkScope 'whole' (every one, #389 A, default) or
 //     'slice' (only that principle's tagged turns, ruling #178).
@@ -26,13 +26,13 @@
 //
 // AUDIT: Jev failures PROPAGATE (ruling #153: no stand-in). A replay over many
 // sessions catches per session; a live scorer would retry and then fall back.
-// AUDIT: [ASSUMED] seed posed is a Jev question (as in #378). The Prober's own
-// principle tags are wrong often enough (#389 scan: u11 never tagged in 14 of 26
+// The Prober's own principle tags are NOT used for seed posed (#394). They are wrong often enough (#389 scan: u11 never tagged in 14 of 26
 // sessions) that a tag-based "was it asked" would mark answered seeds "not asked".
 'use strict';
 
 const { sliceLearnerTurns } = require('./jev-slice.js');
 const { _stripFailedTurns } = require('./modes/gapfinder/grading.js');
+const { seedCodeMatch } = require('./jev-seed-posed.js');
 const {
   buildPrincipleQuestions, buildSeedPosedQuestions, scorePrinciple, scoreLecture, stepVerdictRows,
 } = require('./jev-scorer.js');
@@ -74,23 +74,26 @@ async function scoreSessionWithJev({ sessionId, transcript, payload, knownNames 
     }),
   });
 
-  // 1. Which seeds were posed — one request, the whole conversation.
+  // 1. Which seeds were posed. Code first (#394 change 3): a seed whose code appears in any
+  // Prober message is asked, no Jev call. Everything else goes to Jev, which reads ALL the
+  // Prober's messages and nothing else.
   const convo = _conversation(transcript);
-  const seedAnswers = await ask('_seed_posed', buildSeedPosedQuestions(nodes, bank).questions,
-    convo.map((m) => ({ role: m.role, content: m.content })), null, convo.length);
+  const proberTurns = convo.filter((m) => m.role === 'assistant');
+  const posedByCode = new Set(nodes.filter((n) => seedCodeMatch(n.seed, proberTurns.map((m) => m.content)) === true).map((n) => n.unit_id));
+  const needJev = nodes.filter((n) => !posedByCode.has(n.unit_id));
+  const seedAnswers = needJev.length
+    ? await ask('_seed_posed', buildSeedPosedQuestions(needJev, bank).questions,
+      proberTurns.map((m) => ({ role: m.role, content: m.content })), null, proberTurns.length)
+    : {};
 
-  // 2. Links + term for each posed principle.
+  // 2. Links for every principle; a not-posed one is scored on produced links only (partial evidence).
   const slice = sliceLearnerTurns(transcript, payload);
   const learnerTurns = convo.filter((m) => m.role === 'user');
   const principleResults = [];
   const turnIdsByUnit = {};
   for (const node of nodes) {
     const a = seedAnswers[`seed_posed__${node.unit_id}`];
-    const seedPosed = !(a && typeof a.noul === 'number' && a.noul < cfg.seedPosedMin);
-    if (!seedPosed) {
-      principleResults.push(scorePrinciple(node, {}, cfg, { seedPosed: false }));
-      continue;
-    }
+    const seedPosed = posedByCode.has(node.unit_id) || !(a && typeof a.noul === 'number' && a.noul < cfg.seedPosedMin);
     const turns = cfg.linkScope === 'slice'
       ? (slice.byUnit[node.unit_id] || { turns: [] }).turns
       : learnerTurns.map((m) => ({ id: m.id ?? null, content: m.content }));
@@ -98,7 +101,7 @@ async function scoreSessionWithJev({ sessionId, transcript, payload, knownNames 
     const { questions } = buildPrincipleQuestions(node, bank);
     const answers = await ask(node.unit_id, questions,
       turns.map((t) => ({ role: 'user', content: t.content })), node.seed && node.seed.problem, turns.length);
-    principleResults.push(scorePrinciple(node, answers, cfg, { seedPosed: true }));
+    principleResults.push(scorePrinciple(node, answers, cfg, { seedPosed }));
   }
 
   return {

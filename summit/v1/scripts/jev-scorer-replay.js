@@ -106,7 +106,7 @@ function checkPlanted(expect, r) {
     }
   }
   for (const unit of (expect && expect.not_asked) || []) {
-    if (!r.lecture.not_asked.some((x) => x.principle_id === unit)) misses.push({ unit, want: 'not_asked', got: 'asked' });
+    if (!r.lecture.partial_evidence.some((x) => x.principle_id === unit)) misses.push({ unit, want: 'not_asked', got: 'asked' });  // expect_json key stays not_asked: it names the planted case's seed, not a row state
   }
   return misses;
 }
@@ -206,8 +206,8 @@ async function main() {
           Object.assign(run, {
             lecture: r.lecture,
             principles: r.principleResults.map((p) => ({
-              unit_id: p.unit_id, k: p.k, n: p.n, score: p.score, gapClass: p.gapClass, notAsked: p.notAsked,
-              nMismatch: p.nMismatch, termUsedP: p.termUsedP, steps: p.stepVerdicts,
+              unit_id: p.unit_id, k: p.k, n: p.n, score: p.score, gapClass: p.gapClass, partial: p.partial,
+              nMismatch: p.nMismatch, steps: p.stepVerdicts,
             })),
             jev_ms: r.jevMs, jev_calls: r.jevCalls.length, chars_sent: sentChars(r.jevCalls), slice: r.slice,
             calls: r.jevCalls.map((c) => ({ unit_id: c.unit_id, latency_ms: c.latency_ms, request_id: c.request_id, model_reported: c.model_reported, turns_sent: c.turns_sent, chars_sent: c.chars_sent, answers: c.answers })),
@@ -234,7 +234,7 @@ async function main() {
     const run = r.runs[0];
     const note = run.error ? `ERROR ${run.error}` : run.fallback ? `fallback: ${run.fallback}`
       : [run.misses ? (run.misses.length ? `MISSES ${run.misses.length}` : 'planted ok') : '',
-        run.lecture && run.lecture.not_asked.length ? `not asked: ${run.lecture.not_asked.map((x) => x.principle_id).join(' ')}` : '',
+        run.lecture && run.lecture.partial_evidence.length ? `partial evidence: ${run.lecture.partial_evidence.map((x) => x.principle_id).join(' ')}` : '',
         r.same_every_run === false ? 'DIFFERS ON REPEAT' : ''].filter(Boolean).join('; ');
     console.log(`${r.label.slice(0, 42).padEnd(43)}${String(r.stored ? r.stored.lecture_score ?? '—' : '—').padEnd(6)}${String(run.lecture ? run.lecture.lecture_score ?? '—' : '—').padEnd(6)}${String(run.jev_calls ?? '—').padEnd(7)}${String(run.jev_ms ?? '—').padEnd(8)}${String(run.chars_sent ?? '—').padEnd(8)}${note}`);
   }
