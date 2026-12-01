@@ -179,8 +179,8 @@ not connect your account to one. The name your professor sees is the name **you*
 us. If it is not the name he knows you by, he may not be able to match you — which also
 means a name you would rather not use is a name we never had.
 
-**7.3 Class misconceptions — what "aggregate" actually shows, and what it never shows.**
-At the aggregate level and above, your professor sees a map of the mistaken ideas his
+**7.6 Class misconceptions — what "aggregate" actually shows, and what it never shows.**
+Your professor also sees a map of the mistaken ideas his
 class holds. Two rules govern it, and neither is ours to relax quietly:
 
 - **Only a short neutral label crosses — never your words.** The map says something like
@@ -193,12 +193,12 @@ class holds. Two rules govern it, and neither is ours to relax quietly:
   that, he is told the class is too small and shown nothing. This exists so that in a
   small class "someone believes X" cannot become "you believe X."
 
-**7.6 Sessions from before 2026-08-31 keep the terms they were taken under.** If you used
+**7.7 Sessions from before 2026-08-31 keep the terms they were taken under.** If you used
 Summit while the older sharing choice existed, whatever you chose then still governs that
 session. This change is not applied backwards, and a session you kept private stays
 private.
 
-**7.7 Required, graded, or roster-linked use.** We do not offer required or graded use,
+**7.8 Required, graded, or roster-linked use.** We do not offer required or graded use,
 or a roster-linked dashboard identifying individual students, unless the institution and
 the Company have entered a written agreement (such as a data processing and FERPA
 addendum) and completed the institution's required review. **No such agreement is in

@@ -58,8 +58,9 @@ be shared or transferred.
 **3.3 Using a probe an instructor published.**
 An Instructor may publish a probe and share a link to it. Opening that link does not enroll
 you in anything and does not give the Instructor access to your account. **What the
-Instructor can see about you is governed by Section 14 and by your own choice**, which you
-make yourself and can change at any time.
+Instructor can see about you is governed by Section 14 and by the Privacy Policy,
+Section 7**. It is the same for every Learner, and it is disclosed on the start screen before
+your first question.
 
 ## 4. The Service
 
@@ -305,34 +306,33 @@ secure, and we cannot guarantee absolute security.
 
 ## 14. What an Instructor Can See
 
-**14.1 The Learner controls it, not the Instructor.** An Instructor who publishes a probe
-does not set what he can see about any Learner. Each Learner chooses their own level and
-may change it in either direction at any time: **completion** (the name they gave, or
-"Anonymous," and the fact of completion only), **aggregate** (results folded into class
-totals with no individual attribution, including the class misconception map described in
-14.3), or **named** (that Learner's own specific gaps, listed under the name they gave or
-under "Anonymous" if that is what they chose — sharing gaps and being named are separate
-choices). Summit asks after the probe, on the Learner's results screen; until they answer,
-only the completion level applies.
+**14.1 What the Instructor sees is fixed, not chosen.** An Instructor who publishes a
+probe does not set what he can see about any Learner, and neither does the Learner. When a
+Learner completes a probe the Instructor published, the Instructor sees (a) the name the
+Learner gave on the start screen, (b) the specific gaps the probe found, and (c) whether
+the Learner finished. If a Learner starts and does not finish, the Instructor sees that
+they started and no results. This is the same for every Learner and is set out in Section
+7 of the Privacy Policy.
 
-**14.2 Name or anonymous — the Learner decides before beginning.** The start screen asks
-directly and does not permit a Learner past without answering: give a name, or stay
-anonymous. There is no default. A Learner who stays anonymous appears as "Anonymous" and
-cannot be identified by name — which also means **an anonymous completion cannot be
-awarded completion credit**, since the Instructor cannot tell whose it is. Anonymity means
-the name is not attached; it does not make a Learner's row untraceable, and in a small
-class an anonymous row may be identifiable by elimination.
+**14.2 What the Instructor does not see.** The Learner's conversation transcript, email
+address, activity in any other class, and anything from a paid Summit session the Learner
+started on their own. Sessions a Learner does in a course project (for example Trees or
+Linked Lists) are private to the Learner: the Instructor does not see them, their
+transcripts, or their results.
 
-**14.3 The class misconception map.** At the aggregate level and above, an Instructor is
-shown the mistaken ideas held across the class. Only a short neutral label crosses —
-never a Learner's own words, never a quotation, never text written to a Learner about
-their own answer. A misconception is shown only where at least two Learners hold it and
-at least five Learners have completed the probe and opted in; below that the Instructor is
-shown nothing and told the cohort is too small.
+**14.3 The class misconception map.** The Instructor is also shown the mistaken ideas held
+across the class. Only a short neutral label crosses — never a Learner's own words, never
+a quotation, never text written to a Learner about their own answer. A misconception is
+shown only where at least two Learners hold it and at least five Learners have completed
+the probe; below that the Instructor is shown nothing and told the cohort is too small.
 
-**14.4 Completion is a floor.** Once a Learner begins a probe, they may lower what they
-share but cannot conceal that they took it. This is disclosed to the Learner before they
-begin. Changes take effect on the Instructor's next page load.
+**14.4 The choice is whether to use Summit for the class.** There is no sharing level to
+set and no anonymous option. A Learner who would rather the Instructor not see their
+results should not use Summit for that class. Where an Instructor offers credit for
+completing a probe, he must also offer an alternative assignment of comparable effort and
+equal credit. Once results have reached an Instructor we cannot un-tell him; deleting an
+account stops future sharing but does not reach what he has already seen. Sessions taken
+before 2026-08-31 keep the terms they were taken under.
 
 **14.5 No roster, no institutional agreement.** We do not receive class rosters or
 enrollment lists. We do not offer required or graded use, or a roster-linked dashboard
