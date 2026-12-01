@@ -33,6 +33,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { withFullSeeds } = require('../lib/probe/jev-replay-seeds.js');
 const path = require('node:path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env'), quiet: true });
 
@@ -180,7 +181,7 @@ async function main() {
         : mat.probe_payload;
       jobs.push({
         label: `planted:${c.case_key}`, sessionId: `planted-${c.case_key}`, payload, knownNames: [],
-        transcript: c.fixture.transcript.map((m, i) => ({ id: i + 1, principleId: null, ...m })),
+        transcript: withFullSeeds(c.fixture.transcript.map((m, i) => ({ id: i + 1, principleId: null, ...m })), payload),
         stored: null, expect: c.expect_json,
       });
     }
