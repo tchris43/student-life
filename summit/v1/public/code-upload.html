@@ -41,6 +41,16 @@
     .cu-why { margin: var(--su-3) 0 0; padding-left: var(--su-3); border-left: 3px solid var(--su-hair); color: var(--su-mid); font-style: italic; }
     .cu-why .cu-code { font-style: normal; }
     .cu-points li + li { margin-top: var(--su-2); }
+    .cu-main > #review > * + * { margin-top: var(--su-5); }
+    .cu-steps-list, .cu-work { margin: 0 0 var(--su-4); padding-left: var(--su-5); }
+    .cu-steps-list li + li, .cu-work li + li { margin-top: var(--su-2); }
+    .cu-work li { color: var(--su-mid); }
+    .cu-work li.cu-done::marker { content: "\2713  "; }
+    .cu-work li.cu-now { color: inherit; font-weight: 600; }
+    .cu-work li.cu-now::marker { content: "\2026  "; }
+    .cu-gap-nav { display: flex; gap: var(--su-3); margin-top: var(--su-3); }
+    .cu-gap-nav .su-btn:disabled { opacity: .4; cursor: default; }
+    #gap-moves a { margin-right: var(--su-3); }
   </style>
 </head>
 <body class="su">
@@ -51,6 +61,14 @@
     <section id="find" aria-live="polite"><p>Finding your session…</p></section>
 
     <form id="form" class="su-panel cu-hidden" novalidate>
+      <div id="howto">
+        <p class="su-label">Before you upload</p>
+        <ol class="cu-steps-list">
+          <li>Open your code in VS Code with the <b>BYU CS Code Recorder</b> turned on, and write your solution there.</li>
+          <li>Save the file. The recorder saves a second file that ends in <code>.recording.jsonl.gz</code>.</li>
+          <li>Finish in VS Code first, then come back and upload both files below.</li>
+        </ol>
+      </div>
       <p class="su-label">Two files</p>
       <div class="su-field">
         <label for="code">Your code file</label>
@@ -66,19 +84,40 @@
       <button class="su-btn" type="submit" id="send">Upload</button>
     </form>
 
+    <section id="working" class="su-panel cu-hidden" aria-live="polite">
+      <p class="su-label">Working on your review</p>
+      <ol class="cu-work">
+        <li id="step-check" class="cu-done">Checking your files</li>
+        <li id="step-write" class="cu-now">Writing your review. This takes about a minute; this page updates by itself.</li>
+      </ol>
+      <p id="working-late" class="su-help cu-hidden">This is taking longer than usual. Refresh the page in a minute to see if it has finished.</p>
+    </section>
+
     <section id="done" class="cu-hidden">
-      <p class="su-label">What the recording shows</p>
+      <p class="su-label">Your review</p>
       <p id="summary"></p>
-      <p class="su-help">Each stretch below is a run of typing between pauses, with your code as it stood at the end of it.
-        Your review will point to these moments.</p>
       <p id="review-status" class="su-help cu-hidden" aria-live="polite"></p>
-      <div id="moves"></div>
-      <div id="went-well" class="cu-hidden"><p class="su-label">What went well</p><ul class="cu-points"></ul></div>
-      <div id="do-better" class="cu-hidden"><p class="su-label">Do better next time</p><ul class="cu-points"></ul></div>
-      <div id="not-handled" class="cu-hidden"><p class="su-label">Inputs not handled yet</p><ul class="cu-points"></ul></div>
-      <div id="focus" class="cu-hidden">
-        <p class="su-label">Editor focus</p>
-        <ul id="focus-list" class="su-rows"></ul>
+      <div id="review" class="cu-hidden">
+        <div id="gaps" class="su-panel cu-hidden">
+          <p class="su-label">Gaps to work on</p>
+          <p id="gap-count" class="su-help"></p>
+          <p id="gap-text"></p>
+          <p id="gap-moves" class="su-help"></p>
+          <div class="cu-gap-nav">
+            <button type="button" class="su-btn" id="gap-prev">Previous</button>
+            <button type="button" class="su-btn" id="gap-next">Next</button>
+          </div>
+        </div>
+        <div id="went-well" class="cu-hidden"><p class="su-label">What went well</p><ul class="cu-points"></ul></div>
+        <div id="do-better" class="cu-hidden"><p class="su-label">Do better next time</p><ul class="cu-points"></ul></div>
+        <div id="not-handled" class="cu-hidden"><p class="su-label">Inputs not handled yet</p><ul class="cu-points"></ul></div>
+        <p class="su-label">Move by move</p>
+        <p class="su-help">Each stretch is a run of typing between pauses, with your code as it stood at the end of it.</p>
+        <div id="moves"></div>
+        <div id="focus" class="cu-hidden">
+          <p class="su-label">Editor focus</p>
+          <ul id="focus-list" class="su-rows"></ul>
+        </div>
       </div>
     </section>
     <div class="su-end"></div>
@@ -121,25 +160,87 @@
       }
 
       let polls = 0;
+      let gapList = [];
+      let gapAt = 0;
+      function goToMove(id) {
+        const el = $('move-' + id);
+        if (el) el.scrollIntoView({ block: 'start' });
+      }
+      function showGap() {
+        const g = gapList[gapAt];
+        $('gap-count').textContent = 'Gap ' + (gapAt + 1) + ' of ' + gapList.length;
+        const t = $('gap-text'); t.replaceChildren(g.parts ? whyNode(g.parts) : document.createTextNode(g.text));
+        const links = $('gap-moves'); links.replaceChildren();
+        if (g.moves && g.moves.length) {
+          links.append(document.createTextNode('See: '));
+          for (const id of g.moves) {
+            const a = document.createElement('a'); a.href = '#move-' + id; a.textContent = 'moment ' + (momentAt[id] || id);
+            a.addEventListener('click', (e) => { e.preventDefault(); goToMove(id); });
+            links.append(a);
+          }
+        }
+        $('gap-prev').disabled = gapAt === 0;
+        $('gap-next').disabled = gapAt === gapList.length - 1;
+      }
+      let momentAt = {};
+      // Gaps are only what the review already says (inputs not handled, then do-better points):
+      // no new model call, no numbers.
+      function setGaps(review) {
+        gapList = [].concat(((review && review.not_handled) || []).map((t) => ({ text: t, moves: [] })),
+          ((review && review.do_better) || []).map((p) => ({ text: p.text, parts: p.parts, moves: p.moves || [] })));
+        gapAt = 0;
+        show('gaps', gapList.length > 0);
+        if (gapList.length) showGap();
+      }
+      $('gap-prev').addEventListener('click', () => { if (gapAt > 0) { gapAt -= 1; showGap(); } });
+      $('gap-next').addEventListener('click', () => { if (gapAt < gapList.length - 1) { gapAt += 1; showGap(); } });
+
       function renderReview(row) {
         const review = row.review && !row.review.failed ? row.review : null;
-        const byId = new Map(((review && review.moves) || []).map((m) => [m.id, m]));
-        $('summary').textContent = row.file_name + ' — ' + moment(row.duration_ms) + ' of recording, ' + row.moves.length +
+        const failed = !!(row.review && row.review.failed);
+        $('summary').textContent = '';
+        show('error', false);
+        if (!review) {
+          // Not ready (or failed): no list of edits, just what is happening.
+          show('review', false);
+          if (failed) {
+            show('working', false);
+            const status = $('review-status');
+            status.textContent = 'Your review could not be written this time. Upload the same two files again to try once more.';
+            show('review-status', true);
+            show('form', true);
+            show('done', true);
+          } else {
+            show('form', false);
+            show('done', false);
+            show('working', true);
+            if (polls < 45) { polls += 1; setTimeout(refresh, 4000); }
+            else show('working-late', true);
+          }
+          return;
+        }
+        show('working', false);
+        show('form', false);
+        show('review-status', false);
+        $('summary').textContent = row.file_name + ' \u2014 ' + moment(row.duration_ms) + ' of recording, ' + row.moves.length +
           (row.moves.length === 1 ? ' stretch of work.' : ' stretches of work.');
+        const byId = new Map(((review && review.moves) || []).map((m) => [m.id, m]));
+        momentAt = {};
+        for (const m of row.moves) momentAt[m.id] = m.at;
         const list = $('moves');
         list.replaceChildren();
         for (const m of row.moves) {
-          const box = document.createElement('div'); box.className = 'cu-move';
+          const box = document.createElement('div'); box.className = 'cu-move'; box.id = 'move-' + m.id;
           const head = document.createElement('div'); head.className = 'cu-move-head';
           const at = document.createElement('span'); at.className = 'cu-moment'; at.textContent = m.at;
           const facts = document.createElement('span'); facts.className = 'cu-facts';
-          facts.textContent = (m.pause_before_s ? 'after a ' + m.pause_before_s + ' s pause · ' : '') +
+          facts.textContent = (m.pause_before_s ? 'after a ' + m.pause_before_s + ' s pause \u00b7 ' : '') +
             m.added + ' characters added, ' + m.removed + ' removed' +
-            (m.unrecorded_edits ? ' · some edits here were not recorded' : '');
+            (m.unrecorded_edits ? ' \u00b7 some edits here were not recorded' : '');
           const r = byId.get(m.id);
           if (r) {
             const kind = document.createElement('span'); kind.className = 'cu-kind';
-            kind.textContent = r.label + (r.key ? ' · key moment' : '');
+            kind.textContent = r.label + (r.key ? ' \u00b7 key moment' : '');
             head.prepend(kind);
           }
           head.append(at, facts);
@@ -150,34 +251,22 @@
           if (r && r.why) box.append(whyNode(r.whyParts || [{ kind: 'why', text: r.why }]));
           list.append(box);
         }
-        // Leaving / returning to the editor is a timed fact only (Taylor) — no reading of it.
+        // Leaving / returning to the editor is a timed fact only (Taylor) \u2014 no reading of it.
         const focus = (row.focus || []);
+        show('focus', focus.length > 0);
         if (focus.length) {
           const ul = $('focus-list'); ul.replaceChildren();
           for (const f of focus) {
             const li = document.createElement('li'); li.className = 'su-row';
-            li.textContent = moment(f.ms) + ' — ' + (f.focused ? 'returned to the editor' : 'left the editor');
+            li.textContent = moment(f.ms) + ' \u2014 ' + (f.focused ? 'returned to the editor' : 'left the editor');
             ul.append(li);
           }
-          show('focus', true);
         }
-        points('went-well', review && review.went_well);
-        points('do-better', review && review.do_better);
-        points('not-handled', review && review.not_handled);
-        const status = $('review-status');
-        if (row.review && row.review.failed) {
-          status.textContent = 'Your review could not be written this time. Upload the same two files again to try once more.';
-          show('review-status', true);
-          show('form', true);
-        } else if (!review) {
-          status.textContent = 'Your review is being written. This takes about a minute; this page updates by itself.';
-          show('review-status', true);
-          show('form', false);
-          if (polls < 36) { polls += 1; setTimeout(refresh, 5000); }
-        } else {
-          show('review-status', false);
-          show('form', false);
-        }
+        points('went-well', review.went_well);
+        points('do-better', review.do_better);
+        points('not-handled', review.not_handled);
+        setGaps(review);
+        show('review', true);
         show('done', true);
       }
       async function refresh() {
@@ -218,6 +307,8 @@
           const r = await authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/code-upload', { method: 'POST', body: form });
           const body = await r.json().catch(() => ({}));
           if (!r.ok) { $('error').textContent = body.message || 'The upload did not work. Try again.'; show('error', true); return; }
+          polls = 0; show('working-late', false);
+          show('form', false); show('working', true);
           const again = await authedFetch('/api/probe/v2/' + encodeURIComponent(sessionId) + '/code-review');
           if (again.ok) renderReview(await again.json());
         } catch (err) {
