@@ -136,3 +136,14 @@ test('every Jev call carries the learner\'s names so the door can strip them', a
   assert.ok(sent.length >= 2);
   for (const c of sent) assert.deepStrictEqual(c.opts.knownNames, ['Jordan Pike']);
 });
+
+// Taylor 2026-12-04. Counter-example: send the unasked seed problem as the problem for links,
+// so Jev judges the learner's answers against a scenario the learner never saw.
+test('a seed that was not posed sends no problem to its link question', async () => {
+  const sent = [];
+  await scoreSessionWithJev({ sessionId: 's', transcript, payload }, deps(sent, {}, { posedUnits: ['u1'] }));
+  const u1Call = sent.find((c) => c.questions.step__a);
+  const u2Call = sent.find((c) => c.questions.step__c);
+  assert.strictEqual(u1Call.input.problem, 'seed for u1');
+  assert.strictEqual(u2Call.input.problem, null);
+});

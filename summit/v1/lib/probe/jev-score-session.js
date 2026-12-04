@@ -122,7 +122,7 @@ async function scoreSessionWithJev({ sessionId, transcript, payload, knownNames 
       : learnerTurns;
     const { questions } = buildPrincipleQuestions(node, bank);
     const answers = await ask(node.unit_id, questions,
-      _withQuestions(convo, chosen), node.seed && node.seed.problem, turns.length);
+      _withQuestions(convo, chosen), seedPosed ? (node.seed && node.seed.problem) : null, turns.length);
     principleResults.push(scorePrinciple(node, answers, cfg, { seedPosed }));
   }
 
