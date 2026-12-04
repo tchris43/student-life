@@ -1970,6 +1970,11 @@
       const consent = localStorage.getItem(CONSENT_KEY) !== 'false';
       const testerName = localStorage.getItem(TESTERNAME_KEY) || '';
 
+      // Waits for this session's world script (episode_preparing) — not failures, so
+      // they do not use up the retry below. One write can take several minutes (up to
+      // three model calls of 30-200s), so 60 waits at ~6s is about six minutes.
+      let episodeWaits = 0;
+      const EPISODE_WAIT_MAX = 60;
       // Attempt the API call with one silent retry for transient errors
       for (let attempt = 0; attempt < 2; attempt++) {
         try {
@@ -2003,6 +2008,7 @@
             const err = await response.json();
             const error = new Error(err.message || err.error || 'API request failed');
             error.status = response.status;
+            error.body = err;
             throw error;
           }
 
@@ -2837,6 +2843,40 @@
             hideProbeCover();
             if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
             assistantBubble.textContent = 'We’re still breaking your material down into the ideas it’s built from — this takes a few minutes on a long document. Refresh this page to try again.';
+            assistantBubble.style.color = '#c0392b';
+            return;
+          }
+          // 409 session_unfinished (Scott #308 q2): an earlier lesson in this project is
+          // still open, and the arc does not move until it closes. Go back to it.
+          if (err.status === 409 && err.body && err.body.error === 'session_unfinished' && err.body.sessionId) {
+            window.location.href = '/?sessionId=' + encodeURIComponent(err.body.sessionId);
+            return;
+          }
+          // 409 episode_preparing (Scott #308 q1): this session's world script is being
+          // written. Say so and ask again on our own; the server runs one write per
+          // project, so repeated asks never start a second one. Capped so a write that
+          // never lands cannot spin forever (the server answers 503 once it gives up).
+          if (err.status === 409 && err.body && err.body.error === 'episode_preparing'
+              && episodeWaits < EPISODE_WAIT_MAX) {
+            episodeWaits += 1;
+            hideProbeCover();
+            if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
+            assistantBubble.style.color = '';
+            assistantBubble.textContent = 'Getting your session ready. This can take a minute or two, and it will start by itself.';
+            const waitMs = Math.max(2000, Math.min(Number(err.body.retryAfterMs) || 6000, 30000));
+            await new Promise((r) => setTimeout(r, waitMs));
+            assistantBubble.textContent = '';
+            assistantBubble.appendChild(cursorSpan);
+            attempt = -1; // the loop's attempt++ makes this 0: a wait is not a failed try
+            continue;
+          }
+          if ((err.status === 503 && err.body && err.body.error === 'episode_unavailable')
+              || (err.status === 409 && err.body && err.body.error === 'episode_preparing')) {
+            hideProbeCover();
+            if (cursorSpan.parentNode) cursorSpan.remove(); clearDots();
+            assistantBubble.textContent = err.status === 409
+              ? 'Your session is taking longer than usual to prepare. Refresh this page in a few minutes to try again. Nothing was charged.'
+              : 'Your next session couldn’t be prepared right now. Please try again later. Nothing was charged.';
             assistantBubble.style.color = '#c0392b';
             return;
           }
@@ -4564,6 +4604,29 @@
       const messagesDiv = document.getElementById('messages');
       messagesDiv.scrollTop = messagesDiv.scrollHeight;
     }
+
+    // KEEP THE BOTTOM IN VIEW WHEN THE CHAT SHRINKS (L53, #393 item 1). The answer box
+    // grows upward as the student types (up to its max height), and on a phone the
+    // keyboard shrinks the page too. Either way the message list gets shorter from the
+    // bottom while its scroll position stays put, so the last parts of the question
+    // slid under the answer box ("I can't see 2, 3 and 4"). If the student was at the
+    // bottom, follow the bottom; if they had scrolled up to re-read, leave them there.
+    (function keepChatBottomInView() {
+      const list = document.getElementById('messages');
+      if (!list || typeof ResizeObserver !== 'function') return;
+      const NEAR_BOTTOM_PX = 40;
+      let atBottom = true;
+      const measure = () => {
+        atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - NEAR_BOTTOM_PX;
+      };
+      list.addEventListener('scroll', measure, { passive: true });
+      let lastHeight = list.clientHeight;
+      new ResizeObserver(() => {
+        const h = list.clientHeight;
+        if (h < lastHeight && atBottom) list.scrollTop = list.scrollHeight;
+        lastHeight = h;
+      }).observe(list);
+    })();
 
     // ============================================================
     // KEYBOARD HANDLING

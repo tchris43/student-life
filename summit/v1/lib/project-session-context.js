@@ -110,10 +110,10 @@ function buildProjectSessionContext({
   });
 
   if (!episode) {
-    // NOT an error here. What happens when the episode is missing is Scott's call
-    // (#308 q1 — block the session, or open without it), and it is session state,
-    // so this module refuses to decide it. The caller handles the absence; this
-    // just reports it.
+    // NOT an error here. Scott ruled (#308 q1) that a missing episode blocks the
+    // session; lib/episode-gate.js enforces that before the session opens, so a
+    // missing episode here means a session that was already under way before the
+    // gate existed. This module just reports it.
     warnings.push('no episode authored for this session');
   }
 

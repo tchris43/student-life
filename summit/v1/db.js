@@ -3998,6 +3998,36 @@ async function countClosedSessions({ projectId, before }) {
   return count || 0;
 }
 
+// The newest project lesson that was opened and never closed, or null (Scott #308 q2,
+// 2026-08-24: "session must close before the arc advances"). Only teaching phases
+// count: 'loop' (under way) and 'awaiting_close_response' (closing problem posed).
+// An 'intake' row is a start that never opened (e.g. it waited on its world script
+// and the student left) — that is not a lesson the student did, and the same row is
+// what a retry reopens. Off-plan sessions (bypass_project_curriculum) never count:
+// they teach no rung, same exclusion as countClosedSessions above.
+// AUDIT: on a read error returns null (fails OPEN). The arc cannot advance on a guess
+// anyway — the session index is closed sessions + 1 — so letting the start through
+// costs at most a repeat of the same lesson, while failing closed would lock the
+// student out of their project on a database blip.
+async function findUnfinishedProjectSession({ projectId }) {
+  const client = getClient();
+  if (!client || !projectId) return null;
+  const { data, error } = await client
+    .from('sessions')
+    .select('session_id')
+    .eq('project_id', projectId)
+    .in('phase', ['loop', 'awaiting_close_response'])
+    .eq('bypass_project_curriculum', false)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    console.error(`[db] findUnfinishedProjectSession failed project=${projectId}:`, error.message);
+    return null;
+  }
+  return data ? data.session_id : null;
+}
+
 // Returns the gaps array from the most recent scored session in this
 // project, or empty array if none. Used by A2 on session 2+ to bias the
 // next session's principle_hierarchy toward what's still open.
@@ -9251,6 +9281,7 @@ module.exports = {
   getFluencyTracesByNodeIds,
   // Day 3 helpers (project session stats)
   countClosedSessions,
+  findUnfinishedProjectSession,
   getMostRecentScoreGaps,
   getMostRecentProbeScore,
   getMostRecentScore,

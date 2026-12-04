@@ -139,7 +139,10 @@ function installProjectMocks(record, { hasMaster, isBypass = true, phaseFlipFail
   db.getProjectNextEpisode = async (pid) => {
     record.episodeCalls = record.episodeCalls || [];
     record.episodeCalls.push(pid);
-    return null;
+    // This session's world script is stored (closed sessions 1 -> session 2). Without
+    // it the opening turn now waits on lib/episode-gate.js (Scott #308 q1, 2026-12-04);
+    // that gate has its own test in tests/verify/session-opens-without-world-script.test.js.
+    return { session_index: 2, world_episode: 'stub' };
   };
   db.listActiveStyleNodes = async () => [];
 }

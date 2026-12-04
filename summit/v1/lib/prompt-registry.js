@@ -119,10 +119,9 @@ const VALID_AGENTS = new Set([
   // backend refuses (A3) or skips loudly (Mode 2). Registering them here is what makes
   // the admin panel able to reach them at all — same gap agent_leaf_triage had.
   'agent3_project',         // Project-mode Agent 3 (server.js PROJECT_A3_PROMPT) — draft-aware
-  // AUDIT: publish-only. lib/architect-mode2.js loadMode2Prompt() reads the PUBLISHED
-  // file and is never handed a dev draft, so "Save dev draft" on this key stores text
-  // that no run will ever use. Wire it through getDraftPromptForAgent if Scott needs to
-  // test Mode 2 before publishing.
+  // AUDIT: the after-close run (lib/encoding-record.js) reads only the PUBLISHED file.
+  // The session-open rewrite (lib/episode-gate.js, 2026-12-04) passes a dev draft for an
+  // opted-in browser, so Scott can test Mode 2 from his own browser before publishing.
   'agent_master_architect_mode2', // Curriculum Designer — Architect Mode 2 (episode authoring)
   // Added 2026-09-01 (#344) — the PRE-PROBE DESIGN SESSION. Scott's three prompts give
   // a professor publishing a probe the same experience a learner gets before a project:

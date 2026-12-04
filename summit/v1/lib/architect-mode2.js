@@ -20,11 +20,11 @@
 // because the only consumer of the episode IS the learner returning — so the heal
 // happens exactly when it is needed.
 //
-// WHAT THIS FILE DELIBERATELY DOES NOT DECIDE: what happens when the learner
-// returns and the episode is still missing (block the session, or let Agent 3
-// open without it). That is Scott's ruling — #308 question 1 — and it is session
-// state, so it is not guessed here. This module's only responsibility is to
-// author when it can and report honestly when it cannot.
+// WHAT THIS FILE DOES NOT DECIDE: what happens when the learner returns and the
+// episode is still missing. Scott ruled (#308 q1, 2026-08-24): block the session
+// and re-invoke Mode 2. That lives in lib/episode-gate.js, which calls
+// runEpisodeAuthoring again at session open. This module's only responsibility is
+// to author when it can and report honestly when it cannot.
 //
 // AUDIT: never throws. Its caller is a fire-and-forget chain at the end of a
 // learner's close; an unhandled rejection there would surface as a crashed

@@ -106,6 +106,7 @@ const generatedCount = require('./lib/generated-count.js');
 // #321 — the session score, computed from A4's emitted counts. Pure + unit-tested.
 const { computeSessionScore, RUBRIC_VERSION_LEGACY } = require('./lib/computed-score.js');
 const { isProjectTrackSession } = require('./lib/project-track.js');
+const episodeGate = require('./lib/episode-gate.js');
 const subscriptionAccess = require('./lib/subscription-access.js');
 const { courseCoversProject } = require('./lib/course-access.js');   // course items are free to their students (2026-11-11)
 const { INTEREST_QUESTION, shouldAskInterest, interestAnswerToSave, buildInterestBlock } = require('./lib/course-interest.js');
@@ -1467,13 +1468,13 @@ async function selectAgent1Prompt(sessionMeta) {
 // session_index is derived the same way A2 derives it — closed-session count + 1 —
 // so the two tracks agree on which session of the arc this is. AUDIT: that means a
 // session abandoned without closing does NOT advance the index, which is the
-// intended behavior (an abandoned session is re-run, not skipped) and is also the
-// open question on #308 q2.
+// intended behavior (an abandoned session is re-run, not skipped). Scott ruled the
+// arc stalls until it closes (#308 q2); /api/chat refuses a new start while one is open.
 //
 // FAIL-SOFT: on any load failure Agent 3 still opens, with whatever context did
 // load. Refusing to open the session would be worse than opening it thinner — and
-// what to do about a MISSING EPISODE specifically is Scott's ruling (#308 q1),
-// deliberately not decided here.
+// a MISSING EPISODE is stopped earlier: lib/episode-gate.js holds the opening turn
+// until this session's script is stored (Scott #308 q1).
 async function buildProjectA3Context(basePrompt, sessionMeta, sessionId) {
   const projectId = sessionMeta && sessionMeta.projectId;
   if (!projectId || !db.isEnabled()) {
@@ -2750,6 +2751,17 @@ app.post('/api/chat', async (req, res) => {
             return res.status(409).json({ error: 'project_complete', rungs: projArc.length });
           }
         }
+        // ---- THE ARC STALLS UNTIL THE OPEN LESSON CLOSES (Scott #308 q2) ----
+        // Only a close advances the arc (score, memory, next world script), so a
+        // second start while a lesson is still open would repeat that lesson with
+        // nothing behind it. Send the student back to it instead. Project track only
+        // (a master plan exists); see db.findUnfinishedProjectSession for what counts.
+        if (projMaster) {
+          const unfinishedId = await db.findUnfinishedProjectSession({ projectId: projectIdFromBody });
+          if (unfinishedId) {
+            return res.status(409).json({ error: 'session_unfinished', sessionId: unfinishedId });
+          }
+        }
       }
     }
     // AGREEMENTS BEFORE A SESSION THAT WILL BECOME A PROBE (ruling #104). A
@@ -2884,6 +2896,26 @@ app.post('/api/chat', async (req, res) => {
       error: 'project_mode_prompt_missing',
       message: 'Project sessions are unavailable until the project-mode tutor prompt is published.',
     });
+  }
+
+  // ---- NO WORLD SCRIPT, NO SESSION (Scott #308 q1; Taylor "build it live" 2026-12-04) ----
+  // The turn that OPENS a project session (phase still 'intake') waits until this
+  // session's world script is stored. Missing, or left over from an earlier session ->
+  // the gate starts writing it and the page retries; a writer that cannot run -> a
+  // plain "could not prepare". Sessions already under way ('loop') are never stopped.
+  // ⚠ CHECKED BEFORE THE CHARGE, same reason as the prompt check above.
+  if (projectTrack && phase === 'intake') {
+    const gate = await episodeGate.checkEpisodeReady(existingSessionMeta.projectId, {
+      db,
+      callModelWithTool,
+      draftPrompt: getDraftPromptForAgent(req, 'agent_master_architect_mode2'),
+    });
+    if (gate.state === 'preparing') {
+      return res.status(409).json({ error: 'episode_preparing', retryAfterMs: gate.retryAfterMs });
+    }
+    if (gate.state === 'unavailable') {
+      return res.status(503).json({ error: 'episode_unavailable', reason: gate.reason });
+    }
   }
 
   if (projectTrack && phase === 'intake') {
