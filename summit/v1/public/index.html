@@ -4616,11 +4616,16 @@
       if (!list || typeof ResizeObserver !== 'function') return;
       const NEAR_BOTTOM_PX = 40;
       let atBottom = true;
+      let lastHeight = list.clientHeight;
       const measure = () => {
+        // A scroll that arrives while the list has a new height the observer has not
+        // handled yet is Chrome's own scroll anchoring reacting to the shrink, not the
+        // student. Judging "at the bottom" from it read a 54px gap on a wrapped or pasted
+        // line (staging, 2026-12-04) and stopped the follow. Let the observer decide.
+        if (list.clientHeight !== lastHeight) return;
         atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - NEAR_BOTTOM_PX;
       };
       list.addEventListener('scroll', measure, { passive: true });
-      let lastHeight = list.clientHeight;
       new ResizeObserver(() => {
         const h = list.clientHeight;
         if (h < lastHeight && atBottom) list.scrollTop = list.scrollHeight;

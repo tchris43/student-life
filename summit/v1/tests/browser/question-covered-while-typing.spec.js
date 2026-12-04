@@ -75,6 +75,23 @@ for (const [name, vp] of [['phone', PHONE], ['short laptop', LAPTOP]]) {
   });
 }
 
+// Found on staging 2026-12-04 in the Claude browser pane (390x700): a long line that
+// wraps to three lines at once shrinks the list by ~76px in one step, and Chrome's own
+// scroll anchoring fires a scroll event BEFORE the resize callback — which then read
+// "not at the bottom" (54px gap) and stopped following. Pasting does the same.
+test('given a four-part question on a phone, when the student pastes a long answer in one go, then part 4 stays in view', async ({ browser }) => {
+  // A touch phone, as the pane emulated it (the page swaps its Enter rule on touch).
+  const ctx = await browser.newContext({ viewport: PHONE, isMobile: true, hasTouch: true, deviceScaleFactor: 1 });
+  const page = await ctx.newPage();
+  await openWithQuestion(page, PHONE);
+  await page.locator('#userInput .cmp-line').first().click({ force: true });
+  await page.keyboard.insertText('part 3: first branch is the 6 tree, its second branch is Tree(3) which has no branches so is_leaf is True, and part 4 is the same object so True');
+  const after = await part4(page);
+  expect(after.bottom, 'part 4 is covered by the answer box').toBeLessThanOrEqual(after.boxTop + 1);
+  expect(after.bottom, 'part 4 is below the visible chat').toBeLessThanOrEqual(after.listBottom + 1);
+  await ctx.close();
+});
+
 test('given the student scrolled up to re-read, when they type, then the chat does not jump to the bottom', async ({ page }) => {
   await openWithQuestion(page, PHONE);
   for (let i = 0; i < 4; i += 1) {
