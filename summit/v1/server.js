@@ -38,8 +38,9 @@ const threeAgent = require('./lib/three-agent.js');
 const {
   AGENT_CONFIG, hasApiKey, CHAT_STREAM_MAX_RETRIES, ANTHROPIC_CLIENT_OPTION_KEYS,
   callModel, streamModel, callModelWithTool, createMessage, ocrMessageClient,
-  __setMockAnthropicClient,
+  __setMockAnthropicClient, jevAsk,
 } = require('./lib/ai-gateway.js');
+const projectCoachWatch = require('./lib/coach/project-coach-watch.js');
 // The prompt registry: which prompt text runs for this agent and this viewer
 // (published file, or a dev draft ONLY for an opted-in browser). See
 // lib/prompt-registry.js.
@@ -176,6 +177,10 @@ const DECOMPOSE_SPLIT_ENABLED = isFlagOn('DECOMPOSE_SPLIT_ENABLED');
 // judgment — silent when wrong — and has NO eval. Per CLAUDE.md that is a ship gate, not
 // an afterthought. Do not flip on a real class until it has one.
 const LECTURE_MODE_ENABLED = isFlagOn('LECTURE_MODE_ENABLED');
+// #397 — Jev project coach in WATCH mode: after a project tutor turn is sent, Jev reads the
+// learner's reply and the coach logs what it would have done (project_coach_turns). Never
+// changes what the student sees. OFF unless set. Staging only until Scott signs a replay.
+const PROJECT_COACH_WATCH = isFlagOn('PROJECT_COACH_WATCH');
 // The two doors that are not ready for the fall pilot (2026-09-17). Read ONCE at boot,
 // like every other flag here, so a door cannot open halfway through a process's life.
 // Both default OFF. See lib/door-flags.js for which flag covers which surface.
@@ -4781,6 +4786,26 @@ app.post('/api/chat', async (req, res) => {
           userId: req.user_id || null,
           text: fullResponse,
         }).catch((e) => console.error(`[generation-progress] session=${sessionId}:`, e && e.message));
+      }
+
+      // #397 — Jev project coach, WATCH ONLY. Fire-and-forget after res.end(): the student
+      // already has this reply, nothing here can delay or change it, and every failure is
+      // caught inside observeTurn (it writes an error row instead of throwing).
+      if (PROJECT_COACH_WATCH && projectTrack && phase === 'loop' && !a3EmptyTurn
+          && isValidSessionId(sessionId) && db.isEnabled() && existingSessionMeta?.projectId) {
+        Promise.all([
+          db.getProjectMasterGameplan(existingSessionMeta.projectId),
+          db.countClosedSessions({ projectId: existingSessionMeta.projectId }),
+        ])
+          .then(([master, closedCount]) => projectCoachWatch.observeTurn({
+            sessionId,
+            messages,
+            reply: fullResponse,
+            master,
+            sessionIndex: (closedCount || 0) + 1,
+            pace: existingSessionMeta?.coachPace,
+          }, { jevAsk, db }))
+          .catch((e) => console.error(`[project-coach] session=${sessionId}:`, e && e.message));
       }
 
       // Close-detector safety-net (todo #121 W6). Fire-and-forget AFTER 'done'
