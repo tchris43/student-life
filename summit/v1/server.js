@@ -41,6 +41,7 @@ const {
   __setMockAnthropicClient, jevAsk,
 } = require('./lib/ai-gateway.js');
 const projectCoachWatch = require('./lib/coach/project-coach-watch.js');
+const projectDrive = require('./lib/coach/project-coach-drive.js');
 // The prompt registry: which prompt text runs for this agent and this viewer
 // (published file, or a dev draft ONLY for an opted-in browser). See
 // lib/prompt-registry.js.
