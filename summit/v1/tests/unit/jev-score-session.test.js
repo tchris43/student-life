@@ -53,8 +53,10 @@ test('whole-session default: a link said under another principle\'s tag is still
   const r = await scoreSessionWithJev({ sessionId: 's', transcript, payload }, deps(sent));
   assert.deepStrictEqual(r.lecture.principle_gaps, [{ principle_id: 'u1', score: 50 }, { principle_id: 'u2', score: 100 }]);
   const linkCall = sent.find((c) => c.questions.step__c);
-  assert.deepStrictEqual(linkCall.input.history.map((h) => h.content), ['I said canon a', 'and canon c too', 'nothing new']);
-  assert.ok(linkCall.input.history.every((h) => h.role === 'user'), 'links are judged on learner turns only');
+  assert.deepStrictEqual(linkCall.input.history.map((h) => [h.role, h.content]), [
+    ['assistant', 'seed for u1'], ['user', 'I said canon a'], ['user', 'and canon c too'],
+    ['assistant', 'seed for u2'], ['user', 'nothing new'],
+  ], 'each learner turn goes with the Prober question before it, sent once (Taylor 2026-12-03)');
   assert.strictEqual(linkCall.opts.model, 'jev-1.14.0', 'the scorer pins its model');
 });
 
@@ -63,21 +65,25 @@ test('JEV_LINK_SCOPE=slice sends each principle only its own tagged turns', asyn
   const sent = [];
   const r = await scoreSessionWithJev({ sessionId: 's', transcript, payload }, deps(sent, { JEV_LINK_SCOPE: 'slice' }));
   const u2Call = sent.find((c) => c.questions.step__c);
-  assert.deepStrictEqual(u2Call.input.history.map((h) => h.content), ['nothing new']);
+  assert.deepStrictEqual(u2Call.input.history.map((h) => [h.role, h.content]), [['assistant', 'seed for u2'], ['user', 'nothing new']]);
   assert.deepStrictEqual(r.lecture.principle_gaps.find((g) => g.principle_id === 'u2'), { principle_id: 'u2', score: 0 });
 });
 
-// #394 change 3: Jev reads ALL Prober messages and only those; the link question must never
-// see them (the prober's wording could carry the canonical).
-// Counter-example: send the whole conversation to the seed question, or learner-only history.
-test('seed posed is judged once per session on Prober messages only; links never see prober text', async () => {
+// #394 change 3: the seed question reads ALL Prober messages and only those. Link questions
+// now see the Prober's questions too (Taylor 2026-12-03), but always labeled 'assistant', so
+// the bank's "what the LEARNER stated" can never credit the Prober's wording.
+// Counter-example: send the whole conversation to the seed question, or label a Prober turn 'user'.
+test('seed posed is judged once per session on Prober messages only; link prober text is labeled assistant', async () => {
   const sent = [];
   await scoreSessionWithJev({ sessionId: 's', transcript, payload }, deps(sent));
   const seedCalls = sent.filter((c) => Object.keys(c.questions).some((k) => k.startsWith('seed_posed__')));
   assert.strictEqual(seedCalls.length, 1);
   assert.deepStrictEqual(Object.keys(seedCalls[0].questions).sort(), ['seed_posed__u1', 'seed_posed__u2']);
   assert.ok(seedCalls[0].input.history.length && seedCalls[0].input.history.every((h) => h.role === 'assistant'));
-  for (const c of sent.filter((x) => x !== seedCalls[0])) assert.ok(c.input.history.every((h) => h.role === 'user'));
+  const proberText = new Set(transcript.filter((m) => m.role === 'assistant').map((m) => m.content));
+  for (const c of sent.filter((x) => x !== seedCalls[0])) {
+    for (const h of c.input.history) assert.strictEqual(h.role, proberText.has(h.content) ? 'assistant' : 'user', h.content);
+  }
 });
 
 // #394 change 3. Counter-example: ask Jev about a seed whose code is right there in a Prober
@@ -129,4 +135,15 @@ test('every Jev call carries the learner\'s names so the door can strip them', a
   await scoreSessionWithJev({ sessionId: 's', transcript, payload, knownNames: ['Jordan Pike'] }, deps(sent));
   assert.ok(sent.length >= 2);
   for (const c of sent) assert.deepStrictEqual(c.opts.knownNames, ['Jordan Pike']);
+});
+
+// Taylor 2026-12-04. Counter-example: send the unasked seed problem as the problem for links,
+// so Jev judges the learner's answers against a scenario the learner never saw.
+test('a seed that was not posed sends no problem to its link question', async () => {
+  const sent = [];
+  await scoreSessionWithJev({ sessionId: 's', transcript, payload }, deps(sent, {}, { posedUnits: ['u1'] }));
+  const u1Call = sent.find((c) => c.questions.step__a);
+  const u2Call = sent.find((c) => c.questions.step__c);
+  assert.strictEqual(u1Call.input.problem, 'seed for u1');
+  assert.strictEqual(u2Call.input.problem, null);
 });

@@ -15,8 +15,11 @@
 // TWO KINDS OF REQUEST, ON PURPOSE:
 //   seed posed — code match first; ONE Jev request per session for the rest, history = the
 //     Prober's messages only, because "was this problem asked?" is answered by them.
-//   links — one request per principle, history = LEARNER turns only. The
-//     prober's wording can carry the canonical; Jev must credit what the learner said.
+//   links — one request per principle, history = each chosen LEARNER turn preceded by the
+//     Prober question it answers (Taylor 2026-12-03: a bare "37" or "False" cannot be
+//     judged without its question; the 2-session trial scored 66→8 and 30→0 on learner
+//     turns alone). Roles stay 'assistant' / 'user', so the bank question — what the
+//     LEARNER stated — still credits only the learner's words, never the Prober's.
 //     Which learner turns: cfg.linkScope 'whole' (every one, #389 A, default) or
 //     'slice' (only that principle's tagged turns, ruling #178).
 //
@@ -41,6 +44,22 @@ function _scorableNodes(payload) {
   const nodes = payload && Array.isArray(payload.decomposition) ? payload.decomposition : [];
   return nodes.filter((n) => n && typeof n.unit_id === 'string'
     && Array.isArray(n.scoring_path) && n.scoring_path.some((s) => s && s.kind === 'derivable'));
+}
+
+// Each learner turn with the Prober message just before it in the conversation, in order.
+// A Prober message is sent once even if several learner turns follow it.
+function _withQuestions(convo, learnerTurns) {
+  const wanted = new Set(learnerTurns);
+  const out = [];
+  let lastProber = null;
+  let lastSent = null;
+  for (const m of convo) {
+    if (m.role === 'assistant') { lastProber = m; continue; }
+    if (!wanted.has(m)) continue;
+    if (lastProber && lastProber !== lastSent) { out.push({ role: 'assistant', content: lastProber.content }); lastSent = lastProber; }
+    out.push({ role: 'user', content: m.content });
+  }
+  return out;
 }
 
 function _conversation(transcript) {
@@ -98,9 +117,12 @@ async function scoreSessionWithJev({ sessionId, transcript, payload, knownNames 
       ? (slice.byUnit[node.unit_id] || { turns: [] }).turns
       : learnerTurns.map((m) => ({ id: m.id ?? null, content: m.content }));
     turnIdsByUnit[node.unit_id] = turns.map((t) => t.id).filter((id) => id != null);
+    const chosen = cfg.linkScope === 'slice'
+      ? learnerTurns.filter((m) => turns.some((t) => (t.id != null && t.id === m.id) || (t.id == null && t.content === m.content)))
+      : learnerTurns;
     const { questions } = buildPrincipleQuestions(node, bank);
     const answers = await ask(node.unit_id, questions,
-      turns.map((t) => ({ role: 'user', content: t.content })), node.seed && node.seed.problem, turns.length);
+      _withQuestions(convo, chosen), seedPosed ? (node.seed && node.seed.problem) : null, turns.length);
     principleResults.push(scorePrinciple(node, answers, cfg, { seedPosed }));
   }
 
@@ -114,4 +136,4 @@ async function scoreSessionWithJev({ sessionId, transcript, payload, knownNames 
   };
 }
 
-module.exports = { scoreSessionWithJev };
+module.exports = { scoreSessionWithJev, _withQuestions };
