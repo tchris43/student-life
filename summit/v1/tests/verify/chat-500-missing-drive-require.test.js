@@ -18,5 +18,13 @@ test('server.js requires every coach module it calls', () => {
 // Symptom: a coach-driven reply held for ~54 s and the learner saw "we hit a snag" (idle connection cut).
 test('a held coach reply keeps the stream alive with a heartbeat', () => {
   const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
-  assert.match(src, /coachHold \? startSseHeartbeat\(res/);
+  assert.match(src, /coachPlan \? startSseHeartbeat\(res/);
+});
+
+test('a streamed coach reply that fails is followed by "Wait, let me try that again" and the rewrite', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  assert.match(src, /Wait, let me try that again\./);
+  assert.match(src, /PROJECT_COACH_MODE/);
+  // the held-mode tail must not be written twice
+  assert.match(src, /if \(!coachHold\) res\.write\(`data: \$\{JSON\.stringify\(\{ type: 'token', content: tail \}\)\}/);
 });

@@ -3498,7 +3498,10 @@ app.post('/api/chat', async (req, res) => {
   }
 
   // A driven turn is held until the gate has judged it (see COACH GATE ON A HELD REPLY below).
-  const coachHold = !!coachPlan;
+  // MODE (Taylor 2026-12-05): 'stream' (default) shows the reply as it is written, checks it afterward, and if it
+  // fails writes "Wait, let me try that again." and the rewrite beneath it. PROJECT_COACH_MODE=hold holds the
+  // reply until checked (no streaming; slower, nothing bad is ever seen).
+  const coachHold = !!coachPlan && String(process.env.PROJECT_COACH_MODE || '').toLowerCase() === 'hold';
 
   // Set up SSE headers — this keeps the connection open for streaming
   res.setHeader('Content-Type', 'text/event-stream');
@@ -3539,7 +3542,7 @@ app.post('/api/chat', async (req, res) => {
   // A held (coach-driven) reply writes nothing for 15-60+ s while it is drafted, checked and maybe rewritten.
   // Idle-watching proxies cut that connection and the learner got "we hit a snag" (live test 2026-12-05,
   // a 54 s turn). A tiny ping every 8 s keeps it open; it self-clears when the response ends.
-  const stopCoachHeartbeat = coachHold ? startSseHeartbeat(res, () => clientDisconnected, 8000) : null;
+  const stopCoachHeartbeat = coachPlan ? startSseHeartbeat(res, () => clientDisconnected, 8000) : null;
 
   try {
     // AUDIT: Test-mode short-circuit. Bypasses Anthropic and emits a canned
@@ -3878,7 +3881,7 @@ app.post('/api/chat', async (req, res) => {
         // Visible text — counts as the first token if nothing streamed before it.
         stampChatTtft();
         fullResponse += tail;
-        res.write(`data: ${JSON.stringify({ type: 'token', content: tail })}\n\n`);
+        if (!coachHold) res.write(`data: ${JSON.stringify({ type: 'token', content: tail })}\n\n`);
       }
     }
 
@@ -3887,8 +3890,10 @@ app.post('/api/chat', async (req, res) => {
     // read-back), rewritten up to max_regen times if it fails, then replaced by the bank's template.
     // Close turns (end_loop fired) go out as written. Whatever happens, ONE token event carries
     // the final text, and fullResponse is what is stored.
-    if (coachHold && !clientDisconnected) {
+    if (coachPlan && !clientDisconnected) {
       let finalText = fullResponse;
+      const draftShown = fullResponse;
+      let settledOutcome = 'passed';
       coachTiming.draft_ms = Date.now() - turnStartMs;
       coachTiming.thinking_chars = thinkingDeltaChars;
       coachTiming.output_tokens = usageOutput;
@@ -3919,10 +3924,18 @@ app.post('/api/chat', async (req, res) => {
           },
         }, { jevAsk, db });
         finalText = settled.text;
+        settledOutcome = settled.outcome;
       }
       if (stopCoachHeartbeat) stopCoachHeartbeat();
-      fullResponse = finalText;
-      if (finalText) res.write(`data: ${JSON.stringify({ type: 'token', content: finalText })}\n\n`);
+      if (coachHold) {
+        fullResponse = finalText;
+        if (finalText) res.write(`data: ${JSON.stringify({ type: 'token', content: finalText })}\n\n`);
+      } else if (finalText && finalText !== draftShown && settledOutcome !== 'passed') {
+        // The learner already saw the draft. Say so, then give the rewrite; the stored turn holds both.
+        const retry = `\n\nWait, let me try that again.\n\n${finalText}`;
+        fullResponse = draftShown + retry;
+        res.write(`data: ${JSON.stringify({ type: 'token', content: retry })}\n\n`);
+      }
     }
 
     // SALVAGE (2026-08-05): A3 fires end_loop(transfer_problem) with a real
