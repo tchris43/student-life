@@ -224,3 +224,12 @@ test('given a principle with no scoring_path, when the watcher runs, then it ski
   assert.strictEqual(out.skipped, 'no_scoring_path');
   assert.strictEqual(called, 0);
 });
+
+test('given a quote inside the tutor\'s own example, when read-back is checked, then it is not a read-back', () => {
+  const learner = ['I think the pieces keep shrinking'];
+  const ex = 'Picture the office manager asking around, and the intern says "I don\'t know where it went". What would you check first?';
+  assert.ok(coach.readBackCheck(ex, learner).ok);
+  const bad = coach.readBackCheck('Earlier you described it as "pieces that never stop growing" which is different.', learner);
+  assert.deepStrictEqual(bad.unmatched, ['pieces that never stop growing']);
+  assert.ok(coach.readBackCheck('In your own words, "the pieces keep shrinking" — good.', learner).ok);
+});
