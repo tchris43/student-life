@@ -28,3 +28,8 @@ test('a streamed coach reply that fails is followed by "Wait, let me try that ag
   // the held-mode tail must not be written twice
   assert.match(src, /if \(!coachHold\) res\.write\(`data: \$\{JSON\.stringify\(\{ type: 'token', content: tail \}\)\}/);
 });
+
+test('hidden thinking stays off for every coach-driven turn, streamed or held', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  assert.match(src, /if \(coachPlan && String\(process\.env\.PROJECT_COACH_THINKING/);
+});
