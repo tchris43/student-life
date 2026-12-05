@@ -7127,6 +7127,46 @@ async function insertProjectCoachTurn(row) {
   }
 }
 
+// Jev scorer rows (migration 116/123). One row per (session, principle, step); a re-run of the
+// same session overwrites its rows, so scoring twice leaves one set. Returns true/false, never throws.
+async function upsertStepVerdicts(rows) {
+  try {
+    const client = getClient();
+    if (!client || !Array.isArray(rows) || !rows.length) return false;
+    const { error } = await client.from('step_verdicts')
+      .upsert(rows, { onConflict: 'session_id,unit_id,step_key' });
+    if (error) { console.error('[upsertStepVerdicts] failed:', error.message); return false; }
+    return true;
+  } catch (err) {
+    console.error('[upsertStepVerdicts] threw:', err && err.message);
+    return false;
+  }
+}
+
+// The names a learner might type about themselves, for the Jev de-identifier (ruling #152).
+// null when the owner cannot be read: the caller then sends NOTHING to Jev.
+async function getLearnerNamesForSession(sessionId) {
+  try {
+    const client = getClient();
+    if (!client || !sessionId) return null;
+    const { data: s, error } = await client.from('sessions')
+      .select('user_id, tester_name').eq('session_id', sessionId).maybeSingle();
+    if (error || !s) return null;
+    const names = [s.tester_name].filter(Boolean);
+    if (!s.user_id) return names;
+    const { data } = await client.auth.admin.getUserById(s.user_id);
+    const user = data && data.user;
+    if (!user) return null;
+    const meta = user.user_metadata || {};
+    for (const k of ['full_name', 'name', 'display_name']) if (typeof meta[k] === 'string') names.push(meta[k]);
+    if (user.email) names.push(user.email.split('@')[0].replace(/\+.*$/, ''));
+    return names;
+  } catch (err) {
+    console.error('[getLearnerNamesForSession] threw:', err && err.message);
+    return null;
+  }
+}
+
 // The newest row that carries state (a skipped or failed turn has none, and must not
 // reset the count). null on no row or a failed read: the coach then starts fresh.
 async function getLatestProjectCoachTurn(sessionId) {
@@ -9103,6 +9143,8 @@ module.exports = {
   insertGenerationFailure,
   insertProjectCoachTurn,         // #397, migration 124 — project coach watch log
   getLatestProjectCoachTurn,
+  upsertStepVerdicts,             // Jev scorer, migration 116/123
+  getLearnerNamesForSession,      // Jev de-identifier names
   insertPrincipleGeneration,      // #328, migration 093 — the within-principle bar's series
   checkPrincipleGenerationTable,  // #328 — boot tripwire: the insert is fire-and-forget, so a
                                   // missing migration 093 is otherwise completely silent

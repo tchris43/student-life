@@ -60,7 +60,7 @@ async function askAll(requests, jevAsk, rules, calls) {
 //   input: { sessionId, messages (ending with the learner's reply), reply, master, sessionIndex, pace }
 //   deps:  { jevAsk, db: { getLatestProjectCoachTurn, insertProjectCoachTurn }, bank?, rules? }
 // Returns the row it wrote (or would have written), never throws.
-async function observeTurn(input, deps) {
+async function observeTurn(input, deps, opts = {}) {
   const startedAt = Date.now();
   const bank = deps.bank || coach.loadBank();
   const rules = deps.rules || coach.loadRules();
@@ -99,6 +99,17 @@ async function observeTurn(input, deps) {
     const decided = coach.decide({ node, pstate, reads: applied.reads, rules, pace, closeAnswers: a.close });
     pstate = decided.pstate;
 
+    state.principles[unitId] = pstate;
+    if (opts.skipGate) {
+      // DRIVE mode, before the tutor writes: no reply exists yet, so no gate. gateSentReply runs it later.
+      const out = await finish(row, {
+        state,
+        reads: { reader: applied.reads, newly_linked: applied.newlyLinked, tied: pstate.tied, close: a.close || null },
+        move: decided.move,
+      });
+      Object.defineProperty(out, '_ctx', { value: { bank, rules, node, pstate, learnerTurns }, enumerable: false });
+      return out;
+    }
     // 4. Gate on the reply that was actually sent (watch mode cannot regenerate it).
     const gr = coach.gateRequest({ bank, rules, node, pstate, draft: input.reply });
     const gateAnswers = gr ? (await askAll([gr], deps.jevAsk, rules, calls)).gate : null;
@@ -106,7 +117,6 @@ async function observeTurn(input, deps) {
     const readBack = coach.readBackCheck(input.reply, learnerTurns.map((t) => t.content));
     if (!readBack.ok) failures.push('read_back');
 
-    state.principles[unitId] = pstate;
     return finish(row, {
       state,
       reads: { reader: applied.reads, newly_linked: applied.newlyLinked, tied: pstate.tied, close: a.close || null },
@@ -130,4 +140,65 @@ async function observeTurn(input, deps) {
   }
 }
 
-module.exports = { observeTurn, sliceByPrinciple };
+// checkDraft — DRIVE mode: judge one draft of the tutor's turn against the bank's gate (Jev, G2/B1)
+// and the read-back rule (code). Returns { failures, gate }. Never throws: a Jev failure is a PASS
+// with the error recorded, because a Jev outage must not stall or rewrite a student's turn.
+async function checkDraft({ plan, reply }, deps) {
+  const calls = [];
+  try {
+    const { bank, rules, node, pstate, learnerTurns } = plan._ctx;
+    const gr = coach.gateRequest({ bank, rules, node, pstate, draft: reply });
+    const gateAnswers = gr ? (await askAll([gr], deps.jevAsk, rules, calls)).gate : null;
+    const failures = gateAnswers ? coach.gateFailures({ rules, answers: gateAnswers }) : [];
+    const readBack = coach.readBackCheck(reply, learnerTurns.map((t) => t.content));
+    if (!readBack.ok) failures.push('read_back');
+    return { failures, gate: { answers: gateAnswers, failures, read_back: readBack }, calls };
+  } catch (err) {
+    return { failures: [], gate: { error: (err && (err.reason || err.message)) || 'unknown' }, calls };
+  }
+}
+
+// settleReply — DRIVE mode, the reply is HELD (nothing streamed yet). Check the draft; on a
+// failure ask `regenerate(failures)` for another, up to rules.max_regen times; if every draft
+// fails, code writes the turn from the bank's fallback template (Scott's fallback B). Logs one
+// row (state null) with every attempt. Returns { text, outcome }. Never throws; on any
+// surprise returns the original draft.
+async function settleReply({ plan, draft, regenerate }, deps) {
+  const attempts = [];
+  let text = draft;
+  try {
+    if (!plan || !plan._ctx || !plan.move) return { text: draft, outcome: 'no_plan' };
+    const { bank, rules, pstate } = plan._ctx;
+    const maxRegen = Number.isFinite(rules.max_regen) ? rules.max_regen : 2;
+    let outcome = 'passed';
+    let cur = draft;
+    for (let n = 0; ; n += 1) {
+      const r = await checkDraft({ plan, reply: cur }, deps);
+      attempts.push({ attempt: n, failures: r.failures, gate: r.gate, calls: r.calls });
+      if (!r.failures.length) { text = cur; outcome = n === 0 ? 'passed' : 'passed_after_regen'; break; }
+      if (n >= maxRegen) {
+        // Keep the model's own step marker so the progress bar still moves.
+        const marker = (/⟦\s*\d+\s*\/\s*\d+\s*⟧/.exec(draft) || [''])[0];
+        text = `${marker ? `${marker} ` : ''}${coach.fallbackTurn({ bank, pstate, element: plan.move.element })}`;
+        outcome = 'fallback_template';
+        break;
+      }
+      let next = null;
+      try { next = await regenerate(r.failures); } catch (e) { console.error('[project-coach] regenerate failed:', e && e.message); }
+      if (!next || !next.trim()) { text = draft; outcome = 'regen_unavailable'; break; }
+      cur = next;
+    }
+    await deps.db.insertProjectCoachTurn({
+      session_id: plan.session_id, turn_no: plan.turn_no, unit_id: plan.unit_id, pace: plan.pace,
+      jev_model: plan.jev_model, state: null, move: plan.move,
+      gate: { outcome, attempts: attempts.map((a) => ({ attempt: a.attempt, failures: a.failures, ...a.gate })), sent: true },
+      jev_calls: attempts.flatMap((a) => a.calls),
+    });
+    return { text, outcome };
+  } catch (err) {
+    console.error(`[project-coach] settle failed session=${plan && plan.session_id}:`, err && err.message);
+    return { text: draft, outcome: 'error' };
+  }
+}
+
+module.exports = { observeTurn, checkDraft, settleReply, sliceByPrinciple };

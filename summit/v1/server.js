@@ -3469,6 +3469,33 @@ app.post('/api/chat', async (req, res) => {
     }
   }
 
+  // ---- JEV PROJECT COACH DRIVES THE TURN (Taylor 2026-12-04, live for everyone) ----
+  // Before the tutor writes, Jev reads the learner's reply, code picks the move, and the move is
+  // appended to the tutor's system prompt for this turn only (lib/coach/project-coach-drive.js).
+  // FAIL-SOFT: no key, a Jev error or a timeout gives null and the turn is written as before.
+  // Off switch: PROJECT_COACH_DRIVE=0. Skipped in the test mock, so the gate makes no Jev call.
+  let coachPlan = null;
+  if (projectDrive.enabled() && process.env.TEST_MOCK_ANTHROPIC !== '1' && projectTrack && phase === 'loop'
+      && !askInterest && db.isEnabled() && isValidSessionId(sessionId) && existingSessionMeta?.projectId
+      && messages.length > 1 && messages[messages.length - 1].role === 'user') {
+    try {
+      const [master, closedCount] = await Promise.all([
+        db.getProjectMasterGameplan(existingSessionMeta.projectId),
+        db.countClosedSessions({ projectId: existingSessionMeta.projectId }),
+      ]);
+      coachPlan = await projectDrive.planDrive({
+        sessionId, messages, master, sessionIndex: (closedCount || 0) + 1, pace: existingSessionMeta?.coachPace,
+      }, { jevAsk, db });
+      if (coachPlan) systemPrompt += coachPlan.block;
+    } catch (err) {
+      console.error(`[project-coach] drive setup failed session=${sessionId}:`, err && err.message);
+      coachPlan = null;
+    }
+  }
+
+  // A driven turn is held until the gate has judged it (see COACH GATE ON A HELD REPLY below).
+  const coachHold = !!coachPlan;
+
   // Set up SSE headers — this keeps the connection open for streaming
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -3763,7 +3790,7 @@ app.post('/api/chat', async (req, res) => {
         if (visible) {
           stampChatTtft();
           fullResponse += visible;
-          res.write(`data: ${JSON.stringify({ type: 'token', content: visible })}\n\n`);
+          if (!coachHold) res.write(`data: ${JSON.stringify({ type: 'token', content: visible })}\n\n`);
         }
       } else if (ev.type === 'thinking') {
         // #176: measure thinking volume (paired with output_tokens, tells us the
@@ -3839,6 +3866,43 @@ app.post('/api/chat', async (req, res) => {
         fullResponse += tail;
         res.write(`data: ${JSON.stringify({ type: 'token', content: tail })}\n\n`);
       }
+    }
+
+    // ---- COACH GATE ON A HELD REPLY (Taylor 2026-12-04) ----
+    // A project turn the coach is driving was NOT streamed: it is checked first (Scott's G2 and
+    // read-back), rewritten up to max_regen times if it fails, then replaced by the bank's template.
+    // Close turns (end_loop fired) go out as written. Whatever happens, ONE token event carries
+    // the final text, and fullResponse is what is stored.
+    if (coachHold && !clientDisconnected) {
+      let finalText = fullResponse;
+      if (fullResponse && !endLoopDetected) {
+        const settled = await projectCoachWatch.settleReply({
+          plan: coachPlan.plan,
+          draft: fullResponse,
+          regenerate: async (failures) => {
+            const note = `\n\n## REWRITE THIS TURN\nYour last draft failed these checks: ${failures.join(', ')}. `
+              + 'Write the turn again. Follow the COACH MOVE above. When you read the learner back, quote only words they actually wrote. '
+              + 'Ask the learner to connect the new element to what they have already built, and do not state any connection for them.';
+            const t2 = await streamModel(systemPrompt + note, processedMessages, {
+              ...callOptions, tools: undefined,
+              userId: sessionUserId || req.user_id || null,
+              sessionId: isValidSessionId(sessionId) ? sessionId : null,
+              skipBadFrames: true,
+            });
+            const stripper2 = makeThinkingStripper();
+            let out = '';
+            for (;;) {
+              const e2 = await t2.read();
+              if (e2 === null) break;
+              if (e2.type === 'text') out += stripper2.push(e2.text) || '';
+            }
+            return out + (stripper2.flush() || '');
+          },
+        }, { jevAsk, db });
+        finalText = settled.text;
+      }
+      fullResponse = finalText;
+      if (finalText) res.write(`data: ${JSON.stringify({ type: 'token', content: finalText })}\n\n`);
     }
 
     // SALVAGE (2026-08-05): A3 fires end_loop(transfer_problem) with a real
@@ -4759,7 +4823,10 @@ app.post('/api/chat', async (req, res) => {
       // #397 — Jev project coach, WATCH ONLY. Fire-and-forget after res.end(): the student
       // already has this reply, nothing here can delay or change it, and every failure is
       // caught inside observeTurn (it writes an error row instead of throwing).
-      if (PROJECT_COACH_WATCH && projectTrack && phase === 'loop' && !a3EmptyTurn
+      // Drive mode: the gate already ran on the held reply (settleReply logged it). Watch mode below.
+      if (coachPlan) {
+        // nothing more to do
+      } else if (!projectDrive.enabled() && PROJECT_COACH_WATCH && projectTrack && phase === 'loop' && !a3EmptyTurn
           && isValidSessionId(sessionId) && db.isEnabled() && existingSessionMeta?.projectId) {
         Promise.all([
           db.getProjectMasterGameplan(existingSessionMeta.projectId),
