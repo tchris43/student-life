@@ -121,3 +121,15 @@ test('a quote the learner never wrote fails the read-back check even when Jev pa
   assert.strictEqual(r.outcome, 'passed_after_regen');
   assert.strictEqual(regens, 1);
 });
+
+test('the logged row says where the wait went: plan, draft, each check, each rewrite, settle', async () => {
+  const logged = [];
+  await settleReply({ plan: fakePlan(), draft: 'bad', timing: { plan_ms: 120, draft_ms: 30000, thinking_chars: 900 }, regenerate: async () => 'better' },
+    { jevAsk: (() => { let n = 0; return async (qs) => (n++ === 0 ? failing(qs) : passing(qs)); })(), db: { insertProjectCoachTurn: async (row) => logged.push(row) } });
+  const t = logged[0].gate.timing;
+  assert.strictEqual(t.plan_ms, 120);
+  assert.strictEqual(t.draft_ms, 30000);
+  assert.strictEqual(typeof t.settle_ms, 'number');
+  assert.strictEqual(typeof logged[0].gate.attempts[0].check_ms, 'number');
+  assert.strictEqual(typeof logged[0].gate.attempts[0].regen_ms, 'number');
+});

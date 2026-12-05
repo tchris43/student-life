@@ -3476,6 +3476,7 @@ app.post('/api/chat', async (req, res) => {
   // FAIL-SOFT: no key, a Jev error or a timeout gives null and the turn is written as before.
   // Off switch: PROJECT_COACH_DRIVE=0. Skipped in the test mock, so the gate makes no Jev call.
   let coachPlan = null;
+  const coachTiming = {};
   if (projectDrive.enabled() && process.env.TEST_MOCK_ANTHROPIC !== '1' && projectTrack && phase === 'loop'
       && !askInterest && db.isEnabled() && isValidSessionId(sessionId) && existingSessionMeta?.projectId
       && messages.length > 1 && messages[messages.length - 1].role === 'user') {
@@ -3484,9 +3485,11 @@ app.post('/api/chat', async (req, res) => {
         db.getProjectMasterGameplan(existingSessionMeta.projectId),
         db.countClosedSessions({ projectId: existingSessionMeta.projectId }),
       ]);
+      const planStart = Date.now();
       coachPlan = await projectDrive.planDrive({
         sessionId, messages, master, sessionIndex: (closedCount || 0) + 1, pace: existingSessionMeta?.coachPace,
       }, { jevAsk, db });
+      coachTiming.plan_ms = Date.now() - planStart;
       if (coachPlan) systemPrompt += coachPlan.block;
     } catch (err) {
       console.error(`[project-coach] drive setup failed session=${sessionId}:`, err && err.message);
@@ -3876,10 +3879,15 @@ app.post('/api/chat', async (req, res) => {
     // the final text, and fullResponse is what is stored.
     if (coachHold && !clientDisconnected) {
       let finalText = fullResponse;
+      coachTiming.draft_ms = Date.now() - turnStartMs;
+      coachTiming.thinking_chars = thinkingDeltaChars;
+      coachTiming.output_tokens = usageOutput;
+      coachTiming.draft_chars = fullResponse.length;
       if (fullResponse && !endLoopDetected) {
         const settled = await projectCoachWatch.settleReply({
           plan: coachPlan.plan,
           draft: fullResponse,
+          timing: coachTiming,
           regenerate: async (failures) => {
             const note = `\n\n## REWRITE THIS TURN\nYour last draft failed these checks: ${failures.join(', ')}. `
               + 'Write the turn again. Follow the COACH MOVE above. When you read the learner back, quote only words they actually wrote. '

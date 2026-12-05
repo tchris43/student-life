@@ -163,7 +163,8 @@ async function checkDraft({ plan, reply }, deps) {
 // fails, code writes the turn from the bank's fallback template (Scott's fallback B). Logs one
 // row (state null) with every attempt. Returns { text, outcome }. Never throws; on any
 // surprise returns the original draft.
-async function settleReply({ plan, draft, regenerate }, deps) {
+async function settleReply({ plan, draft, regenerate, timing }, deps) {
+  const settleStart = Date.now();
   const attempts = [];
   let text = draft;
   try {
@@ -173,8 +174,9 @@ async function settleReply({ plan, draft, regenerate }, deps) {
     let outcome = 'passed';
     let cur = draft;
     for (let n = 0; ; n += 1) {
+      const checkStart = Date.now();
       const r = await checkDraft({ plan, reply: cur }, deps);
-      attempts.push({ attempt: n, failures: r.failures, gate: r.gate, calls: r.calls });
+      attempts.push({ attempt: n, failures: r.failures, gate: r.gate, calls: r.calls, check_ms: Date.now() - checkStart });
       if (!r.failures.length) { text = cur; outcome = n === 0 ? 'passed' : 'passed_after_regen'; break; }
       if (n >= maxRegen) {
         // Keep the model's own step marker so the progress bar still moves.
@@ -184,14 +186,19 @@ async function settleReply({ plan, draft, regenerate }, deps) {
         break;
       }
       let next = null;
+      const regenStart = Date.now();
       try { next = await regenerate(r.failures); } catch (e) { console.error('[project-coach] regenerate failed:', e && e.message); }
+      attempts[attempts.length - 1].regen_ms = Date.now() - regenStart;
       if (!next || !next.trim()) { text = draft; outcome = 'regen_unavailable'; break; }
       cur = next;
     }
     await deps.db.insertProjectCoachTurn({
       session_id: plan.session_id, turn_no: plan.turn_no, unit_id: plan.unit_id, pace: plan.pace,
       jev_model: plan.jev_model, state: null, move: plan.move,
-      gate: { outcome, attempts: attempts.map((a) => ({ attempt: a.attempt, failures: a.failures, ...a.gate })), sent: true },
+      gate: { outcome, attempts: attempts.map((a) => ({ attempt: a.attempt, failures: a.failures, check_ms: a.check_ms, regen_ms: a.regen_ms ?? null, ...a.gate })), sent: true,
+        // Where the wait went (ms): plan_ms = coach read before the tutor wrote; draft_ms = the tutor's first draft;
+        // settle_ms = all checks + rewrites after it. thinking_chars / output_tokens show how much was hidden thinking.
+        timing: { ...(timing || {}), settle_ms: Date.now() - settleStart } },
       jev_calls: attempts.flatMap((a) => a.calls),
     });
     return { text, outcome };
