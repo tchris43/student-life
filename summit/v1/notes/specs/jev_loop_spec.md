@@ -55,3 +55,18 @@ sliced from stored data.
 - Bank wording for `term_used` and `seed_posed` is still a PLACEHOLDER — Scott's file replaces it.
 - Planted look-alike cases: `experiments/jev-scorer/planted-cases.js`, stored as replay_cases
   agent='jev_scorer' (shared-todos). Run with `scripts/jev-scorer-replay.js --planted`.
+
+## 2026-12-04 — project coach on Scott's #397 bank (WATCH ONLY)
+
+#397 supersedes the #380 state machine. Built dark: `lib/coach/project-coach.js` (pure rules),
+`lib/coach/project-coach-watch.js` (shell), questions in `prompts/jev/project_coach_bank.json`,
+numbers in `prompts/jev/project_coach_rules.json`, log table `project_coach_turns` (migration 124).
+Flag `PROJECT_COACH_WATCH=1` runs it after the reply is sent; the student sees nothing new.
+
+- [SCOTT] engaged scores 0.52–0.70 (Jev noise band): count / ignore / half — built as a setting, default half.
+- [SCOTT] Which pace thresholds the speed button moves — placeholder rows in the rules file.
+- [SCOTT] The "maintain / descend / ascend to peak" cascade from the engaged count — not specified; counts are logged on every move.
+- [ASSUMED] First element in play = first derivable step; challenge before re-presenting an unengaged element.
+- [ASSUMED] Binding: learner words and drafts go in Jev's de-identified `problem` field, labelled with Scott's names; element/canonical/principle text is appended to the question.
+- [ASSUMED] ⟦n/N⟧ indexes curriculum_this_session.units.
+- B1 (states an unproduced link) is in the bank but `enabled: false` until Scott approves it.

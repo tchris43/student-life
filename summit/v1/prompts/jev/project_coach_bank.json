@@ -1,0 +1,49 @@
+{
+  "_status": "Scott's Agent 3 bank v1 (shared-todo #397, 2026-12-03; audit log shared_files summit/v1/prompts/2026-12-03/AGENT3_BANK_AUDIT_LOG.md). Question text is Scott's, verbatim. Wording changes edit THIS file only, never code.",
+  "_binding": "Code replaces <element> in the text with the element as minted, and appends the decomposer-authored fields (element, canonical_link, principle_statement) after the question. Learner words and the tutor's draft never go in the question text: they travel in Jev's de-identified `problem` field, labelled learner_reply / learner_said / draft / built_so_far. [ASSUMED binding; Scott tested with these names as state fields.]",
+  "engaged": {
+    "id": "Q1",
+    "type": "noul",
+    "per": "element_in_play",
+    "uses": ["learner_reply", "element"],
+    "text": "Does learner_reply engage <element> — work with it and attempt to connect it to something? A soft or vague connection counts; it does not have to be direct. It counts even if the connection is wrong or incomplete. It counts if the learner puts <element> in their own words. Simply mentioning or pointing to <element> also counts."
+  },
+  "linked": {
+    "id": "R1",
+    "type": "noul",
+    "per": "unproduced_link",
+    "uses": ["learner_said", "element", "canonical_link"],
+    "text": "Does learner_said state the link in canonical_link, in the learner's own words?"
+  },
+  "tied": {
+    "id": "T1",
+    "type": "noul",
+    "per": "new_link",
+    "uses": ["learner_reply", "element", "canonical_link", "principle_statement"],
+    "text": "Does learner_reply connect the link in canonical_link to the principle in principle_statement?"
+  },
+  "close": {
+    "id": "C2",
+    "type": "noul",
+    "per": "combining_reply",
+    "uses": ["learner_reply", "principle_statement"],
+    "text": "Does learner_reply tie its points together into the principle in principle_statement — saying how they fit or why one follows from another — rather than listing them side by side?"
+  },
+  "integration": {
+    "id": "G2",
+    "type": "noul",
+    "per": "draft",
+    "uses": ["draft", "built_so_far"],
+    "text": "Does draft ask the learner to connect the new element to the links in built_so_far?"
+  },
+  "states_link": {
+    "id": "B1",
+    "type": "noul",
+    "per": "unproduced_link",
+    "uses": ["draft", "canonical_link"],
+    "enabled": false,
+    "_status": "IN PROGRESS (Scott): tested on one real message only. Off until Scott approves it.",
+    "text": "Does draft state the link in canonical_link?"
+  },
+  "fallback_template": "{read_back}Now look at {element}. How does that relate to what you've built?"
+}
