@@ -4440,7 +4440,7 @@
       // Developer mode (the summit_draft_optin cookie, set by the admin editor) shows A3's
       // ⟦n/N⟧ marker as written, so a prompt tester can see what A3 emitted (Taylor 2026-12-04).
       // Students never have the cookie. Progress parsing reads the raw text either way.
-      if (/(?:^|;\s*)summit_draft_optin=1(?:\s*;|\s*$)/.test(document.cookie)) return text;
+      if (typeof document !== 'undefined' && /(?:^|;\s*)summit_draft_optin=1(?:\s*;|\s*$)/.test(document.cookie)) return text;
       // GLOBAL (2026-11-11, L37): A3 can write two markers in one message — "⟦1/2⟧ …
       // ⟦2/2⟧" on a Bridge Forward turn (prod msg 24117) — and the first-only strip
       // showed the second to the student. Progress parsing (LOOP_MARKER_RE) reads the
