@@ -1,0 +1,23 @@
+{
+  "_status": "Move rules for Jev project coaching (#397). Numbers are config: Scott tunes them here, never in code.",
+  "jev_model": "jev-1.14.0",
+  "theta": 0.70,
+  "engaged_band": {
+    "low": 0.52,
+    "mode": "half",
+    "_open": "Scott has not ruled. Scores from `low` up to theta sit inside Jev's run-to-run noise (about ±0.07). mode: count | ignore | half (Claude lean: half)."
+  },
+  "theta_bounce": 0.60,
+  "max_regen": 2,
+  "engaged_scope": "all",
+  "_engaged_scope": "all = ask Q1 about every element of the principle (watch mode: the live tutor, not these rules, decides what is in play). in_play = only the elements these rules have put in play.",
+  "pace": {
+    "_status": "PLACEHOLDER numbers. Scott has not said which thresholds the speed button moves (#380, added Dec 3). Each level overrides the rules below.",
+    "default": "normal",
+    "levels": {
+      "slow":   { "challenges_before_moving_on": 3, "elements_added_per_turn": 1 },
+      "normal": { "challenges_before_moving_on": 2, "elements_added_per_turn": 1 },
+      "fast":   { "challenges_before_moving_on": 1, "elements_added_per_turn": 2 }
+    }
+  }
+}

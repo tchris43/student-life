@@ -7098,6 +7098,52 @@ async function getLatestPrincipleGeneration(sessionId) {
   }
 }
 
+// ---- #397 project coach (watch only, migration 124) ----
+// Both fail soft: the coach runs after the student's reply is sent and must never throw.
+async function insertProjectCoachTurn(row) {
+  try {
+    const client = getClient();
+    if (!client) return false;
+    const { error } = await client.from('project_coach_turns').insert({
+      session_id: row.session_id,
+      turn_no: row.turn_no ?? null,
+      unit_id: row.unit_id ?? null,
+      pace: row.pace ?? null,
+      jev_model: row.jev_model ?? null,
+      state: row.state ?? null,
+      reads: row.reads ?? null,
+      move: row.move ?? null,
+      gate: row.gate ?? null,
+      jev_calls: row.jev_calls ?? null,
+      skipped: row.skipped ?? null,
+      error: row.error ?? null,
+      latency_ms: Number.isFinite(row.latency_ms) ? Math.round(row.latency_ms) : null,
+    });
+    if (error) { console.error('[insertProjectCoachTurn] failed:', error.message); return false; }
+    return true;
+  } catch (err) {
+    console.error('[insertProjectCoachTurn] threw:', err && err.message);
+    return false;
+  }
+}
+
+// The newest row that carries state (a skipped or failed turn has none, and must not
+// reset the count). null on no row or a failed read: the coach then starts fresh.
+async function getLatestProjectCoachTurn(sessionId) {
+  try {
+    const client = getClient();
+    if (!client || !sessionId) return null;
+    const { data, error } = await client.from('project_coach_turns')
+      .select('turn_no, unit_id, state').eq('session_id', sessionId)
+      .not('state', 'is', null).order('id', { ascending: false }).limit(1).maybeSingle();
+    if (error) { console.error(`[getLatestProjectCoachTurn] session=${sessionId} failed:`, error.message); return null; }
+    return data || null;
+  } catch (err) {
+    console.error(`[getLatestProjectCoachTurn] session=${sessionId} threw:`, err && err.message);
+    return null;
+  }
+}
+
 // ----- generation failures (shared-todo #282, migration 083) -----
 //
 // One row per generation that failed before reaching the learner. FIRE-AND-FORGET
@@ -9055,6 +9101,8 @@ module.exports = {
   replaceProbePayload,
   markProbeMaterialDecomposing,
   insertGenerationFailure,
+  insertProjectCoachTurn,         // #397, migration 124 — project coach watch log
+  getLatestProjectCoachTurn,
   insertPrincipleGeneration,      // #328, migration 093 — the within-principle bar's series
   checkPrincipleGenerationTable,  // #328 — boot tripwire: the insert is fire-and-forget, so a
                                   // missing migration 093 is otherwise completely silent
