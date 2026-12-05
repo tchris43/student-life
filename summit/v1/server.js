@@ -3670,6 +3670,12 @@ app.post('/api/chat', async (req, res) => {
     // AUDIT: the SDK-level hang this route used to work around (for-await on the
     // SDK's Stream stalling inside Express on Node 24) is handled inside the border,
     // which reads through toReadableStream() the same way.
+    // A turn the Jev coach is driving has its move chosen already, so the tutor's private thinking is
+    // mostly dead wait now that the reply is held (Taylor 2026-12-04: try thinking less first; live
+    // timing showed ~70% of the output was thinking). PROJECT_COACH_THINKING=default restores it.
+    if (coachHold && String(process.env.PROJECT_COACH_THINKING || '').toLowerCase() !== 'default') {
+      callOptions = { ...callOptions, thinking: { type: 'disabled' } };
+    }
     const turn = await streamModel(systemPrompt, processedMessages, {
       ...callOptions,
       userId: sessionUserId || req.user_id || null,
