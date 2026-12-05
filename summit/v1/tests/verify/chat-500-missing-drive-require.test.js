@@ -14,3 +14,9 @@ test('server.js requires every coach module it calls', () => {
     assert.match(src, new RegExp(`const ${name} = require\\(`), `${name} is used but never required`);
   }
 });
+
+// Symptom: a coach-driven reply held for ~54 s and the learner saw "we hit a snag" (idle connection cut).
+test('a held coach reply keeps the stream alive with a heartbeat', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  assert.match(src, /coachHold \? startSseHeartbeat\(res/);
+});

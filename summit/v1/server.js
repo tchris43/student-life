@@ -3536,6 +3536,10 @@ app.post('/api/chat', async (req, res) => {
   // On Node 24 + Express 5, registering a close listener before await
   // causes the async call to hang indefinitely.
   let clientDisconnected = false;
+  // A held (coach-driven) reply writes nothing for 15-60+ s while it is drafted, checked and maybe rewritten.
+  // Idle-watching proxies cut that connection and the learner got "we hit a snag" (live test 2026-12-05,
+  // a 54 s turn). A tiny ping every 8 s keeps it open; it self-clears when the response ends.
+  const stopCoachHeartbeat = coachHold ? startSseHeartbeat(res, () => clientDisconnected, 8000) : null;
 
   try {
     // AUDIT: Test-mode short-circuit. Bypasses Anthropic and emits a canned
@@ -3916,6 +3920,7 @@ app.post('/api/chat', async (req, res) => {
         }, { jevAsk, db });
         finalText = settled.text;
       }
+      if (stopCoachHeartbeat) stopCoachHeartbeat();
       fullResponse = finalText;
       if (finalText) res.write(`data: ${JSON.stringify({ type: 'token', content: finalText })}\n\n`);
     }
