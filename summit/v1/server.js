@@ -2017,7 +2017,6 @@ function emptyTurnForensics({ endLoopInput, coachPlan, messageCount } = {}) {
     if (endLoopInput && typeof endLoopInput === 'object') {
       out.endLoop = {
         close_type: clipForensic(endLoopInput.close_type, 40) ?? null,
-        tier: endLoopInput.tier ?? null,
         brief_summary: clipForensic(endLoopInput.brief_summary, 600) ?? null,
         application_problem_len: typeof endLoopInput.application_problem === 'string'
           ? endLoopInput.application_problem.length : null,
@@ -3691,7 +3690,9 @@ app.post('/api/chat', async (req, res) => {
     if (phase === 'intake') {
       callOptions.tools = [getEndIntakeTool()];
     } else if (phase === 'loop') {
-      callOptions.tools = [getEndLoopTool()];
+      // The coach owns the session end on a coach-driven turn (Taylor 2026-12-07): no end_loop for the tutor.
+      // Where the coach did not run (Jev down, drive off, opening turn) the tutor keeps it as the fallback.
+      if (!coachPlan) callOptions.tools = [getEndLoopTool()];
     }
     // #176: turn start for empty-turn latency diagnostics (short = immediate
     // refusal/error; long = thinking-token exhaustion). Cheap; recorded only on
@@ -4127,6 +4128,35 @@ app.post('/api/chat', async (req, res) => {
         endLoopDetected,
         metadata: { thinkingDeltaChars, phase, ...emptyTurnForensics({ endLoopInput, coachPlan, messageCount: messages.length }) },
       });
+    }
+
+    // COACH CLOSE (Taylor 2026-12-07): every principle planned for this session is closed, so the tutor was told
+    // to pose the closing problem in words. The coach, not the tutor, ends the session: arm the same
+    // awaiting_close_response state end_loop(transfer_problem) arms, with the tutor's visible text as the problem.
+    // [ASSUMED] the whole visible turn is the application problem (end_loop sends just the problem).
+    if (
+      coachPlan && coachPlan.sessionDone === true
+      && phase === 'loop' && !a3EmptyTurn && !clientDisconnected
+      && isValidSessionId(sessionId) && db.isEnabled()
+      && typeof fullResponse === 'string' && fullResponse.trim().length > 0
+    ) {
+      try {
+        await db.setSessionCloseState({
+          sessionId,
+          phase: 'awaiting_close_response',
+          pendingClose: {
+            application_problem: fullResponse.trim(),
+            tier: null,
+            brief_summary: null,
+            source: 'coach_close',
+          },
+        });
+        closeArmedOrScored = true;
+        res.write(`data: ${JSON.stringify({ type: 'awaiting_close_response' })}\n\n`);
+        console.log(`[coach-close] armed awaiting_close session=${sessionId}`);
+      } catch (err) {
+        console.error(`[coach-close] setSessionCloseState failed session=${sessionId}: ${err && err.message}`);
+      }
     }
 
     // 3-agent: END_LOOP HANDLER — A3's structured close signal.

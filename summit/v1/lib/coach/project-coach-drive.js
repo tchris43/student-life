@@ -11,6 +11,8 @@
 'use strict';
 
 const watch = require('./project-coach-watch.js');
+const coach = require('./project-coach.js');
+const { buildProjectSessionContext } = require('../project-session-context.js');
 
 const DRIVE_TIMEOUT_MS = 25000;
 
@@ -51,6 +53,16 @@ function moveBlock(move) {
   return lines.join('\n');
 }
 
+// Every principle for this session is closed. The tutor poses the closing problem; it does not end anything.
+function closeBlock() {
+  return [
+    '',
+    '## COACH MOVE FOR THIS TURN (from the Jev coach — follow it)',
+    'Open by reading back, in the learner\'s own words, what they just said.',
+    'Every principle planned for this session is now closed. Pose the closing application problem now, in your own words, for the learner to answer on their own. Write it out as visible text. You cannot end the session; the coach does that.',
+  ].join('\n');
+}
+
 // plan — returns { block, plan } or null. input as for observeTurn (reply omitted).
 async function planDrive(input, deps) {
   if (!enabled()) return null;
@@ -61,12 +73,20 @@ async function planDrive(input, deps) {
       new Promise((_, rej) => { timer = setTimeout(() => rej(new Error('drive timed out')), DRIVE_TIMEOUT_MS); timer.unref && timer.unref(); }),
     ]);
     if (!row || !row.move || row.error || row.skipped) return null;
-    const block = moveBlock(row.move);
-    return block ? { block, plan: row } : null;
+    // The coach, not the tutor, ends the session: once every principle planned for it is closed the tutor is
+    // told to pose the closing problem in words, and the server arms the close itself (server.js).
+    let done = false;
+    try {
+      const { context } = buildProjectSessionContext({ master: input.master, sessionIndex: input.sessionIndex });
+      const units = (context && context.curriculum_this_session && context.curriculum_this_session.units) || [];
+      done = coach.sessionDone({ units, state: row.state });
+    } catch (_e) { done = false; }
+    const block = done ? closeBlock() : moveBlock(row.move);
+    return block ? { block, plan: row, sessionDone: done } : null;
   } catch (err) {
     console.error(`[project-coach] drive failed session=${input && input.sessionId}:`, err && err.message);
     return null;
   } finally { if (timer) clearTimeout(timer); }
 }
 
-module.exports = { planDrive, moveBlock, enabled, DRIVE_TIMEOUT_MS };
+module.exports = { planDrive, moveBlock, closeBlock, enabled, DRIVE_TIMEOUT_MS };

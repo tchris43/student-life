@@ -301,7 +301,18 @@ function fallbackTurn({ bank, pstate, element }) {
   return bank.fallback_template.replace('{read_back}', readBack).replace('{element}', element || 'the next piece');
 }
 
+// SESSION END belongs to the coach, not the tutor (Taylor 2026-12-07). The session is done only when EVERY
+// principle planned for it is closed in the coach's state. A principle never started is not closed, and an
+// empty plan is never "done". Pure; `state` is the project_coach_turns state ({ principles: {...} }).
+function sessionDone({ units, state } = {}) {
+  if (!Array.isArray(units) || !units.length) return false;
+  const pr = state && state.principles;
+  if (!pr || typeof pr !== 'object') return false;
+  return units.every((u) => pr[u] && pr[u].resolution === 'closed');
+}
+
 module.exports = {
+  sessionDone,
   loadBank, loadRules, paceRules, derivableSteps, principleStatement, initPrincipleState,
   readerRequests, tiedRequest, applyReader, applyTied, closePassed, decide,
   gateRequest, gateFailures, readBackCheck, fallbackTurn, engagedWeight,
