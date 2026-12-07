@@ -74,7 +74,7 @@ test('a typed end_loop never reaches the learner', () => {
 
 test("the coach's closing turn is held and is not put through the teaching-turn check", () => {
   const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
-  assert.match(src, /coachPlan\.sessionDone === true\);\n/, 'closing turn is not held');
+  assert.match(src, /coachPlan\.sessionDone === true\);\r?\n/, 'closing turn is not held');
   assert.match(src, /!endLoopDetected && coachPlan\.sessionDone !== true/, 'closing turn still goes through settleReply');
   assert.match(src, /projectDrive\.stripTypedEndSignal\(fullResponse\)/, 'typed end_loop is not stripped');
 });
