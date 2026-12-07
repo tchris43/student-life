@@ -406,6 +406,14 @@ async function runScoringTrigger(deps, { sessionId, userId, endId }) {
       .catch((err) => console.error(`[runScoringTrigger] session review failed session=${sessionId}:`, err && err.message));
   }
 
+  // Jev scoring beside the stored scorer (Taylor 2026-12-04): background, never awaited, never
+  // changes the report. Optional dep — absent, nothing runs.
+  if (deps.runJevScore) {
+    Promise.resolve()
+      .then(() => deps.runJevScore({ sessionId, transcript, payload }))
+      .catch((err) => console.error(`[runScoringTrigger] jev scoring failed session=${sessionId}:`, err && err.message));
+  }
+
   // Optional post-score hook (first-session-probe bridge — Mechanism B). Injected
   // ONLY for project-bound probes via buildProbeScoringDeps; standalone probes pass
   // no onScored, so the core is unchanged for them. Errors are isolated by the hook

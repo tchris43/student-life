@@ -272,14 +272,22 @@ function gateFailures({ rules, answers }) {
 
 // READ-BACK (code, not Jev): Scott — "only repeat the learner's words, nothing else."
 // Every quoted span in the draft must appear in something the learner wrote.
+// "you said", "you wrote", "you called it", "your answer", "in your own words", "you've put" ... right before a quote.
+const LEARNER_ATTRIBUTION = /\b(you|you've|you'd|you're)\s+(\w+\s+){0,2}(said|say|wrote|write|put|typed|called|call|described|describe|mentioned|noted|answered|stated|phrased|used|offered|suggested|framed|claimed)\b|\byour\s+(\w+\s+){0,2}(words?|answer|phrase|phrasing|description|reply|response|point|version|take)\b|\bin your (own )?words\b/i;
 const norm = (s) => String(s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 function readBackCheck(draft, learnerTexts, minChars = 8) {
   const spans = [];
+  const text = String(draft || '');
   const re = /"([^"]+)"|“([^”]+)”/g;
   let m;
-  while ((m = re.exec(String(draft || '')))) {
+  while ((m = re.exec(text))) {
     const span = (m[1] || m[2] || '').trim();
-    if (norm(span).length >= minChars) spans.push(span);
+    if (norm(span).length < minChars) continue;
+    // Only quotes PRESENTED AS THE LEARNER'S WORDS are checked (Taylor 2026-12-04). A quote inside the
+    // tutor's own example or scenario ("she says "I don't know"") is not a read-back, and checking it cost a
+    // 35 s rewrite in the live test. Presented as theirs = the text just before the quote says so.
+    const before = text.slice(Math.max(0, m.index - 70), m.index);
+    if (LEARNER_ATTRIBUTION.test(before)) spans.push(span);
   }
   const haystack = learnerTexts.map(norm);
   const unmatched = spans.filter((s) => !haystack.some((h) => h.includes(norm(s))));

@@ -41,6 +41,7 @@ const {
   __setMockAnthropicClient, jevAsk,
 } = require('./lib/ai-gateway.js');
 const projectCoachWatch = require('./lib/coach/project-coach-watch.js');
+const projectDrive = require('./lib/coach/project-coach-drive.js');
 // The prompt registry: which prompt text runs for this agent and this viewer
 // (published file, or a dev draft ONLY for an opted-in browser). See
 // lib/prompt-registry.js.
@@ -3501,6 +3502,39 @@ app.post('/api/chat', async (req, res) => {
     }
   }
 
+  // ---- JEV PROJECT COACH DRIVES THE TURN (Taylor 2026-12-04, live for everyone) ----
+  // Before the tutor writes, Jev reads the learner's reply, code picks the move, and the move is
+  // appended to the tutor's system prompt for this turn only (lib/coach/project-coach-drive.js).
+  // FAIL-SOFT: no key, a Jev error or a timeout gives null and the turn is written as before.
+  // Off switch: PROJECT_COACH_DRIVE=0. Skipped in the test mock, so the gate makes no Jev call.
+  let coachPlan = null;
+  const coachTiming = {};
+  if (projectDrive.enabled() && process.env.TEST_MOCK_ANTHROPIC !== '1' && projectTrack && phase === 'loop'
+      && !askInterest && db.isEnabled() && isValidSessionId(sessionId) && existingSessionMeta?.projectId
+      && messages.length > 1 && messages[messages.length - 1].role === 'user') {
+    try {
+      const [master, closedCount] = await Promise.all([
+        db.getProjectMasterGameplan(existingSessionMeta.projectId),
+        db.countClosedSessions({ projectId: existingSessionMeta.projectId }),
+      ]);
+      const planStart = Date.now();
+      coachPlan = await projectDrive.planDrive({
+        sessionId, messages, master, sessionIndex: (closedCount || 0) + 1, pace: existingSessionMeta?.coachPace,
+      }, { jevAsk, db });
+      coachTiming.plan_ms = Date.now() - planStart;
+      if (coachPlan) systemPrompt += coachPlan.block;
+    } catch (err) {
+      console.error(`[project-coach] drive setup failed session=${sessionId}:`, err && err.message);
+      coachPlan = null;
+    }
+  }
+
+  // A driven turn is held until the gate has judged it (see COACH GATE ON A HELD REPLY below).
+  // MODE (Taylor 2026-12-05): 'stream' (default) shows the reply as it is written, checks it afterward, and if it
+  // fails writes "Wait, let me try that again." and the rewrite beneath it. PROJECT_COACH_MODE=hold holds the
+  // reply until checked (no streaming; slower, nothing bad is ever seen).
+  const coachHold = !!coachPlan && String(process.env.PROJECT_COACH_MODE || '').toLowerCase() === 'hold';
+
   // Set up SSE headers — this keeps the connection open for streaming
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache');
@@ -3537,6 +3571,10 @@ app.post('/api/chat', async (req, res) => {
   // On Node 24 + Express 5, registering a close listener before await
   // causes the async call to hang indefinitely.
   let clientDisconnected = false;
+  // A held (coach-driven) reply writes nothing for 15-60+ s while it is drafted, checked and maybe rewritten.
+  // Idle-watching proxies cut that connection and the learner got "we hit a snag" (live test 2026-12-05,
+  // a 54 s turn). A tiny ping every 8 s keeps it open; it self-clears when the response ends.
+  const stopCoachHeartbeat = coachPlan ? startSseHeartbeat(res, () => clientDisconnected, 8000) : null;
 
   try {
     // AUDIT: Test-mode short-circuit. Bypasses Anthropic and emits a canned
@@ -3671,6 +3709,12 @@ app.post('/api/chat', async (req, res) => {
     // AUDIT: the SDK-level hang this route used to work around (for-await on the
     // SDK's Stream stalling inside Express on Node 24) is handled inside the border,
     // which reads through toReadableStream() the same way.
+    // A turn the Jev coach is driving has its move chosen already, so the tutor's private thinking is
+    // mostly dead wait now that the reply is held (Taylor 2026-12-04: try thinking less first; live
+    // timing showed ~70% of the output was thinking). PROJECT_COACH_THINKING=default restores it.
+    if (coachPlan && String(process.env.PROJECT_COACH_THINKING || '').toLowerCase() !== 'default') {
+      callOptions = { ...callOptions, thinking: { type: 'disabled' } };
+    }
     const turn = await streamModel(systemPrompt, processedMessages, {
       ...callOptions,
       userId: sessionUserId || req.user_id || null,
@@ -3795,7 +3839,7 @@ app.post('/api/chat', async (req, res) => {
         if (visible) {
           stampChatTtft();
           fullResponse += visible;
-          res.write(`data: ${JSON.stringify({ type: 'token', content: visible })}\n\n`);
+          if (!coachHold) res.write(`data: ${JSON.stringify({ type: 'token', content: visible })}\n\n`);
         }
       } else if (ev.type === 'thinking') {
         // #176: measure thinking volume (paired with output_tokens, tells us the
@@ -3869,7 +3913,60 @@ app.post('/api/chat', async (req, res) => {
         // Visible text — counts as the first token if nothing streamed before it.
         stampChatTtft();
         fullResponse += tail;
-        res.write(`data: ${JSON.stringify({ type: 'token', content: tail })}\n\n`);
+        if (!coachHold) res.write(`data: ${JSON.stringify({ type: 'token', content: tail })}\n\n`);
+      }
+    }
+
+    // ---- COACH GATE ON A HELD REPLY (Taylor 2026-12-04) ----
+    // A project turn the coach is driving was NOT streamed: it is checked first (Scott's G2 and
+    // read-back), rewritten up to max_regen times if it fails, then replaced by the bank's template.
+    // Close turns (end_loop fired) go out as written. Whatever happens, ONE token event carries
+    // the final text, and fullResponse is what is stored.
+    if (coachPlan && !clientDisconnected) {
+      let finalText = fullResponse;
+      const draftShown = fullResponse;
+      let settledOutcome = 'passed';
+      coachTiming.draft_ms = Date.now() - turnStartMs;
+      coachTiming.thinking_chars = thinkingDeltaChars;
+      coachTiming.output_tokens = usageOutput;
+      coachTiming.draft_chars = fullResponse.length;
+      if (fullResponse && !endLoopDetected) {
+        const settled = await projectCoachWatch.settleReply({
+          plan: coachPlan.plan,
+          draft: fullResponse,
+          timing: coachTiming,
+          regenerate: async (failures) => {
+            const note = `\n\n## REWRITE THIS TURN\nYour last draft failed these checks: ${failures.join(', ')}. `
+              + 'Write the turn again. Follow the COACH MOVE above. When you read the learner back, quote only words they actually wrote. '
+              + 'Ask the learner to connect the new element to what they have already built, and do not state any connection for them.';
+            const t2 = await streamModel(systemPrompt + note, processedMessages, {
+              ...callOptions, tools: undefined,
+              userId: sessionUserId || req.user_id || null,
+              sessionId: isValidSessionId(sessionId) ? sessionId : null,
+              skipBadFrames: true,
+            });
+            const stripper2 = makeThinkingStripper();
+            let out = '';
+            for (;;) {
+              const e2 = await t2.read();
+              if (e2 === null) break;
+              if (e2.type === 'text') out += stripper2.push(e2.text) || '';
+            }
+            return out + (stripper2.flush() || '');
+          },
+        }, { jevAsk, db });
+        finalText = settled.text;
+        settledOutcome = settled.outcome;
+      }
+      if (stopCoachHeartbeat) stopCoachHeartbeat();
+      if (coachHold) {
+        fullResponse = finalText;
+        if (finalText) res.write(`data: ${JSON.stringify({ type: 'token', content: finalText })}\n\n`);
+      } else if (finalText && finalText !== draftShown && settledOutcome !== 'passed') {
+        // The learner already saw the draft. Say so, then give the rewrite; the stored turn holds both.
+        const retry = `\n\nWait, let me try that again.\n\n${finalText}`;
+        fullResponse = draftShown + retry;
+        res.write(`data: ${JSON.stringify({ type: 'token', content: retry })}\n\n`);
       }
     }
 
@@ -4791,7 +4888,10 @@ app.post('/api/chat', async (req, res) => {
       // #397 — Jev project coach, WATCH ONLY. Fire-and-forget after res.end(): the student
       // already has this reply, nothing here can delay or change it, and every failure is
       // caught inside observeTurn (it writes an error row instead of throwing).
-      if (PROJECT_COACH_WATCH && projectTrack && phase === 'loop' && !a3EmptyTurn
+      // Drive mode: the gate already ran on the held reply (settleReply logged it). Watch mode below.
+      if (coachPlan) {
+        // nothing more to do
+      } else if (!projectDrive.enabled() && PROJECT_COACH_WATCH && projectTrack && phase === 'loop' && !a3EmptyTurn
           && isValidSessionId(sessionId) && db.isEnabled() && existingSessionMeta?.projectId) {
         Promise.all([
           db.getProjectMasterGameplan(existingSessionMeta.projectId),
