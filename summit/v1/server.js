@@ -3813,6 +3813,8 @@ app.post('/api/chat', async (req, res) => {
     // dropping them biased the dataset optimistic exactly where the measurement
     // was supposed to be looking. Found by intent-check 2026-08-05.
     // `=== null`, not falsy: a real 0ms stamp must not be re-stamped.
+    // Coach-driven turn: the tutor has no end_loop tool but may type the word; never let it reach the screen.
+    const endSignalFilter = coachPlan ? projectDrive.makeEndSignalFilter() : null;
     const stampChatTtft = () => {
       if (chatTtftMs === null) chatTtftMs = Date.now() - turnStartMs;
     };
@@ -3844,7 +3846,7 @@ app.post('/api/chat', async (req, res) => {
         // Strip <thinking> ranges before emitting/storing. Only the visible
         // (post-strip) text streams to the client and lands in fullResponse.
         textDeltaCount++;  // #176: count text deltas (0 = no text channel at all)
-        const visible = thinkingStripper.push(ev.text);
+        const visible = endSignalFilter ? endSignalFilter.push(thinkingStripper.push(ev.text)) : thinkingStripper.push(ev.text);
         if (visible) {
           stampChatTtft();
           fullResponse += visible;
@@ -3917,7 +3919,9 @@ app.post('/api/chat', async (req, res) => {
     // before fullResponse is consumed below (posedProblemVisible) and before the
     // 'done' event, so the learner gets the tail and the transcript is complete.
     if (!clientDisconnected) {
-      const tail = thinkingStripper.flush();
+      const tail = endSignalFilter
+        ? endSignalFilter.push(thinkingStripper.flush() || '') + endSignalFilter.flush()
+        : thinkingStripper.flush();
       if (tail) {
         // Visible text — counts as the first token if nothing streamed before it.
         stampChatTtft();
@@ -3932,6 +3936,8 @@ app.post('/api/chat', async (req, res) => {
     // Close turns (end_loop fired) go out as written. Whatever happens, ONE token event carries
     // the final text, and fullResponse is what is stored.
     if (coachPlan && !clientDisconnected) {
+      // Strip first, so every copy kept below (draftShown, the stored retry text) is already clean.
+      fullResponse = projectDrive.stripTypedEndSignal(fullResponse);
       let finalText = fullResponse;
       const draftShown = fullResponse;
       let settledOutcome = 'passed';
