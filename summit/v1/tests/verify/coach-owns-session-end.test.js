@@ -78,3 +78,27 @@ test("the coach's closing turn is held and is not put through the teaching-turn 
   assert.match(src, /!endLoopDetected && coachPlan\.sessionDone !== true/, 'closing turn still goes through settleReply');
   assert.match(src, /projectDrive\.stripTypedEndSignal\(fullResponse\)/, 'typed end_loop is not stripped');
 });
+
+// Symptom (staging rerun 2026-12-07): on a teaching turn the typed "end_loop" flashed on screen and stayed in the
+// saved message, because the retry path kept a copy of the draft from before the cleanup.
+test('a streamed reply never shows end_loop, even split across chunks', () => {
+  const { makeEndSignalFilter } = require('../../lib/coach/project-coach-drive.js');
+  for (const chunks of [['Pose it. end_loop'], ['Pose it. end_', 'loop'], ['Pose it. `end', '_loop(transfer', '_problem)`'], ['Pose ', 'it.']]) {
+    const f = makeEndSignalFilter();
+    let out = '';
+    for (const c of chunks) out += f.push(c);
+    out += f.flush();
+    assert.doesNotMatch(out, /end_?loop/i, JSON.stringify(chunks));
+    assert.match(out.trim(), /^Pose it\.$/, JSON.stringify(chunks));
+  }
+  const f = makeEndSignalFilter();
+  assert.strictEqual(f.push('the end') + f.flush(), 'the end', 'ordinary text ending like the word is not lost');
+});
+
+test('the draft copy kept for the retry path is cleaned before it is kept', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  const i = src.indexOf('const draftShown = fullResponse;');
+  assert.ok(i > 0);
+  assert.match(src.slice(Math.max(0, i - 400), i), /stripTypedEndSignal\(fullResponse\)/, 'draftShown is copied before the strip');
+  assert.match(src, /endSignalFilter\.push\(thinkingStripper\.push\(ev\.text\)\)/, 'streamed text is not filtered');
+});

@@ -75,6 +75,25 @@ function stripTypedEndSignal(text) {
     .trim();
 }
 
+// Same removal for a STREAMED reply: the word can arrive split across chunks ("end_" then "loop"), so hold back
+// any tail that could still become it. push(text) -> text safe to show; flush() -> whatever is left, cleaned.
+function makeEndSignalFilter() {
+  let buf = '';
+  const MATCH = /`{0,3}[ \t]*end_loop\b(?!\s*\([^)\n]*$)(\s*\([^)\n]*\))?[ \t]*`{0,3}/gi;
+  const MATCH_END = /`{0,3}[ \t]*end_loop\b(\s*\([^)\n]*\)?)?[ \t]*`{0,3}/gi;
+  const HOLD = /(`{0,3}[ \t]*(e|en|end|end_|end_l|end_lo|end_loo|end_loop(\s*\([^)\n]*)?)`{0,3})$/i;
+  return {
+    push(text) {
+      buf += String(text || '');
+      buf = buf.replace(MATCH, '');
+      const m = HOLD.exec(buf);
+      if (!m) { const out = buf; buf = ''; return out; }
+      const out = buf.slice(0, m.index); buf = buf.slice(m.index); return out;
+    },
+    flush() { const out = buf.replace(MATCH_END, ''); buf = ''; return out; },
+  };
+}
+
 // plan — returns { block, plan } or null. input as for observeTurn (reply omitted).
 async function planDrive(input, deps) {
   if (!enabled()) return null;
@@ -101,4 +120,4 @@ async function planDrive(input, deps) {
   } finally { if (timer) clearTimeout(timer); }
 }
 
-module.exports = { planDrive, moveBlock, closeBlock, stripTypedEndSignal, enabled, DRIVE_TIMEOUT_MS };
+module.exports = { planDrive, moveBlock, closeBlock, stripTypedEndSignal, makeEndSignalFilter, enabled, DRIVE_TIMEOUT_MS };
