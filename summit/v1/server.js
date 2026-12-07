@@ -2001,6 +2001,45 @@ async function recordGenerationProgress({ sessionId, userId, text }) {
 //                                 A3 wrote anything at all, the existing #126
 //                                 posedProblemVisible guard owns that case; running
 //                                 both would double-post the problem.
+// ---- Blank-turn forensics (Taylor 2026-12-07) ----
+// A coach-driven tutor turn came back as only an end_loop signal (4 failed sends, one session).
+// We could not say WHY: no record of what the tutor was told, or what it said it was doing.
+// This builds the extra metadata for an empty_turn_diagnostics row: the end_loop payload the tutor
+// sent (its own stated close_type + brief_summary), and the coach move + exact block it was given.
+// Pure, bounded, never throws. TELEMETRY ONLY — nothing reads it to decide anything.
+function clipForensic(v, n) {
+  return typeof v === 'string' ? v.slice(0, n) : v;
+}
+function emptyTurnForensics({ endLoopInput, coachPlan, messageCount } = {}) {
+  try {
+    const out = { messageCount: Number.isInteger(messageCount) ? messageCount : null };
+    if (endLoopInput && typeof endLoopInput === 'object') {
+      out.endLoop = {
+        close_type: clipForensic(endLoopInput.close_type, 40) ?? null,
+        tier: endLoopInput.tier ?? null,
+        brief_summary: clipForensic(endLoopInput.brief_summary, 600) ?? null,
+        application_problem_len: typeof endLoopInput.application_problem === 'string'
+          ? endLoopInput.application_problem.length : null,
+        keys: Object.keys(endLoopInput).slice(0, 12),
+      };
+    } else {
+      out.endLoop = null;
+    }
+    const move = coachPlan && coachPlan.plan && coachPlan.plan.move;
+    out.coach = coachPlan ? {
+      driven: true,
+      move_kind: (move && move.kind) || null,
+      step_key: (move && move.step_key) || null,
+      element: clipForensic(move && move.element, 300) || null,
+      counts: (move && move.counts) || null,
+      block: clipForensic(coachPlan.block, 1500) || null,
+    } : { driven: false };
+    return out;
+  } catch (_e) {
+    return { forensicsError: true };
+  }
+}
+
 // Pure + exported so the boundary is unit-tested without booting the SSE handler.
 function salvageCloseProblem({
   phase, clientDisconnected, endLoopDetected, endLoopInput, streamStopReason, visibleText,
@@ -4005,7 +4044,7 @@ app.post('/api/chat', async (req, res) => {
         latencyMs: Date.now() - turnStartMs,
         // AUDIT: since 2026-10-06 a cut-off end_loop records false here (it counted at block start before) — see DEBUGGING.md.
         endLoopDetected,
-        metadata: { thinkingDeltaChars, phase, salvaged: true },
+        metadata: { thinkingDeltaChars, phase, salvaged: true, ...emptyTurnForensics({ endLoopInput, coachPlan, messageCount: messages.length }) },
       });
     }
 
@@ -4054,7 +4093,7 @@ app.post('/api/chat', async (req, res) => {
         latencyMs: emptyTurnLatencyMs,
         // AUDIT: since 2026-10-06 a cut-off end_loop records false here (it counted at block start before) — see DEBUGGING.md.
         endLoopDetected,
-        metadata: { thinkingDeltaChars, phase },
+        metadata: { thinkingDeltaChars, phase, ...emptyTurnForensics({ endLoopInput, coachPlan, messageCount: messages.length }) },
       });
     }
 
@@ -12805,6 +12844,7 @@ module.exports = {
   isProjectPastLastRung, // exported for unit tests (Master Builder Phase 0 past-last-rung gate)
   posedProblemVisible, // exported for unit tests (#126 transfer_problem close guard boundary)
   isEmptyA3Turn, // exported for unit tests (#176 empty-A3-turn abrupt-close guard boundary)
+  emptyTurnForensics, // exported for unit tests (2026-12-07 blank-turn forensics)
   salvageCloseProblem, // exported for unit tests (2026-08-05 empty-turn close-salvage boundary)
   shouldRunCloseNet, // exported for unit tests (#198 close-detector net gate)
   browserOptedIntoDrafts, // exported for unit tests (per-browser dev-draft cookie gate)
