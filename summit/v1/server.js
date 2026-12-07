@@ -3539,7 +3539,8 @@ app.post('/api/chat', async (req, res) => {
   // MODE (Taylor 2026-12-05): 'stream' (default) shows the reply as it is written, checks it afterward, and if it
   // fails writes "Wait, let me try that again." and the rewrite beneath it. PROJECT_COACH_MODE=hold holds the
   // reply until checked (no streaming; slower, nothing bad is ever seen).
-  const coachHold = !!coachPlan && String(process.env.PROJECT_COACH_MODE || '').toLowerCase() === 'hold';
+  // The closing turn is always held: the typed end_loop word must be stripped before the learner sees it.
+  const coachHold = !!coachPlan && (String(process.env.PROJECT_COACH_MODE || '').toLowerCase() === 'hold' || coachPlan.sessionDone === true);
 
   // Set up SSE headers — this keeps the connection open for streaming
   res.setHeader('Content-Type', 'text/event-stream');
@@ -3938,7 +3939,12 @@ app.post('/api/chat', async (req, res) => {
       coachTiming.thinking_chars = thinkingDeltaChars;
       coachTiming.output_tokens = usageOutput;
       coachTiming.draft_chars = fullResponse.length;
-      if (fullResponse && !endLoopDetected) {
+      // The tutor has no end_loop tool here, so a typed "end_loop" is stray text: strip it before anything checks it.
+      fullResponse = projectDrive.stripTypedEndSignal(fullResponse);
+      finalText = fullResponse;
+      // The coach's own closing turn goes out as written (the check is for teaching turns, and a failed check
+      // would replace the closing problem with the template — staging smoke test 2026-12-07).
+      if (fullResponse && !endLoopDetected && coachPlan.sessionDone !== true) {
         const settled = await projectCoachWatch.settleReply({
           plan: coachPlan.plan,
           draft: fullResponse,
