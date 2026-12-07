@@ -1,0 +1,62 @@
+// @covers L10
+// Symptom: on a coach-driven project turn the tutor sent only a silent "end session" signal (zero words) while
+// the coach said "bring in the next idea"; the learner saw "we hit a snag" on every resend (2026-12-07).
+// Ruling (Taylor 2026-12-07): the tutor only words the question. It is NOT given the ability to end the session.
+// The coach ends it, in code, when every principle planned for this session is closed.
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('node:fs');
+const path = require('node:path');
+const coach = require('../../lib/coach/project-coach.js');
+
+const closed = { resolution: 'closed' };
+const open = { resolution: 'open' };
+
+test('the coach says the session is done only when every principle planned for it is closed', () => {
+  assert.strictEqual(typeof coach.sessionDone, 'function', 'coach.sessionDone does not exist yet');
+  const units = ['u1', 'u2'];
+  assert.strictEqual(coach.sessionDone({ units, state: { principles: { u1: closed, u2: closed } } }), true);
+  assert.strictEqual(coach.sessionDone({ units, state: { principles: { u1: closed, u2: open } } }), false);
+  assert.strictEqual(coach.sessionDone({ units, state: { principles: { u1: closed } } }), false, 'a principle never started is not closed');
+  assert.strictEqual(coach.sessionDone({ units: [], state: { principles: {} } }), false, 'no plan is never "done"');
+  assert.strictEqual(coach.sessionDone({ units, state: null }), false);
+});
+
+test('a coach-driven turn is not offered the end_loop tool', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  const i = src.indexOf("callOptions.tools = [getEndLoopTool()]");
+  assert.ok(i > 0, 'loop-phase tool assignment not found');
+  const around = src.slice(Math.max(0, i - 200), i + 200);
+  assert.match(around, /coachPlan/, 'the loop-phase tool list does not depend on the coach plan: a driven turn still gets end_loop');
+});
+
+// The coach closes when done: planDrive reports sessionDone and swaps the move block for the close block.
+test('planDrive tells the tutor to pose the closing problem when every planned principle is closed', async () => {
+  const watch = require('../../lib/coach/project-coach-watch.js');
+  const drive = require('../../lib/coach/project-coach-drive.js');
+  const ctxMod = require('../../lib/project-session-context.js');
+  const master = { curriculum: [{ session_index: 1, units: ['u1'] }], decomposition: [{ unit_id: 'u1', scoring_path: [{ kind: 'derivable', step_key: 's1', element: 'e', canonical: 'c' }] }] };
+  const units = ctxMod.buildProjectSessionContext({ master, sessionIndex: 1 }).context.curriculum_this_session.units;
+  assert.deepStrictEqual(units, ['u1'], 'fixture: the session plan should be exactly u1');
+  const real = watch.observeTurn;
+  try {
+    for (const [resolution, wantDone] of [['closed', true], ['open', false]]) {
+      watch.observeTurn = async () => ({ state: { principles: { u1: { resolution } } }, move: { kind: 'add', element: 'x', counts: {} } });
+      const plan = await drive.planDrive({ sessionId: 's', messages: [], master, sessionIndex: 1 }, {});
+      assert.strictEqual(plan.sessionDone, wantDone, `resolution ${resolution}`);
+      if (wantDone) {
+        assert.match(plan.block, /closing application problem/);
+        assert.match(plan.block, /cannot end the session/);
+      } else {
+        assert.doesNotMatch(plan.block, /closing application problem/);
+      }
+    }
+  } finally { watch.observeTurn = real; }
+});
+
+test('the server arms the close itself, only from the coach saying done', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  const i = src.indexOf("source: 'coach_close'");
+  assert.ok(i > 0, 'server never arms a coach close');
+  assert.match(src.slice(Math.max(0, i - 700), i), /coachPlan\.sessionDone === true/);
+});
