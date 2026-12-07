@@ -50,6 +50,7 @@ function moveBlock(move) {
     default:
       return null;
   }
+  lines.push('Do not pose a closing or final problem this turn, and do not wrap the session up. The coach decides when the session ends.');
   return lines.join('\n');
 }
 

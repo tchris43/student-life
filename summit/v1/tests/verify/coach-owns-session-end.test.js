@@ -102,3 +102,13 @@ test('the draft copy kept for the retry path is cleaned before it is kept', () =
   assert.match(src.slice(Math.max(0, i - 400), i), /stripTypedEndSignal\(fullResponse\)/, 'draftShown is copied before the strip');
   assert.match(src, /endSignalFilter\.push\(thinkingStripper\.push\(ev\.text\)\)/, 'streamed text is not filtered');
 });
+
+// Symptom (staging rerun 2026-12-07): on a "combine" turn the tutor posed the closing problem early, and the real
+// closing turn then reused it. A teaching turn must tell the tutor the coach decides when the session ends.
+test('a teaching-turn block forbids posing the closing problem early', () => {
+  const { moveBlock } = require('../../lib/coach/project-coach-drive.js');
+  for (const kind of ['challenge', 'add', 'add_next', 'combine', 'close_principle', 'bridge_forward']) {
+    const b = moveBlock({ kind, element: 'x', counts: {} });
+    assert.match(b, /Do not pose a closing or final problem this turn/, kind);
+  }
+});
