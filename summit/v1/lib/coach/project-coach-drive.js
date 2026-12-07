@@ -63,6 +63,18 @@ function closeBlock() {
   ].join('\n');
 }
 
+// On a coach-driven turn the tutor has no end_loop tool, but its instructions still say to call it, so it
+// sometimes TYPES the word into the reply (staging smoke test 2026-12-07). Remove it, with any `(...)` or
+// backticks around it, so the learner never sees it. Pure.
+function stripTypedEndSignal(text) {
+  if (typeof text !== 'string' || !/end_loop/i.test(text)) return text;
+  return text
+    .replace(/`{0,3}\s*end_loop\b(\s*\([^)\n]*\))?\s*`{0,3}/gi, '')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 // plan — returns { block, plan } or null. input as for observeTurn (reply omitted).
 async function planDrive(input, deps) {
   if (!enabled()) return null;
@@ -89,4 +101,4 @@ async function planDrive(input, deps) {
   } finally { if (timer) clearTimeout(timer); }
 }
 
-module.exports = { planDrive, moveBlock, closeBlock, enabled, DRIVE_TIMEOUT_MS };
+module.exports = { planDrive, moveBlock, closeBlock, stripTypedEndSignal, enabled, DRIVE_TIMEOUT_MS };

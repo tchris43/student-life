@@ -60,3 +60,21 @@ test('the server arms the close itself, only from the coach saying done', () => 
   assert.ok(i > 0, 'server never arms a coach close');
   assert.match(src.slice(Math.max(0, i - 700), i), /coachPlan\.sessionDone === true/);
 });
+
+// Symptom (staging smoke test 2026-12-07): the closing message showed the typed word "end_loop", then
+// "Wait, let me try that again.", then a canned line that dropped the problem. The tutor no longer has the tool
+// but still types the word, and the quality check (skipped only when end_loop fired) judged the closing turn.
+test('a typed end_loop never reaches the learner', () => {
+  const { stripTypedEndSignal } = require('../../lib/coach/project-coach-drive.js');
+  assert.strictEqual(typeof stripTypedEndSignal, 'function');
+  assert.strictEqual(stripTypedEndSignal('Work out how many workers.\n\nend_loop'), 'Work out how many workers.');
+  assert.strictEqual(stripTypedEndSignal('Work it out. `end_loop(transfer_problem)`'), 'Work it out.');
+  assert.strictEqual(stripTypedEndSignal('No signal here.'), 'No signal here.');
+});
+
+test("the coach's closing turn is held and is not put through the teaching-turn check", () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', '..', 'server.js'), 'utf8');
+  assert.match(src, /coachPlan\.sessionDone === true\);\n/, 'closing turn is not held');
+  assert.match(src, /!endLoopDetected && coachPlan\.sessionDone !== true/, 'closing turn still goes through settleReply');
+  assert.match(src, /projectDrive\.stripTypedEndSignal\(fullResponse\)/, 'typed end_loop is not stripped');
+});
