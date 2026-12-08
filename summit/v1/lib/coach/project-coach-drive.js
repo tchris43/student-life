@@ -21,6 +21,13 @@ function enabled(env = process.env) {
   return !['0', 'false', 'no', 'off'].includes(v);
 }
 
+// Check-and-reject switch (Taylor 2026-12-08). PROJECT_COACH_GATE=0 sends the tutor's reply as written: no Jev
+// check, no rewrite, no template. The coach still reads, steers and ends sessions. Default on.
+function gateEnabled(env = process.env) {
+  const v = String(env.PROJECT_COACH_GATE == null ? '1' : env.PROJECT_COACH_GATE).trim().toLowerCase();
+  return !['0', 'false', 'no', 'off'].includes(v);
+}
+
 // The block. `move` is decide()'s move: { kind, element, canonical?, counts, ... }.
 function moveBlock(move) {
   if (!move || !move.kind) return null;
@@ -121,4 +128,4 @@ async function planDrive(input, deps) {
   } finally { if (timer) clearTimeout(timer); }
 }
 
-module.exports = { planDrive, moveBlock, closeBlock, stripTypedEndSignal, makeEndSignalFilter, enabled, DRIVE_TIMEOUT_MS };
+module.exports = { planDrive, moveBlock, closeBlock, stripTypedEndSignal, makeEndSignalFilter, enabled, gateEnabled, DRIVE_TIMEOUT_MS };

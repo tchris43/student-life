@@ -3950,7 +3950,7 @@ app.post('/api/chat', async (req, res) => {
       finalText = fullResponse;
       // The coach's own closing turn goes out as written (the check is for teaching turns, and a failed check
       // would replace the closing problem with the template — staging smoke test 2026-12-07).
-      if (fullResponse && !endLoopDetected && coachPlan.sessionDone !== true) {
+      if (fullResponse && !endLoopDetected && coachPlan.sessionDone !== true && projectDrive.gateEnabled()) {
         const settled = await projectCoachWatch.settleReply({
           plan: coachPlan.plan,
           draft: fullResponse,
